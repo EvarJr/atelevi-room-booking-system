@@ -1,0 +1,6 @@
+name = "atelevi-room-booking-system"
+compatibility_date = "2026-11-01"
+pages_build_output_dir = "apps/web/dist"
+
+# Secrets are NOT stored here. Set them in the Cloudflare dashboard (Pages > Settings > Variables and Secrets):
+#   SUPABASE_URL, SUPABASE_SERVICE_KEY, TURNSTILE_SECRET

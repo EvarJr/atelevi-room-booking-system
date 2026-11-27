@@ -3,9 +3,9 @@ export const DAY = 864e5
 export const toDay = (iso: string) => Date.parse(iso + 'T00:00:00Z') / DAY
 export const fromDay = (n: number) => new Date(n * DAY).toISOString().slice(0, 10)
 
-export function todayIso(): string {
-  const d = new Date()
-  return new Date(d.getTime() - d.getTimezoneOffset() * 60000).toISOString().slice(0, 10)
+// Today's date in Asia/Manila (UTC+8, no daylight saving), whatever the device's own time zone is.
+export function todayIso(now: number = Date.now()): string {
+  return new Date(now + 8 * 3600e3).toISOString().slice(0, 10)
 }
 
 const utc = (iso: string) => new Date(iso + 'T00:00:00Z')

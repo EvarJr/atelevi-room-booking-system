@@ -5,7 +5,7 @@ const db = new PGlite({ extensions: { btree_gist } });
 await db.exec(`create schema auth; create table auth.users(id uuid primary key);
  create function auth.uid() returns uuid language sql as $$ select nullif(current_setting('app.uid',true),'')::uuid $$;
  create function gen_random_uuid_stub() returns int language sql as 'select 1';`);
-await db.exec(fs.readFileSync(new URL('./migrations/0001_init.sql', import.meta.url),'utf8'));
+for (const f of fs.readdirSync(new URL('./migrations/', import.meta.url)).sort()) await db.exec(fs.readFileSync(new URL('./migrations/'+f, import.meta.url),'utf8'));
 let pass=0, fail=0;
 const t = async (name, fn, expectErr) => {
   try { await fn(); if (expectErr) {fail++; console.log('FAIL (no error):',name);} else {pass++; console.log('ok  ',name);} }
@@ -62,4 +62,26 @@ await t('admin cannot write prices', ()=>db.query("insert into price_versions(bo
 await t('admin cannot read audit log', async()=>{ const r=await db.query('select count(*)::int n from audit_log'); if(r.rows[0].n!==0) throw new Error('leak'); });
 await t('admin can read inquiries', async()=>{ const r=await db.query('select count(*)::int n from inquiries'); if(r.rows[0].n<3) throw new Error('none'); });
 await t('admin cannot edit rooms', async()=>{ const r=await db.query("update rooms set name='x' returning id"); if(r.rows.length) throw new Error('edited'); });
+
+// ---- API functions (migration 0002), run as the service role ----
+await db.exec('reset role');
+await db.exec(`insert into rooms(id,name,capacity) values ('deluxe','Deluxe',2) on conflict do nothing`);
+const payload=(ref,key,ci,co,room)=>JSON.stringify({ref_code:ref,idempotency_key:key,check_in:ci,check_out:co,adults:2,kids:[],price_version:1,total_pesos:3600,quote:{ok:true,total:3600},rooms:[{room_id:room,adults:2}],request_text:'Lower floor please'});
+let n1,n2;
+await t('create_inquiry stores inquiry, rooms and a first event', async()=>{ const r=await db.query('select create_inquiry($1::jsonb) id',[payload('BQ-F001','fk1','2027-02-01','2027-02-03','deluxe')]); n1=r.rows[0].id;
+  const c=await db.query('select (select count(*) from inquiry_rooms where inquiry_id=$1)::int rooms,(select count(*) from inquiry_events where inquiry_id=$1)::int ev',[n1]); if(c.rows[0].rooms!==1||c.rows[0].ev!==1) throw new Error(JSON.stringify(c.rows[0])); });
+await t('create_inquiry with a repeated idempotency key fails', ()=>db.query('select create_inquiry($1::jsonb)',[payload('BQ-F002','fk1','2027-02-01','2027-02-03','deluxe')]), /idempotency/);
+await t('create_inquiry with a repeated reference code fails on ref_code', ()=>db.query('select create_inquiry($1::jsonb)',[payload('BQ-F001','fk2','2027-02-01','2027-02-03','deluxe')]), /ref_code/);
+n2=(await db.query('select create_inquiry($1::jsonb) id',[payload('BQ-F003','fk3','2027-02-02','2027-02-04','deluxe')])).rows[0].id;
+await t('set_inquiry_status Booked closes nights, logs event and audit', async()=>{ await db.query("select set_inquiry_status($1,'booked',$2,'confirmed by phone')",[n1,U]);
+  const c=await db.query("select (select count(*) from availability_blocks where inquiry_id=$1)::int b,(select count(*) from inquiry_events where inquiry_id=$1 and to_status='booked')::int e,(select count(*) from audit_log where target=$1::text)::int a",[n1]); if(c.rows[0].b!==1||c.rows[0].e!==1||c.rows[0].a!==1) throw new Error(JSON.stringify(c.rows[0])); });
+await t('overlapping Booked through the function is refused (23P01)', ()=>db.query("select set_inquiry_status($1,'booked',$2)",[n2,U]), /already booked/);
+await t('set_inquiry_status Cancelled reopens nights', async()=>{ await db.query("select set_inquiry_status($1,'cancelled',$2)",[n1,U]); const c=await db.query('select count(*)::int n from availability_blocks where inquiry_id=$1',[n1]); if(c.rows[0].n!==0) throw new Error('still closed'); });
+await t('set_inquiry_status on a missing id returns nothing', async()=>{ const r=await db.query("select * from set_inquiry_status('00000000-0000-0000-0000-000000000000','lost',$1)",[U]); if(r.rows[0]?.id) throw new Error('row'); });
+await t('count_visit adds up', async()=>{ await db.query("select count_visit('2026-12-01','/')"); await db.query("select count_visit('2026-12-01','/')"); const r=await db.query("select hits from visit_daily where day='2026-12-01'"); if(r.rows[0].hits!==2) throw new Error(String(r.rows[0].hits)); });
+
+await t('sample seed loads and the live price comes back through the same query the API uses', async()=>{
+  await db.exec(fs.readFileSync(new URL('./seed.sql', import.meta.url),'utf8'));
+  const r=await db.query("select version_id, price_versions.body->'rooms' rooms from price_live join price_versions on price_versions.id=price_live.version_id"); if(!r.rows.length||!r.rows[0].rooms.length) throw new Error('no live price');
+  const m=await db.query("select value from hotel_settings where key='maintenance'"); if(m.rows[0].value.on!==false) throw new Error('maintenance'); });
 console.log(`\n${pass} passed, ${fail} failed`);

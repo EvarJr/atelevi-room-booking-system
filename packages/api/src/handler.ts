@@ -1,0 +1,143 @@
+// The whole API as one function: Request in, Response out. It knows nothing about Cloudflare or Supabase;
+// those arrive through `deps`, so the same code runs in production and in tests.
+import { AvailabilityService } from '@atelevi/domain/availability'
+import { addDays, toDay, todayIso } from '@atelevi/domain/dates'
+import { PricingService } from '@atelevi/domain/pricing'
+import type { BookedMap } from '@atelevi/domain/types'
+import { RefCodeTaken, RoomAlreadyBooked, type Repository } from './repository'
+import { BadRequest, dateParam, inquiryBody, quoteBody, statusBody } from './validate'
+
+export interface Staff { id: string; role: 'admin' | 'super' }
+export interface Deps {
+  repo: Repository
+  now?: () => number
+  turnstile: (token: string | undefined, ip: string) => Promise<boolean>
+  auth: (req: Request) => Promise<Staff | null>
+  allow: (key: string) => boolean // rate limit: false means too many requests
+}
+
+const SECURITY = { 'x-content-type-options': 'nosniff', 'referrer-policy': 'no-referrer' }
+const json = (body: unknown, status = 200, cache = 'no-store') =>
+  new Response(JSON.stringify(body), { status, headers: { 'content-type': 'application/json; charset=utf-8', 'cache-control': cache, ...SECURITY } })
+const err = (status: number, error: string, extra: Record<string, unknown> = {}) => json({ error, ...extra }, status)
+
+const CODE_CHARS = 'ABCDEFGHJKMNPQRSTUVWXYZ23456789' // no 0, O, 1, I, L
+const refCode = () => {
+  const b = crypto.getRandomValues(new Uint8Array(4))
+  return 'BQ-' + Array.from(b, (x) => CODE_CHARS[x % CODE_CHARS.length]).join('')
+}
+
+export function createHandler(deps: Deps) {
+  const now = deps.now ?? Date.now
+  const { repo } = deps
+
+  async function bookedMap(from: string, to: string): Promise<BookedMap> {
+    const map: BookedMap = {}
+    for (const b of await repo.closedNights(from, to)) (map[b.roomId] ??= []).push([toDay(b.checkIn), toDay(b.checkOut)])
+    return map
+  }
+
+  function checkDates(checkIn: string, checkOut: string): Response | null {
+    const today = todayIso(now())
+    if (checkIn < today) return err(400, 'past-date', { message: 'Check-in cannot be in the past.' })
+    if (checkIn > addDays(today, 550)) return err(400, 'too-far', { message: 'That date is too far ahead.' })
+    if (checkOut <= checkIn) return err(400, 'dates', { message: 'Check-out must be after check-in.' })
+    return null
+  }
+
+  return async function handle(req: Request): Promise<Response> {
+    const url = new URL(req.url)
+    const path = url.pathname.replace(/\/+$/, '')
+    const ip = req.headers.get('cf-connecting-ip') ?? 'unknown'
+    try {
+      if (path === '/api/health' && req.method === 'GET') return json({ ok: true })
+
+      // staff route first: it needs a sign-in, not a guest
+      const statusRoute = path.match(/^\/api\/inquiries\/([0-9a-f-]{36})\/status$/)
+      if (statusRoute) {
+        if (req.method !== 'PATCH') return err(405, 'method')
+        const staff = await deps.auth(req)
+        if (!staff) return err(401, 'sign-in-required')
+        const { status, note } = statusBody(await req.json().catch(() => { throw new BadRequest('body', 'expected JSON') }))
+        try {
+          const row = await repo.setStatus(statusRoute[1], status, staff.id, note)
+          return row ? json({ id: row.id, status: row.status }) : err(404, 'not-found')
+        } catch (e) {
+          if (e instanceof RoomAlreadyBooked) return err(409, 'room-already-booked', { message: 'Another booking already holds these nights.' })
+          throw e
+        }
+      }
+
+      if (!path.startsWith('/api/')) return err(404, 'not-found')
+
+      // maintenance: guests get nothing but a notice; signed-in staff can preview
+      const maint = await repo.setting<{ on: boolean; message?: string; returnDate?: string }>('maintenance', { on: false })
+      if (maint.on && !(await deps.auth(req))) return json({ error: 'maintenance', message: maint.message ?? null, returnDate: maint.returnDate ?? null }, 503)
+
+      if (!deps.allow(`${ip}:${req.method === 'POST' ? path : 'read'}`)) return err(429, 'slow-down')
+
+      if (req.method === 'GET' && path === '/api/rooms') { await repo.count(todayIso(now()), '/'); return json({ rooms: await repo.rooms() }, 200, 'public, max-age=60') }
+      if (req.method === 'GET' && path === '/api/prices') { const p = await repo.livePrices(); return json(p, 200, 'public, max-age=60') }
+
+      if (req.method === 'GET' && path === '/api/availability') {
+        const from = dateParam(url.searchParams.get('from'), 'from'), to = dateParam(url.searchParams.get('to'), 'to')
+        if (to <= from || toDay(to) - toDay(from) > 400) throw new BadRequest('to', 'range must be between 1 and 400 days')
+        // only room and dates: never who booked, never the inquiry
+        const closed = (await repo.closedNights(from, to)).map((b) => ({ roomId: b.roomId, checkIn: b.checkIn, checkOut: b.checkOut }))
+        return json({ closed }, 200, 'public, max-age=60')
+      }
+
+      if (req.method === 'POST' && path === '/api/quote') {
+        const b = quoteBody(await req.json().catch(() => { throw new BadRequest('body', 'expected JSON') }))
+        const bad = checkDates(b.checkIn, b.checkOut); if (bad) return bad
+        const { settings } = await repo.livePrices()
+        return json({ quote: new PricingService(settings).quote(b) })
+      }
+
+      if (req.method === 'POST' && path === '/api/inquiries') {
+        const b = inquiryBody(await req.json().catch(() => { throw new BadRequest('body', 'expected JSON') }))
+        if (b.trap) return json({ refCode: 'BQ-0000', total: 0 }, 200) // looks like success, stores nothing
+        if (!(await deps.turnstile(b.turnstileToken, ip))) return err(403, 'bot-check-failed')
+
+        const again = await repo.inquiryByKey(b.idempotencyKey)
+        if (again) return json({ refCode: again.refCode, total: again.quote.total, replayed: true })
+
+        const bad = checkDates(b.checkIn, b.checkOut); if (bad) return bad
+        const { version, settings } = await repo.livePrices()
+        const quote = new PricingService(settings).quote(b)
+        if (!quote.ok) return err(422, 'no-quote', { reason: quote.reason, detail: quote.detail ?? null })
+        if (b.shownTotal != null && b.shownTotal !== quote.total) return err(409, 'price-changed', { quote })
+
+        const avail = new AvailabilityService(settings.rooms, await bookedMap(b.checkIn, b.checkOut))
+        const taken = b.rooms.filter((r) => avail.roomStatus(r.roomId, toDay(b.checkIn), toDay(b.checkOut)).status !== 'available').map((r) => r.roomId)
+        if (taken.length) return err(409, 'unavailable', { rooms: taken })
+
+        const input = { idempotencyKey: b.idempotencyKey, checkIn: b.checkIn, checkOut: b.checkOut, adults: b.rooms.reduce((n, r) => n + r.adults + (r.extra ?? 0), 0), kids: b.rooms.flatMap((r) => r.kids ?? []), rooms: b.rooms, promoCode: b.promoCode, request: b.request, source: b.source, quote, priceVersion: version }
+        for (let tries = 0; ; tries++) {
+          try {
+            const row = await repo.createInquiry({ ...input, refCode: refCode() })
+            return json({ refCode: row.refCode, total: quote.total, quote }, 201)
+          } catch (e) {
+            if (!(e instanceof RefCodeTaken) || tries >= 5) throw e
+          }
+        }
+      }
+
+      return err(404, 'not-found')
+    } catch (e) {
+      if (e instanceof BadRequest) return err(400, 'bad-request', { field: e.field, message: e.message })
+      console.error('api error', e instanceof Error ? e.message : e) // details stay in the log, never in the response
+      return err(500, 'server')
+    }
+  }
+}
+
+export function memoryLimiter(max: number, windowMs: number, clock: () => number = Date.now) {
+  const hits = new Map<string, { n: number; reset: number }>()
+  return (key: string) => {
+    const t = clock(), h = hits.get(key)
+    if (!h || t > h.reset) { hits.set(key, { n: 1, reset: t + windowMs }); return true }
+    h.n++
+    return h.n <= max
+  }
+}
