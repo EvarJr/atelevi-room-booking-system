@@ -102,6 +102,7 @@ export function ReviewPage() {
               )
             })}
             {q.discount > 0 && <div className="price-line discount"><span>{q.promoName}<small>Best single offer applied</small></span><strong>−{peso(q.discount)}</strong></div>}
+            {q.charges.map((c) => <div className="price-line" key={c.id}><span>{c.name}{c.mode === 'included' && <small>Already included in the price</small>}</span><strong>{c.mode === 'added' ? `+${peso(c.amount)}` : peso(c.amount)}</strong></div>)}
             <div className="total-line"><span>Total</span><strong>{peso(q.total)}</strong></div>
             {seasons.map((x) => <p className="season-note" key={x.id}><Sparkles size={14} /> {x.name} (+{x.percent}%) applies to {fmtRange(x.start, x.end)}.</p>)}
             <p className="price-note"><ShieldCheck /> This is the real price from our current rates. Staff confirm it when they reply.</p>

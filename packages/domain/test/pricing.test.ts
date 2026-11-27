@@ -40,3 +40,37 @@ describe('PricingService, rules', () => {
     const q = svc.quote(sel('2026-11-17', '2026-11-18', [{ roomId: 'A', adults: 2 }])); expect(q.ok && q.total).toBe(1800)
   })
 })
+
+describe('PricingService, charges', () => {
+  const sel2 = sel('2026-11-17', '2026-11-19', [{ roomId: 'A', adults: 2 }]) // 3600 for 2 nights
+  it('an added percent charge goes on top', () => {
+    const s = base(); s.charges = [{ id: 'sc', name: 'Service charge', type: 'percent', value: 10, mode: 'added' }]
+    const q = new PricingService(s).quote(sel2); expect(q.ok && [q.chargesTotal, q.total]).toEqual([360, 3960])
+  })
+  it('an included percent charge is shown but does not change the total', () => {
+    const s = base(); s.charges = [{ id: 'vat', name: 'VAT', type: 'percent', value: 12, mode: 'included' }]
+    const q = new PricingService(s).quote(sel2)
+    expect(q.ok && q.total).toBe(3600); expect(q.ok && q.charges[0].amount).toBe(386) // 3600 - 3600/1.12
+  })
+  it('percent charges apply after the promo and do not compound', () => {
+    const s = base(); s.promos = [{ id: 'p', name: '10% off', type: 'percent', value: 10, start: '2026-01-01', end: '2027-12-31' }] as any
+    s.charges = [{ id: 'a', name: 'A', type: 'percent', value: 10, mode: 'added' }, { id: 'b', name: 'B', type: 'percent', value: 10, mode: 'added' }]
+    const q = new PricingService(s).quote(sel2) // 3600 - 360 = 3240; each charge 324
+    expect(q.ok && [q.chargesTotal, q.total]).toEqual([648, 3888])
+  })
+  it('fixed charges count per stay, per night and per person', () => {
+    const s = base(); s.charges = [
+      { id: 'f1', name: 'Fee', type: 'fixed', value: 100, per: 'stay', mode: 'added' },
+      { id: 'f2', name: 'Night fee', type: 'fixed', value: 50, per: 'night', mode: 'added' },
+      { id: 'f3', name: 'Person fee', type: 'fixed', value: 20, per: 'person', mode: 'added' }]
+    const q = new PricingService(s).quote(sel2) // 100 + 50*2 + 20*2 people*2 nights = 100+100+80
+    expect(q.ok && q.chargesTotal).toBe(280)
+  })
+  it('an inactive charge is ignored', () => {
+    const s = base(); s.charges = [{ id: 'x', name: 'X', type: 'fixed', value: 500, mode: 'added', active: false }]
+    const q = new PricingService(s).quote(sel2); expect(q.ok && q.total).toBe(3600)
+  })
+  it('no charges configured means the old totals', () => {
+    const q = new PricingService(base()).quote(sel2); expect(q.ok && [q.charges.length, q.total]).toEqual([0, 3600])
+  })
+})

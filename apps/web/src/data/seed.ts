@@ -35,6 +35,11 @@ export const seedSettings = (): Settings => ({
     { id: 'early', name: '10% off Nov to Mar', type: 'percent', value: 10, start: '2026-11-01', end: '2027-03-31', active: true },
     { id: 'fb200', name: 'Facebook fan ₱200 off', code: 'FBFAN', type: 'fixed', value: 200, start: '2026-11-01', end: '2027-06-30', minNights: 2, active: true },
   ],
+  // Sample charges. The super admin edits this list. VAT is already inside the rates, so totals are unchanged.
+  charges: [
+    { id: 'vat', name: 'VAT', type: 'percent', value: 12, mode: 'included' },
+    { id: 'service', name: 'Service charge', type: 'percent', value: 10, mode: 'added', active: false },
+  ],
 })
 
 const IMG = (id: string) => `https://images.unsplash.com/${id}?auto=format&fit=crop&w=1100&q=85`

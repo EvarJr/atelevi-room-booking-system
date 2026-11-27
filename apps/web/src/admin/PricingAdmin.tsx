@@ -7,7 +7,7 @@ import type { QuoteRequest, RoomSelection, Settings } from '@atelevi/domain/type
 import { Button, Modal, Notice, Switch, peso, toast } from '../ui'
 import { Card, Confirm, Field } from './kit'
 
-const TABS = ['Rate cards', 'Extra persons', 'Kids', 'Seasons', 'Promos', 'Minimum stay', 'Versions', 'Test a price'] as const
+const TABS = ['Rate cards', 'Extra persons', 'Kids', 'Seasons', 'Promos', 'Minimum stay', 'Charges', 'Versions', 'Test a price'] as const
 type Tab = (typeof TABS)[number]
 
 export function reasonText(reason: string, detail?: string | number) {
@@ -39,11 +39,13 @@ export function diffSettings(a: Settings, b: Settings, roomName: (id: string) =>
   if (j(a.seasons) !== j(b.seasons)) out.push('Seasons changed')
   if (j(a.promos) !== j(b.promos)) out.push('Promos changed')
   if (j(a.stayRules) !== j(b.stayRules)) out.push('Minimum stay rules changed')
+  if (j(a.charges ?? []) !== j(b.charges ?? [])) out.push('Taxes and charges changed')
   return out
 }
 
 function validate(d: Settings, roomName: (id: string) => string): string[] {
   const e: string[] = []
+  for (const c of d.charges ?? []) { if (!c.name.trim()) e.push('A charge needs a name.'); if (!(c.value >= 0) || (c.type === 'fixed' && !Number.isInteger(c.value))) e.push(`${c.name || 'A charge'}: the amount must be zero or more${c.type === 'fixed' ? ', in whole pesos' : ''}.`) }
   for (const r of d.rooms) {
     for (let n = 1; n <= r.capacity; n++) { const v = r.rates[n]; if (!Number.isInteger(v) || v <= 0) e.push(`${roomName(r.id)}: the price for ${n} guest${n > 1 ? 's' : ''} must be a whole number above 0.`) }
     if (!Number.isInteger(r.extraFee) || r.extraFee < 0) e.push(`${roomName(r.id)}: the extra person fee must be a whole number.`)
@@ -166,6 +168,26 @@ export function PricingAdmin() {
         </Card>
       )}
 
+      {tab === 'Charges' && (
+        <Card title="Taxes, service charge and fees" sub="Each charge is either already inside your room rates (shown to guests as included) or added on top. Percent charges use the price after any promo." action={<Button variant="secondary" onClick={() => editDraft((x) => { (x.charges ??= []).push({ id: 'c' + Date.now(), name: 'New charge', type: 'percent', value: 10, mode: 'added', active: false }) })}><Plus size={16} /> Add charge</Button>}>
+          <div className="cards-col">
+            {(d.charges ?? []).length === 0 && <p className="muted-note">No charges. The guest sees only the room price.</p>}
+            {(d.charges ?? []).map((c, i) => (
+              <div className="edit-card" key={c.id}>
+                <div className="edit-grid">
+                  <Field label="Name"><input value={c.name} onChange={(e) => editDraft((x) => { x.charges![i].name = e.target.value })} /></Field>
+                  <Field label="Type"><select value={c.type} onChange={(e) => editDraft((x) => { x.charges![i].type = e.target.value as 'percent' })}><option value="percent">Percent</option><option value="fixed">Peso amount</option></select></Field>
+                  <Field label={c.type === 'percent' ? 'Percent' : 'Amount (₱)'}><input type="number" min={0} value={c.value} onChange={(e) => editDraft((x) => { x.charges![i].value = Number(e.target.value) })} /></Field>
+                  {c.type === 'fixed' && <Field label="Charged"><select value={c.per ?? 'stay'} onChange={(e) => editDraft((x) => { x.charges![i].per = e.target.value as 'stay' })}><option value="stay">Once per stay</option><option value="night">Per night</option><option value="person">Per person per night</option></select></Field>}
+                  <Field label="In the price?" hint={c.mode === 'included' ? 'Already inside the room rates' : 'Added on top of the room price'}><select value={c.mode} onChange={(e) => editDraft((x) => { x.charges![i].mode = e.target.value as 'added' })}><option value="added">Added on top</option><option value="included">Included in the rates</option></select></Field>
+                  <div className="edit-actions"><Switch checked={c.active !== false} onChange={(v) => editDraft((x) => { x.charges![i].active = v })} label={c.active !== false ? 'On' : 'Off'} /><button className="icon-button" aria-label={`Remove ${c.name}`} onClick={() => editDraft((x) => { x.charges!.splice(i, 1) })}><Trash2 size={17} /></button></div>
+                </div>
+              </div>
+            ))}
+          </div>
+        </Card>
+      )}
+
       {tab === 'Minimum stay' && (
         <Card title="Minimum stay" sub="If several rules apply, the longest one is used." action={<Button variant="secondary" onClick={() => editDraft((x) => { x.stayRules.push({ scope: 'all', nights: 2 }) })}><Plus size={16} /> Add rule</Button>}>
           <div className="grid-table stay"><div className="gt-head"><span>Applies to</span><span>Check-in from</span><span>Check-in until</span><span>Nights</span><span /></div>
@@ -232,6 +254,7 @@ function QuotePreview({ roomId, draft }: { roomId: string; draft: Settings }) {
       <div><span>Guests see now</span><strong>{now.ok ? peso(now.total) : '—'}</strong></div>
       <div><span>After you publish</span><strong>{next.ok ? peso(next.total) : '—'}</strong></div>
       {next.ok && next.promoName && <div><span>{next.promoName}</span><strong>−{peso(next.discount)}</strong></div>}
+      {next.ok && next.charges.filter((c) => c.mode === 'added').map((c) => <div key={c.id}><span>{c.name}</span><strong>+{peso(c.amount)}</strong></div>)}
       {!next.ok && <Notice tone="warning" title="No quote for these dates">{reasonText(next.reason, next.detail)}</Notice>}
       {now.ok && next.ok && now.total !== next.total && <Notice tone="info" title={`${next.total > now.total ? '+' : '−'}${peso(Math.abs(next.total - now.total))} for this stay`}>Check the numbers, then publish.</Notice>}
     </aside>
@@ -271,6 +294,7 @@ function TestPrice({ draft, published, roomName }: { draft: Settings; published:
           <>
             {rows.map((r) => { const mine = d.lines.filter((l) => l.roomId === r.roomId); const nights = mine.filter((l) => l.kind === 'room'); return <div key={r.roomId}><span>{roomName(r.roomId)}<small className="sub">{nights.length} night{nights.length > 1 ? 's' : ''}{nights.some((l) => l.seasonName) ? `, ${[...new Set(nights.map((l) => l.seasonName).filter(Boolean))].join(', ')}` : ''}</small></span><strong>{peso(mine.reduce((a, l) => a + l.amount, 0))}</strong></div> })}
             {d.discount > 0 && <div><span>{d.promoName}</span><strong>−{peso(d.discount)}</strong></div>}
+            {d.charges.map((c) => <div key={c.id}><span>{c.name}{c.mode === 'included' && <small className="sub">included in the price</small>}</span><strong>{c.mode === 'added' ? '+' : ''}{peso(c.amount)}</strong></div>)}
             <div className="total-line"><span>Total (draft)</span><strong>{peso(d.total)}</strong></div>
             {p.ok && <div><span>Live prices today</span><strong>{peso(p.total)}</strong></div>}
           </>

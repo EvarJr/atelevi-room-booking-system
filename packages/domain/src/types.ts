@@ -6,6 +6,11 @@ export interface KidRule { from: number; to: number; type: 'free' | 'fixed' | 'p
 export interface StayRule { scope: 'all' | string; from?: string; to?: string; nights: number }
 export interface Promo { id: string; name: string; code?: string; type: 'percent' | 'fixed'; value: number; start: string; end: string; rooms?: string[]; minNights?: number; active?: boolean }
 
+// A tax, service charge or fee. 'added' charges go on top of the room price; 'included' ones are already in it
+// and are only shown. Percent charges apply to the price after any promo. Fixed charges are charged per stay,
+// per night (once per night of the stay) or per person (each guest, extra persons included, per night).
+export interface Charge { id: string; name: string; type: 'percent' | 'fixed'; value: number; per?: 'stay' | 'night' | 'person'; mode: 'added' | 'included'; active?: boolean }
+
 export interface Settings {
   version: number
   rooms: PriceRoom[]
@@ -13,6 +18,7 @@ export interface Settings {
   kidRules: KidRule[]
   stayRules: StayRule[]
   promos: Promo[]
+  charges?: Charge[]
 }
 
 export interface RoomSelection { roomId: string; adults: number; extra?: number; kids?: number[] }
@@ -20,9 +26,12 @@ export interface QuoteRequest { checkIn: string; checkOut: string; rooms: RoomSe
 
 export interface QuoteLine { roomId: string; date: string; kind: 'room' | 'kid'; amount: number; adults?: number; extra?: number; seasonName?: string }
 export type QuoteFail = { ok: false; reason: string; detail?: string | number; settingsVersion: number }
+export interface QuoteCharge { id: string; name: string; mode: 'added' | 'included'; amount: number }
 export type QuoteOk = {
   ok: true; nights: number; lines: QuoteLine[]; subtotal: number
-  promo: string | null; promoName: string | null; discount: number; total: number; settingsVersion: number
+  promo: string | null; promoName: string | null; discount: number
+  charges: QuoteCharge[]; chargesTotal: number  // chargesTotal counts added charges only
+  total: number; settingsVersion: number
 }
 export type Quote = QuoteOk | QuoteFail
 

@@ -87,7 +87,7 @@ function Detail({ code, onClose }: { code: string; onClose: () => void }) {
         </section>
         <section><h3>Guest’s request</h3><p>{i.request || 'No request typed.'}</p></section>
         <section><h3>Quoted total</h3><strong className="drawer-price">{peso(i.quote.total)}</strong>
-          <small>{i.quote.discount > 0 ? `Includes ${i.quote.promoName} (−${peso(i.quote.discount)}). ` : ''}Quoted on price version {i.priceVersion}.</small>
+          <small>{i.quote.discount > 0 ? `Includes ${i.quote.promoName} (−${peso(i.quote.discount)}). ` : ''}{i.quote.charges?.filter((c) => c.mode === 'added').map((c) => `${c.name} +${peso(c.amount)}. `).join('')}Quoted on price version {i.priceVersion}.</small>
           {changed && <p className="muted-note">Current prices are version {st.published.version}. This quote keeps the version the guest saw.</p>}
         </section>
         <section><h3>Update status</h3>

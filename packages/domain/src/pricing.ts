@@ -2,7 +2,7 @@
 // Money rules (found by simulation): whole pesos only; percentages are whole hundredths of a percent
 // (basis points); every product is divided once and rounded half up, in integers, so lines always add up.
 import { fromDay, toDay } from './dates'
-import type { Promo, Quote, QuoteLine, QuoteRequest, Season, Settings } from './types'
+import type { Promo, Quote, QuoteCharge, QuoteLine, QuoteRequest, Season, Settings } from './types'
 
 const bps = (percent: number) => Math.round(percent * 100)
 const divRound = (n: number, d: number) => Math.floor((n + d / 2) / d)
@@ -78,7 +78,24 @@ export class PricingService {
       if (!best || amount > best.amount || (amount === best.amount && p.id < best.id)) best = { id: p.id, name: p.name, amount }
     }
     const discount = best ? best.amount : 0
-    return { ok: true, nights, lines, subtotal, promo: best ? best.id : null, promoName: best ? best.name : null, discount, total: subtotal - discount, settingsVersion: s.version }
+
+    // charges: percent ones use the price after the promo, and never compound on each other
+    const base = subtotal - discount
+    const people = sel.rooms.reduce((a, r) => a + r.adults + (r.extra || 0), 0)
+    const charges: QuoteCharge[] = []
+    for (const c of s.charges || []) {
+      if (c.active === false) continue
+      let amount: number
+      if (c.type === 'percent') {
+        amount = c.mode === 'added' ? divRound(base * bps(c.value), 10000) : base - divRound(base * 10000, 10000 + bps(c.value))
+      } else {
+        const per = c.per || 'stay'
+        amount = c.value * (per === 'night' ? nights : per === 'person' ? people * nights : 1)
+      }
+      charges.push({ id: c.id, name: c.name, mode: c.mode, amount })
+    }
+    const chargesTotal = charges.filter((c) => c.mode === 'added').reduce((a, c) => a + c.amount, 0)
+    return { ok: true, nights, lines, subtotal, promo: best ? best.id : null, promoName: best ? best.name : null, discount, charges, chargesTotal, total: base + chargesTotal, settingsVersion: s.version }
   }
 
   seasonFor(date: string): Season | null {

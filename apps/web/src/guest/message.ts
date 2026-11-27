@@ -23,6 +23,7 @@ export function buildMessage(q: Inquiry, rooms: RoomInfo[], hotelName: string): 
     'Rooms:',
     ...lines,
     `Guests: ${guests}`,
+    ...q.quote.charges.filter((c) => c.mode === 'added').map((c) => `${c.name}: +${peso(c.amount)}`),
     `Total: ${peso(q.quote.total)}${q.quote.promoName ? ` (includes ${q.quote.promoName})` : ''}`,
     ...(q.request ? ['', `Request: ${q.request}`] : []),
     '',
