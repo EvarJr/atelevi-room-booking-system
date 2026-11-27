@@ -1,0 +1,78 @@
+import { useMemo, useState } from 'react'
+import { ChevronLeft, ChevronRight, X } from 'lucide-react'
+import { app, availability, visibleRooms } from '../state'
+import { addDays, fmtMonth, fmtRange, fromDay, nightsBetween, todayIso, toDay } from '@atelevi/domain/dates'
+import { Button } from '../ui'
+
+const WEEK = ['Su', 'Mo', 'Tu', 'We', 'Th', 'Fr', 'Sa']
+const monthStart = (iso: string) => iso.slice(0, 7) + '-01'
+const nextMonth = (iso: string, n: number) => { const d = new Date(iso + 'T00:00:00Z'); d.setUTCMonth(d.getUTCMonth() + n, 1); return d.toISOString().slice(0, 10) }
+
+export function DatePicker({ checkIn, checkOut, onApply, onClose }: { checkIn: string; checkOut: string; onApply: (a: string, b: string) => void; onClose: () => void }) {
+  const st = app.use()
+  const today = todayIso()
+  const [a, setA] = useState(checkIn), [b, setB] = useState(checkOut)
+  const [view, setView] = useState(monthStart(checkIn >= today ? checkIn : today))
+  const rooms = visibleRooms(st)
+  const av = useMemo(() => availability(st), [st])
+
+  // how many rooms are taken on a given night (from the sheet plus rooms staff marked Booked)
+  const takenCount = (iso: string) => rooms.filter((r) => av.isBookedOn(r.id, toDay(iso))).length
+
+  const click = (iso: string) => {
+    if (!a || (a && b)) { setA(iso); setB(''); return }
+    if (iso > a) setB(iso); else { setA(iso); setB('') }
+  }
+
+  const minAll = st.published.stayRules.filter((r) => r.scope === 'all' && (!r.from || a >= r.from) && (!r.to || a <= r.to)).reduce((m, r) => Math.max(m, r.nights), 0)
+  const nights = a && b ? nightsBetween(a, b) : 0
+  const short = nights > 0 && nights < minAll
+
+  const month = (first: string) => {
+    const lead = new Date(first + 'T00:00:00Z').getUTCDay()
+    const count = new Date(Date.UTC(+first.slice(0, 4), +first.slice(5, 7), 0)).getUTCDate()
+    return (
+      <div className="dp-month" key={first}>
+        <strong className="dp-title">{fmtMonth(first)}</strong>
+        <div className="calendar-week">{WEEK.map((d) => <span key={d}>{d}</span>)}</div>
+        <div className="calendar-grid">
+          {Array.from({ length: lead }, (_, i) => <i key={'x' + i} />)}
+          {Array.from({ length: count }, (_, i) => {
+            const iso = fromDay(toDay(first) + i), n = takenCount(iso)
+            const past = iso < today
+            const full = rooms.length > 0 && n === rooms.length
+            const cls = [
+              iso === a || iso === b ? 'selected' : '',
+              a && b && iso > a && iso < b ? 'range' : '',
+              full ? 'booked' : n > 0 ? 'partial' : '',
+              iso === today ? 'today' : '',
+            ].join(' ')
+            // a fully booked night cannot start a stay, but its morning can still be a check-out
+            const blocked = past || (full && (!a || !!b || iso <= a))
+            return <button key={iso} type="button" className={cls} disabled={blocked} onClick={() => click(iso)} aria-label={`${iso}${full ? ', fully booked' : n ? ', some rooms booked' : ''}`} aria-pressed={iso === a || iso === b}>{i + 1}</button>
+          })}
+        </div>
+      </div>
+    )
+  }
+
+  return (
+    <div className="calendar-popover popover" role="dialog" aria-label="Choose your dates">
+      <div className="popover__head">
+        <div><span className="eyebrow">Choose your stay</span><strong>{!a ? 'Pick your check-in day' : !b ? 'Now pick your check-out day' : fmtRange(a, b)}</strong></div>
+        <button className="icon-button" aria-label="Close" onClick={onClose}><X size={19} /></button>
+      </div>
+      <div className="dp-nav">
+        <button type="button" className="icon-button" aria-label="Previous month" disabled={view <= monthStart(today)} onClick={() => setView(nextMonth(view, -1))}><ChevronLeft /></button>
+        <button type="button" className="icon-button" aria-label="Next month" disabled={view >= monthStart(addDays(today, 540))} onClick={() => setView(nextMonth(view, 1))}><ChevronRight /></button>
+      </div>
+      <div className="dp-months">{month(view)}<div className="dp-second">{month(nextMonth(view, 1))}</div></div>
+      <div className="legend"><span><i className="legend-partial" /> Some rooms booked</span><span><i className="legend-booked" /> All rooms booked</span><span><i className="legend-selected" /> Your stay</span></div>
+      {short && <p className="dp-warn">These dates need at least {minAll} nights.</p>}
+      <div className="calendar-foot">
+        <strong>{nights ? `${fmtRange(a, b)} · ${nights} night${nights > 1 ? 's' : ''}` : 'No dates yet'}</strong>
+        <div><Button variant="ghost" onClick={() => { setA(''); setB('') }}>Clear</Button><Button disabled={!a || !b || short} onClick={() => onApply(a, b)}>Apply dates</Button></div>
+      </div>
+    </div>
+  )
+}

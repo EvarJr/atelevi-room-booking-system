@@ -1,0 +1,128 @@
+import { useState } from 'react'
+import { ArrowLeft, ArrowRight, Check, Clock3, MessageCircle, ShieldCheck, Sparkles } from 'lucide-react'
+import { app, checkSelection, nightsOf, patchSearch, pricing, search, sendInquiry, type Check as CheckResult } from '../state'
+import { fmtRange, fmtWeekday } from '@atelevi/domain/dates'
+import type { QuoteOk } from '@atelevi/domain/types'
+import { Button, Modal, Notice, Photo, go, peso } from '../ui'
+import { guestsText } from './SearchPanel'
+
+/** Group the engine's night-by-night lines into one readable line per room. */
+function groupRoom(q: QuoteOk, roomId: string) {
+  const mine = q.lines.filter((l) => l.roomId === roomId)
+  const nightly = mine.filter((l) => l.kind === 'room')
+  const segs: { amount: number; n: number; season?: string }[] = []
+  for (const l of nightly) {
+    const last = segs[segs.length - 1]
+    if (last && last.amount === l.amount && last.season === l.seasonName) last.n++
+    else segs.push({ amount: l.amount, n: 1, season: l.seasonName })
+  }
+  return { roomTotal: nightly.reduce((a, l) => a + l.amount, 0), kidTotal: mine.filter((l) => l.kind === 'kid').reduce((a, l) => a + l.amount, 0), segs, extra: nightly[0]?.extra ?? 0, adults: nightly[0]?.adults ?? 0 }
+}
+
+export function ReviewPage() {
+  const st = app.use(), s = search.use()
+  const check = checkSelection(st, s)
+  const nights = nightsOf(s)
+  const [codeMsg, setCodeMsg] = useState<{ tone: 'success' | 'danger' | 'info'; text: string } | null>(null)
+  const [modal, setModal] = useState<null | { kind: 'price' | 'room'; was?: number; now?: number }>(null)
+  const roomName = (id: string) => st.rooms.find((r) => r.id === id)?.name ?? id
+
+  if (!check.ok) {
+    const why = check.reason === 'min-stay' ? 'Your dates are shorter than the minimum stay for these rooms.' : check.reason === 'guest-mismatch' ? 'The guests per room do not add up to your group yet.' : check.reason === 'room-unavailable' ? 'One of your rooms is no longer free for these dates.' : 'You have not picked any rooms yet.'
+    return (
+      <main className="review-page"><div className="container narrow">
+        <div className="empty-state"><Clock3 /><h2>Almost there</h2><p>{why}</p><Button onClick={() => go('/results')}><ArrowLeft size={18} /> Back to rooms</Button></div>
+      </div></main>
+    )
+  }
+  const q = check.quote
+  const seasonDays = [...new Set(q.lines.filter((l) => l.seasonName).map((l) => l.seasonName))]
+  const seasons = st.published.seasons.filter((x) => seasonDays.includes(x.name))
+
+  const applyCode = () => {
+    const code = s.promo.trim()
+    if (!code) { setCodeMsg(null); return }
+    const r = pricing(st).explainCode(code, s.checkIn, nights)
+    if (!r.ok) { setCodeMsg({ tone: 'danger', text: r.reason! }); return }
+    const next = checkSelection(app.get(), { ...search.get(), promo: code })
+    if (next.ok && next.quote.promo === r.promo!.id) setCodeMsg({ tone: 'success', text: `Code applied: ${r.promo!.name}.` })
+    else setCodeMsg({ tone: 'info', text: `Your code is valid, but “${next.ok ? next.quote.promoName : 'our offer'}” saves more. We always apply the single best offer.` })
+  }
+
+  const send = (shown: number) => {
+    const r = sendInquiry(shown)
+    if (r.ok) { go('/sent'); return }
+    if (r.reason === 'price-changed') setModal({ kind: 'price', was: r.shown, now: r.quote?.total })
+    else setModal({ kind: 'room' })
+  }
+
+  return (
+    <main className="review-page">
+      <div className="container narrow">
+        <button className="back-link" onClick={() => go('/results')}><ArrowLeft /> Back to rooms</button>
+        <div className="stepper"><span className="done"><Check /> Dates and guests</span><i /><span className="done"><Check /> Rooms</span><i /><span className="active"><b>3</b> Review and send</span></div>
+        <div className="review-heading"><span className="eyebrow">One last look</span><h1>Everything ready?</h1><p>Review your stay before we prepare your Messenger inquiry.</p></div>
+        <div className="review-layout">
+          <div>
+            <section className="panel">
+              <div className="panel-head"><h2>Your stay</h2><button onClick={() => go('/results')}>Edit</button></div>
+              <div className="stay-dates">
+                <div><small>Check-in</small><strong>{fmtWeekday(s.checkIn)}</strong><span>After 2:00 PM</span></div><ArrowRight />
+                <div><small>Check-out</small><strong>{fmtWeekday(s.checkOut)}</strong><span>Before 11:00 AM</span></div>
+              </div>
+              <p className="stay-sub">{nights} night{nights > 1 ? 's' : ''} · {guestsText(s.adults, s.kids)}</p>
+              {check.selection.map((r) => {
+                const info = st.rooms.find((x) => x.id === r.roomId)!
+                const parts = [`${r.adults} adult${r.adults > 1 ? 's' : ''}`]
+                if (r.extra) parts.push(`${r.extra} extra person${r.extra > 1 ? 's' : ''}`)
+                if (r.kids?.length) parts.push(`${r.kids.length} kid${r.kids.length > 1 ? 's' : ''} (age ${r.kids.join(', ')})`)
+                return <div className="chosen-room" key={r.roomId}><Photo src={info.photos[0]} alt="" /><div><strong>{info.name}</strong><span>{parts.join(', ')}</span><small>{info.floorNote}</small></div></div>
+              })}
+            </section>
+            <section className="panel">
+              <h2>Anything we should know?</h2>
+              <label className="input-label">First name (optional)<input value={s.firstName} onChange={(e) => patchSearch({ firstName: e.target.value.slice(0, 40) })} placeholder="How should staff address you?" autoComplete="given-name" /></label>
+              <label className="input-label">Special requests (optional)<textarea value={s.note} onChange={(e) => patchSearch({ note: e.target.value.slice(0, 300) })} placeholder="Arrival time, room preferences, or anything else. This goes into your Messenger message." /><small>{s.note.length}/300</small></label>
+              <div className="promo-box">
+                <label className="input-label">Promo code<span className="promo-row"><input value={s.promo} onChange={(e) => { patchSearch({ promo: e.target.value.toUpperCase() }); setCodeMsg(null) }} placeholder="Try FBFAN" /><Button variant="secondary" onClick={applyCode}>Apply</Button></span></label>
+                {codeMsg && <Notice tone={codeMsg.tone} title={codeMsg.text} />}
+              </div>
+            </section>
+          </div>
+
+          <aside className="price-panel panel">
+            <span className="eyebrow">Price breakdown</span><h2>Your total</h2>
+            {check.selection.map((r) => {
+              const g = groupRoom(q, r.roomId)
+              return (
+                <div key={r.roomId}>
+                  <div className="price-line"><span>{roomName(r.roomId)}<small>{g.segs.map((x) => `${peso(x.amount)} × ${x.n} night${x.n > 1 ? 's' : ''}${x.season ? ` (${x.season})` : ''}`).join(', ')}</small>{g.extra > 0 && <small>Includes {g.extra} extra person{g.extra > 1 ? 's' : ''}</small>}</span><strong>{peso(g.roomTotal)}</strong></div>
+                  {r.kids && r.kids.length > 0 && <div className="price-line"><span>Kids in {roomName(r.roomId)}<small>Age {r.kids.join(', ')}{g.kidTotal === 0 ? ': stay free' : ''}</small></span><strong>{g.kidTotal ? peso(g.kidTotal) : 'Free'}</strong></div>}
+                </div>
+              )
+            })}
+            {q.discount > 0 && <div className="price-line discount"><span>{q.promoName}<small>Best single offer applied</small></span><strong>−{peso(q.discount)}</strong></div>}
+            <div className="total-line"><span>Total</span><strong>{peso(q.total)}</strong></div>
+            {seasons.map((x) => <p className="season-note" key={x.id}><Sparkles size={14} /> {x.name} (+{x.percent}%) applies to {fmtRange(x.start, x.end)}.</p>)}
+            <p className="price-note"><ShieldCheck /> This is the real price from our current rates. Staff confirm it when they reply.</p>
+            <Button onClick={() => send(q.total)}><MessageCircle size={19} /> Send inquiry on Messenger</Button>
+            <small className="center-note">Nothing is charged. Your message will be ready to send.</small>
+          </aside>
+        </div>
+      </div>
+      {modal?.kind === 'price' && (
+        <Modal title="Prices updated" onClose={() => setModal(null)}>
+          <p>Our rates changed while you were on this page. Your new total is <strong>{peso(modal.now ?? 0)}</strong>, it was {peso(modal.was ?? 0)}.</p>
+          <div className="modal__foot"><Button variant="ghost" onClick={() => setModal(null)}>Review changes</Button><Button onClick={() => { setModal(null); send(modal.now ?? 0) }}>Continue with new total</Button></div>
+        </Modal>
+      )}
+      {modal?.kind === 'room' && (
+        <Modal title="Sorry, that room was just taken" onClose={() => setModal(null)}>
+          <p>Another guest has just taken one of your rooms for these dates. You can pick another room or other dates.</p>
+          <div className="modal__foot"><Button onClick={() => { setModal(null); go('/results') }}>See available rooms</Button></div>
+        </Modal>
+      )}
+    </main>
+  )
+}
+export type { CheckResult }

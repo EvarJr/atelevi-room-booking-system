@@ -1,0 +1,223 @@
+import { createStore } from './lib/store'
+import { seedAdmins, seedAudit, seedBooked, seedInquiries, seedRooms, seedSettings, seedVersions } from './data/seed'
+import { addDays, nightsBetween, todayIso, toDay } from '@atelevi/domain/dates'
+import { AvailabilityService, overlaps } from '@atelevi/domain/availability'
+import { PricingService } from '@atelevi/domain/pricing'
+import type { Admin, AuditEntry, BookedMap, Inquiry, InquiryStatus, PriceVersion, Quote, QuoteOk, RoomInfo, RoomSelection, Settings } from '@atelevi/domain/types'
+
+export interface Hotel { name: string; tagline: string; messengerPage: string; bannerOn: boolean; bannerText: string; address: string; blocks: Record<string, boolean> }
+export interface Session { role: 'admin' | 'super'; name: string; username: string }
+export interface AppState {
+  hotel: Hotel
+  rooms: RoomInfo[]
+  published: Settings
+  draft: Settings
+  versions: PriceVersion[]
+  sheetBooked: BookedMap
+  inquiries: Inquiry[]
+  admins: Admin[]
+  audit: AuditEntry[]
+  maintenance: { on: boolean; message: string; eta: string }
+  session: Session | null
+  counters: { visits: number; sent: number }
+  lastSync: number
+  readNotes: string[]
+}
+
+const fresh = (): AppState => {
+  const s = seedSettings()
+  return {
+    hotel: { name: 'Boracay Rooms', tagline: 'Comfortable rooms, honest prices, and friendly local help, a short walk from White Beach.', messengerPage: 'YOUR.FACEBOOK.PAGE', bannerOn: true, bannerText: 'Save 10% on stays from November to March', address: 'Station 2, Boracay Island, Malay, Aklan', blocks: { story: true, amenities: true, location: true, dining: true, activities: true, tips: true, rules: true } },
+    rooms: seedRooms(),
+    published: s,
+    draft: JSON.parse(JSON.stringify(s)),
+    versions: seedVersions(s),
+    sheetBooked: seedBooked(),
+    inquiries: seedInquiries(s),
+    admins: seedAdmins(),
+    audit: seedAudit(),
+    maintenance: { on: false, message: 'We are making improvements. Please check back soon, or message us on Messenger.', eta: '' },
+    session: null,
+    counters: { visits: 1284, sent: 86 },
+    lastSync: Date.now() - 9 * 60000,
+    readNotes: [],
+  }
+}
+
+export const app = createStore<AppState>(fresh(), { key: 'atelevi-demo-v1' })
+export const resetDemo = () => { app.set(fresh()); search.set(freshSearch()) }
+
+// ---------- guest search / selection (kept for the browser session) ----------
+export interface Search {
+  checkIn: string; checkOut: string; adults: number; kids: number[]; promo: string
+  selected: string[]; split: Record<string, { adults: number; extra: number }>
+  note: string; firstName: string; lastCode: string | null
+}
+const freshSearch = (): Search => ({ checkIn: '2026-12-18', checkOut: '2026-12-21', adults: 3, kids: [8], promo: '', selected: [], split: {}, note: '', firstName: '', lastCode: null })
+export const search = createStore<Search>(freshSearch(), {
+  key: 'atelevi-search-v1', storage: 'session',
+  revive: (saved, base) => (saved.checkIn < todayIso() ? base : { ...base, ...saved }),
+})
+export const patchSearch = (p: Partial<Search>) => search.set((s) => ({ ...s, ...p }))
+
+// ---------- derived ----------
+const idsOf = (rooms: { id: string }[]) => rooms.map((r) => r.id)
+
+/** What the staff sheet shows as booked, plus every inquiry staff marked Booked (the sheet sync mirrors it back). */
+export function bookedMap(st: AppState): BookedMap {
+  const out: BookedMap = {}
+  for (const [id, list] of Object.entries(st.sheetBooked)) out[id] = list.map((r) => [...r] as [number, number])
+  for (const q of st.inquiries) {
+    if (q.status !== 'Booked') continue
+    for (const r of q.rooms) (out[r.roomId] ||= []).push([toDay(q.checkIn), toDay(q.checkOut)])
+  }
+  return out
+}
+export const availability = (st: AppState) => new AvailabilityService(st.published.rooms, bookedMap(st))
+export const pricing = (st: AppState) => new PricingService(st.published)
+export const visibleRooms = (st: AppState) => st.rooms.filter((r) => r.visible)
+
+/** Split chosen rooms into per-room guests. Kids stay with the room that has the most adults. */
+export function buildSelection(st: AppState, s: Search): RoomSelection[] {
+  const sel = s.selected.filter((id) => s.split[id])
+  const biggest = sel.slice().sort((a, b) => s.split[b].adults - s.split[a].adults)[0]
+  return sel.map((id) => ({ roomId: id, adults: s.split[id].adults, extra: s.split[id].extra, kids: id === biggest ? s.kids : [] }))
+}
+
+export type Check = { ok: true; quote: QuoteOk; selection: RoomSelection[] } | { ok: false; reason: string; quote?: Quote }
+export function checkSelection(st: AppState, s: Search): Check {
+  const selection = buildSelection(st, s)
+  if (selection.length === 0) return { ok: false, reason: 'no-rooms' }
+  const placed = selection.reduce((n, r) => n + r.adults + (r.extra || 0), 0)
+  if (placed !== s.adults) return { ok: false, reason: 'guest-mismatch' }
+  const av = availability(st)
+  for (const r of selection) {
+    if (av.roomStatus(r.roomId, toDay(s.checkIn), toDay(s.checkOut)).status !== 'available') return { ok: false, reason: 'room-unavailable' }
+  }
+  const quote = pricing(st).quote({ checkIn: s.checkIn, checkOut: s.checkOut, rooms: selection, promoCode: s.promo || undefined })
+  if (!quote.ok) return { ok: false, reason: quote.reason, quote }
+  return { ok: true, quote, selection }
+}
+
+export const toggleRoom = (roomId: string) => {
+  const st = app.get(), s = search.get()
+  const selected = s.selected.includes(roomId) ? s.selected.filter((x) => x !== roomId) : [...s.selected, roomId]
+  patchSearch({ selected, split: suggestSplit(st, s.adults, selected) })
+}
+export function suggestSplit(st: AppState, adults: number, selected: string[]): Search['split'] {
+  const r = availability(st).suggestPlacement(adults, selected)
+  if (r.ok) return Object.fromEntries(r.split.map((x) => [x.roomId, { adults: x.adults, extra: x.extra }]))
+  // not enough room: fill as far as possible so the guest can see what is missing
+  const rooms = st.published.rooms
+  let left = adults
+  const out: Search['split'] = {}
+  for (const id of selected) { const room = rooms.find((x) => x.id === id)!; const a = Math.max(1, Math.min(room.capacity, left)); out[id] = { adults: a, extra: 0 }; left -= a }
+  for (const id of selected) { const room = rooms.find((x) => x.id === id)!; const e = Math.max(0, Math.min(room.maxExtra, left)); out[id].extra = e; left -= e }
+  return out
+}
+
+export const nightsOf = (s: Pick<Search, 'checkIn' | 'checkOut'>) => nightsBetween(s.checkIn, s.checkOut)
+
+// ---------- audit ----------
+const nextAuditId = (st: AppState) => Math.max(0, ...st.audit.map((a) => a.id)) + 1
+const actorOf = (st: AppState) => ({ actor: st.session?.username ?? 'guest', role: st.session ? (st.session.role === 'super' ? 'Super admin' : 'Admin') : 'Guest' })
+export function log(action: string, target: string, before?: string, after?: string) {
+  app.set((st) => ({ ...st, audit: [{ id: nextAuditId(st), at: Date.now(), ...actorOf(st), action, target, before, after }, ...st.audit] }))
+}
+
+// ---------- session ----------
+export function signIn(role: 'admin' | 'super', username: string) {
+  const st = app.get()
+  const person = st.admins.find((a) => a.username === username.trim().toLowerCase() && a.active)
+  const name = person?.name ?? (role === 'super' ? 'Mara Santos' : 'Joy Dela Cruz')
+  app.set((s) => ({ ...s, session: { role, name, username: person?.username ?? (role === 'super' ? 'mara' : 'joy') } }))
+  log('Sign in', role === 'super' ? 'Super admin site' : 'Admin site')
+}
+export const signOut = () => { log('Sign out', 'Dashboard'); app.set((s) => ({ ...s, session: null })) }
+
+// ---------- inquiries ----------
+const CODE_CHARS = 'ABCDEFGHJKMNPQRSTUVWXYZ23456789'
+function newCode(st: AppState): string {
+  for (;;) {
+    const c = 'BQ-' + Array.from({ length: 4 }, () => CODE_CHARS[Math.floor(Math.random() * CODE_CHARS.length)]).join('')
+    if (!st.inquiries.some((q) => q.code === c)) return c
+  }
+}
+
+export type SendResult = { ok: true; inquiry: Inquiry } | { ok: false; reason: 'price-changed' | 'room-unavailable' | 'invalid'; quote?: QuoteOk; shown?: number }
+/** The "server" side of Send: re-check availability and price with the settings that are live right now. */
+export function sendInquiry(shownTotal: number): SendResult {
+  const st = app.get(), s = search.get()
+  const c = checkSelection(st, s)
+  if (!c.ok) return { ok: false, reason: c.reason === 'room-unavailable' ? 'room-unavailable' : 'invalid' }
+  if (c.quote.total !== shownTotal) return { ok: false, reason: 'price-changed', quote: c.quote, shown: shownTotal }
+  const code = newCode(st)
+  const now = Date.now()
+  const inquiry: Inquiry = {
+    code, createdAt: now, checkIn: s.checkIn, checkOut: s.checkOut, rooms: c.selection, adults: s.adults, kids: s.kids,
+    promoCode: s.promo || undefined, quote: c.quote, priceVersion: c.quote.settingsVersion, status: 'New',
+    request: s.note.trim(), firstName: s.firstName.trim(), internalNote: '', history: [{ at: now, by: 'Guest', text: 'Inquiry sent from the booking page' }],
+  }
+  app.set((x) => ({ ...x, inquiries: [inquiry, ...x.inquiries], counters: { ...x.counters, sent: x.counters.sent + 1 } }))
+  patchSearch({ lastCode: code })
+  return { ok: true, inquiry }
+}
+
+export function setStatus(code: string, status: InquiryStatus, note: string) {
+  const st = app.get()
+  const q = st.inquiries.find((x) => x.code === code)
+  if (!q || q.status === status) return
+  const by = st.session?.name ?? 'Staff'
+  app.set((x) => ({ ...x, inquiries: x.inquiries.map((i) => i.code === code ? { ...i, status, history: [...i.history, { at: Date.now(), by, text: `Status changed from ${q.status} to ${status}${note ? ': ' + note : ''}` }] } : i) }))
+  log('Inquiry status', code, q.status, status)
+}
+export const saveInternalNote = (code: string, text: string) => app.set((x) => ({ ...x, inquiries: x.inquiries.map((i) => i.code === code ? { ...i, internalNote: text } : i) }))
+export const overlapsOf = (st: AppState, q: Inquiry) => st.inquiries.filter((o) => o.code !== q.code && overlaps(q, o))
+
+// ---------- pricing draft and versions ----------
+export const hasDraftChanges = (st: AppState) => JSON.stringify({ ...st.draft, version: 0 }) !== JSON.stringify({ ...st.published, version: 0 })
+export const editDraft = (fn: (d: Settings) => void) => app.set((st) => { const d = JSON.parse(JSON.stringify(st.draft)) as Settings; fn(d); return { ...st, draft: d } })
+export const discardDraft = () => app.set((st) => ({ ...st, draft: JSON.parse(JSON.stringify(st.published)) }))
+export function publishDraft(note: string) {
+  const st = app.get()
+  const version = st.published.version + 1
+  const settings = { ...JSON.parse(JSON.stringify(st.draft)), version } as Settings
+  app.set((x) => ({ ...x, published: settings, draft: JSON.parse(JSON.stringify(settings)), versions: [...x.versions, { version, at: Date.now(), by: x.session?.name ?? 'Super admin', note: note || 'Prices updated', settings }] }))
+  log('Prices published', `Version ${version}`, `Version ${st.published.version}`, `Version ${version}`)
+}
+export function restoreVersion(version: number) {
+  const st = app.get(), v = st.versions.find((x) => x.version === version)
+  if (!v) return
+  const next = st.published.version + 1
+  const settings = { ...JSON.parse(JSON.stringify(v.settings)), version: next } as Settings
+  app.set((x) => ({ ...x, published: settings, draft: JSON.parse(JSON.stringify(settings)), versions: [...x.versions, { version: next, at: Date.now(), by: x.session?.name ?? 'Super admin', note: `Restored version ${version}`, settings }] }))
+  log('Prices restored', `Version ${version}`, `Version ${st.published.version}`, `Version ${next}`)
+}
+
+// ---------- rooms, content, people, system ----------
+export function updateRoom(id: string, patch: Partial<RoomInfo>, what: string) {
+  app.set((st) => ({ ...st, rooms: st.rooms.map((r) => r.id === id ? { ...r, ...patch } : r) }))
+  log('Room edited', st0().rooms.find((r) => r.id === id)?.name ?? id, undefined, what)
+}
+const st0 = () => app.get()
+export const setHotel = (patch: Partial<Hotel>, what: string) => { app.set((st) => ({ ...st, hotel: { ...st.hotel, ...patch } })); log('Content changed', what) }
+export function setMaintenance(on: boolean, message?: string) {
+  app.set((st) => ({ ...st, maintenance: { ...st.maintenance, on, message: message ?? st.maintenance.message } }))
+  log('Maintenance mode', 'Guest site', on ? 'Off' : 'On', on ? 'On' : 'Off')
+}
+export function addAdmin(name: string, username: string, role: 'admin' | 'super') {
+  app.set((st) => ({ ...st, admins: [...st.admins, { id: 'a' + (st.admins.length + 1) + Date.now(), name, username: username.toLowerCase(), role, active: true, lastSignIn: null }] }))
+  log('Admin added', `${username} (${role === 'super' ? 'Super admin' : 'Admin'})`)
+}
+export function toggleAdmin(id: string) {
+  const a = app.get().admins.find((x) => x.id === id)
+  if (!a) return
+  app.set((st) => ({ ...st, admins: st.admins.map((x) => x.id === id ? { ...x, active: !x.active } : x) }))
+  log(a.active ? 'Admin disabled' : 'Admin enabled', a.username)
+}
+export const syncNow = () => { app.set((st) => ({ ...st, lastSync: Date.now() })); log('Sheet sync', 'Staff sheet') }
+export const trackVisit = () => { try { if (sessionStorage.getItem('atelevi-visit')) return; sessionStorage.setItem('atelevi-visit', '1') } catch { /* ignore */ } app.set((st) => ({ ...st, counters: { ...st.counters, visits: st.counters.visits + 1 } })) }
+export const markRead = (id: string) => app.set((st) => st.readNotes.includes(id) ? st : { ...st, readNotes: [...st.readNotes, id] })
+
+export const lastBookable = () => addDays(todayIso(), 540)
+export { idsOf }

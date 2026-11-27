@@ -1,0 +1,13 @@
+{
+  "name": "atelevi-room-booking-system",
+  "private": true,
+  "workspaces": ["apps/*", "packages/*"],
+  "scripts": {
+    "dev": "npm run dev -w apps/web",
+    "build": "npm run build -w apps/web",
+    "test": "npm run test -w @atelevi/domain",
+    "typecheck": "npm run typecheck -w @atelevi/domain && npm run typecheck -w apps/web",
+    "test:db": "node supabase/schema.test.mjs"
+  },
+  "devDependencies": { "@electric-sql/pglite": "^0.3.0" }
+}

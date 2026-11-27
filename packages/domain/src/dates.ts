@@ -1,0 +1,35 @@
+// Dates are handled as whole day numbers (days since 1970-01-01, UTC) so there are no time-zone surprises.
+export const DAY = 864e5
+export const toDay = (iso: string) => Date.parse(iso + 'T00:00:00Z') / DAY
+export const fromDay = (n: number) => new Date(n * DAY).toISOString().slice(0, 10)
+
+export function todayIso(): string {
+  const d = new Date()
+  return new Date(d.getTime() - d.getTimezoneOffset() * 60000).toISOString().slice(0, 10)
+}
+
+const utc = (iso: string) => new Date(iso + 'T00:00:00Z')
+export const fmtShort = (iso: string) => utc(iso).toLocaleDateString('en-US', { month: 'short', day: 'numeric', timeZone: 'UTC' })
+export const fmtLong = (iso: string) => utc(iso).toLocaleDateString('en-US', { month: 'short', day: 'numeric', year: 'numeric', timeZone: 'UTC' })
+export const fmtWeekday = (iso: string) => utc(iso).toLocaleDateString('en-US', { weekday: 'short', month: 'short', day: 'numeric', timeZone: 'UTC' })
+export const fmtMonth = (iso: string) => utc(iso).toLocaleDateString('en-US', { month: 'long', year: 'numeric', timeZone: 'UTC' })
+
+// "Dec 18 to 21" or "Dec 30 to Jan 2"
+export function fmtRange(a: string, b: string): string {
+  const A = utc(a), B = utc(b)
+  const sameMonth = A.getUTCMonth() === B.getUTCMonth() && A.getUTCFullYear() === B.getUTCFullYear()
+  return sameMonth ? `${fmtShort(a)} to ${B.getUTCDate()}` : `${fmtShort(a)} to ${fmtShort(b)}`
+}
+
+export const addDays = (iso: string, n: number) => fromDay(toDay(iso) + n)
+export const nightsBetween = (a: string, b: string) => toDay(b) - toDay(a)
+
+export function timeAgo(ms: number, now = Date.now()): string {
+  const m = Math.max(0, Math.round((now - ms) / 60000))
+  if (m < 1) return 'just now'
+  if (m < 60) return `${m} min ago`
+  const h = Math.round(m / 60)
+  if (h < 24) return `${h} hr ago`
+  const d = Math.round(h / 24)
+  return d === 1 ? 'Yesterday' : `${d} days ago`
+}

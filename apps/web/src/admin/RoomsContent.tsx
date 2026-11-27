@@ -1,0 +1,148 @@
+import { useRef, useState } from 'react'
+import { ArrowLeft, ArrowRight, Eye, ImagePlus, Star, Trash2, X } from 'lucide-react'
+import { app, setHotel, updateRoom } from '../state'
+import type { RoomInfo } from '@atelevi/domain/types'
+import { Button, Notice, Photo, Switch, go, peso, toast } from '../ui'
+import { buildMessage, isPlaceholderPage } from '../guest/message'
+import { Card, Confirm, Field } from './kit'
+
+/** Shrink a chosen photo in the browser so pages stay fast, whatever the camera produced. */
+function resizeImage(file: File, max = 1400): Promise<string> {
+  return new Promise((resolve, reject) => {
+    const img = new Image(), url = URL.createObjectURL(file)
+    img.onload = () => {
+      const k = Math.min(1, max / Math.max(img.width, img.height))
+      const c = document.createElement('canvas'); c.width = Math.round(img.width * k); c.height = Math.round(img.height * k)
+      c.getContext('2d')!.drawImage(img, 0, 0, c.width, c.height)
+      URL.revokeObjectURL(url); resolve(c.toDataURL('image/jpeg', 0.82))
+    }
+    img.onerror = () => { URL.revokeObjectURL(url); reject(new Error('not an image')) }
+    img.src = url
+  })
+}
+
+export function RoomsAdmin() {
+  const st = app.use()
+  const [editing, setEditing] = useState<string | null>(null)
+  return (
+    <>
+      <Card title="Rooms" sub="What guests see about each room. Prices and capacity are set in Pricing." className="table-card">
+        <div className="grid-table rooms-table"><div className="gt-head"><span>Room</span><span>Sleeps</span><span>Extra</span><span>Photos</span><span>Visible</span><span /></div>
+          {st.rooms.map((r) => {
+            const p = st.published.rooms.find((x) => x.id === r.id)!
+            return (
+              <div className="gt-row" key={r.id}>
+                <span className="room-cell"><Photo src={r.photos[0]} alt="" /><span><strong>{r.name}</strong><small>{r.floorNote}</small></span></span>
+                <span>{p.capacity}</span><span>{p.maxExtra ? `up to ${p.maxExtra} at ${peso(p.extraFee)}` : 'None'}</span><span>{r.photos.length}</span>
+                <Switch checked={r.visible} label={r.visible ? 'Shown' : 'Hidden'} onChange={(v) => { updateRoom(r.id, { visible: v }, v ? 'Shown to guests' : 'Hidden from guests') }} />
+                <Button variant="secondary" onClick={() => setEditing(r.id)}>Edit</Button>
+              </div>
+            )
+          })}
+        </div>
+      </Card>
+      {editing && <RoomEditor id={editing} onClose={() => setEditing(null)} />}
+    </>
+  )
+}
+
+function RoomEditor({ id, onClose }: { id: string; onClose: () => void }) {
+  const st = app.use()
+  const room = st.rooms.find((r) => r.id === id)!
+  const price = st.published.rooms.find((r) => r.id === id)!
+  const [f, setF] = useState<RoomInfo>({ ...room, amenities: [...room.amenities], photos: [...room.photos] })
+  const [amen, setAmen] = useState(room.amenities.join(', '))
+  const [rm, setRm] = useState<number | null>(null)
+  const [busy, setBusy] = useState(false)
+  const file = useRef<HTMLInputElement>(null)
+  const dirty = JSON.stringify({ ...f, amenities: amen }) !== JSON.stringify({ ...room, amenities: room.amenities.join(', ') })
+  const move = (i: number, d: number) => { const p = [...f.photos]; const j = i + d; if (j < 0 || j >= p.length) return; [p[i], p[j]] = [p[j], p[i]]; setF({ ...f, photos: p }) }
+  const add = async (list: FileList | null) => {
+    if (!list?.length) return
+    setBusy(true)
+    try { const urls = await Promise.all([...list].map((x) => resizeImage(x))); setF((x) => ({ ...x, photos: [...x.photos, ...urls] })) } catch { toast('That file is not a photo we can use.') }
+    setBusy(false)
+  }
+  const save = () => {
+    updateRoom(id, { name: f.name.trim() || room.name, tagline: f.tagline, floorNote: f.floorNote, description: f.description, bed: f.bed, size: f.size, amenities: amen.split(',').map((s) => s.trim()).filter(Boolean), photos: f.photos }, 'Details and photos')
+    toast('Room saved. Guests see it now.'); onClose()
+  }
+  return (
+    <div className="detail-backdrop" onClick={onClose}>
+      <aside className="detail-drawer wide-drawer" onClick={(e) => e.stopPropagation()} role="dialog" aria-label={`Edit ${room.name}`}>
+        <div className="drawer-head"><div><span className="eyebrow">Room editor</span><h2>{room.name}</h2></div><button className="icon-button" aria-label="Close" onClick={onClose}><X /></button></div>
+        <section>
+          <h3>Basic info</h3>
+          <Field label="Room name"><input value={f.name} onChange={(e) => setF({ ...f, name: e.target.value })} /></Field>
+          <Field label="Short line under the name"><input value={f.tagline} onChange={(e) => setF({ ...f, tagline: e.target.value })} /></Field>
+          <Field label="Floor note" hint="Shown to guests, e.g. “Lower floor, easy access”"><input value={f.floorNote} onChange={(e) => setF({ ...f, floorNote: e.target.value })} /></Field>
+          <div className="edit-grid two"><Field label="Beds"><input value={f.bed} onChange={(e) => setF({ ...f, bed: e.target.value })} /></Field><Field label="Size"><input value={f.size} onChange={(e) => setF({ ...f, size: e.target.value })} /></Field></div>
+          <Field label="Description"><textarea value={f.description} onChange={(e) => setF({ ...f, description: e.target.value })} /></Field>
+          <Field label="What is included" hint="Separate with commas"><input value={amen} onChange={(e) => setAmen(e.target.value)} /></Field>
+        </section>
+        <section>
+          <h3>Capacity and extra persons</h3>
+          <p className="muted-note">Sleeps {price.capacity}. {price.maxExtra ? `Up to ${price.maxExtra} extra at ${peso(price.extraFee)} per night.` : 'No extra persons.'} These change guest prices, so they are edited in Pricing and published with a version.</p>
+          <Button variant="secondary" onClick={() => go('/super/pricing')}>Open Pricing</Button>
+        </section>
+        <section>
+          <h3>Photos</h3>
+          <p className="muted-note">The first photo is the cover. We shrink every photo so the page stays fast. Photos added in this prototype are kept in this browser only.</p>
+          <div className="photo-grid">
+            {f.photos.map((p, i) => (
+              <div className="photo-tile" key={i}>
+                <Photo src={p} alt={`${f.name}, photo ${i + 1}`} />
+                {i === 0 && <span className="cover-tag"><Star size={12} /> Cover</span>}
+                <div className="photo-actions">
+                  <button aria-label="Move earlier" disabled={i === 0} onClick={() => move(i, -1)}><ArrowLeft size={15} /></button>
+                  <button aria-label="Move later" disabled={i === f.photos.length - 1} onClick={() => move(i, 1)}><ArrowRight size={15} /></button>
+                  <button aria-label="Delete photo" onClick={() => setRm(i)}><Trash2 size={15} /></button>
+                </div>
+              </div>
+            ))}
+            <button className="photo-add" disabled={busy} onClick={() => file.current?.click()}><ImagePlus />{busy ? 'Adding…' : 'Add photos'}</button>
+          </div>
+          <input ref={file} type="file" accept="image/*" multiple hidden onChange={(e) => { add(e.target.files); e.target.value = '' }} />
+        </section>
+        <div className="drawer-foot-bar"><Button variant="ghost" onClick={onClose}>Cancel</Button><Button disabled={!dirty} onClick={save}>Save changes</Button></div>
+        {rm !== null && <Confirm title="Delete this photo?" danger confirmLabel="Delete photo" onClose={() => setRm(null)} onConfirm={() => setF({ ...f, photos: f.photos.filter((_, j) => j !== rm) })}><p>It is removed from the room when you press Save changes.</p></Confirm>}
+      </aside>
+    </div>
+  )
+}
+
+export function ContentAdmin() {
+  const st = app.use()
+  const h = st.hotel
+  const [f, setF] = useState({ name: h.name, tagline: h.tagline, address: h.address, messengerPage: h.messengerPage, bannerText: h.bannerText })
+  const dirty = JSON.stringify(f) !== JSON.stringify({ name: h.name, tagline: h.tagline, address: h.address, messengerPage: h.messengerPage, bannerText: h.bannerText })
+  const sample = st.inquiries[0]
+  const BLOCKS: [string, string][] = [['story', 'Our story'], ['amenities', 'In every room'], ['location', 'Where we are'], ['dining', 'Eat nearby'], ['activities', 'Things to do'], ['tips', 'Good to know'], ['rules', 'House rules']]
+  return (
+    <div className="dash-grid pricing-grid">
+      <div className="cards-col">
+        <Card title="Hotel details" sub="Shown on every guest page">
+          <Field label="Hotel name"><input value={f.name} onChange={(e) => setF({ ...f, name: e.target.value })} /></Field>
+          <Field label="Home page line"><textarea value={f.tagline} onChange={(e) => setF({ ...f, tagline: e.target.value })} /></Field>
+          <Field label="Address"><input value={f.address} onChange={(e) => setF({ ...f, address: e.target.value })} /></Field>
+          <Field label="Facebook page name for Messenger" hint="The part after facebook.com/ or m.me/"><input value={f.messengerPage} onChange={(e) => setF({ ...f, messengerPage: e.target.value.trim() })} /></Field>
+          {isPlaceholderPage(f.messengerPage) && <Notice tone="warning" title="Messenger is not connected yet">Guests can copy their message, but “Open Messenger” has no page to open.</Notice>}
+          <Button disabled={!dirty} onClick={() => { setHotel({ name: f.name, tagline: f.tagline, address: f.address, messengerPage: f.messengerPage }, 'Hotel details'); setHotel({ bannerText: f.bannerText }, 'Offer banner'); toast('Saved. Guests see it now.') }}>Save changes</Button>
+        </Card>
+        <Card title="Offer banner" sub="The strip at the top of the home page">
+          <Switch checked={h.bannerOn} onChange={(v) => setHotel({ bannerOn: v }, v ? 'Offer banner on' : 'Offer banner off')} label={h.bannerOn ? 'Shown on the home page' : 'Hidden'} />
+          <Field label="Banner text"><input value={f.bannerText} onChange={(e) => setF({ ...f, bannerText: e.target.value })} /></Field>
+        </Card>
+        <Card title="Explore the hotel" sub="Choose which sections guests see">
+          <div className="switch-col">{BLOCKS.map(([k, label]) => <Switch key={k} checked={h.blocks[k] !== false} onChange={(v) => setHotel({ blocks: { ...h.blocks, [k]: v } }, `${label} ${v ? 'shown' : 'hidden'}`)} label={label} />)}</div>
+        </Card>
+      </div>
+      <aside className="dash-card quote-preview">
+        <span className="eyebrow">Live preview</span><h3>The Messenger message</h3>
+        <p className="muted-note">Built from a real inquiry in your inbox. Prices, dates and the guest’s typed request all come from the saved inquiry.</p>
+        <pre className="msg-preview">{sample ? buildMessage(sample, st.rooms, f.name) : 'No inquiries yet.'}</pre>
+        <Button variant="secondary" onClick={() => go('/explore')}><Eye size={16} /> Preview as guest</Button>
+      </aside>
+    </div>
+  )
+}
