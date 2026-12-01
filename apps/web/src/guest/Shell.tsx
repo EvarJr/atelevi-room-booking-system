@@ -25,6 +25,7 @@ export function GuestShell({ children, showOffer = false }: { children: ReactNod
         <div className="container header-inner">
           <Brand name={st.hotel.name} onClick={() => go('/')} />
           <nav className="desktop-nav" aria-label="Main navigation">
+            <button className={path === '/' ? 'on' : ''} onClick={() => go('/')}>Home</button>
             <button className={path === '/rooms' || path === '/results' ? 'on' : ''} onClick={() => go('/rooms')}>Rooms</button>
             <button className={path === '/explore' ? 'on' : ''} onClick={() => go('/explore')}>Explore the hotel</button>
           </nav>
