@@ -54,12 +54,10 @@ export function ResultsPage() {
 
   return (
     <main className="results-page">
-      <div className="summary-bar"><div className="container">
-        <button aria-label="Back to home" onClick={() => go('/')}><ArrowLeft /></button>
-        <div><small>Your stay</small><strong>{hasDates ? `${fmtRange(s.checkIn, s.checkOut)} · ${nights} night${nights > 1 ? 's' : ''}` : 'Choose dates'}</strong></div>
-        <div><small>Guests</small><strong>{guestsText(s.adults, s.kids)}</strong></div>
+      <div className="summary-bar summary-bar--search"><div className="container">
+        <button aria-label="Back to all rooms" onClick={() => go('/rooms')}><ArrowLeft /></button>
+        <SearchPanel compact />
       </div></div>
-      <div className="container edit-search"><SearchPanel compact /></div>
 
       <div className="container results-head">
         <span className="eyebrow">{shown.length} of {cards.length} rooms shown</span>
