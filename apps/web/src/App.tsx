@@ -3,6 +3,7 @@ import { app, LIVE, signIn } from './state'
 import { liveStatus, loadLive } from './live'
 import { messengerLink } from './guest/message'
 import { Button } from './ui'
+import { centerInView } from './guest/SearchPanel'
 import { Toaster, go, usePath } from './ui'
 import { GuestShell } from './guest/Shell'
 import { HomePage } from './guest/Home'
@@ -24,6 +25,19 @@ export default function App() {
   const live = liveStatus.use()
 
   useEffect(() => { void loadLive() }, [])
+
+  // whenever a guest taps into a text box, bring it to the middle of the screen (the phone keyboard needs a moment to open)
+  useEffect(() => {
+    let t = 0
+    const onFocus = (e: FocusEvent) => {
+      const el = e.target as HTMLElement | null
+      if (!el || !/^(INPUT|TEXTAREA|SELECT)$/.test(el.tagName) || el.classList.contains('hp')) return
+      window.clearTimeout(t)
+      t = window.setTimeout(() => centerInView(el.closest('label') ?? el), 280)
+    }
+    document.addEventListener('focusin', onFocus)
+    return () => { document.removeEventListener('focusin', onFocus); window.clearTimeout(t) }
+  }, [])
 
   useEffect(() => {
     if (staff && !session) go('/login')

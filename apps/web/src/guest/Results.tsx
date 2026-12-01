@@ -19,6 +19,15 @@ export function ResultsPage() {
   const pr = useMemo(() => pricing(st), [st])
   const ci = toDay(s.checkIn), co = toDay(s.checkOut), nights = nightsOf(s)
 
+  if (!s.checkIn || !s.checkOut) {
+    return (
+      <main className="results-page"><div className="container narrow">
+        <div className="empty-state"><CircleHelp /><h2>Pick your dates first</h2><p>Choose when you arrive and leave, and we will show what is free and the real price.</p></div>
+        <div className="edit-search"><SearchPanel /></div>
+      </div></main>
+    )
+  }
+
   const cards = visibleRooms(st).map((info) => {
     const room = st.published.rooms.find((r) => r.id === info.id)!
     const status = av.roomStatus(info.id, ci, co)

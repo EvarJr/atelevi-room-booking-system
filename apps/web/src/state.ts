@@ -59,13 +59,20 @@ export interface Search {
   note: string; firstName: string; lastCode: string | null
   /** One key per inquiry, so a double tap or a retry never creates two. */
   idem: string | null
+  /** Search tips: has the guest looked at the guests box, and have they turned the tips off? */
+  guestsSeen: boolean; tipsOff: boolean
   /** The inquiry the server accepted, kept for the "send it in Messenger" page. */
   sent: Inquiry | null
 }
-const freshSearch = (): Search => ({ checkIn: LIVE ? addDays(todayIso(), 14) : '2026-12-18', checkOut: LIVE ? addDays(todayIso(), 17) : '2026-12-21', adults: 3, kids: [8], promo: '', selected: [], split: {}, note: '', firstName: '', lastCode: null, idem: null, sent: null })
+// Live starts with no dates and 2 adults, so the page can guide the guest. The demo keeps its fixed sample stay.
+const freshSearch = (): Search => ({
+  checkIn: LIVE ? '' : '2026-12-18', checkOut: LIVE ? '' : '2026-12-21',
+  adults: LIVE ? 2 : 3, kids: LIVE ? [] : [8], promo: '', selected: [], split: {},
+  note: '', firstName: '', lastCode: null, idem: null, sent: null, guestsSeen: !LIVE, tipsOff: false,
+})
 export const search = createStore<Search>(freshSearch(), {
   key: 'atelevi-search-v1', storage: 'session',
-  revive: (saved, base) => (saved.checkIn < todayIso() ? base : { ...base, ...saved }),
+  revive: (saved, base) => (!saved.checkIn || saved.checkIn < todayIso() ? { ...base, tipsOff: saved.tipsOff ?? false } : { ...base, ...saved }),
 })
 export const patchSearch = (p: Partial<Search>) => search.set((s) => ({ ...s, ...p }))
 

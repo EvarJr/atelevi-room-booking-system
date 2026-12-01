@@ -1,4 +1,4 @@
-import { useState } from 'react'
+import { useEffect, useRef, useState } from 'react'
 import { CalendarDays, ChevronDown, CircleHelp, Search, ShieldCheck, Sparkles, Users, X } from 'lucide-react'
 import { patchSearch, search } from '../state'
 import { fmtRange, nightsBetween } from '@atelevi/domain/dates'
@@ -8,11 +8,32 @@ import { DatePicker } from './DatePicker'
 export const guestsText = (adults: number, kids: number[]) => `${adults} adult${adults > 1 ? 's' : ''}${kids.length ? `, ${kids.length} kid${kids.length > 1 ? 's' : ''}` : ''}`
 const MAX_ADULTS = 100, MAX_KIDS = 30
 
+/** Bring an element to the middle of the screen, unless it is a bottom sheet (those are already in view). */
+export function centerInView(el: Element | null | undefined) {
+  if (!el) return
+  const h = el as HTMLElement
+  if (getComputedStyle(h).position === 'fixed') return
+  const calm = window.matchMedia?.('(prefers-reduced-motion: reduce)').matches
+  h.scrollIntoView({ block: 'center', inline: 'nearest', behavior: calm ? 'auto' : 'smooth' })
+}
+
 export function SearchPanel({ compact = false, onDone }: { compact?: boolean; onDone?: () => void }) {
   const s = search.use()
   const [dateOpen, setDateOpen] = useState(false)
   const [guestOpen, setGuestOpen] = useState(false)
   const [error, setError] = useState('')
+  const panel = useRef<HTMLDivElement>(null)
+  const hasDates = !!s.checkIn && !!s.checkOut
+  const step = !hasDates ? 1 : !s.guestsSeen ? 2 : 3
+  const guide = !compact && !s.tipsOff
+
+  // when a box opens, bring it to the middle of the screen
+  useEffect(() => {
+    if (!dateOpen && !guestOpen) return
+    const id = requestAnimationFrame(() => centerInView(panel.current?.querySelector('.popover')))
+    return () => cancelAnimationFrame(id)
+  }, [dateOpen, guestOpen])
+  const closeGuests = () => { setGuestOpen(false); patchSearch({ guestsSeen: true }) }
 
   const reset = { selected: [] as string[], split: {} }
   const setKids = (n: number) => patchSearch({ kids: n > s.kids.length ? [...s.kids, ...Array(n - s.kids.length).fill(8)] : s.kids.slice(0, n), ...reset })
@@ -21,7 +42,7 @@ export function SearchPanel({ compact = false, onDone }: { compact?: boolean; on
     setError(''); onDone?.(); go('/results')
   }
   return (
-    <div className={`search-panel ${compact ? 'search-panel--compact' : ''}`}>
+    <div ref={panel} className={`search-panel ${compact ? 'search-panel--compact' : ''}`}>
       {!compact && (
         <div className="search-panel__heading">
           <div><span className="eyebrow">Find your room</span><h2>When are you coming?</h2></div>
@@ -29,20 +50,28 @@ export function SearchPanel({ compact = false, onDone }: { compact?: boolean; on
         </div>
       )}
       <div className="search-grid">
-        <button className="field" onClick={() => { setDateOpen(!dateOpen); setGuestOpen(false) }} aria-expanded={dateOpen}>
+        <button className={`field ${guide && step === 1 ? 'field--guide' : ''}`} onClick={() => { setDateOpen(!dateOpen); if (guestOpen) closeGuests() }} aria-expanded={dateOpen}>
           <CalendarDays /><span><small>Check-in to check-out</small><strong>{s.checkIn && s.checkOut ? `${fmtRange(s.checkIn, s.checkOut)} · ${nightsBetween(s.checkIn, s.checkOut)} nights` : 'Choose dates'}</strong></span><ChevronDown />
         </button>
-        <button className="field" onClick={() => { setGuestOpen(!guestOpen); setDateOpen(false) }} aria-expanded={guestOpen}>
+        <button className={`field ${guide && step === 2 ? 'field--guide' : ''}`} onClick={() => { if (guestOpen) closeGuests(); else setGuestOpen(true); setDateOpen(false) }} aria-expanded={guestOpen}>
           <Users /><span><small>Guests</small><strong>{guestsText(s.adults, s.kids)}</strong></span><ChevronDown />
         </button>
-        <label className="field promo-field"><Sparkles /><span><small>Promo code</small><input placeholder="Optional" value={s.promo} onChange={(e) => patchSearch({ promo: e.target.value.toUpperCase() })} /></span></label>
-        <Button onClick={submit}><Search size={19} /> Search rooms</Button>
+        <label className="field promo-field" onFocusCapture={(e) => centerInView(e.currentTarget)}><Sparkles /><span><small>Promo code</small><input placeholder="Optional" value={s.promo} onChange={(e) => patchSearch({ promo: e.target.value.toUpperCase() })} /></span></label>
+        <Button className={guide && step === 3 ? 'button--guide' : ''} onClick={submit}><Search size={19} /> Search rooms</Button>
       </div>
+      {guide && !dateOpen && !guestOpen && (
+        <div className={`guide guide--${step}`} role="status">
+          <span className="guide__step">Step {step} of 3</span>
+          <p>{step === 1 ? 'Start here. Tap the dates box, pick the day you arrive, then the day you leave.' : step === 2 ? 'Next, check who is coming. We started with 2 adults. Change it if your group is different.' : 'All set. Tap Search rooms to see what is free and the real price.'}</p>
+          {step === 2 && <button type="button" onClick={() => patchSearch({ guestsSeen: true })}>Looks right</button>}
+          <button type="button" className="guide__skip" onClick={() => patchSearch({ tipsOff: true })}>Hide tips</button>
+        </div>
+      )}
       {error && <p className="field-error" role="alert">{error}</p>}
       {dateOpen && <DatePicker checkIn={s.checkIn} checkOut={s.checkOut} onClose={() => setDateOpen(false)} onApply={(a, b) => { patchSearch({ checkIn: a, checkOut: b, ...reset }); setDateOpen(false) }} />}
       {guestOpen && (
         <div className="guest-popover popover" role="dialog" aria-label="Who is staying?">
-          <div className="popover__head"><strong>Who is staying?</strong><button className="icon-button" aria-label="Close" onClick={() => setGuestOpen(false)}><X size={19} /></button></div>
+          <div className="popover__head"><strong>Who is staying?</strong><button className="icon-button" aria-label="Close" onClick={closeGuests}><X size={19} /></button></div>
           <Counter label="Adults" hint="Age 18 and up" value={s.adults} min={1} max={MAX_ADULTS} setValue={(n) => patchSearch({ adults: n, ...reset })} />
           <Counter label="Kids" hint="Age 0 to 17" value={s.kids.length} max={MAX_KIDS} setValue={setKids} />
           {s.kids.map((age, i) => (
@@ -53,7 +82,7 @@ export function SearchPanel({ compact = false, onDone }: { compact?: boolean; on
             </label>
           ))}
           <p>Extra persons are added per room on the next page, if a room needs them.</p>
-          <Button onClick={() => setGuestOpen(false)}>Apply guests</Button>
+          <Button onClick={closeGuests}>Apply guests</Button>
         </div>
       )}
       {!compact && <p className="helper"><CircleHelp size={15} /> Prices are real and include everything shown in the breakdown.</p>}
