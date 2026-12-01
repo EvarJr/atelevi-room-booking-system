@@ -8,6 +8,17 @@ const fake = (handler: (url: string, init?: RequestInit) => Response) => {
   return { f, calls }
 }
 
+describe('default fetch', () => {
+  it('is never called as a method of the repository (Workers throw "Illegal invocation")', async () => {
+    const real = globalThis.fetch
+    globalThis.fetch = function (this: unknown) {
+      if (this instanceof SupabaseRepository) throw new TypeError('Illegal invocation')
+      return Promise.resolve(reply([]))
+    } as typeof fetch
+    try { expect(await new SupabaseRepository('https://db', 'k').rooms()).toEqual([]) } finally { globalThis.fetch = real }
+  })
+})
+
 describe('SupabaseRepository keys and address', () => {
   const rooms = () => reply([])
   it('sends a new-style secret key only as apikey, never as a bearer token', async () => {

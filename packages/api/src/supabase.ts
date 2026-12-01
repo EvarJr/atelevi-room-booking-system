@@ -14,7 +14,9 @@ export const cleanUrl = (u: string) => u.trim().replace(/\/+$/, '').replace(/\/(
 export class SupabaseRepository implements Repository {
   private url: string
   private serviceKey: string
-  constructor(url: string, serviceKey: string, private f: Fetch = fetch) { this.url = cleanUrl(url); this.serviceKey = serviceKey.trim() }
+  private f: Fetch
+  // Workers refuse `fetch` called as a method of another object ("Illegal invocation"), so the default is wrapped, not stored bare.
+  constructor(url: string, serviceKey: string, f?: Fetch) { this.url = cleanUrl(url); this.serviceKey = serviceKey.trim(); this.f = f ?? ((input, init) => fetch(input, init)) }
 
   private async req(path: string, init: RequestInit = {}) {
     const res = await this.f(`${this.url}/rest/v1/${path}`, {
