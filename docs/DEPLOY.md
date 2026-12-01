@@ -10,10 +10,10 @@ Do these once. Nothing here goes into the repository: keys live only in Supabase
 5. Create the two super admin accounts (Authentication, Users, Add user), then insert their rows in `profiles` with role `super`. Each person adds their own email and phone and 2FA when first signing in.
 6. Turn on two-step verification on your own Supabase, GitHub and Cloudflare accounts.
 
-## 2. Cloudflare Pages (site and API)
-1. Create a free Cloudflare account, then Workers and Pages, Create, Pages, Connect to Git, choose this repository.
-2. Build command `npm run build`, output folder `apps/web/dist`.
-3. Variables and Secrets (as secrets): `SUPABASE_URL`, `SUPABASE_SERVICE_KEY`, `TURNSTILE_SECRET`.
+## 2. Cloudflare (site and API, as one Worker)
+1. Create a free Cloudflare account, then Compute, Workers & Pages, Create application, From Git repository, Connect GitHub. Allow only this repository.
+2. Project name `atelevi-room-booking-system`. Build command `npm run build`. Leave the deploy command `npx wrangler deploy`. The site folder and the API entry are already set in `wrangler.toml`.
+3. After the first deploy, open the Worker, Settings, Variables and Secrets, and add as secrets: `SUPABASE_URL`, `SUPABASE_SERVICE_KEY`, `TURNSTILE_SECRET`.
 4. Turnstile: create a widget for the site and copy the site key and secret.
 5. Each pull request gets its own preview link. Merging to `main` publishes the live site.
 
