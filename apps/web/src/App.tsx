@@ -12,6 +12,7 @@ import { ReviewPage } from './guest/Review'
 import { SentPage } from './guest/Sent'
 import { ExplorePage, MaintenancePage, NotFound, PrivacyPage } from './guest/Pages'
 import { Dashboard, LoginPage } from './admin/Shell'
+import { StaffArea } from './staff/Shell'
 
 // Prototype only: quick way to open the staff sides during a demo. Remove before launch.
 const DEMO_SWITCHER = !LIVE
@@ -49,7 +50,9 @@ export default function App() {
     view = <main className="maint" aria-busy="true"><div className="maint-card"><h1>{st.hotel.name}</h1><p>Loading rooms and prices…</p></div></main>
   } else if (LIVE && live.phase === 'error') {
     view = <main className="maint"><div className="maint-card"><h1>{st.hotel.name}</h1><h2>We could not load our rooms</h2><p>Please check your connection and try again, or message us on Messenger.</p><Button onClick={() => void loadLive()}>Try again</Button><a className="button button--secondary" href={messengerLink(st.hotel.messengerPage)} target="_blank" rel="noreferrer">Message us on Messenger</a></div></main>
-  } else if (LIVE && (staff || path === '/login')) {
+  } else if (LIVE && (path === '/login' || path === '/staff' || path.startsWith('/staff/'))) {
+    view = <StaffArea />
+  } else if (LIVE && staff) {
     view = <GuestShell showOffer={false}><NotFound /></GuestShell>
   } else if (staff) {
     if (!session) view = null

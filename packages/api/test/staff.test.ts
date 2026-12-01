@@ -50,6 +50,12 @@ beforeEach(async () => {
 })
 
 describe('super admin sign-in with Google', () => {
+  it('sends the browser to Google through the sign-in provider', async () => {
+    const h = createHandler({ repo, now: () => now, allow: () => true, turnstile: async () => true, auth: sessionAuth(repo, () => now), identity, mailer, googleStart: (o) => `https://x.supabase.co/auth/v1/authorize?provider=google&redirect_to=${encodeURIComponent(o + '/auth/callback')}` })
+    const r = await h(new Request('https://site.test/api/staff/google-start'))
+    expect(r.status).toBe(302)
+    expect(r.headers.get('location')).toBe('https://x.supabase.co/auth/v1/authorize?provider=google&redirect_to=https%3A%2F%2Fsite.test%2Fauth%2Fcallback')
+  })
   it('lets in a saved account, links it, and sets a locked-down cookie', async () => {
     google.set('t', { id: 'gid-1', email: 'mara@gmail.com', verified: true, provider: 'google' })
     const r = await call('POST', '/api/staff/google', { accessToken: 't' })

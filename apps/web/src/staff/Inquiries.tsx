@@ -1,0 +1,125 @@
+import { useCallback, useEffect, useRef, useState } from 'react'
+import { RefreshCw, Search } from 'lucide-react'
+import type { InquiryStatus } from '@atelevi/domain/types'
+import { fmtRange, timeAgo } from '@atelevi/domain/dates'
+import { app } from '../state'
+import { ApiError, staffApi, type InquiryEvent, type InquiryRow } from '../lib/staffApi'
+import { Button, Modal, Notice, peso, statusClass, toast } from '../ui'
+import { Card, Field } from '../admin/kit'
+
+const STATUSES: InquiryStatus[] = ['New', 'Replied', 'Positive inquiry', 'Booked', 'Lost', 'Cancelled']
+
+export function StaffInquiries() {
+  const st = app.use()
+  const [status, setStatus] = useState(''), [q, setQ] = useState(''), [rows, setRows] = useState<InquiryRow[]>([])
+  const [next, setNext] = useState<number | null>(null), [loading, setLoading] = useState(true), [error, setError] = useState('')
+  const [open, setOpen] = useState<string | null>(null)
+  const seq = useRef(0)
+  const roomName = (id: string) => st.rooms.find((r) => r.id === id)?.name ?? id
+
+  const load = useCallback(async (more = false) => {
+    const my = ++seq.current
+    setLoading(true); setError('')
+    try {
+      const r = await staffApi.inquiries({ status, q, before: more ? next ?? undefined : undefined })
+      if (my !== seq.current) return
+      setRows((prev) => (more ? [...prev, ...r.inquiries] : r.inquiries)); setNext(r.next)
+    } catch (e) { if (my === seq.current) setError(e instanceof ApiError ? e.text : 'Could not load inquiries.') } finally { if (my === seq.current) setLoading(false) }
+  }, [status, q, next])
+
+  // reload when a filter changes (after a short pause while typing), and quietly every minute
+  useEffect(() => { const t = setTimeout(() => void load(false), q ? 300 : 0); return () => clearTimeout(t) }, [status, q]) // eslint-disable-line react-hooks/exhaustive-deps
+  useEffect(() => { const t = setInterval(() => { if (!document.hidden && !open) void load(false) }, 60_000); return () => clearInterval(t) }, [load, open])
+
+  return (
+    <>
+      <Card>
+        <div className="filter-bar">
+          <label className="search-box"><Search size={16} /><input value={q} onChange={(e) => setQ(e.target.value)} placeholder="Find a reference, e.g. BQ-4F7K" aria-label="Search by reference code" /></label>
+          <div className="chip-filters" role="group" aria-label="Filter by status">
+            <button className={status === '' ? 'active' : ''} aria-pressed={status === ''} onClick={() => setStatus('')}>All</button>
+            {STATUSES.map((s) => <button key={s} className={status === s ? 'active' : ''} aria-pressed={status === s} onClick={() => setStatus(status === s ? '' : s)}>{s}</button>)}
+          </div>
+          <Button variant="ghost" onClick={() => void load(false)} title="Refresh"><RefreshCw size={16} /> Refresh</Button>
+        </div>
+      </Card>
+      {error && <Notice tone="danger" title={error} />}
+      <div className="table-card dash-card">
+        <div className="table-head"><span>Reference</span><span>Stay</span><span>Rooms</span><span>Total</span><span>Status</span><span>Received</span></div>
+        {rows.map((i) => (
+          <button className="table-row" key={i.id} onClick={() => setOpen(i.id)}>
+            <span><strong>{i.refCode}</strong></span>
+            <span>{fmtRange(i.checkIn, i.checkOut)}<small className="row-sub">{i.quote.nights} night{i.quote.nights > 1 ? 's' : ''}, {i.adults} adult{i.adults > 1 ? 's' : ''}{i.kids.length ? `, ${i.kids.length} kid${i.kids.length > 1 ? 's' : ''}` : ''}</small></span>
+            <span>{i.rooms.map((r) => roomName(r.roomId)).join(', ')}</span>
+            <span><strong>{peso(i.total)}</strong></span>
+            <span><span className={statusClass(i.status)}>{i.status}</span></span>
+            <span>{timeAgo(i.createdAt)}</span>
+          </button>
+        ))}
+        {!loading && rows.length === 0 && !error && <div className="empty-row">{status || q ? 'No inquiries match this filter.' : 'No inquiries yet. New ones appear here after a guest sends one.'}</div>}
+        {loading && <div className="empty-row" aria-busy="true">Loading…</div>}
+      </div>
+      {next !== null && !loading && <div className="load-more"><Button variant="secondary" onClick={() => void load(true)}>Show older inquiries</Button></div>}
+      {open && <InquiryDetail id={open} onClose={() => setOpen(null)} onChanged={() => void load(false)} roomName={roomName} />}
+    </>
+  )
+}
+
+function InquiryDetail({ id, onClose, onChanged, roomName }: { id: string; onClose: () => void; onChanged: () => void; roomName: (id: string) => string }) {
+  const [data, setData] = useState<{ inquiry: InquiryRow; events: InquiryEvent[] } | null>(null)
+  const [status, setStatus] = useState<InquiryStatus>('New'), [note, setNote] = useState(''), [busy, setBusy] = useState(false), [error, setError] = useState('')
+  const refresh = useCallback(async () => {
+    try { const r = await staffApi.inquiry(id); setData(r); setStatus(r.inquiry.status) } catch (e) { setError(e instanceof ApiError ? e.text : 'Could not load this inquiry.') }
+  }, [id])
+  useEffect(() => { void refresh() }, [refresh])
+
+  const save = async () => {
+    if (!data || busy || status === data.inquiry.status) return
+    setBusy(true); setError('')
+    try { await staffApi.setStatus(id, status, note.trim()); setNote(''); toast(`Marked ${status}`); await refresh(); onChanged() }
+    catch (e) { setError(e instanceof ApiError && e.code === 'room-already-booked' ? 'Another booking already holds these nights. Check the other inquiry first.' : e instanceof ApiError ? e.text : 'Could not save.') }
+    finally { setBusy(false) }
+  }
+
+  const q = data?.inquiry.quote
+  const group = (roomId: string) => {
+    const lines = q!.lines.filter((l) => l.roomId === roomId)
+    return { room: lines.filter((l) => l.kind === 'room').reduce((a, l) => a + l.amount, 0), kids: lines.filter((l) => l.kind === 'kid').reduce((a, l) => a + l.amount, 0) }
+  }
+  return (
+    <Modal title={data ? `Inquiry ${data.inquiry.refCode}` : 'Inquiry'} onClose={onClose} wide>
+      {!data ? (error ? <Notice tone="danger" title={error} /> : <p aria-busy="true">Loading…</p>) : (
+        <div className="inq-detail">
+          <div className="inq-head"><span className={statusClass(data.inquiry.status)}>{data.inquiry.status}</span><span>{fmtRange(data.inquiry.checkIn, data.inquiry.checkOut)} · {q!.nights} night{q!.nights > 1 ? 's' : ''}</span><span>Received {timeAgo(data.inquiry.createdAt)}</span></div>
+          <div className="price-list">
+            {data.inquiry.rooms.map((r) => { const g = group(r.roomId); return (
+              <div key={r.roomId}>
+                <div className="price-line"><span>{roomName(r.roomId)}<small>{r.adults} adult{r.adults > 1 ? 's' : ''}</small></span><strong>{peso(g.room)}</strong></div>
+                {g.kids > 0 && <div className="price-line"><span>Kids in {roomName(r.roomId)}</span><strong>{peso(g.kids)}</strong></div>}
+              </div>
+            ) })}
+            {q!.discount > 0 && <div className="price-line discount"><span>{q!.promoName}</span><strong>−{peso(q!.discount)}</strong></div>}
+            {q!.charges.map((c) => <div className="price-line" key={c.id}><span>{c.name}{c.mode === 'included' && <small>Included in the price</small>}</span><strong>{c.mode === 'added' ? `+${peso(c.amount)}` : peso(c.amount)}</strong></div>)}
+            <div className="total-line"><span>Total quoted</span><strong>{peso(data.inquiry.total)}</strong></div>
+          </div>
+          {data.inquiry.kids.length > 0 && <p className="row-sub">Kids: ages {data.inquiry.kids.join(', ')}</p>}
+          {data.inquiry.promoCode && <p className="row-sub">Promo code typed: {data.inquiry.promoCode}</p>}
+          <p className="inq-request"><strong>Guest request</strong>{data.inquiry.request || 'None'}</p>
+          <div className="inq-status">
+            <Field label="Change status"><select value={status} onChange={(e) => setStatus(e.target.value as InquiryStatus)}>{STATUSES.map((s) => <option key={s}>{s}</option>)}</select></Field>
+            <Field label="Note (optional)"><input value={note} maxLength={500} onChange={(e) => setNote(e.target.value)} placeholder="For example: confirmed by phone" /></Field>
+            <Button onClick={() => void save()} disabled={busy || status === data.inquiry.status}>{busy ? 'Saving…' : 'Save status'}</Button>
+          </div>
+          {status === 'Booked' && data.inquiry.status !== 'Booked' && <Notice tone="info" title="Booking closes these nights">The rooms are marked taken for these dates, so other guests can no longer pick them.</Notice>}
+          {error && <Notice tone="danger" title={error} />}
+          <div className="timeline"><strong>History</strong>
+            <ul>
+              <li><b>Inquiry sent</b> from the booking page · {timeAgo(data.inquiry.createdAt)}</li>
+              {data.events.map((e, i) => <li key={i}><b>{e.from ?? 'New'} → {e.to}</b>{e.by ? ` by ${e.by}` : ''} · {timeAgo(e.at)}{e.note ? <em>“{e.note}”</em> : null}</li>)}
+            </ul>
+          </div>
+        </div>
+      )}
+    </Modal>
+  )
+}

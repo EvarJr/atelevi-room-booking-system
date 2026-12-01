@@ -87,6 +87,11 @@ export function staffRoutes(deps: Deps, now: () => number) {
       return startSession(p, ip, ua, 'password+email')
     }
 
+    if (path === '/api/staff/google-start' && req.method === 'GET') {
+      if (!deps.googleStart) return off()
+      return new Response(null, { status: 302, headers: { location: deps.googleStart(url.origin), 'cache-control': 'no-store' } })
+    }
+
     if (path === '/api/staff/google' && req.method === 'POST') {
       if (!deps.allow(`${ip}:staff-google`)) return err(429, 'slow-down')
       const b = googleBody(await body(req))

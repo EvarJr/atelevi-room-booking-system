@@ -20,6 +20,7 @@ export interface Deps {
   allow: (key: string) => boolean // rate limit: false means too many requests
   identity?: Identity // where staff passwords live (Supabase Auth)
   mailer?: Mailer     // sends the sign-in codes
+  googleStart?: (origin: string) => string // where to send a super admin to sign in with Google
 }
 
 const CODE_CHARS = 'ABCDEFGHJKMNPQRSTUVWXYZ23456789' // no 0, O, 1, I, L
