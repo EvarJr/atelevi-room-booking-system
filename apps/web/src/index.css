@@ -858,3 +858,8 @@ a.button { text-decoration: none; }
 .brand__mark--img { width: 52px; height: 52px; border-radius: 12px; background: var(--white); border: 1px solid var(--line); }
 .brand__mark--img img { padding: 2px; }
 footer .brand__mark--img { border-color: transparent; }
+
+/* no zoom: stop double-tap zoom, and keep fields at 16px so phones do not zoom in when one is tapped */
+html, body { touch-action: pan-x pan-y; -webkit-text-size-adjust: 100%; text-size-adjust: 100%; }
+input, select, textarea { font-size: max(16px, 1em); }
+.search-mini input { font-size: 16px; }

@@ -9,7 +9,7 @@ import { RoomDetail } from './RoomDetail'
 export function ResultsPage() {
   const st = app.use(), s = search.use()
   const [detail, setDetail] = useState<string | null>(null)
-  const [onlyFree, setOnlyFree] = useState(false)
+  const [onlyFree, setOnlyFree] = useState(true)
   const [lowFloor, setLowFloor] = useState(false)
   const [sort, setSort] = useState<'recommended' | 'price'>('recommended')
   const [tray, setTray] = useState(false)
