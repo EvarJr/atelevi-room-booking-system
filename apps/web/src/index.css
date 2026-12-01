@@ -836,3 +836,11 @@ a.button { text-decoration: none; }
 .room-tile__open { display: grid; grid-template-rows: 240px auto; align-content: start; }
 .room-tile__open .room-photo { aspect-ratio: auto; height: 240px; width: 100%; }
 .room-tile__open .room-photo { min-height: 0; overflow: hidden; }
+
+/* logo + header picture */
+.brand__mark--img { background: transparent; overflow: hidden; border-radius: 10px; }
+.brand__mark--img img { width: 100%; height: 100%; object-fit: contain; display: block; }
+.brand-edit { display: grid; gap: 10px; }
+.brand-edit small { color: var(--ink-600); }
+.brand-edit__logo { padding: 10px; border: 1px dashed var(--ink-300); border-radius: var(--radius-sm); display: inline-flex; margin-top: 4px; }
+.brand-edit__hero { height: 140px; border-radius: var(--radius-sm); background-size: cover; background-position: center; margin-top: 4px; border: 1px solid var(--line); }

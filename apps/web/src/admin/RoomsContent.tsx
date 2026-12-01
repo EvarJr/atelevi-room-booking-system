@@ -2,21 +2,21 @@ import { useRef, useState } from 'react'
 import { ArrowLeft, ArrowRight, Eye, ImagePlus, Star, Trash2, X } from 'lucide-react'
 import { app, setHotel, updateRoom } from '../state'
 import type { RoomInfo } from '@atelevi/domain/types'
-import { Button, Notice, Photo, Switch, go, peso, toast } from '../ui'
+import { Brand, Button, Notice, Photo, Switch, go, peso, toast } from '../ui'
 import { buildMessage, isPlaceholderPage } from '../guest/message'
 import { Card, Confirm, Field } from './kit'
 import { LocationMap } from '../guest/LocationMap'
 import { parsePlace } from '../guest/map'
 
 /** Shrink a chosen photo in the browser so pages stay fast, whatever the camera produced. */
-function resizeImage(file: File, max = 1400): Promise<string> {
+function resizeImage(file: File, max = 1400, png = false): Promise<string> {
   return new Promise((resolve, reject) => {
     const img = new Image(), url = URL.createObjectURL(file)
     img.onload = () => {
       const k = Math.min(1, max / Math.max(img.width, img.height))
       const c = document.createElement('canvas'); c.width = Math.round(img.width * k); c.height = Math.round(img.height * k)
       c.getContext('2d')!.drawImage(img, 0, 0, c.width, c.height)
-      URL.revokeObjectURL(url); resolve(c.toDataURL('image/jpeg', 0.82))
+      URL.revokeObjectURL(url); resolve(png ? c.toDataURL('image/png') : c.toDataURL('image/jpeg', 0.82))
     }
     img.onerror = () => { URL.revokeObjectURL(url); reject(new Error('not an image')) }
     img.src = url
@@ -113,6 +113,29 @@ function RoomEditor({ id, onClose }: { id: string; onClose: () => void }) {
   )
 }
 
+function BrandCard() {
+  const st = app.use(), h = st.hotel
+  const logoIn = useRef<HTMLInputElement>(null), heroIn = useRef<HTMLInputElement>(null)
+  const pick = async (f: File | undefined, kind: 'logo' | 'heroImage') => {
+    if (!f) return
+    try { const url = await resizeImage(f, kind === 'logo' ? 256 : 1800, kind === 'logo'); setHotel({ [kind]: url }, kind === 'logo' ? 'Logo changed' : 'Header picture changed'); toast('Saved. Guests see it now.') } catch { toast('That file is not a picture we can use.') }
+  }
+  return (
+    <Card title="Logo and header picture" sub="The logo shows next to the name on every page. The header picture is the big photo at the top of the home page.">
+      <div className="brand-edit">
+        <div><small>Logo</small><div className="brand-edit__logo"><Brand name={h.name} /></div></div>
+        <span className="promo-row"><Button variant="secondary" onClick={() => logoIn.current?.click()}><ImagePlus size={16} /> {h.logo ? 'Change logo' : 'Upload logo'}</Button>{h.logo && <Button variant="ghost" onClick={() => { setHotel({ logo: '' }, 'Logo removed'); toast('Logo removed') }}>Use the default</Button>}</span>
+        <p className="muted-note">A square picture works best. Transparent PNG is fine.</p>
+        <div><small>Header picture</small><div className="brand-edit__hero" style={{ backgroundImage: `url(${h.heroImage || '/assets/boracay-hero.jpg'})` }} /></div>
+        <span className="promo-row"><Button variant="secondary" onClick={() => heroIn.current?.click()}><ImagePlus size={16} /> {h.heroImage ? 'Change picture' : 'Upload picture'}</Button>{h.heroImage && <Button variant="ghost" onClick={() => { setHotel({ heroImage: '' }, 'Header picture removed'); toast('Header picture removed') }}>Use the default</Button>}</span>
+        <p className="muted-note">A wide photo, at least 1600 pixels across. Keep the left side calm, because the title sits there.</p>
+      </div>
+      <input ref={logoIn} type="file" accept="image/*" hidden onChange={(e) => { void pick(e.target.files?.[0], 'logo'); e.target.value = '' }} />
+      <input ref={heroIn} type="file" accept="image/*" hidden onChange={(e) => { void pick(e.target.files?.[0], 'heroImage'); e.target.value = '' }} />
+    </Card>
+  )
+}
+
 function MapCard() {
   const st = app.use(), m = st.hotel.map
   const [link, setLink] = useState(`${m.lat}, ${m.lng}`)
@@ -148,6 +171,7 @@ export function ContentAdmin() {
           <Field label="WhatsApp number (optional)" hint="With country code, for example 63917 123 4567. Guests get an “Open WhatsApp” button."><input inputMode="tel" value={f.whatsapp} onChange={(e) => setF({ ...f, whatsapp: e.target.value.replace(/[^\d+\s-]/g, '') })} placeholder="63917 123 4567" /></Field>
           <Button disabled={!dirty} onClick={() => { setHotel({ name: f.name, tagline: f.tagline, address: f.address, messengerPage: f.messengerPage, whatsapp: f.whatsapp.replace(/\D/g, '') }, 'Hotel details'); setHotel({ bannerText: f.bannerText }, 'Offer banner'); toast('Saved. Guests see it now.') }}>Save changes</Button>
         </Card>
+        <BrandCard />
         <MapCard />
         <Card title="Offer banner" sub="The strip at the top of the home page">
           <Switch checked={h.bannerOn} onChange={(v) => setHotel({ bannerOn: v }, v ? 'Offer banner on' : 'Offer banner off')} label={h.bannerOn ? 'Shown on the home page' : 'Hidden'} />

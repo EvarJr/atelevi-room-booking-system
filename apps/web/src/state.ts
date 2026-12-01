@@ -11,7 +11,7 @@ export const LIVE = import.meta.env.VITE_DEMO !== '1'
 const PAGE = (import.meta.env.VITE_MESSENGER_PAGE as string | undefined) || 'YOUR.FACEBOOK.PAGE'
 const WHATSAPP = ((import.meta.env.VITE_WHATSAPP_NUMBER as string | undefined) || '').replace(/\D/g, '')
 
-export interface Hotel { name: string; tagline: string; messengerPage: string; whatsapp: string; bannerOn: boolean; bannerText: string; address: string; map: MapPin; blocks: Record<string, boolean> }
+export interface Hotel { name: string; tagline: string; messengerPage: string; whatsapp: string; bannerOn: boolean; bannerText: string; logo: string; heroImage: string; address: string; map: MapPin; blocks: Record<string, boolean> }
 export interface MapPin { show: boolean; lat: number; lng: number }
 export interface Session { role: 'admin' | 'super'; name: string; username: string }
 export interface AppState {
@@ -34,7 +34,7 @@ export interface AppState {
 const fresh = (): AppState => {
   const s = seedSettings()
   return {
-    hotel: { name: LIVE ? 'Atelevi Guest House' : 'Boracay Rooms', tagline: 'Comfortable rooms, honest prices, and friendly local help, a short walk from White Beach.', messengerPage: LIVE ? PAGE : 'YOUR.FACEBOOK.PAGE', whatsapp: LIVE ? WHATSAPP : '', bannerOn: !LIVE, bannerText: 'Save 10% on stays from November to March', address: 'Station 2, Boracay Island, Malay, Aklan', map: { show: !LIVE, lat: 11.9615, lng: 121.9243 }, blocks: { story: true, amenities: true, location: true, dining: true, activities: true, tips: true, rules: true } },
+    hotel: { name: LIVE ? 'Atelevi Guest House' : 'Boracay Rooms', tagline: 'Comfortable rooms, honest prices, and friendly local help, a short walk from White Beach.', messengerPage: LIVE ? PAGE : 'YOUR.FACEBOOK.PAGE', whatsapp: LIVE ? WHATSAPP : '', bannerOn: !LIVE, logo: '', heroImage: '', bannerText: 'Save 10% on stays from November to March', address: 'Station 2, Boracay Island, Malay, Aklan', map: { show: !LIVE, lat: 11.9615, lng: 121.9243 }, blocks: { story: true, amenities: true, location: true, dining: true, activities: true, tips: true, rules: true } },
     rooms: seedRooms(),
     published: s,
     draft: JSON.parse(JSON.stringify(s)),

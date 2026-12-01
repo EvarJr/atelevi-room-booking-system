@@ -10,7 +10,7 @@ export function HomePage() {
   const from = (id: string) => Math.min(...Object.values(st.published.rooms.find((r) => r.id === id)?.rates ?? { 0: 0 }))
   return (
     <>
-      <section className="hero">
+      <section className="hero" style={st.hotel.heroImage ? { backgroundImage: `linear-gradient(90deg, rgba(9, 29, 31, .78), rgba(9, 29, 31, .25) 55%, rgba(9,29,31,.04)), url("${st.hotel.heroImage}")` } : undefined}>
         <div className="container hero__content">
           <span className="hero-kicker"><Palmtree size={17} /> A breezy Boracay stay</span>
           <h1>Your island stay,<br /><em>sorted in minutes.</em></h1>

@@ -1,6 +1,7 @@
 import { useEffect, useState, type ReactNode } from 'react'
 import { Check, Minus, Plus, Waves, X } from 'lucide-react'
 import { createStore } from './lib/store'
+import { app } from './state'
 
 export const peso = (value: number) => `₱${value.toLocaleString('en-PH')}`
 
@@ -30,9 +31,10 @@ export function Button({ children, variant = 'primary', onClick, disabled, class
 }
 
 export function Brand({ compact = false, name = 'Boracay Rooms', onClick }: { compact?: boolean; name?: string; onClick?: () => void }) {
+  const logo = app.use().hotel.logo
   return (
     <button className="brand" aria-label="Go to guest home" onClick={onClick}>
-      <span className="brand__mark"><Waves size={21} /></span>
+      <span className={`brand__mark ${logo ? 'brand__mark--img' : ''}`}>{logo ? <img src={logo} alt="" /> : <Waves size={21} />}</span>
       {!compact && <span>{name}</span>}
     </button>
   )
