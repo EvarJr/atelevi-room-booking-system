@@ -1,0 +1,43 @@
+// Live mode: the guest page reads rooms, prices and closed nights from the server instead of sample data.
+import { createStore } from './lib/store'
+import { addDays, todayIso, toDay } from '@atelevi/domain/dates'
+import type { BookedMap, RoomInfo } from '@atelevi/domain/types'
+import { getClosed, getPrices, getRooms, MaintenanceError, type ApiRoom } from './lib/api'
+import { app, LIVE } from './state'
+import { seedRooms } from './data/seed'
+
+export type LiveStatus = { phase: 'loading' } | { phase: 'ready' } | { phase: 'maintenance'; message: string | null } | { phase: 'error' }
+export const liveStatus = createStore<LiveStatus>({ phase: LIVE ? 'loading' : 'ready' })
+
+/** Server rooms carry the facts that matter (name, capacity). Photos and amenities fall back to the sample details until the staff content screens exist. */
+const toRoomInfo = (r: ApiRoom, extra: RoomInfo | undefined): RoomInfo => ({
+  tagline: '', floor: '', bed: '', size: '', amenities: [], photos: [], visible: true,
+  ...extra,
+  id: r.id, name: r.name,
+  floorNote: r.floorNote ?? extra?.floorNote ?? '',
+  description: r.description ?? extra?.description ?? '',
+})
+
+export async function loadLive() {
+  if (!LIVE) return
+  liveStatus.set({ phase: 'loading' })
+  try {
+    const today = todayIso()
+    const [rooms, prices, closed] = await Promise.all([getRooms(), getPrices(), getClosed(today, addDays(today, 400))])
+    const sample = seedRooms()
+    const booked: BookedMap = {}
+    for (const c of closed) (booked[c.roomId] ||= []).push([toDay(c.checkIn), toDay(c.checkOut)])
+    app.set((st) => ({
+      ...st,
+      rooms: rooms.map((r) => toRoomInfo(r, sample.find((s) => s.id === r.id))),
+      published: prices.settings, draft: JSON.parse(JSON.stringify(prices.settings)),
+      sheetBooked: booked, inquiries: [],
+    }))
+    liveStatus.set({ phase: 'ready' })
+  } catch (e) {
+    if (e instanceof MaintenanceError) {
+      app.set((st) => ({ ...st, maintenance: { on: true, message: e.info.message ?? st.maintenance.message, eta: e.info.returnDate ?? '' } }))
+      liveStatus.set({ phase: 'maintenance', message: e.info.message })
+    } else liveStatus.set({ phase: 'error' })
+  }
+}

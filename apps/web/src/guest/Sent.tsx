@@ -1,6 +1,6 @@
 import { useState } from 'react'
 import { Check, Copy, MessageCircle } from 'lucide-react'
-import { app, search } from '../state'
+import { app, LIVE, search } from '../state'
 import { Button, go, toast } from '../ui'
 import { buildMessage, isPlaceholderPage, messengerLink } from './message'
 
@@ -13,7 +13,7 @@ async function copyText(text: string) {
 
 export function SentPage() {
   const st = app.use(), s = search.use()
-  const q = st.inquiries.find((i) => i.code === s.lastCode)
+  const q = s.sent ?? st.inquiries.find((i) => i.code === s.lastCode)
   const [tip, setTip] = useState(false)
   if (!q) return <main className="sent-page"><div className="sent-card"><h1>Nothing to send yet</h1><p>Pick your dates and rooms first.</p><Button onClick={() => go('/')}>Start a search</Button></div></main>
   const message = buildMessage(q, st.rooms, st.hotel.name)
@@ -33,7 +33,7 @@ export function SentPage() {
         <div className="reference"><span><small>Your reference</small><strong>{q.code}</strong></span><button onClick={() => copy('Reference')}><Copy /> Copy</button></div>
         <div className="message-preview"><div><strong>Message preview</strong><button onClick={() => copy('Message')}><Copy /> Copy message</button></div><pre>{message}</pre></div>
         <Button onClick={open}><MessageCircle /> Open Messenger</Button>
-        {tip && <p className="sent-tip" role="status">Demo: set your Facebook page name in Content settings and this button opens your Messenger chat. Your message is already copied.</p>}
+        {tip && <p className="sent-tip" role="status">{LIVE ? 'Our Messenger link is not set up yet. Your message is copied: open Messenger, find our page and paste it.' : 'Demo: set your Facebook page name in Content settings and this button opens your Messenger chat. Your message is already copied.'}</p>}
         <Button variant="secondary" onClick={() => copy('Message')}>I’m already in Messenger: copy message</Button>
         <p className="sent-help">If Messenger does not open, copy the message and paste it into our chat.</p>
         <div className="next-steps"><strong>What happens next</strong><span><b>1</b> Paste or send your message</span><span><b>2</b> Staff checks your rooms</span><span><b>3</b> Confirm your stay in chat</span></div>

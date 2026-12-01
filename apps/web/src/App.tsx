@@ -1,5 +1,8 @@
 import { useEffect } from 'react'
-import { app, signIn } from './state'
+import { app, LIVE, signIn } from './state'
+import { liveStatus, loadLive } from './live'
+import { messengerLink } from './guest/message'
+import { Button } from './ui'
 import { Toaster, go, usePath } from './ui'
 import { GuestShell } from './guest/Shell'
 import { HomePage } from './guest/Home'
@@ -10,7 +13,7 @@ import { ExplorePage, MaintenancePage, NotFound, PrivacyPage } from './guest/Pag
 import { Dashboard, LoginPage } from './admin/Shell'
 
 // Prototype only: quick way to open the staff sides during a demo. Remove before launch.
-const DEMO_SWITCHER = true
+const DEMO_SWITCHER = !LIVE
 
 export default function App() {
   const st = app.use()
@@ -18,6 +21,9 @@ export default function App() {
   const path = raw.split('?')[0].replace(/\/+$/, '') || '/'
   const staff = path.startsWith('/admin') || path.startsWith('/super')
   const session = st.session
+  const live = liveStatus.use()
+
+  useEffect(() => { void loadLive() }, [])
 
   useEffect(() => {
     if (staff && !session) go('/login')
@@ -25,7 +31,13 @@ export default function App() {
   }, [staff, session, path])
 
   let view
-  if (staff) {
+  if (LIVE && live.phase === 'loading') {
+    view = <main className="maint" aria-busy="true"><div className="maint-card"><h1>{st.hotel.name}</h1><p>Loading rooms and prices…</p></div></main>
+  } else if (LIVE && live.phase === 'error') {
+    view = <main className="maint"><div className="maint-card"><h1>{st.hotel.name}</h1><h2>We could not load our rooms</h2><p>Please check your connection and try again, or message us on Messenger.</p><Button onClick={() => void loadLive()}>Try again</Button><a className="button button--secondary" href={messengerLink(st.hotel.messengerPage)} target="_blank" rel="noreferrer">Message us on Messenger</a></div></main>
+  } else if (LIVE && (staff || path === '/login')) {
+    view = <GuestShell showOffer={false}><NotFound /></GuestShell>
+  } else if (staff) {
     if (!session) view = null
     else view = <Dashboard section={path.split('/')[2] ?? 'overview'} />
   } else if (path === '/login') {

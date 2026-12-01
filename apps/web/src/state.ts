@@ -3,7 +3,12 @@ import { seedAdmins, seedAudit, seedBooked, seedInquiries, seedRooms, seedSettin
 import { addDays, nightsBetween, todayIso, toDay } from '@atelevi/domain/dates'
 import { AvailabilityService, overlaps } from '@atelevi/domain/availability'
 import { PricingService } from '@atelevi/domain/pricing'
+import { postInquiry } from './lib/api'
 import type { Admin, AuditEntry, BookedMap, Inquiry, InquiryStatus, PriceVersion, Quote, QuoteOk, RoomInfo, RoomSelection, Settings } from '@atelevi/domain/types'
+
+/** Live = real server data. Set VITE_DEMO=1 at build time for the clickable sample version. */
+export const LIVE = import.meta.env.VITE_DEMO !== '1'
+const PAGE = (import.meta.env.VITE_MESSENGER_PAGE as string | undefined) || 'YOUR.FACEBOOK.PAGE'
 
 export interface Hotel { name: string; tagline: string; messengerPage: string; bannerOn: boolean; bannerText: string; address: string; blocks: Record<string, boolean> }
 export interface Session { role: 'admin' | 'super'; name: string; username: string }
@@ -27,7 +32,7 @@ export interface AppState {
 const fresh = (): AppState => {
   const s = seedSettings()
   return {
-    hotel: { name: 'Boracay Rooms', tagline: 'Comfortable rooms, honest prices, and friendly local help, a short walk from White Beach.', messengerPage: 'YOUR.FACEBOOK.PAGE', bannerOn: true, bannerText: 'Save 10% on stays from November to March', address: 'Station 2, Boracay Island, Malay, Aklan', blocks: { story: true, amenities: true, location: true, dining: true, activities: true, tips: true, rules: true } },
+    hotel: { name: LIVE ? 'Atelevi Guest House' : 'Boracay Rooms', tagline: 'Comfortable rooms, honest prices, and friendly local help, a short walk from White Beach.', messengerPage: LIVE ? PAGE : 'YOUR.FACEBOOK.PAGE', bannerOn: !LIVE, bannerText: 'Save 10% on stays from November to March', address: 'Station 2, Boracay Island, Malay, Aklan', blocks: { story: true, amenities: true, location: true, dining: true, activities: true, tips: true, rules: true } },
     rooms: seedRooms(),
     published: s,
     draft: JSON.parse(JSON.stringify(s)),
@@ -44,7 +49,7 @@ const fresh = (): AppState => {
   }
 }
 
-export const app = createStore<AppState>(fresh(), { key: 'atelevi-demo-v1' })
+export const app = createStore<AppState>(fresh(), LIVE ? undefined : { key: 'atelevi-demo-v1' })
 export const resetDemo = () => { app.set(fresh()); search.set(freshSearch()) }
 
 // ---------- guest search / selection (kept for the browser session) ----------
@@ -52,8 +57,12 @@ export interface Search {
   checkIn: string; checkOut: string; adults: number; kids: number[]; promo: string
   selected: string[]; split: Record<string, { adults: number; extra: number }>
   note: string; firstName: string; lastCode: string | null
+  /** One key per inquiry, so a double tap or a retry never creates two. */
+  idem: string | null
+  /** The inquiry the server accepted, kept for the "send it in Messenger" page. */
+  sent: Inquiry | null
 }
-const freshSearch = (): Search => ({ checkIn: '2026-12-18', checkOut: '2026-12-21', adults: 3, kids: [8], promo: '', selected: [], split: {}, note: '', firstName: '', lastCode: null })
+const freshSearch = (): Search => ({ checkIn: LIVE ? addDays(todayIso(), 14) : '2026-12-18', checkOut: LIVE ? addDays(todayIso(), 17) : '2026-12-21', adults: 3, kids: [8], promo: '', selected: [], split: {}, note: '', firstName: '', lastCode: null, idem: null, sent: null })
 export const search = createStore<Search>(freshSearch(), {
   key: 'atelevi-search-v1', storage: 'session',
   revive: (saved, base) => (saved.checkIn < todayIso() ? base : { ...base, ...saved }),
@@ -144,23 +153,60 @@ function newCode(st: AppState): string {
   }
 }
 
-export type SendResult = { ok: true; inquiry: Inquiry } | { ok: false; reason: 'price-changed' | 'room-unavailable' | 'invalid'; quote?: QuoteOk; shown?: number }
-/** The "server" side of Send: re-check availability and price with the settings that are live right now. */
-export function sendInquiry(shownTotal: number): SendResult {
+export type SendResult =
+  | { ok: true; inquiry: Inquiry }
+  | { ok: false; reason: 'price-changed' | 'room-unavailable' | 'invalid' | 'bot-check' | 'slow-down' | 'maintenance' | 'network'; quote?: QuoteOk; shown?: number }
+export interface SendExtras { turnstileToken?: string; website?: string }
+
+const newKey = () => (crypto.randomUUID ? crypto.randomUUID() : String(Date.now()) + Math.random().toString(16).slice(2))
+
+/** Demo only: the "server" side of Send, using the sample settings in the browser. */
+function sendDemo(shownTotal: number): SendResult {
   const st = app.get(), s = search.get()
   const c = checkSelection(st, s)
   if (!c.ok) return { ok: false, reason: c.reason === 'room-unavailable' ? 'room-unavailable' : 'invalid' }
   if (c.quote.total !== shownTotal) return { ok: false, reason: 'price-changed', quote: c.quote, shown: shownTotal }
   const code = newCode(st)
+  const inquiry = makeInquiry(code, s, c.quote, c.selection)
+  app.set((x) => ({ ...x, inquiries: [inquiry, ...x.inquiries], counters: { ...x.counters, sent: x.counters.sent + 1 } }))
+  patchSearch({ lastCode: code, sent: inquiry })
+  return { ok: true, inquiry }
+}
+
+function makeInquiry(code: string, s: Search, quote: QuoteOk, selection: RoomSelection[]): Inquiry {
   const now = Date.now()
-  const inquiry: Inquiry = {
-    code, createdAt: now, checkIn: s.checkIn, checkOut: s.checkOut, rooms: c.selection, adults: s.adults, kids: s.kids,
-    promoCode: s.promo || undefined, quote: c.quote, priceVersion: c.quote.settingsVersion, status: 'New',
+  return {
+    code, createdAt: now, checkIn: s.checkIn, checkOut: s.checkOut, rooms: selection, adults: s.adults, kids: s.kids,
+    promoCode: s.promo || undefined, quote, priceVersion: quote.settingsVersion, status: 'New',
     request: s.note.trim(), firstName: s.firstName.trim(), internalNote: '', history: [{ at: now, by: 'Guest', text: 'Inquiry sent from the booking page' }],
   }
-  app.set((x) => ({ ...x, inquiries: [inquiry, ...x.inquiries], counters: { ...x.counters, sent: x.counters.sent + 1 } }))
-  patchSearch({ lastCode: code })
-  return { ok: true, inquiry }
+}
+
+/** Send: the server re-checks availability and the price with the rates that are live right now. */
+export async function sendInquiry(shownTotal: number, extras: SendExtras = {}): Promise<SendResult> {
+  if (!LIVE) return sendDemo(shownTotal)
+  const st = app.get(), s = search.get()
+  const c = checkSelection(st, s)
+  if (!c.ok) return { ok: false, reason: c.reason === 'room-unavailable' ? 'room-unavailable' : 'invalid' }
+  const idem = s.idem ?? newKey()
+  if (!s.idem) patchSearch({ idem })
+  const r = await postInquiry({
+    idempotencyKey: idem, checkIn: s.checkIn, checkOut: s.checkOut, rooms: c.selection,
+    promoCode: s.promo || undefined, request: s.note.trim() || undefined, shownTotal,
+    turnstileToken: extras.turnstileToken, website: extras.website, source: 'booking-page',
+  })
+  if (r.ok) {
+    const inquiry = makeInquiry(r.refCode, s, r.quote ?? c.quote, c.selection)
+    patchSearch({ lastCode: r.refCode, sent: inquiry, idem: null })
+    return { ok: true, inquiry }
+  }
+  if (r.error === 'price-changed') { patchSearch({ idem: null }); return { ok: false, reason: 'price-changed', quote: r.quote, shown: shownTotal } }
+  if (r.error === 'unavailable') { patchSearch({ idem: null }); return { ok: false, reason: 'room-unavailable' } }
+  if (r.error === 'bot-check-failed') return { ok: false, reason: 'bot-check' }
+  if (r.error === 'slow-down') return { ok: false, reason: 'slow-down' }
+  if (r.error === 'maintenance') return { ok: false, reason: 'maintenance' }
+  if (r.error === 'network' || r.error === 'server') return { ok: false, reason: 'network' }
+  return { ok: false, reason: 'invalid' }
 }
 
 export function setStatus(code: string, status: InquiryStatus, note: string) {

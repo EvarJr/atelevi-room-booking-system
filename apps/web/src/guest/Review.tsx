@@ -3,7 +3,8 @@ import { ArrowLeft, ArrowRight, Check, Clock3, MessageCircle, ShieldCheck, Spark
 import { app, checkSelection, nightsOf, patchSearch, pricing, search, sendInquiry, type Check as CheckResult } from '../state'
 import { fmtRange, fmtWeekday } from '@atelevi/domain/dates'
 import type { QuoteOk } from '@atelevi/domain/types'
-import { Button, Modal, Notice, Photo, go, peso } from '../ui'
+import { Button, Modal, Notice, Photo, go, peso, toast } from '../ui'
+import { turnstileEnabled, useTurnstile } from './Turnstile'
 import { guestsText } from './SearchPanel'
 
 /** Group the engine's night-by-night lines into one readable line per room. */
@@ -24,6 +25,9 @@ export function ReviewPage() {
   const check = checkSelection(st, s)
   const nights = nightsOf(s)
   const [codeMsg, setCodeMsg] = useState<{ tone: 'success' | 'danger' | 'info'; text: string } | null>(null)
+  const bot = useTurnstile()
+  const [busy, setBusy] = useState(false)
+  const [trap, setTrap] = useState('')
   const [modal, setModal] = useState<null | { kind: 'price' | 'room'; was?: number; now?: number }>(null)
   const roomName = (id: string) => st.rooms.find((r) => r.id === id)?.name ?? id
 
@@ -49,11 +53,21 @@ export function ReviewPage() {
     else setCodeMsg({ tone: 'info', text: `Your code is valid, but “${next.ok ? next.quote.promoName : 'our offer'}” saves more. We always apply the single best offer.` })
   }
 
-  const send = (shown: number) => {
-    const r = sendInquiry(shown)
+  const send = async (shown: number) => {
+    if (busy) return
+    if (turnstileEnabled && !bot.token) { toast(bot.failed ? 'The security check could not load. Refresh the page and try again.' : 'One moment, we are checking the page is safe to use.'); return }
+    setBusy(true)
+    const r = await sendInquiry(shown, { turnstileToken: bot.token ?? undefined, website: trap })
+    setBusy(false)
     if (r.ok) { go('/sent'); return }
+    bot.reset()
     if (r.reason === 'price-changed') setModal({ kind: 'price', was: r.shown, now: r.quote?.total })
-    else setModal({ kind: 'room' })
+    else if (r.reason === 'room-unavailable') setModal({ kind: 'room' })
+    else if (r.reason === 'slow-down') toast('Too many tries. Please wait a minute and send again.')
+    else if (r.reason === 'bot-check') toast('The security check did not pass. Please try again.')
+    else if (r.reason === 'maintenance') toast('We are making improvements. Please message us on Messenger.')
+    else if (r.reason === 'network') toast('We could not reach the server. Check your connection and try again.')
+    else toast('Something in your inquiry needs a second look. Go back and check your dates and rooms.')
   }
 
   return (
@@ -106,7 +120,9 @@ export function ReviewPage() {
             <div className="total-line"><span>Total</span><strong>{peso(q.total)}</strong></div>
             {seasons.map((x) => <p className="season-note" key={x.id}><Sparkles size={14} /> {x.name} (+{x.percent}%) applies to {fmtRange(x.start, x.end)}.</p>)}
             <p className="price-note"><ShieldCheck /> This is the real price from our current rates. Staff confirm it when they reply.</p>
-            <Button onClick={() => send(q.total)}><MessageCircle size={19} /> Send inquiry on Messenger</Button>
+            <input className="hp" name="website" tabIndex={-1} autoComplete="off" aria-hidden="true" value={trap} onChange={(e) => setTrap(e.target.value)} />
+            <div ref={bot.box} className="bot-check" />
+            <Button disabled={busy} onClick={() => send(q.total)}><MessageCircle size={19} /> {busy ? 'Sending…' : 'Send inquiry on Messenger'}</Button>
             <small className="center-note">Nothing is charged. Your message will be ready to send.</small>
           </aside>
         </div>

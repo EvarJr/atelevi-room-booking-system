@@ -730,3 +730,8 @@ a.button { text-decoration: none; }
 @media (min-width: 781px) { .bottom-tabs { display: none; } }
 @media (max-width: 540px) { .bottom-tabs { grid-template-columns: repeat(5, 1fr); } .dash-header .eyebrow { display: block; } .sidebar { display: none; } }
 @media print { .surface-switcher, .mobile-sticky { display: none; } }
+
+/* bot trap: off-screen, never shown. Real guests never fill it. */
+.hp { position: absolute; left: -9999px; width: 1px; height: 1px; opacity: 0; pointer-events: none; }
+.bot-check { display: flex; justify-content: center; }
+.bot-check:empty { display: none; }

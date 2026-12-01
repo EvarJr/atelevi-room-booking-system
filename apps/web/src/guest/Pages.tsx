@@ -1,5 +1,5 @@
 import { ChevronDown, Clock3, Compass, MapPin, MessageCircle, Sparkles, Star, Utensils, Waves } from 'lucide-react'
-import { app } from '../state'
+import { app, LIVE } from '../state'
 import { Button, Photo, go } from '../ui'
 import { isPlaceholderPage, messengerLink } from './message'
 
@@ -60,7 +60,7 @@ export function MaintenancePage() {
         <p>{st.maintenance.message}</p>
         {st.maintenance.eta && <p className="muted-note">Expected back: {st.maintenance.eta}</p>}
         <a className="button" href={messengerLink(st.hotel.messengerPage)} target="_blank" rel="noreferrer"><MessageCircle size={18} /> Message us on Messenger</a>
-        <button className="text-button" onClick={() => go('/login')}>Staff sign in</button>
+        {!LIVE && <button className="text-button" onClick={() => go('/login')}>Staff sign in</button>}
       </div>
     </main>
   )

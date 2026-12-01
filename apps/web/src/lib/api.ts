@@ -1,0 +1,46 @@
+// The guest page's only way to talk to the server. Same-origin /api, JSON in and out.
+import type { QuoteOk, RoomSelection, Settings } from '@atelevi/domain/types'
+
+export interface ApiRoom { id: string; name: string; floorNote: string | null; description: string | null; capacity: number; maxExtra: number }
+export interface ApiClosed { roomId: string; checkIn: string; checkOut: string }
+export interface InquiryRequest {
+  idempotencyKey: string; checkIn: string; checkOut: string; rooms: RoomSelection[]; promoCode?: string
+  request?: string; shownTotal: number; turnstileToken?: string; website?: string; source?: string
+}
+export type InquiryReply =
+  | { ok: true; refCode: string; quote?: QuoteOk; replayed?: boolean }
+  | { ok: false; error: 'price-changed'; quote: QuoteOk }
+  | { ok: false; error: 'unavailable' | 'bot-check-failed' | 'slow-down' | 'maintenance' | 'no-quote' | 'network' | 'server' | 'bad-request' }
+
+export class MaintenanceError extends Error { constructor(public info: { message: string | null; returnDate: string | null }) { super('maintenance') } }
+
+async function read<T>(path: string): Promise<T> {
+  const res = await fetch(path, { headers: { accept: 'application/json' } })
+  if (res.status === 503) {
+    const b = await res.json().catch(() => ({}))
+    if (b?.error === 'maintenance') throw new MaintenanceError({ message: b.message ?? null, returnDate: b.returnDate ?? null })
+  }
+  if (!res.ok) throw new Error(`${path} ${res.status}`)
+  return res.json() as Promise<T>
+}
+
+export const getRooms = () => read<{ rooms: ApiRoom[] }>('/api/rooms').then((r) => r.rooms)
+export const getPrices = () => read<{ version: number; settings: Settings }>('/api/prices')
+export const getClosed = (from: string, to: string) => read<{ closed: ApiClosed[] }>(`/api/availability?from=${from}&to=${to}`).then((r) => r.closed)
+
+export async function postInquiry(body: InquiryRequest): Promise<InquiryReply> {
+  let res: Response
+  try {
+    res = await fetch('/api/inquiries', { method: 'POST', headers: { 'content-type': 'application/json', accept: 'application/json' }, body: JSON.stringify(body) })
+  } catch { return { ok: false, error: 'network' } }
+  const b = await res.json().catch(() => ({} as Record<string, unknown>))
+  if (res.ok) return { ok: true, refCode: String(b.refCode), quote: b.quote as QuoteOk | undefined, replayed: Boolean(b.replayed) }
+  if (res.status === 409 && b.error === 'price-changed') return { ok: false, error: 'price-changed', quote: b.quote as QuoteOk }
+  if (res.status === 409) return { ok: false, error: 'unavailable' }
+  if (res.status === 403) return { ok: false, error: 'bot-check-failed' }
+  if (res.status === 429) return { ok: false, error: 'slow-down' }
+  if (res.status === 503) return { ok: false, error: 'maintenance' }
+  if (res.status === 422) return { ok: false, error: 'no-quote' }
+  if (res.status === 400) return { ok: false, error: 'bad-request' }
+  return { ok: false, error: 'server' }
+}
