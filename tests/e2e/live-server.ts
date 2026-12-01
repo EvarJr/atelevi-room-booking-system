@@ -3,7 +3,7 @@
 import { createServer } from 'node:http'
 import { readFile } from 'node:fs/promises'
 import { extname, join } from 'node:path'
-import { createHandler, MemoryRepository } from '../../packages/api/src'
+import { createHandler, MemoryRepository, sessionAuth, type Identity, type Mailer } from '../../packages/api/src'
 import { seedRooms, seedSettings } from '../../apps/web/src/data/seed'
 
 const settings = seedSettings()
@@ -13,10 +13,24 @@ repo.blocks.push({ roomId: rooms[0].id, checkIn: '2027-01-05', checkOut: '2027-0
 
 let maintenance = false
 let botOk = true
+// staff sign-in fakes: passwords live in a map, emails are kept so the test can read the code
+const users = new Map<string, { id: string; password: string }>()
+const mails: { to: string; subject: string; text: string }[] = []
+const identity: Identity = {
+  async passwordLogin(email, password) { return users.get(email)?.password === password },
+  async createUser(email, password) { const id = crypto.randomUUID(); users.set(email, { id, password }); return id },
+  async setPassword(id, password) { for (const u of users.values()) if (u.id === id) u.password = password },
+  async setEmail(id, email) { const hit = [...users].find(([, u]) => u.id === id); if (hit) { users.delete(hit[0]); users.set(email, hit[1]) } },
+  async deleteUser(id) { for (const [e, u] of users) if (u.id === id) users.delete(e) },
+  async userFromToken(t) { return t === 'g-mara' ? { id: 'gid-mara', email: 'mara@gmail.com', verified: true, provider: 'google' } : null },
+}
+const mailer: Mailer = { async send(m) { mails.push(m) } }
+void repo.createProfile({ username: 'mara', displayName: 'Mara Santos', email: 'mara@gmail.com', role: 'super', authUserId: null, mustChangePassword: false })
 const handle = createHandler({
   repo, now: () => Date.now(), allow: () => true,
   turnstile: async (t) => botOk && t !== 'bad',
-  auth: async () => null,
+  auth: sessionAuth(repo), identity, mailer,
+  googleStart: (origin) => `${origin}/__test/google`,
 })
 const MIME: Record<string, string> = { '.html': 'text/html', '.js': 'text/javascript', '.css': 'text/css', '.svg': 'image/svg+xml' }
 const dist = join(__dirname, '../../apps/web/dist')
@@ -25,10 +39,16 @@ createServer(async (req, res) => {
   const url = new URL(req.url!, 'http://x')
   if (url.pathname === '/__test/maintenance') { maintenance = url.searchParams.get('on') === '1'; repo.settings['maintenance'] = maintenance ? { on: true, message: 'Back soon' } : { on: false }; res.end('ok'); return }
   if (url.pathname === '/__test/contact') { repo.settings['contact'] = url.searchParams.get('on') === '1' ? { messenger: 'atelevi.guesthouse', whatsapp: '+63 917 123 4567' } : {}; res.end('ok'); return }
+  if (url.pathname === '/__test/google') { res.writeHead(302, { location: '/auth/callback#access_token=g-mara' }); res.end(); return }
+  if (url.pathname === '/__test/lastmail') { res.setHeader('content-type', 'application/json'); res.end(JSON.stringify(mails[mails.length - 1] ?? null)); return }
+  if (url.pathname === '/__test/seed-inquiry') {
+    const r = await handle(new Request('http://x/api/inquiries', { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ idempotencyKey: 'seed-' + Date.now(), checkIn: '2027-03-10', checkOut: '2027-03-12', rooms: [{ roomId: rooms[1].id, adults: 1 }], turnstileToken: 'ok', request: 'Late arrival please' }) }))
+    res.setHeader('content-type', 'application/json'); res.end(await r.text()); return
+  }
   if (url.pathname === '/__test/inquiries') { res.setHeader('content-type', 'application/json'); res.end(JSON.stringify(repo.inquiries)); return }
   if (url.pathname.startsWith('/api/')) {
     const chunks: Buffer[] = []; for await (const c of req) chunks.push(c as Buffer)
-    const r = await handle(new Request('http://x' + req.url, { method: req.method, headers: req.headers as Record<string, string>, body: ['GET', 'HEAD'].includes(req.method!) ? undefined : Buffer.concat(chunks) }))
+    const r = await handle(new Request('http://' + req.headers.host + req.url, { method: req.method, headers: req.headers as Record<string, string>, body: ['GET', 'HEAD'].includes(req.method!) ? undefined : Buffer.concat(chunks) }))
     res.writeHead(r.status, Object.fromEntries(r.headers)); res.end(Buffer.from(await r.arrayBuffer())); return
   }
   try {
