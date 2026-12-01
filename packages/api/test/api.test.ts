@@ -32,6 +32,15 @@ beforeEach(() => {
   })
 })
 
+describe('database check', () => {
+  it('says ok when the database answers', async () => expect(await (await call('GET', '/api/health/db')).json()).toEqual({ ok: true }))
+  it('reports only a status and code when it does not, never the message', async () => {
+    repo.rooms = async () => { throw Object.assign(new Error('Invalid API key sb_secret_xyz'), { status: 401, pgCode: 'PGRST301' }) }
+    const r = await call('GET', '/api/health/db'); const t = await r.text()
+    expect(r.status).toBe(503); expect(JSON.parse(t)).toEqual({ ok: false, status: 401, code: 'PGRST301', kind: 'Error' }); expect(t).not.toContain('sb_secret')
+  })
+})
+
 describe('guest reads', () => {
   it('health', async () => expect((await call('GET', '/api/health')).status).toBe(200))
   it('rooms are cached for a minute', async () => {

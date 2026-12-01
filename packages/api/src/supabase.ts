@@ -23,7 +23,7 @@ export class SupabaseRepository implements Repository {
     })
     if (!res.ok) {
       const e = await res.json().catch(() => ({})) as { code?: string; message?: string }
-      throw Object.assign(new Error(e.message ?? `database error ${res.status}`), { pgCode: e.code })
+      throw Object.assign(new Error(e.message ?? `database error ${res.status}`), { pgCode: e.code, status: res.status })
     }
     return res.status === 204 ? null : res.json()
   }

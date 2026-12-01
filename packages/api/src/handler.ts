@@ -76,6 +76,14 @@ export function createHandler(deps: Deps) {
 
       if (!deps.allow(`${ip}:${req.method === 'POST' ? path : 'read'}`)) return err(429, 'slow-down')
 
+      // Setup check: says only whether the database answers, with a status number and code. Never keys, addresses or messages.
+      if (req.method === 'GET' && path === '/api/health/db') {
+        try { await repo.rooms(); return json({ ok: true }) } catch (e) {
+          const x = e as { status?: number; pgCode?: string; name?: string }
+          return json({ ok: false, status: x.status ?? null, code: x.pgCode ?? null, kind: x.name ?? 'Error' }, 503)
+        }
+      }
+
       if (req.method === 'GET' && path === '/api/rooms') { await repo.count(todayIso(now()), '/'); return json({ rooms: await repo.rooms() }, 200, 'public, max-age=60') }
       if (req.method === 'GET' && path === '/api/prices') { const p = await repo.livePrices(); return json(p, 200, 'public, max-age=60') }
 
