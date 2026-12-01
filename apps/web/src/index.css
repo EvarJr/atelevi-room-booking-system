@@ -749,3 +749,7 @@ a.button { text-decoration: none; }
 @keyframes guide-ring { 50% { box-shadow: 0 0 0 7px rgba(14, 124, 134, .08); } }
 @media (max-width: 780px) { .guide::before { display: none; } }
 @media (prefers-reduced-motion: reduce) { .field--guide, .button--guide { animation: none; } }
+
+.other-app { width: 100%; text-align: left; background: var(--ocean-50); border-radius: var(--radius-sm); padding: 14px 16px; display: grid; gap: 8px; }
+.other-app strong { font-size: .92rem; }
+.other-app p { margin: 0; font-size: .86rem; color: var(--ink-600); }

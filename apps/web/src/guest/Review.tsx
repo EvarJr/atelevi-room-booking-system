@@ -5,6 +5,8 @@ import { fmtRange, fmtWeekday } from '@atelevi/domain/dates'
 import type { QuoteOk } from '@atelevi/domain/types'
 import { Button, Modal, Notice, Photo, go, peso, toast } from '../ui'
 import { turnstileEnabled, useTurnstile } from './Turnstile'
+import { buildMessage, messengerLink, whatsappLink, isPlaceholderPage } from './message'
+import { copyText } from './Sent'
 import { guestsText } from './SearchPanel'
 
 /** Group the engine's night-by-night lines into one readable line per room. */
@@ -55,7 +57,7 @@ export function ReviewPage() {
 
   const send = async (shown: number) => {
     if (busy) return
-    if (turnstileEnabled && !bot.token) { toast(bot.failed ? 'The security check could not load. Refresh the page and try again.' : 'One moment, we are checking the page is safe to use.'); return }
+    if (turnstileEnabled && !bot.token) { toast(bot.failed ? `The security check could not load${bot.code ? ` (${bot.code})` : ''}. You can still send your details by hand below.` : 'One moment, we are checking the page is safe to use.'); return }
     setBusy(true)
     const r = await sendInquiry(shown, { turnstileToken: bot.token ?? undefined, website: trap })
     setBusy(false)
@@ -122,6 +124,17 @@ export function ReviewPage() {
             <p className="price-note"><ShieldCheck /> This is the real price from our current rates. Staff confirm it when they reply.</p>
             <input className="hp" name="website" tabIndex={-1} autoComplete="off" aria-hidden="true" value={trap} onChange={(e) => setTrap(e.target.value)} />
             <div ref={bot.box} className="bot-check" />
+            {bot.failed && (
+              <Notice tone="warning" title="The security check could not load">
+                <p>You can still reach us: copy your details and send them in Messenger{st.hotel.whatsapp ? ' or WhatsApp' : ''}.{bot.code ? ` (Code ${bot.code})` : ''}</p>
+                <Button variant="secondary" onClick={() => {
+                  const text = buildMessage({ code: '', createdAt: Date.now(), checkIn: s.checkIn, checkOut: s.checkOut, rooms: check.selection, adults: s.adults, kids: s.kids, promoCode: s.promo || undefined, quote: q, priceVersion: q.settingsVersion, status: 'New', request: s.note.trim(), firstName: '', internalNote: '', history: [] }, st.rooms, st.hotel.name)
+                  void copyText(text).then((ok) => toast(ok ? 'Details copied. Paste them in our chat.' : 'Could not copy. Select the text and copy it.'))
+                  if (!isPlaceholderPage(st.hotel.messengerPage)) window.open(messengerLink(st.hotel.messengerPage), '_blank', 'noopener')
+                  else if (st.hotel.whatsapp) window.open(whatsappLink(st.hotel.whatsapp, text), '_blank', 'noopener')
+                }}>Copy details and open chat</Button>
+              </Notice>
+            )}
             <Button disabled={busy} onClick={() => send(q.total)}><MessageCircle size={19} /> {busy ? 'Sending…' : 'Send inquiry on Messenger'}</Button>
             <small className="center-note">Nothing is charged. Your message will be ready to send.</small>
           </aside>

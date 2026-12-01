@@ -9,8 +9,9 @@ import type { Admin, AuditEntry, BookedMap, Inquiry, InquiryStatus, PriceVersion
 /** Live = real server data. Set VITE_DEMO=1 at build time for the clickable sample version. */
 export const LIVE = import.meta.env.VITE_DEMO !== '1'
 const PAGE = (import.meta.env.VITE_MESSENGER_PAGE as string | undefined) || 'YOUR.FACEBOOK.PAGE'
+const WHATSAPP = ((import.meta.env.VITE_WHATSAPP_NUMBER as string | undefined) || '').replace(/\D/g, '')
 
-export interface Hotel { name: string; tagline: string; messengerPage: string; bannerOn: boolean; bannerText: string; address: string; blocks: Record<string, boolean> }
+export interface Hotel { name: string; tagline: string; messengerPage: string; whatsapp: string; bannerOn: boolean; bannerText: string; address: string; blocks: Record<string, boolean> }
 export interface Session { role: 'admin' | 'super'; name: string; username: string }
 export interface AppState {
   hotel: Hotel
@@ -32,7 +33,7 @@ export interface AppState {
 const fresh = (): AppState => {
   const s = seedSettings()
   return {
-    hotel: { name: LIVE ? 'Atelevi Guest House' : 'Boracay Rooms', tagline: 'Comfortable rooms, honest prices, and friendly local help, a short walk from White Beach.', messengerPage: LIVE ? PAGE : 'YOUR.FACEBOOK.PAGE', bannerOn: !LIVE, bannerText: 'Save 10% on stays from November to March', address: 'Station 2, Boracay Island, Malay, Aklan', blocks: { story: true, amenities: true, location: true, dining: true, activities: true, tips: true, rules: true } },
+    hotel: { name: LIVE ? 'Atelevi Guest House' : 'Boracay Rooms', tagline: 'Comfortable rooms, honest prices, and friendly local help, a short walk from White Beach.', messengerPage: LIVE ? PAGE : 'YOUR.FACEBOOK.PAGE', whatsapp: LIVE ? WHATSAPP : '', bannerOn: !LIVE, bannerText: 'Save 10% on stays from November to March', address: 'Station 2, Boracay Island, Malay, Aklan', blocks: { story: true, amenities: true, location: true, dining: true, activities: true, tips: true, rules: true } },
     rooms: seedRooms(),
     published: s,
     draft: JSON.parse(JSON.stringify(s)),

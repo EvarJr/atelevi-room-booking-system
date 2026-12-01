@@ -41,6 +41,18 @@ describe('database check', () => {
   })
 })
 
+describe('contact', () => {
+  it('returns nothing set by default', async () => expect(await (await call('GET', '/api/contact')).json()).toEqual({ messenger: null, whatsapp: null }))
+  it('returns the page and a cleaned number', async () => {
+    repo.settings['contact'] = { messenger: 'atelevi.guesthouse', whatsapp: '+63 917-123-4567' }
+    expect(await (await call('GET', '/api/contact')).json()).toEqual({ messenger: 'atelevi.guesthouse', whatsapp: '639171234567' })
+  })
+  it('drops values that are not a page name or a phone number', async () => {
+    repo.settings['contact'] = { messenger: 'x y<script>', whatsapp: 'call me' }
+    expect(await (await call('GET', '/api/contact')).json()).toEqual({ messenger: null, whatsapp: null })
+  })
+})
+
 describe('guest reads', () => {
   it('health', async () => expect((await call('GET', '/api/health')).status).toBe(200))
   it('rooms are cached for a minute', async () => {

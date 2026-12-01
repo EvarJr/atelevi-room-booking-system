@@ -25,6 +25,7 @@ async function read<T>(path: string): Promise<T> {
 }
 
 export const getRooms = () => read<{ rooms: ApiRoom[] }>('/api/rooms').then((r) => r.rooms)
+export const getContact = () => read<{ messenger: string | null; whatsapp: string | null }>('/api/contact')
 export const getPrices = () => read<{ version: number; settings: Settings }>('/api/prices')
 export const getClosed = (from: string, to: string) => read<{ closed: ApiClosed[] }>(`/api/availability?from=${from}&to=${to}`).then((r) => r.closed)
 

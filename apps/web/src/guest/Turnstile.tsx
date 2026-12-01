@@ -28,6 +28,7 @@ export function useTurnstile() {
   const widget = useRef<string | null>(null)
   const [token, setToken] = useState<string | null>(null)
   const [failed, setFailed] = useState(false)
+  const [code, setCode] = useState('')
 
   useEffect(() => {
     if (!turnstileEnabled) return
@@ -38,9 +39,9 @@ export function useTurnstile() {
         sitekey: SITE_KEY, appearance: 'interaction-only', theme: 'light',
         callback: (t: string) => { setToken(t); setFailed(false) },
         'expired-callback': () => setToken(null),
-        'error-callback': () => { setToken(null); setFailed(true) },
+        'error-callback': (c?: string | number) => { setToken(null); setFailed(true); setCode(String(c ?? '')); return true },
       })
-    }).catch(() => setFailed(true))
+    }).catch(() => { setFailed(true); setCode('script') })
     return () => { gone = true; if (widget.current && window.turnstile) window.turnstile.remove(widget.current); widget.current = null }
   }, [])
 
@@ -49,5 +50,5 @@ export function useTurnstile() {
     if (widget.current && window.turnstile) window.turnstile.reset(widget.current)
   }, [])
 
-  return { box, token, failed, reset }
+  return { box, token, failed, code, reset }
 }

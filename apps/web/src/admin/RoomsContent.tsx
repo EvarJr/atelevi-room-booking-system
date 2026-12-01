@@ -114,8 +114,8 @@ function RoomEditor({ id, onClose }: { id: string; onClose: () => void }) {
 export function ContentAdmin() {
   const st = app.use()
   const h = st.hotel
-  const [f, setF] = useState({ name: h.name, tagline: h.tagline, address: h.address, messengerPage: h.messengerPage, bannerText: h.bannerText })
-  const dirty = JSON.stringify(f) !== JSON.stringify({ name: h.name, tagline: h.tagline, address: h.address, messengerPage: h.messengerPage, bannerText: h.bannerText })
+  const [f, setF] = useState({ name: h.name, tagline: h.tagline, address: h.address, messengerPage: h.messengerPage, whatsapp: h.whatsapp, bannerText: h.bannerText })
+  const dirty = JSON.stringify(f) !== JSON.stringify({ name: h.name, tagline: h.tagline, address: h.address, messengerPage: h.messengerPage, whatsapp: h.whatsapp, bannerText: h.bannerText })
   const sample = st.inquiries[0]
   const BLOCKS: [string, string][] = [['story', 'Our story'], ['amenities', 'In every room'], ['location', 'Where we are'], ['dining', 'Eat nearby'], ['activities', 'Things to do'], ['tips', 'Good to know'], ['rules', 'House rules']]
   return (
@@ -127,7 +127,8 @@ export function ContentAdmin() {
           <Field label="Address"><input value={f.address} onChange={(e) => setF({ ...f, address: e.target.value })} /></Field>
           <Field label="Facebook page name for Messenger" hint="The part after facebook.com/ or m.me/"><input value={f.messengerPage} onChange={(e) => setF({ ...f, messengerPage: e.target.value.trim() })} /></Field>
           {isPlaceholderPage(f.messengerPage) && <Notice tone="warning" title="Messenger is not connected yet">Guests can copy their message, but “Open Messenger” has no page to open.</Notice>}
-          <Button disabled={!dirty} onClick={() => { setHotel({ name: f.name, tagline: f.tagline, address: f.address, messengerPage: f.messengerPage }, 'Hotel details'); setHotel({ bannerText: f.bannerText }, 'Offer banner'); toast('Saved. Guests see it now.') }}>Save changes</Button>
+          <Field label="WhatsApp number (optional)" hint="With country code, for example 63917 123 4567. Guests get an “Open WhatsApp” button."><input inputMode="tel" value={f.whatsapp} onChange={(e) => setF({ ...f, whatsapp: e.target.value.replace(/[^\d+\s-]/g, '') })} placeholder="63917 123 4567" /></Field>
+          <Button disabled={!dirty} onClick={() => { setHotel({ name: f.name, tagline: f.tagline, address: f.address, messengerPage: f.messengerPage, whatsapp: f.whatsapp.replace(/\D/g, '') }, 'Hotel details'); setHotel({ bannerText: f.bannerText }, 'Offer banner'); toast('Saved. Guests see it now.') }}>Save changes</Button>
         </Card>
         <Card title="Offer banner" sub="The strip at the top of the home page">
           <Switch checked={h.bannerOn} onChange={(v) => setHotel({ bannerOn: v }, v ? 'Offer banner on' : 'Offer banner off')} label={h.bannerOn ? 'Shown on the home page' : 'Hidden'} />

@@ -2,7 +2,7 @@
 import { createStore } from './lib/store'
 import { addDays, todayIso, toDay } from '@atelevi/domain/dates'
 import type { BookedMap, RoomInfo } from '@atelevi/domain/types'
-import { getClosed, getPrices, getRooms, MaintenanceError, type ApiRoom } from './lib/api'
+import { getClosed, getContact, getPrices, getRooms, MaintenanceError, type ApiRoom } from './lib/api'
 import { app, LIVE } from './state'
 import { seedRooms } from './data/seed'
 
@@ -34,6 +34,8 @@ export async function loadLive() {
       sheetBooked: booked, inquiries: [],
     }))
     liveStatus.set({ phase: 'ready' })
+    // contact details set by a super admin win over the build settings; a failure here must never block booking
+    getContact().then((c) => app.set((st) => ({ ...st, hotel: { ...st.hotel, messengerPage: c.messenger ?? st.hotel.messengerPage, whatsapp: c.whatsapp ?? st.hotel.whatsapp } }))).catch(() => {})
   } catch (e) {
     if (e instanceof MaintenanceError) {
       app.set((st) => ({ ...st, maintenance: { on: true, message: e.info.message ?? st.maintenance.message, eta: e.info.returnDate ?? '' } }))

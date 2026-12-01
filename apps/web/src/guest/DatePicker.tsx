@@ -1,4 +1,4 @@
-import { useMemo, useState } from 'react'
+import { useEffect, useMemo, useRef, useState } from 'react'
 import { ChevronLeft, ChevronRight, X } from 'lucide-react'
 import { app, availability, visibleRooms } from '../state'
 import { addDays, fmtMonth, fmtRange, fromDay, nightsBetween, todayIso, toDay } from '@atelevi/domain/dates'
@@ -8,12 +8,13 @@ const WEEK = ['Su', 'Mo', 'Tu', 'We', 'Th', 'Fr', 'Sa']
 const monthStart = (iso: string) => iso.slice(0, 7) + '-01'
 const nextMonth = (iso: string, n: number) => { const d = new Date(iso + 'T00:00:00Z'); d.setUTCMonth(d.getUTCMonth() + n, 1); return d.toISOString().slice(0, 10) }
 
-export function DatePicker({ checkIn, checkOut, onApply, onClose }: { checkIn: string; checkOut: string; onApply: (a: string, b: string) => void; onClose: () => void }) {
+export function DatePicker({ checkIn, checkOut, onApply, onClose, finishRef }: { checkIn: string; checkOut: string; onApply: (a: string, b: string) => void; onClose: () => void; finishRef?: { current: (() => void) | null } }) {
   const st = app.use()
   const today = todayIso()
   const [a, setA] = useState(checkIn), [b, setB] = useState(checkOut)
   const [view, setView] = useState(monthStart(checkIn >= today ? checkIn : today))
   const rooms = visibleRooms(st)
+  const root = useRef<HTMLDivElement>(null)
   const av = useMemo(() => availability(st), [st])
 
   // how many rooms are taken on a given night (from the sheet plus rooms staff marked Booked)
@@ -27,6 +28,26 @@ export function DatePicker({ checkIn, checkOut, onApply, onClose }: { checkIn: s
   const minAll = st.published.stayRules.filter((r) => r.scope === 'all' && (!r.from || a >= r.from) && (!r.to || a <= r.to)).reduce((m, r) => Math.max(m, r.nights), 0)
   const nights = a && b ? nightsBetween(a, b) : 0
   const short = nights > 0 && nights < minAll
+
+  // Closing in any way (clicking outside, the X, another box) applies a complete choice.
+  // A half-picked stay is left as it was and the box just closes.
+  const latest = useRef({ a, b, short, onApply, onClose })
+  latest.current = { a, b, short, onApply, onClose }
+  const finish = () => {
+    const { a: x, b: y, short: tooShort, onApply: apply, onClose: close } = latest.current
+    if (x && y && !tooShort) apply(x, y); else close()
+  }
+  const finishRefLatest = useRef(finish); finishRefLatest.current = finish
+  useEffect(() => {
+    if (finishRef) finishRef.current = () => finishRefLatest.current()
+    const away = (e: Event) => {
+      const t = e.target as Element
+      if (root.current?.contains(t) || t.closest?.('.search-grid .field')) return // the search boxes call finish themselves
+      finishRefLatest.current()
+    }
+    document.addEventListener('pointerdown', away)
+    return () => { document.removeEventListener('pointerdown', away); if (finishRef) finishRef.current = null }
+  }, [finishRef])
 
   const month = (first: string) => {
     const lead = new Date(first + 'T00:00:00Z').getUTCDay()
@@ -57,10 +78,10 @@ export function DatePicker({ checkIn, checkOut, onApply, onClose }: { checkIn: s
   }
 
   return (
-    <div className="calendar-popover popover" role="dialog" aria-label="Choose your dates">
+    <div ref={root} className="calendar-popover popover" role="dialog" aria-label="Choose your dates">
       <div className="popover__head">
         <div><span className="eyebrow">Choose your stay</span><strong>{!a ? 'Pick your check-in day' : !b ? 'Now pick your check-out day' : fmtRange(a, b)}</strong></div>
-        <button className="icon-button" aria-label="Close" onClick={onClose}><X size={19} /></button>
+        <button className="icon-button" aria-label="Close" onClick={finish}><X size={19} /></button>
       </div>
       <div className="dp-nav">
         <button type="button" className="icon-button" aria-label="Previous month" disabled={view <= monthStart(today)} onClick={() => setView(nextMonth(view, -1))}><ChevronLeft /></button>

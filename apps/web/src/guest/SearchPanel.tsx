@@ -23,6 +23,7 @@ export function SearchPanel({ compact = false, onDone }: { compact?: boolean; on
   const [guestOpen, setGuestOpen] = useState(false)
   const [error, setError] = useState('')
   const panel = useRef<HTMLDivElement>(null)
+  const finishDates = useRef<(() => void) | null>(null)
   const hasDates = !!s.checkIn && !!s.checkOut
   const step = !hasDates ? 1 : !s.guestsSeen ? 2 : 3
   const guide = !compact && !s.tipsOff
@@ -34,6 +35,17 @@ export function SearchPanel({ compact = false, onDone }: { compact?: boolean; on
     return () => cancelAnimationFrame(id)
   }, [dateOpen, guestOpen])
   const closeGuests = () => { setGuestOpen(false); patchSearch({ guestsSeen: true }) }
+  // clicking away from the guests box keeps what was set (counters already apply as you change them)
+  useEffect(() => {
+    if (!guestOpen) return
+    const away = (e: Event) => {
+      const t = e.target as Element
+      if (t.closest?.('.guest-popover') || t.closest?.('.search-grid .field')) return
+      setGuestOpen(false); patchSearch({ guestsSeen: true })
+    }
+    document.addEventListener('pointerdown', away)
+    return () => document.removeEventListener('pointerdown', away)
+  }, [guestOpen])
 
   const reset = { selected: [] as string[], split: {} }
   const setKids = (n: number) => patchSearch({ kids: n > s.kids.length ? [...s.kids, ...Array(n - s.kids.length).fill(8)] : s.kids.slice(0, n), ...reset })
@@ -50,10 +62,10 @@ export function SearchPanel({ compact = false, onDone }: { compact?: boolean; on
         </div>
       )}
       <div className="search-grid">
-        <button className={`field ${guide && step === 1 ? 'field--guide' : ''}`} onClick={() => { setDateOpen(!dateOpen); if (guestOpen) closeGuests() }} aria-expanded={dateOpen}>
+        <button className={`field ${guide && step === 1 ? 'field--guide' : ''}`} onClick={() => { if (dateOpen) finishDates.current?.(); else setDateOpen(true); if (guestOpen) closeGuests() }} aria-expanded={dateOpen}>
           <CalendarDays /><span><small>Check-in to check-out</small><strong>{s.checkIn && s.checkOut ? `${fmtRange(s.checkIn, s.checkOut)} · ${nightsBetween(s.checkIn, s.checkOut)} nights` : 'Choose dates'}</strong></span><ChevronDown />
         </button>
-        <button className={`field ${guide && step === 2 ? 'field--guide' : ''}`} onClick={() => { if (guestOpen) closeGuests(); else setGuestOpen(true); setDateOpen(false) }} aria-expanded={guestOpen}>
+        <button className={`field ${guide && step === 2 ? 'field--guide' : ''}`} onClick={() => { if (dateOpen) finishDates.current?.(); if (guestOpen) closeGuests(); else setGuestOpen(true) }} aria-expanded={guestOpen}>
           <Users /><span><small>Guests</small><strong>{guestsText(s.adults, s.kids)}</strong></span><ChevronDown />
         </button>
         <label className="field promo-field" onFocusCapture={(e) => centerInView(e.currentTarget)}><Sparkles /><span><small>Promo code</small><input placeholder="Optional" value={s.promo} onChange={(e) => patchSearch({ promo: e.target.value.toUpperCase() })} /></span></label>
@@ -68,7 +80,7 @@ export function SearchPanel({ compact = false, onDone }: { compact?: boolean; on
         </div>
       )}
       {error && <p className="field-error" role="alert">{error}</p>}
-      {dateOpen && <DatePicker checkIn={s.checkIn} checkOut={s.checkOut} onClose={() => setDateOpen(false)} onApply={(a, b) => { patchSearch({ checkIn: a, checkOut: b, ...reset }); setDateOpen(false) }} />}
+      {dateOpen && <DatePicker finishRef={finishDates} checkIn={s.checkIn} checkOut={s.checkOut} onClose={() => setDateOpen(false)} onApply={(a, b) => { patchSearch({ checkIn: a, checkOut: b, ...reset }); setDateOpen(false) }} />}
       {guestOpen && (
         <div className="guest-popover popover" role="dialog" aria-label="Who is staying?">
           <div className="popover__head"><strong>Who is staying?</strong><button className="icon-button" aria-label="Close" onClick={closeGuests}><X size={19} /></button></div>

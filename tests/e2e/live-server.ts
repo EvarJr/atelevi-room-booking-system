@@ -24,6 +24,7 @@ const dist = join(__dirname, '../../apps/web/dist')
 createServer(async (req, res) => {
   const url = new URL(req.url!, 'http://x')
   if (url.pathname === '/__test/maintenance') { maintenance = url.searchParams.get('on') === '1'; repo.settings['maintenance'] = maintenance ? { on: true, message: 'Back soon' } : { on: false }; res.end('ok'); return }
+  if (url.pathname === '/__test/contact') { repo.settings['contact'] = url.searchParams.get('on') === '1' ? { messenger: 'atelevi.guesthouse', whatsapp: '+63 917 123 4567' } : {}; res.end('ok'); return }
   if (url.pathname === '/__test/inquiries') { res.setHeader('content-type', 'application/json'); res.end(JSON.stringify(repo.inquiries)); return }
   if (url.pathname.startsWith('/api/')) {
     const chunks: Buffer[] = []; for await (const c of req) chunks.push(c as Buffer)

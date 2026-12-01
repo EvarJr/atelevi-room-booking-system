@@ -3,6 +3,7 @@ import type { Inquiry, RoomInfo } from '@atelevi/domain/types'
 import { peso } from '../ui'
 
 export const isPlaceholderPage = (page: string) => !page || page === 'YOUR.FACEBOOK.PAGE'
+export const whatsappLink = (number: string, text: string) => `https://wa.me/${number.replace(/\D/g, '')}?text=${encodeURIComponent(text)}`
 export const messengerLink = (page: string, ref?: string) => `https://m.me/${encodeURIComponent(page)}${ref ? `?ref=${encodeURIComponent(ref)}` : ''}`
 
 /** The text the guest sends in Messenger. Built from the saved inquiry, so it always matches what staff see. */
@@ -18,7 +19,7 @@ export function buildMessage(q: Inquiry, rooms: RoomInfo[], hotelName: string): 
   return [
     `Hi! I'd like to inquire about ${hotelName}.`,
     '',
-    `Reference: ${q.code}`,
+    ...(q.code ? [`Reference: ${q.code}`] : []),
     `Dates: ${fmtRange(q.checkIn, q.checkOut)}, ${fmtLong(q.checkOut).slice(-4)} (${q.quote.nights} night${q.quote.nights > 1 ? 's' : ''})`,
     'Rooms:',
     ...lines,
