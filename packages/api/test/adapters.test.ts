@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { RefCodeTaken, RoomAlreadyBooked, SupabaseRepository, supabaseAuth, turnstileVerifier } from '../src'
+import { RefCodeTaken, RoomAlreadyBooked, SupabaseRepository, turnstileVerifier } from '../src'
 
 const reply = (data: unknown, status = 200) => new Response(JSON.stringify(data), { status, headers: { 'content-type': 'application/json' } })
 const fake = (handler: (url: string, init?: RequestInit) => Response) => {
@@ -77,17 +77,4 @@ describe('turnstileVerifier', () => {
     const { f, calls } = fake(() => reply({ success: true }))
     expect(await turnstileVerifier(undefined, f)('tok', 'x')).toBe(false); expect(await turnstileVerifier('s', f)(undefined, 'x')).toBe(false); expect(calls).toHaveLength(0)
   })
-})
-
-describe('supabaseAuth', () => {
-  const req = (t?: string) => new Request('http://x', { headers: t ? { authorization: `Bearer ${t}` } : {} })
-  const setup = (profile: object | null) => fake((url) => url.includes('/auth/v1/user') ? reply({ id: 'u1' }) : reply(profile ? [profile] : []))
-  it('accepts an active, set-up account and returns its role', async () => {
-    expect(await supabaseAuth('https://db', 'k', setup({ id: 'u1', role: 'super', active: true, setup_done: true }).f)(req('t'))).toEqual({ id: 'u1', role: 'super' })
-  })
-  it('refuses a disabled account', async () => expect(await supabaseAuth('https://db', 'k', setup({ id: 'u1', role: 'admin', active: false, setup_done: true }).f)(req('t'))).toBeNull())
-  it('refuses an account that has not finished 2FA setup', async () => expect(await supabaseAuth('https://db', 'k', setup({ id: 'u1', role: 'admin', active: true, setup_done: false }).f)(req('t'))).toBeNull())
-  it('refuses a person with no profile', async () => expect(await supabaseAuth('https://db', 'k', setup(null).f)(req('t'))).toBeNull())
-  it('refuses a missing token without calling Supabase', async () => { const s = setup(null); expect(await supabaseAuth('https://db', 'k', s.f)(req())).toBeNull(); expect(s.calls).toHaveLength(0) })
-  it('refuses a token Supabase rejects', async () => expect(await supabaseAuth('https://db', 'k', fake(() => reply({}, 401)).f)(req('bad'))).toBeNull())
 })

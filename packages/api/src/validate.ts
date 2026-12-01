@@ -60,3 +60,50 @@ export function statusBody(b: unknown) {
   return { status: o.status as InquiryStatus, note: text(o.note, 'note', 500, true) }
 }
 export const dateParam = date
+
+// ---------- staff ----------
+const USERNAME = /^[a-z0-9._-]{3,32}$/
+const EMAIL = /^[^\s@]{1,64}@[^\s@]{1,255}\.[^\s@]{2,}$/
+const username = (v: unknown, field = 'username') => { const t = text(v, field, 32)!.trim().toLowerCase(); if (!USERNAME.test(t)) throw new BadRequest(field, 'use 3 to 32 letters, numbers, dots, dashes or underscores'); return t }
+const email = (v: unknown, field = 'email') => { const t = text(v, field, 120)!.trim().toLowerCase(); if (!EMAIL.test(t)) throw new BadRequest(field, 'expected an email address'); return t }
+const name = (v: unknown, field = 'displayName') => { const t = text(v, field, 60)!.trim(); if (t.length < 1) throw new BadRequest(field, 'required'); return t }
+const pw = (v: unknown, field: string) => text(v, field, 200)!
+
+export function loginBody(b: unknown) { const o = obj(b, 'body'); only(o, ['username', 'password', 'turnstileToken']); return { username: username(o.username), password: pw(o.password, 'password'), turnstileToken: text(o.turnstileToken, 'turnstileToken', 2048, true) } }
+export function verifyBody(b: unknown) { const o = obj(b, 'body'); only(o, ['challengeId', 'code']); const code = text(o.code, 'code', 6)!; if (!/^\d{6}$/.test(code)) throw new BadRequest('code', 'expected 6 digits'); return { challengeId: text(o.challengeId, 'challengeId', 64)!, code } }
+export function resendBody(b: unknown) { const o = obj(b, 'body'); only(o, ['challengeId']); return { challengeId: text(o.challengeId, 'challengeId', 64)! } }
+export function googleBody(b: unknown) { const o = obj(b, 'body'); only(o, ['accessToken']); return { accessToken: text(o.accessToken, 'accessToken', 4096)! } }
+export function passwordBody(b: unknown) { const o = obj(b, 'body'); only(o, ['current', 'next']); return { current: pw(o.current, 'current'), next: pw(o.next, 'next') } }
+export function meBody(b: unknown) {
+  const o = obj(b, 'body'); only(o, ['displayName', 'username'])
+  const out: { displayName?: string; username?: string } = {}
+  if (o.displayName !== undefined) out.displayName = name(o.displayName)
+  if (o.username !== undefined) out.username = username(o.username)
+  if (!Object.keys(out).length) throw new BadRequest('body', 'nothing to change')
+  return out
+}
+export function personCreateBody(b: unknown) {
+  const o = obj(b, 'body'); only(o, ['kind', 'displayName', 'username', 'email', 'password'])
+  if (o.kind === 'super') return { kind: 'super' as const, displayName: name(o.displayName), email: email(o.email) }
+  if (o.kind !== 'admin') throw new BadRequest('kind', 'expected admin or super')
+  return { kind: 'admin' as const, displayName: name(o.displayName), username: username(o.username), email: email(o.email), password: pw(o.password, 'password') }
+}
+export function personPatchBody(b: unknown) {
+  const o = obj(b, 'body'); only(o, ['displayName', 'username', 'email', 'active', 'newPassword'])
+  const out: { displayName?: string; username?: string; email?: string; active?: boolean; newPassword?: string } = {}
+  if (o.displayName !== undefined) out.displayName = name(o.displayName)
+  if (o.username !== undefined) out.username = username(o.username)
+  if (o.email !== undefined) out.email = email(o.email)
+  if (o.active !== undefined) { if (typeof o.active !== 'boolean') throw new BadRequest('active', 'expected true or false'); out.active = o.active }
+  if (o.newPassword !== undefined) out.newPassword = pw(o.newPassword, 'newPassword')
+  if (!Object.keys(out).length) throw new BadRequest('body', 'nothing to change')
+  return out
+}
+export function inquiryListQuery(q: URLSearchParams) {
+  const status = q.get('status')
+  if (status && !STATUSES.includes(status as InquiryStatus)) throw new BadRequest('status', 'unknown status')
+  const limit = q.get('limit') == null ? 50 : int(Number(q.get('limit')), 'limit', 1, 100)
+  const before = q.get('before') == null ? undefined : int(Number(q.get('before')), 'before', 1, 9_999_999_999_999)
+  const search = (q.get('q') ?? '').slice(0, 20)
+  return { status: (status as InquiryStatus | null) ?? undefined, limit, before, search: search || undefined }
+}

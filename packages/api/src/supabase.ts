@@ -1,8 +1,25 @@
 // The real storage: Supabase's REST interface (PostgREST), called with the service key from the server only.
 import type { InquiryStatus, Settings } from '@atelevi/domain/types'
-import { RefCodeTaken, RoomAlreadyBooked, type ClosedNight, type NewInquiry, type PublicRoom, type Repository, type StoredInquiry } from './repository'
+import { ProfileTaken, RefCodeTaken, RoomAlreadyBooked, type Challenge, type ClosedNight, type InquiryEvent, type InquiryQuery, type InquiryView, type NewInquiry, type NewProfile, type Profile, type ProfilePatch, type PublicRoom, type Repository, type StaffSession, type StoredInquiry } from './repository'
 
 type Fetch = typeof fetch
+const iso = (ms: number | null) => (ms == null ? null : new Date(ms).toISOString())
+const ms = (v: string | null) => (v ? Date.parse(v) : null)
+interface ProfileRow { id: string; username: string; display_name: string; email: string; role: 'admin' | 'super'; provider: 'password' | 'google'; active: boolean; must_change_password: boolean; auth_user_id: string | null; failed_attempts: number; locked_until: string | null; last_sign_in: string | null; created_at: string }
+const toProfile = (r: ProfileRow): Profile => ({ id: r.id, username: r.username, displayName: r.display_name, email: r.email, role: r.role, provider: r.provider, active: r.active, mustChangePassword: r.must_change_password, authUserId: r.auth_user_id, failedAttempts: r.failed_attempts, lockedUntil: ms(r.locked_until), lastSignIn: ms(r.last_sign_in), createdAt: Date.parse(r.created_at) })
+const profileCols = (p: ProfilePatch) => ({
+  ...(p.username !== undefined && { username: p.username }), ...(p.displayName !== undefined && { display_name: p.displayName }), ...(p.email !== undefined && { email: p.email.toLowerCase() }),
+  ...(p.active !== undefined && { active: p.active }), ...(p.mustChangePassword !== undefined && { must_change_password: p.mustChangePassword }), ...(p.authUserId !== undefined && { auth_user_id: p.authUserId }),
+  ...(p.failedAttempts !== undefined && { failed_attempts: p.failedAttempts }), ...(p.lockedUntil !== undefined && { locked_until: iso(p.lockedUntil) }), ...(p.lastSignIn !== undefined && { last_sign_in: iso(p.lastSignIn) }),
+})
+const taken = (e: unknown): never => {
+  const x = e as { pgCode?: string; message?: string }
+  if (x.pgCode === '23505') throw new ProfileTaken(/username/.test(x.message ?? '') ? 'username' : 'email')
+  throw e
+}
+const INQ = 'id,ref_code,status,check_in,check_out,adults,kids,total_pesos,quote,request_text,promo_code,created_at,inquiry_rooms(room_id,adults)'
+interface InqRow { id: string; ref_code: string; status: string; check_in: string; check_out: string; adults: number; kids: number[]; total_pesos: number; quote: InquiryView['quote']; request_text: string | null; promo_code: string | null; created_at: string; inquiry_rooms: { room_id: string; adults: number }[] }
+const toView = (r: InqRow): InquiryView => ({ id: r.id, refCode: r.ref_code, status: API_STATUS[r.status], checkIn: r.check_in, checkOut: r.check_out, adults: r.adults, kids: r.kids, rooms: r.inquiry_rooms.map((x) => ({ roomId: x.room_id, adults: x.adults })), total: r.total_pesos, request: r.request_text, createdAt: Date.parse(r.created_at), promoCode: r.promo_code, quote: r.quote })
 const DB_STATUS: Record<InquiryStatus, string> = { New: 'new', Replied: 'replied', 'Positive inquiry': 'positive', Booked: 'booked', Lost: 'lost', Cancelled: 'cancelled' }
 const API_STATUS = Object.fromEntries(Object.entries(DB_STATUS).map(([k, v]) => [v, k])) as Record<string, InquiryStatus>
 
@@ -90,5 +107,62 @@ export class SupabaseRepository implements Repository {
 
   async count(day: string, path: string) {
     await this.req('rpc/count_visit', { method: 'POST', body: JSON.stringify({ p_day: day, p_path: path }) }).catch(() => undefined) // never fail a page for a counter
+  }
+
+  // ---- staff accounts
+  private async profiles(query: string) { return ((await this.req(`profiles?select=*&${query}`)) as ProfileRow[]).map(toProfile) }
+  async profileById(id: string) { return (await this.profiles(`id=eq.${encodeURIComponent(id)}&limit=1`))[0] ?? null }
+  async profileByUsername(u: string) { return (await this.profiles(`username=eq.${encodeURIComponent(u)}&limit=1`))[0] ?? null }
+  async profileByEmail(e: string) { return (await this.profiles(`email=eq.${encodeURIComponent(e.toLowerCase())}&limit=1`))[0] ?? null }
+  async listProfiles() { return this.profiles('order=created_at.asc') }
+  async createProfile(n: NewProfile) {
+    try {
+      const rows = await this.req('profiles', { method: 'POST', headers: { prefer: 'return=representation' }, body: JSON.stringify({ username: n.username, display_name: n.displayName, email: n.email.toLowerCase(), role: n.role, provider: n.role === 'super' ? 'google' : 'password', auth_user_id: n.authUserId, must_change_password: n.mustChangePassword, setup_done: true }) }) as ProfileRow[]
+      return toProfile(rows[0])
+    } catch (e) { return taken(e) }
+  }
+  async updateProfile(id: string, patch: ProfilePatch) {
+    try {
+      const rows = await this.req(`profiles?id=eq.${encodeURIComponent(id)}`, { method: 'PATCH', headers: { prefer: 'return=representation' }, body: JSON.stringify(profileCols(patch)) }) as ProfileRow[]
+      return rows[0] ? toProfile(rows[0]) : null
+    } catch (e) { return taken(e) }
+  }
+  async createChallenge(c: Challenge) { await this.req('staff_challenges', { method: 'POST', headers: { prefer: 'return=minimal' }, body: JSON.stringify({ id: c.id, profile_id: c.profileId, code_hash: c.codeHash, attempts: c.attempts, expires_at: iso(c.expiresAt) }) }) }
+  async challengeById(id: string) {
+    if (!/^[0-9a-f-]{36}$/.test(id)) return null
+    const r = (await this.req(`staff_challenges?select=*&id=eq.${id}&limit=1`) as { id: string; profile_id: string; code_hash: string; attempts: number; expires_at: string }[])[0]
+    return r ? { id: r.id, profileId: r.profile_id, codeHash: r.code_hash, attempts: r.attempts, expiresAt: Date.parse(r.expires_at) } : null
+  }
+  async saveChallenge(id: string, p: Partial<Pick<Challenge, 'attempts' | 'codeHash' | 'expiresAt'>>) {
+    await this.req(`staff_challenges?id=eq.${encodeURIComponent(id)}`, { method: 'PATCH', headers: { prefer: 'return=minimal' }, body: JSON.stringify({ ...(p.attempts !== undefined && { attempts: p.attempts }), ...(p.codeHash !== undefined && { code_hash: p.codeHash }), ...(p.expiresAt !== undefined && { expires_at: iso(p.expiresAt) }) }) })
+  }
+  async deleteChallenge(id: string) { await this.req(`staff_challenges?id=eq.${encodeURIComponent(id)}`, { method: 'DELETE', headers: { prefer: 'return=minimal' } }) }
+  async createSession(s: StaffSession, ip: string, userAgent: string) { await this.req('staff_sessions', { method: 'POST', headers: { prefer: 'return=minimal' }, body: JSON.stringify({ token_hash: s.tokenHash, profile_id: s.profileId, expires_at: iso(s.expiresAt), last_seen: iso(s.lastSeen), ip, user_agent: userAgent }) }) }
+  async sessionByHash(h: string) {
+    if (!/^[0-9a-f]{64}$/.test(h)) return null
+    const r = (await this.req(`staff_sessions?select=*&token_hash=eq.${h}&limit=1`) as { token_hash: string; profile_id: string; created_at: string; expires_at: string; last_seen: string }[])[0]
+    return r ? { tokenHash: r.token_hash, profileId: r.profile_id, createdAt: Date.parse(r.created_at), expiresAt: Date.parse(r.expires_at), lastSeen: Date.parse(r.last_seen) } : null
+  }
+  async touchSession(h: string, lastSeen: number) { await this.req(`staff_sessions?token_hash=eq.${encodeURIComponent(h)}`, { method: 'PATCH', headers: { prefer: 'return=minimal' }, body: JSON.stringify({ last_seen: iso(lastSeen) }) }) }
+  async deleteSession(h: string) { await this.req(`staff_sessions?token_hash=eq.${encodeURIComponent(h)}`, { method: 'DELETE', headers: { prefer: 'return=minimal' } }) }
+  async deleteSessionsFor(profileId: string, except?: string) {
+    await this.req(`staff_sessions?profile_id=eq.${encodeURIComponent(profileId)}${except ? `&token_hash=neq.${encodeURIComponent(except)}` : ''}`, { method: 'DELETE', headers: { prefer: 'return=minimal' } })
+  }
+
+  // ---- inquiries as staff see them
+  async listInquiries(q: InquiryQuery) {
+    const f = [`select=${INQ}`, 'order=created_at.desc', `limit=${q.limit}`]
+    if (q.status) f.push(`status=eq.${DB_STATUS[q.status]}`)
+    if (q.before) f.push(`created_at=lt.${encodeURIComponent(new Date(q.before).toISOString())}`)
+    const code = (q.search ?? '').replace(/[^A-Za-z0-9-]/g, '')
+    if (code) f.push(`ref_code=ilike.*${code}*`)
+    return ((await this.req(`inquiries?${f.join('&')}`)) as InqRow[]).map(toView)
+  }
+  async inquiryView(id: string) {
+    const r = (await this.req(`inquiries?select=${INQ}&id=eq.${encodeURIComponent(id)}&limit=1`) as InqRow[])[0]
+    if (!r) return null
+    const ev = await this.req(`inquiry_events?select=from_status,to_status,note,at,profiles(display_name)&inquiry_id=eq.${encodeURIComponent(id)}&order=at.asc`) as { from_status: string | null; to_status: string; note: string | null; at: string; profiles: { display_name: string } | null }[]
+    const events: InquiryEvent[] = ev.map((e) => ({ from: e.from_status ? API_STATUS[e.from_status] : null, to: API_STATUS[e.to_status], note: e.note, at: Date.parse(e.at), by: e.profiles?.display_name ?? null }))
+    return { inquiry: toView(r), events }
   }
 }

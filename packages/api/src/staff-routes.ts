@@ -1,0 +1,226 @@
+// Everything staff do: sign in, change their own details, look at inquiries, and (super admins) manage people.
+import { ProfileTaken, type Profile } from './repository'
+import { BadRequest, googleBody, inquiryListQuery, loginBody, meBody, passwordBody, personCreateBody, personPatchBody, resendBody, verifyBody } from './validate'
+import { clearCookie, CODE_MINUTES, CODE_TRIES, codeHash, LOCK_MINUTES, LOCK_TRIES, maskEmail, newCode, passwordProblem, randomToken, safeEqual, sessionCookie, SESSION_HOURS, sha256 } from './staff'
+import { err, json } from './http'
+import type { Deps, Staff } from './handler'
+
+const me = (p: Profile) => ({ id: p.id, name: p.displayName, username: p.username, email: p.email, role: p.role, mustChangePassword: p.mustChangePassword })
+const person = (p: Profile, now: number) => ({ id: p.id, name: p.displayName, username: p.username, email: p.email, role: p.role, active: p.active, mustChangePassword: p.mustChangePassword, lastSignIn: p.lastSignIn, locked: (p.lockedUntil ?? 0) > now, signIn: p.provider === 'google' ? 'Google' : 'Password and email code' })
+const json404 = () => err(404, 'not-found')
+const body = async (req: Request) => req.json().catch(() => { throw new BadRequest('body', 'expected JSON') })
+
+export function staffRoutes(deps: Deps, now: () => number) {
+  const { repo } = deps
+  const off = () => err(503, 'staff-sign-in-off', { message: 'Staff sign-in is not set up yet.' })
+
+  async function startSession(p: Profile, ip: string, ua: string, how: string): Promise<Response> {
+    const token = randomToken(32), t = now()
+    await repo.createSession({ tokenHash: await sha256(token), profileId: p.id, createdAt: t, expiresAt: t + SESSION_HOURS * 3600_000, lastSeen: t }, ip, ua.slice(0, 200))
+    await repo.updateProfile(p.id, { lastSignIn: t, failedAttempts: 0, lockedUntil: null })
+    await repo.audit(p.id, 'staff.sign-in', p.username, { how })
+    return json({ user: me(p) }, 200, 'no-store', { 'set-cookie': sessionCookie(token) })
+  }
+
+  async function sendCode(p: Profile, challengeId: string): Promise<void> {
+    const code = newCode()
+    await repo.saveChallenge(challengeId, { codeHash: await codeHash(challengeId, code), attempts: 0, expiresAt: now() + CODE_MINUTES * 60_000 })
+    await deps.mailer!.send({
+      to: p.email, subject: `Your Atelevi sign-in code: ${code}`,
+      text: `Hi ${p.displayName},\n\nYour sign-in code is ${code}.\nIt works for ${CODE_MINUTES} minutes and only once.\n\nIf you did not try to sign in, ignore this email and tell your super admin.\n\nAtelevi Guest House`,
+    })
+  }
+
+  return async function staff(req: Request, path: string, url: URL, ip: string): Promise<Response | null> {
+    if (!path.startsWith('/api/staff') && !path.startsWith('/api/admin')) return null
+    const ua = req.headers.get('user-agent') ?? ''
+    if (!deps.identity || !deps.mailer) return off()
+    const identity = deps.identity
+
+    // ---------- before sign-in ----------
+    if (path === '/api/staff/login' && req.method === 'POST') {
+      if (!deps.allow(`${ip}:staff-login`)) return err(429, 'slow-down')
+      const b = loginBody(await body(req))
+      if (!(await deps.turnstile(b.turnstileToken, ip))) return err(403, 'bot-check-failed')
+      const p = await repo.profileByUsername(b.username)
+      const usable = p && p.active && p.provider === 'password'
+      if (usable && (p.lockedUntil ?? 0) > now()) return err(423, 'locked', { message: `Too many tries. Try again in ${LOCK_MINUTES} minutes.` })
+      const ok = await identity.passwordLogin(usable ? p.email : 'nobody@invalid.example', b.password) // same work either way, so the timing does not reveal who exists
+      if (!usable || !ok) {
+        if (usable) {
+          const fails = p.failedAttempts + 1
+          await repo.updateProfile(p.id, fails >= LOCK_TRIES ? { failedAttempts: 0, lockedUntil: now() + LOCK_MINUTES * 60_000 } : { failedAttempts: fails })
+          await repo.audit(p.id, 'staff.sign-in-failed', p.username, { fails })
+        }
+        return err(401, 'invalid-login', { message: 'That username and password do not match.' })
+      }
+      await repo.updateProfile(p.id, { failedAttempts: 0 })
+      const challengeId = crypto.randomUUID()
+      await repo.createChallenge({ id: challengeId, profileId: p.id, codeHash: '', attempts: 0, expiresAt: 0 })
+      try { await sendCode(p, challengeId) } catch { await repo.deleteChallenge(challengeId); return err(502, 'email-failed', { message: 'We could not send the code. Try again in a minute.' }) }
+      return json({ challengeId, emailHint: maskEmail(p.email) })
+    }
+
+    if (path === '/api/staff/resend' && req.method === 'POST') {
+      if (!deps.allow(`${ip}:staff-resend`)) return err(429, 'slow-down')
+      const b = resendBody(await body(req))
+      const c = await repo.challengeById(b.challengeId)
+      const p = c && (await repo.profileById(c.profileId))
+      if (!c || !p || !p.active) return err(401, 'code-expired', { message: 'Sign in again to get a new code.' })
+      try { await sendCode(p, c.id) } catch { return err(502, 'email-failed', { message: 'We could not send the code. Try again in a minute.' }) }
+      return json({ ok: true, emailHint: maskEmail(p.email) })
+    }
+
+    if (path === '/api/staff/verify' && req.method === 'POST') {
+      if (!deps.allow(`${ip}:staff-verify`)) return err(429, 'slow-down')
+      const b = verifyBody(await body(req))
+      const c = await repo.challengeById(b.challengeId)
+      const p = c && (await repo.profileById(c.profileId))
+      if (!c || !p || !p.active || c.expiresAt < now() || !c.codeHash) { if (c) await repo.deleteChallenge(c.id); return err(401, 'code-expired', { message: 'That code has expired. Sign in again to get a new one.' }) }
+      if (!safeEqual(c.codeHash, await codeHash(c.id, b.code))) {
+        const tries = c.attempts + 1
+        if (tries >= CODE_TRIES) { await repo.deleteChallenge(c.id); await repo.audit(p.id, 'staff.code-locked', p.username); return err(401, 'code-expired', { message: 'Too many wrong codes. Sign in again.' }) }
+        await repo.saveChallenge(c.id, { attempts: tries })
+        return err(401, 'wrong-code', { message: 'That code is not right.', triesLeft: CODE_TRIES - tries })
+      }
+      await repo.deleteChallenge(c.id)
+      return startSession(p, ip, ua, 'password+email')
+    }
+
+    if (path === '/api/staff/google' && req.method === 'POST') {
+      if (!deps.allow(`${ip}:staff-google`)) return err(429, 'slow-down')
+      const b = googleBody(await body(req))
+      const g = await identity.userFromToken(b.accessToken)
+      if (!g || !g.verified || g.provider !== 'google') return err(401, 'invalid-login', { message: 'Google sign-in did not work. Try again.' })
+      const p = await repo.profileByEmail(g.email)
+      if (!p || !p.active || p.role !== 'super' || (p.authUserId && p.authUserId !== g.id)) {
+        await repo.audit(null, 'staff.google-refused', g.email)
+        return err(403, 'not-allowed', { message: 'This Google account is not registered as a super admin here.' })
+      }
+      if (!p.authUserId) await repo.updateProfile(p.id, { authUserId: g.id })
+      return startSession(p, ip, ua, 'google')
+    }
+
+    // ---------- signed in ----------
+    const who: Staff | null = await deps.auth(req)
+    if (!who) return err(401, 'sign-in-required')
+    const self = await repo.profileById(who.id)
+    if (!self) return err(401, 'sign-in-required')
+    const free = path === '/api/staff/me' || path === '/api/staff/logout' || path === '/api/staff/password'
+    if (self.mustChangePassword && !free) return err(403, 'password-change-required', { message: 'Choose a new password first.' })
+
+    if (path === '/api/staff/me' && req.method === 'GET') return json({ user: me(self) })
+
+    if (path === '/api/staff/logout' && req.method === 'POST') {
+      if (who.sessionHash) await repo.deleteSession(who.sessionHash)
+      await repo.audit(self.id, 'staff.sign-out', self.username)
+      return json({ ok: true }, 200, 'no-store', { 'set-cookie': clearCookie() })
+    }
+
+    if (path === '/api/staff/me' && req.method === 'PATCH') {
+      const b = meBody(await body(req))
+      if (b.username && self.role === 'super') return err(400, 'bad-request', { field: 'username', message: 'Super admins sign in with Google and have no username to change.' })
+      try { const p = await repo.updateProfile(self.id, b); await repo.audit(self.id, 'staff.edit-self', self.username, b); return json({ user: me(p!) }) }
+      catch (e) { if (e instanceof ProfileTaken) return err(409, `${e.field}-taken`, { message: 'That username is already used.' }); throw e }
+    }
+
+    if (path === '/api/staff/password' && req.method === 'POST') {
+      if (self.provider !== 'password' || !self.authUserId) return err(400, 'google-account', { message: 'Your password is managed by Google.' })
+      if (!deps.allow(`${self.id}:staff-password`)) return err(429, 'slow-down')
+      const b = passwordBody(await body(req))
+      if (!(await identity.passwordLogin(self.email, b.current))) return err(401, 'invalid-login', { message: 'Your current password is not right.' })
+      const bad = passwordProblem(b.next, self.username)
+      if (bad) return err(400, 'weak-password', { message: bad })
+      if (b.next === b.current) return err(400, 'weak-password', { message: 'Choose a different password from the current one.' })
+      await identity.setPassword(self.authUserId, b.next)
+      await repo.updateProfile(self.id, { mustChangePassword: false })
+      await repo.deleteSessionsFor(self.id, who.sessionHash)
+      await repo.audit(self.id, 'staff.password-changed', self.username)
+      return json({ ok: true })
+    }
+
+    // ---------- inquiries ----------
+    if (path === '/api/staff/inquiries' && req.method === 'GET') {
+      const q = inquiryListQuery(url.searchParams)
+      const rows = await repo.listInquiries({ ...q, limit: q.limit + 1 })
+      const more = rows.length > q.limit
+      const page = rows.slice(0, q.limit)
+      return json({ inquiries: page, next: more ? page[page.length - 1].createdAt : null })
+    }
+    const one = path.match(/^\/api\/staff\/inquiries\/([0-9a-f-]{36})$/)
+    if (one && req.method === 'GET') { const v = await repo.inquiryView(one[1]); return v ? json(v) : json404() }
+
+    // ---------- people (super admins only) ----------
+    if (path.startsWith('/api/admin/')) {
+      if (self.role !== 'super') return err(403, 'super-only')
+      if (path === '/api/admin/people' && req.method === 'GET') return json({ people: (await repo.listProfiles()).sort((a, b) => a.createdAt - b.createdAt).map((p) => person(p, now())) })
+
+      if (path === '/api/admin/people' && req.method === 'POST') {
+        const b = personCreateBody(await body(req))
+        if (b.kind === 'super') {
+          let base = b.email.split('@')[0].replace(/[^a-z0-9._-]/g, '').slice(0, 28); if (base.length < 3) base = (base + 'super').slice(0, 28)
+          let uname = base; for (let i = 2; await repo.profileByUsername(uname); i++) uname = `${base}${i}`
+          try {
+            const p = await repo.createProfile({ username: uname, displayName: b.displayName, email: b.email, role: 'super', authUserId: null, mustChangePassword: false })
+            await repo.audit(self.id, 'people.add-super', p.email)
+            return json({ person: person(p, now()) }, 201)
+          } catch (e) { if (e instanceof ProfileTaken) return err(409, 'email-taken', { message: 'That email is already registered.' }); throw e }
+        }
+        const bad = passwordProblem(b.password, b.username)
+        if (bad) return err(400, 'weak-password', { message: bad })
+        if (await repo.profileByUsername(b.username)) return err(409, 'username-taken', { message: 'That username is already used.' })
+        if (await repo.profileByEmail(b.email)) return err(409, 'email-taken', { message: 'That email is already registered.' })
+        let authId: string
+        try { authId = await identity.createUser(b.email, b.password) } catch (e) {
+          if ((e as { status?: number }).status === 422) return err(409, 'email-taken', { message: 'That email already has a sign-in account. Use a different email.' })
+          throw e
+        }
+        try {
+          const p = await repo.createProfile({ username: b.username, displayName: b.displayName, email: b.email, role: 'admin', authUserId: authId, mustChangePassword: true })
+          await repo.audit(self.id, 'people.add-admin', p.username)
+          return json({ person: person(p, now()) }, 201)
+        } catch (e) {
+          await identity.deleteUser(authId).catch(() => undefined) // do not leave a sign-in account with no profile
+          if (e instanceof ProfileTaken) return err(409, `${e.field}-taken`, { message: 'That username or email is already used.' })
+          throw e
+        }
+      }
+
+      const target = path.match(/^\/api\/admin\/people\/([0-9a-f-]{36})$/)
+      if (target && req.method === 'PATCH') {
+        const p = await repo.profileById(target[1]); if (!p) return json404()
+        const b = personPatchBody(await body(req))
+        if (b.active === false) {
+          if (p.id === self.id) return err(400, 'cannot-disable-self', { message: 'You cannot turn off your own account.' })
+          if (p.role === 'super' && p.active && (await repo.listProfiles()).filter((x) => x.role === 'super' && x.active).length <= 1) return err(400, 'last-super', { message: 'There must be at least one active super admin.' })
+        }
+        if (p.role === 'super' && (b.username || b.newPassword)) return err(400, 'bad-request', { message: 'Super admins sign in with Google: there is no username or password to set.' })
+        const patch: Parameters<typeof repo.updateProfile>[1] = {}
+        if (b.displayName) patch.displayName = b.displayName
+        if (b.username) patch.username = b.username
+        if (b.active !== undefined) patch.active = b.active
+        if (b.email && b.email !== p.email) {
+          if (p.role === 'admin' && p.authUserId) await identity.setEmail(p.authUserId, b.email)
+          patch.email = b.email
+          if (p.role === 'super') patch.authUserId = null // a different Google account is a different identity
+        }
+        if (b.newPassword !== undefined) {
+          const bad = passwordProblem(b.newPassword, b.username ?? p.username)
+          if (bad) return err(400, 'weak-password', { message: bad })
+          if (!p.authUserId) return err(400, 'bad-request', { message: 'This account has no password to reset.' })
+          await identity.setPassword(p.authUserId, b.newPassword)
+          patch.mustChangePassword = true; patch.failedAttempts = 0; patch.lockedUntil = null
+        }
+        try {
+          const next = await repo.updateProfile(p.id, patch)
+          if (b.active === false || b.newPassword !== undefined) await repo.deleteSessionsFor(p.id)
+          await repo.audit(self.id, 'people.edit', p.username, { ...b, newPassword: b.newPassword ? '(set)' : undefined })
+          return json({ person: person(next!, now()) })
+        } catch (e) { if (e instanceof ProfileTaken) return err(409, `${e.field}-taken`, { message: 'That username or email is already used.' }); throw e }
+      }
+      if (target && req.method === 'DELETE') return err(405, 'method', { message: 'Accounts are turned off, not deleted, so past actions keep their name.' })
+    }
+
+    return err(404, 'not-found')
+  }
+}

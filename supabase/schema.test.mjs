@@ -13,7 +13,7 @@ const t = async (name, fn, expectErr) => {
 };
 const U='00000000-0000-0000-0000-0000000000a1';
 await db.exec(`insert into auth.users values ('${U}');
- insert into profiles(id,username,display_name,role) values ('${U}','mara','Mara','super');
+ insert into profiles(id,username,display_name,role,provider,email,auth_user_id) values ('${U}','mara','Mara','super','google','mara@gmail.com','${U}');
  insert into rooms(id,name,capacity) values ('twin','Twin',2),('family','Family',4);
  insert into price_versions(body) values ('{}'); insert into price_live values (1,1);`);
 const mk = async (ref,key,ci,co,rooms)=>{
@@ -56,7 +56,7 @@ await db.exec(`set app.uid='${U}'; set role staff_r`);
 await t('super reads inquiries', async()=>{ const r=await db.query('select count(*)::int n from inquiries'); if(r.rows[0].n<3) throw new Error('none'); });
 await t('super reads profiles', async()=>{ const r=await db.query('select count(*)::int n from profiles'); if(r.rows[0].n!==1) throw new Error('n'); });
 await db.exec('reset role');
-await db.exec(`insert into auth.users values ('00000000-0000-0000-0000-0000000000b1'); insert into profiles(id,username,display_name,role) values ('00000000-0000-0000-0000-0000000000b1','joy','Joy','admin');
+await db.exec(`insert into auth.users values ('00000000-0000-0000-0000-0000000000b1'); insert into profiles(id,username,display_name,role,provider,email,auth_user_id) values ('00000000-0000-0000-0000-0000000000b1','joy','Joy','admin','password','joy@example.com','00000000-0000-0000-0000-0000000000b1');
  set app.uid='00000000-0000-0000-0000-0000000000b1'; set role staff_r`);
 await t('admin cannot write prices', ()=>db.query("insert into price_versions(body) values ('{}')"), /row-level security/);
 await t('admin cannot read audit log', async()=>{ const r=await db.query('select count(*)::int n from audit_log'); if(r.rows[0].n!==0) throw new Error('leak'); });
@@ -79,6 +79,20 @@ await t('overlapping Booked through the function is refused (23P01)', ()=>db.que
 await t('set_inquiry_status Cancelled reopens nights', async()=>{ await db.query("select set_inquiry_status($1,'cancelled',$2)",[n1,U]); const c=await db.query('select count(*)::int n from availability_blocks where inquiry_id=$1',[n1]); if(c.rows[0].n!==0) throw new Error('still closed'); });
 await t('set_inquiry_status on a missing id returns nothing', async()=>{ const r=await db.query("select * from set_inquiry_status('00000000-0000-0000-0000-000000000000','lost',$1)",[U]); if(r.rows[0]?.id) throw new Error('row'); });
 await t('count_visit adds up', async()=>{ await db.query("select count_visit('2026-12-01','/')"); await db.query("select count_visit('2026-12-01','/')"); const r=await db.query("select hits from visit_daily where day='2026-12-01'"); if(r.rows[0].hits!==2) throw new Error(String(r.rows[0].hits)); });
+
+const P1='00000000-0000-0000-0000-0000000000c1';
+await t('an admin needs an email', ()=>db.query("insert into profiles(username,display_name,role,provider) values ('noemail','No Email','admin','password')"), /profiles_email_required/);
+await t('an email must be lowercase', ()=>db.query("insert into profiles(username,display_name,role,provider,email) values ('caps','Caps','admin','password','Caps@Example.com')"), /profiles_email_required/);
+await t('a super admin cannot use password sign-in', ()=>db.query("insert into profiles(username,display_name,role,provider,email) values ('badsuper','Bad','super','password','bad@example.com')"), /profiles_role_provider/);
+await t('an admin cannot use Google sign-in', ()=>db.query("insert into profiles(username,display_name,role,provider,email) values ('badadmin','Bad','admin','google','bad2@example.com')"), /profiles_role_provider/);
+await t('two people cannot share an email, even with different capitals', ()=>db.query("insert into profiles(username,display_name,role,provider,email) values ('dup','Dup','admin','password','JOY@example.com')"), /duplicate|unique|profiles_email_required/);
+await t('a profile no longer needs a Supabase user to exist first', async()=>{ await db.query("insert into profiles(id,username,display_name,role,provider,email) values ($1,'lee','Lee','super','google','lee@gmail.com')",[P1]); });
+await t('sessions and codes are removed with the person', async()=>{
+  await db.query("insert into staff_sessions(token_hash,profile_id,expires_at) values ('h1',$1, now()+interval '1 hour')",[P1]);
+  await db.query("insert into staff_challenges(profile_id,code_hash,expires_at) values ($1,'x', now()+interval '10 minutes')",[P1]);
+  await db.query('delete from profiles where id=$1',[P1]);
+  const r=await db.query("select (select count(*) from staff_sessions)::int s,(select count(*) from staff_challenges)::int c"); if(r.rows[0].s!==0||r.rows[0].c!==0) throw new Error(JSON.stringify(r.rows[0])); });
+await t('RLS helpers follow the Supabase user id', async()=>{ await db.exec("select set_config('app.uid','00000000-0000-0000-0000-0000000000b1',false)"); const r=await db.query('select is_staff() a, is_super() b'); await db.exec("select set_config('app.uid','',false)"); if(!r.rows[0].a||r.rows[0].b) throw new Error(JSON.stringify(r.rows[0])); });
 
 await t('sample seed loads and the live price comes back through the same query the API uses', async()=>{
   await db.exec(fs.readFileSync(new URL('./seed.sql', import.meta.url),'utf8'));

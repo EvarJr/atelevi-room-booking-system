@@ -12,8 +12,28 @@ export interface NewInquiry {
 }
 export interface StoredInquiry extends NewInquiry { id: string; status: InquiryStatus; createdAt: number }
 
+// ---------- staff ----------
+export type Role = 'admin' | 'super'
+export interface Profile {
+  id: string; username: string; displayName: string; email: string; role: Role; provider: 'password' | 'google'
+  active: boolean; mustChangePassword: boolean; authUserId: string | null
+  failedAttempts: number; lockedUntil: number | null; lastSignIn: number | null; createdAt: number
+}
+export interface NewProfile { username: string; displayName: string; email: string; role: Role; authUserId: string | null; mustChangePassword: boolean }
+export type ProfilePatch = Partial<Pick<Profile, 'username' | 'displayName' | 'email' | 'active' | 'mustChangePassword' | 'authUserId' | 'failedAttempts' | 'lockedUntil' | 'lastSignIn'>>
+export interface StaffSession { tokenHash: string; profileId: string; createdAt: number; expiresAt: number; lastSeen: number }
+export interface Challenge { id: string; profileId: string; codeHash: string; attempts: number; expiresAt: number }
+export interface InquiryView {
+  id: string; refCode: string; status: InquiryStatus; checkIn: string; checkOut: string; adults: number; kids: number[]
+  rooms: { roomId: string; adults: number }[]; total: number; request: string | null; createdAt: number; promoCode: string | null
+  quote: QuoteOk
+}
+export interface InquiryEvent { from: InquiryStatus | null; to: InquiryStatus; note: string | null; at: number; by: string | null }
+export interface InquiryQuery { status?: InquiryStatus; search?: string; limit: number; before?: number }
+
 export class RefCodeTaken extends Error {}
 export class RoomAlreadyBooked extends Error {}
+export class ProfileTaken extends Error { constructor(public field: 'username' | 'email') { super(field + ' taken') } }
 
 export interface Repository {
   livePrices(): Promise<{ version: number; settings: Settings }>
@@ -25,4 +45,25 @@ export interface Repository {
   setStatus(id: string, status: InquiryStatus, actorId: string, note?: string): Promise<StoredInquiry | null> // throws RoomAlreadyBooked
   audit(actorId: string | null, action: string, target: string, detail?: unknown): Promise<void>
   count(day: string, path: string): Promise<void>
+
+  // staff accounts, sign-in codes and sessions
+  profileById(id: string): Promise<Profile | null>
+  profileByUsername(username: string): Promise<Profile | null>
+  profileByEmail(email: string): Promise<Profile | null>
+  listProfiles(): Promise<Profile[]>
+  createProfile(p: NewProfile): Promise<Profile>                       // throws ProfileTaken('username' | 'email')
+  updateProfile(id: string, patch: ProfilePatch): Promise<Profile | null> // throws ProfileTaken
+  createChallenge(c: Challenge): Promise<void>
+  challengeById(id: string): Promise<Challenge | null>
+  saveChallenge(id: string, patch: Partial<Pick<Challenge, 'attempts' | 'codeHash' | 'expiresAt'>>): Promise<void>
+  deleteChallenge(id: string): Promise<void>
+  createSession(s: StaffSession, ip: string, userAgent: string): Promise<void>
+  sessionByHash(hash: string): Promise<StaffSession | null>
+  touchSession(hash: string, lastSeen: number): Promise<void>
+  deleteSession(hash: string): Promise<void>
+  deleteSessionsFor(profileId: string, exceptHash?: string): Promise<void>
+
+  // inquiries as staff see them
+  listInquiries(q: InquiryQuery): Promise<InquiryView[]>
+  inquiryView(id: string): Promise<{ inquiry: InquiryView; events: InquiryEvent[] } | null>
 }

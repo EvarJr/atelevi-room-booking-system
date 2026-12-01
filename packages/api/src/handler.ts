@@ -6,20 +6,21 @@ import { PricingService } from '@atelevi/domain/pricing'
 import type { BookedMap } from '@atelevi/domain/types'
 import { RefCodeTaken, RoomAlreadyBooked, type Repository } from './repository'
 import { BadRequest, dateParam, inquiryBody, quoteBody, statusBody } from './validate'
+import type { Identity } from './identity'
+import type { Mailer } from './mailer'
+import { err, json } from './http'
+import { staffRoutes } from './staff-routes'
 
-export interface Staff { id: string; role: 'admin' | 'super' }
+export interface Staff { id: string; role: 'admin' | 'super'; name?: string; username?: string; email?: string; mustChangePassword?: boolean; sessionHash?: string }
 export interface Deps {
   repo: Repository
   now?: () => number
   turnstile: (token: string | undefined, ip: string) => Promise<boolean>
   auth: (req: Request) => Promise<Staff | null>
   allow: (key: string) => boolean // rate limit: false means too many requests
+  identity?: Identity // where staff passwords live (Supabase Auth)
+  mailer?: Mailer     // sends the sign-in codes
 }
-
-const SECURITY = { 'x-content-type-options': 'nosniff', 'referrer-policy': 'no-referrer' }
-const json = (body: unknown, status = 200, cache = 'no-store') =>
-  new Response(JSON.stringify(body), { status, headers: { 'content-type': 'application/json; charset=utf-8', 'cache-control': cache, ...SECURITY } })
-const err = (status: number, error: string, extra: Record<string, unknown> = {}) => json({ error, ...extra }, status)
 
 const CODE_CHARS = 'ABCDEFGHJKMNPQRSTUVWXYZ23456789' // no 0, O, 1, I, L
 const refCode = () => {
@@ -30,6 +31,7 @@ const refCode = () => {
 export function createHandler(deps: Deps) {
   const now = deps.now ?? Date.now
   const { repo } = deps
+  const staffHandler = staffRoutes(deps, now)
 
   async function bookedMap(from: string, to: string): Promise<BookedMap> {
     const map: BookedMap = {}
@@ -52,12 +54,17 @@ export function createHandler(deps: Deps) {
     try {
       if (path === '/api/health' && req.method === 'GET') return json({ ok: true })
 
-      // staff route first: it needs a sign-in, not a guest
+      // staff sign-in and staff tools come first: they work even in maintenance mode
+      const staffReply = await staffHandler(req, path, url, ip)
+      if (staffReply) return staffReply
+
+      // changing an inquiry's status needs a staff sign-in, not a guest
       const statusRoute = path.match(/^\/api\/inquiries\/([0-9a-f-]{36})\/status$/)
       if (statusRoute) {
         if (req.method !== 'PATCH') return err(405, 'method')
         const staff = await deps.auth(req)
         if (!staff) return err(401, 'sign-in-required')
+        if (staff.mustChangePassword) return err(403, 'password-change-required')
         const { status, note } = statusBody(await req.json().catch(() => { throw new BadRequest('body', 'expected JSON') }))
         try {
           const row = await repo.setStatus(statusRoute[1], status, staff.id, note)
