@@ -6,13 +6,20 @@ type Fetch = typeof fetch
 const DB_STATUS: Record<InquiryStatus, string> = { New: 'new', Replied: 'replied', 'Positive inquiry': 'positive', Booked: 'booked', Lost: 'lost', Cancelled: 'cancelled' }
 const API_STATUS = Object.fromEntries(Object.entries(DB_STATUS).map(([k, v]) => [v, k])) as Record<string, InquiryStatus>
 
+/** Headers for a server-side call. New-style keys (sb_secret_...) are not tokens, so they go in `apikey` only; old-style JWT keys are also sent as the bearer. */
+export const serviceHeaders = (key: string): Record<string, string> => (key.startsWith('eyJ') ? { apikey: key, authorization: `Bearer ${key}` } : { apikey: key })
+/** Pasted settings often carry a space, a newline, or a trailing path. Keep only the project address. */
+export const cleanUrl = (u: string) => u.trim().replace(/\/+$/, '').replace(/\/(rest|auth)\/v1$/, '')
+
 export class SupabaseRepository implements Repository {
-  constructor(private url: string, private serviceKey: string, private f: Fetch = fetch) {}
+  private url: string
+  private serviceKey: string
+  constructor(url: string, serviceKey: string, private f: Fetch = fetch) { this.url = cleanUrl(url); this.serviceKey = serviceKey.trim() }
 
   private async req(path: string, init: RequestInit = {}) {
     const res = await this.f(`${this.url}/rest/v1/${path}`, {
       ...init,
-      headers: { apikey: this.serviceKey, authorization: `Bearer ${this.serviceKey}`, 'content-type': 'application/json', ...(init.headers as object) },
+      headers: { ...serviceHeaders(this.serviceKey), 'content-type': 'application/json', ...(init.headers as object) },
     })
     if (!res.ok) {
       const e = await res.json().catch(() => ({})) as { code?: string; message?: string }

@@ -8,6 +8,27 @@ const fake = (handler: (url: string, init?: RequestInit) => Response) => {
   return { f, calls }
 }
 
+describe('SupabaseRepository keys and address', () => {
+  const rooms = () => reply([])
+  it('sends a new-style secret key only as apikey, never as a bearer token', async () => {
+    const { f, calls } = fake(rooms)
+    await new SupabaseRepository('https://db', 'sb_secret_abc', f).rooms()
+    const h = calls[0].init!.headers as Record<string, string>
+    expect(h.apikey).toBe('sb_secret_abc'); expect(h.authorization).toBeUndefined()
+  })
+  it('keeps the bearer header for an old-style token key', async () => {
+    const { f, calls } = fake(rooms)
+    await new SupabaseRepository('https://db', 'eyJhbGciOi.x.y', f).rooms()
+    expect((calls[0].init!.headers as Record<string, string>).authorization).toBe('Bearer eyJhbGciOi.x.y')
+  })
+  it('cleans spaces, newlines and a pasted /rest/v1 path from the settings', async () => {
+    const { f, calls } = fake(rooms)
+    await new SupabaseRepository('  https://abc.supabase.co/rest/v1/\n', ' sb_secret_abc\n', f).rooms()
+    expect(calls[0].url.startsWith('https://abc.supabase.co/rest/v1/')).toBe(true)
+    expect((calls[0].init!.headers as Record<string, string>).apikey).toBe('sb_secret_abc')
+  })
+})
+
 describe('SupabaseRepository', () => {
   it('reads live prices and stamps the version into the settings', async () => {
     const { f } = fake(() => reply([{ version_id: 9, price_versions: { body: { version: 1, rooms: [] } } }]))
