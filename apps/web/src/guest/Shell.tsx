@@ -1,5 +1,5 @@
 import { useEffect, useState, type ReactNode } from 'react'
-import { ArrowRight, BedDouble, Compass, Home, LayoutDashboard, Menu, MessageCircle, ShieldCheck, X } from 'lucide-react'
+import { ArrowRight, BedDouble, Compass, Home, Menu, MessageCircle, ShieldCheck, X } from 'lucide-react'
 import { app, trackVisit } from '../state'
 import { Brand, Button, go, usePath } from '../ui'
 import { messengerLink } from './message'
@@ -41,7 +41,6 @@ export function GuestShell({ children, showOffer = false }: { children: ReactNod
             <button onClick={() => nav('/')}><Home /> Home</button>
             <button onClick={() => nav('/rooms')}><BedDouble /> Rooms</button>
             <button onClick={() => nav('/explore')}><Compass /> Explore the hotel</button>
-            <button onClick={() => nav('/login')}><LayoutDashboard /> Staff sign in</button>
             <div className="drawer-foot"><MessageCircle /> Questions? Chat with our friendly staff.</div>
           </aside>
         </div>

@@ -61,7 +61,6 @@ export function MaintenancePage() {
         <p>{st.maintenance.message}</p>
         {st.maintenance.eta && <p className="muted-note">Expected back: {st.maintenance.eta}</p>}
         <a className="button" href={messengerLink(st.hotel.messengerPage)} target="_blank" rel="noreferrer"><MessageCircle size={18} /> Message us on Messenger</a>
-        {!LIVE && <button className="text-button" onClick={() => go('/login')}>Staff sign in</button>}
       </div>
     </main>
   )
