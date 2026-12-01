@@ -51,15 +51,19 @@ function BookRoom({ roomId, onClose }: { roomId: string; onClose: () => void }) 
   const info = st.rooms.find((r) => r.id === roomId)!
   const plan = useMemo(() => planRoom(st, s, roomId), [st, s, roomId])
   const [extra, setExtra] = useState<string[]>([])
+  const [peek, setPeek] = useState<string | null>(null)
   const nights = s.checkIn && s.checkOut ? (toDay(s.checkOut) - toDay(s.checkIn)) : 0
   const useDates = (a: number, b: number) => patchSearch({ checkIn: fromDay(a), checkOut: fromDay(b), selected: [], split: {} })
   const placement = plan.kind === 'needs-more' ? availability(st).suggestPlacement(s.adults, [roomId, ...extra]) : null
   const proceed = (ids: string[]) => { chooseRooms(ids); onClose(); go('/results') }
 
+  const toggleExtra = (id: string) => setExtra((x) => (x.includes(id) ? x.filter((y) => y !== id) : [...x, id]))
+  // looking at a room's details replaces the sheet for a moment; closing the details brings the sheet back as it was
+  if (peek) return <RoomDetail roomId={peek} selected={extra.includes(peek)} onSelect={peek !== roomId ? () => toggleExtra(peek) : undefined} onClose={() => setPeek(null)} />
   return (
     <Modal title={`Book ${info.name}`} onClose={onClose} wide glass>
       <div className="modal-stack">
-        <p className="muted-note">Choose your dates and guests. We will check if this room is free and show the price.</p>
+        <p className="muted-note">Choose your dates and guests. We will check if this room is free and show the price. <button className="link-small" onClick={() => setPeek(roomId)}>See room details</button></p>
         <SearchPanel compact hideSubmit />
         {plan.kind === 'need-info' && (
           <Notice tone="info" title={plan.needDates ? 'Pick your dates to check this room' : 'Check who is coming'}>
@@ -89,10 +93,10 @@ function BookRoom({ roomId, onClose }: { roomId: string; onClose: () => void }) 
             {plan.options.length === 0 ? <p className="empty-row">No other rooms are free on these dates. Try other dates.</p> : (
               <div className="option-list">
                 {plan.options.map((o) => (
-                  <label key={o.id} className={`option ${extra.includes(o.id) ? 'option--on' : ''}`}>
-                    <input type="checkbox" checked={extra.includes(o.id)} onChange={() => setExtra(extra.includes(o.id) ? extra.filter((x) => x !== o.id) : [...extra, o.id])} />
-                    <span><strong>{o.name}</strong><small>Up to {o.sleeps} adults</small></span>
-                  </label>
+                  <div key={o.id} className={`option ${extra.includes(o.id) ? 'option--on' : ''}`}>
+                    <input type="checkbox" aria-label={`Add ${o.name}`} checked={extra.includes(o.id)} onChange={() => toggleExtra(o.id)} />
+                    <button type="button" className="option__open" onClick={() => setPeek(o.id)} aria-label={`See details of ${o.name}`}><strong>{o.name}</strong><small>Up to {o.sleeps} adults · tap to see photos and details</small></button>
+                  </div>
                 ))}
               </div>
             )}

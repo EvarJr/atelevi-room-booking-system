@@ -863,3 +863,9 @@ footer .brand__mark--img { border-color: transparent; }
 html, body { touch-action: pan-x pan-y; -webkit-text-size-adjust: 100%; text-size-adjust: 100%; }
 input, select, textarea { font-size: max(16px, 1em); }
 .search-mini input { font-size: 16px; }
+
+.option { cursor: default; }
+.option input { width: 20px; height: 20px; flex: none; }
+.option__open { all: unset; cursor: pointer; display: grid; flex: 1; min-width: 0; }
+.option__open:focus-visible { outline: 3px solid var(--ocean-600); outline-offset: 4px; border-radius: 6px; }
+.option__open small { color: var(--ink-600); }

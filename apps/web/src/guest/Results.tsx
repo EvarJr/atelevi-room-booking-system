@@ -141,7 +141,7 @@ export function ResultsPage() {
                   const room = st.published.rooms.find((r) => r.id === id)!, sp = s.split[id] ?? { adults: 1, extra: 0 }
                   return (
                     <div className="tray-room-block" key={id}>
-                      <div className="tray-room"><span><Check />{roomName(id)}</span><button className="link-small" onClick={() => toggleRoom(id)}>Remove</button></div>
+                      <div className="tray-room"><span><Check /><button className="link-small" onClick={() => setDetail(id)}>{roomName(id)}</button></span><button className="link-small" onClick={() => toggleRoom(id)}>Remove</button></div>
                       <div className="mini-stepper"><span>Adults</span><button aria-label={`Fewer adults in ${roomName(id)}`} disabled={sp.adults <= 1} onClick={() => setSplit(id, { adults: sp.adults - 1 })}><Minus size={14} /></button><b>{sp.adults}</b><button aria-label={`More adults in ${roomName(id)}`} disabled={sp.adults >= room.capacity} onClick={() => setSplit(id, { adults: sp.adults + 1 })}><Plus size={14} /></button></div>
                       {room.maxExtra > 0 && <div className="mini-stepper"><span>Extra persons</span><button aria-label={`Fewer extra persons in ${roomName(id)}`} disabled={sp.extra <= 0} onClick={() => setSplit(id, { extra: sp.extra - 1 })}><Minus size={14} /></button><b>{sp.extra}</b><button aria-label={`More extra persons in ${roomName(id)}`} disabled={sp.extra >= room.maxExtra} onClick={() => setSplit(id, { extra: sp.extra + 1 })}><Plus size={14} /></button></div>}
                     </div>
