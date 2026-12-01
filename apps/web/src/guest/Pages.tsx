@@ -2,6 +2,7 @@ import { ChevronDown, Clock3, Compass, MapPin, MessageCircle, Sparkles, Star, Ut
 import { app, LIVE } from '../state'
 import { Button, Photo, go } from '../ui'
 import { isPlaceholderPage, messengerLink } from './message'
+import { LocationMap } from './LocationMap'
 
 export function ExplorePage() {
   const st = app.use(), b = st.hotel.blocks
@@ -12,7 +13,7 @@ export function ExplorePage() {
       <div className="container explore-body">
         {b.story && <section><h2>Our story</h2><p>A family-run stay a few minutes from White Beach. We keep things simple: clean rooms, cool air, hot showers and people who answer your messages. <em>(Sample text. Your team edits this in Content.)</em></p></section>}
         {b.amenities && <section><h2>In every room</h2><div className="amenity-grid">{['Air-conditioning', 'Hot shower', 'Wi-Fi', 'Daily cleaning', 'Luggage storage', 'Free drinking water'].map((a) => <span key={a}><Sparkles size={16} /> {a}</span>)}</div></section>}
-        {b.location && <section><h2>Where we are</h2><div className="map-card"><MapPin /><div><strong>{st.hotel.address}</strong><p>7 minutes on foot to White Beach, 5 minutes to the Station 2 shops. The map goes here.</p></div></div><div className="chip-row"><span><Waves size={15} /> 7 min to the beach</span><span><Compass size={15} /> 10 min to D’Mall</span><span><Clock3 size={15} /> 25 min from Caticlan jetty</span></div></section>}
+        {b.location && <section><h2>Where we are</h2>{st.hotel.map.show ? <LocationMap lat={st.hotel.map.lat} lng={st.hotel.map.lng} address={st.hotel.address} /> : <div className="map-card"><MapPin /><div><strong>{st.hotel.address}</strong></div></div>}<div className="chip-row"><span><Waves size={15} /> 7 min to the beach</span><span><Compass size={15} /> 10 min to D’Mall</span><span><Clock3 size={15} /> 25 min from Caticlan jetty</span></div></section>}
         {b.dining && <section><h2>Eat nearby</h2><p>Breakfast spots, grilled seafood and late-night noodles are all within a short walk. Ask us for our favourites. <em>(Sample text.)</em></p><div className="chip-row"><span><Utensils size={15} /> Breakfast 5 min</span><span><Utensils size={15} /> Seafood 8 min</span></div></section>}
         {b.activities && <section><h2>Things to do</h2><div className="amenity-grid">{['Island hopping', 'Sunset sailing', 'Snorkelling', 'Paddle boarding', 'Puka Shell beach', 'Sunset at White Beach'].map((a) => <span key={a}><Star size={16} /> {a}</span>)}</div></section>}
         <section><h2>Our rooms</h2><div className="popular-grid">{gallery.map((r) => <article className="popular-card" key={r.id}><Photo src={r.photos[0]} alt={r.name} /><div><h3>{r.name}</h3><p>{r.tagline}</p></div></article>)}</div></section>

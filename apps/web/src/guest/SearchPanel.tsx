@@ -17,7 +17,7 @@ export function centerInView(el: Element | null | undefined) {
   h.scrollIntoView({ block: 'center', inline: 'nearest', behavior: calm ? 'auto' : 'smooth' })
 }
 
-export function SearchPanel({ compact = false, onDone }: { compact?: boolean; onDone?: () => void }) {
+export function SearchPanel({ compact = false, onDone, hideSubmit = false }: { compact?: boolean; onDone?: () => void; hideSubmit?: boolean }) {
   const s = search.use()
   const [dateOpen, setDateOpen] = useState(false)
   const [guestOpen, setGuestOpen] = useState(false)
@@ -69,7 +69,7 @@ export function SearchPanel({ compact = false, onDone }: { compact?: boolean; on
           <Users /><span><small>Guests</small><strong>{guestsText(s.adults, s.kids)}</strong></span><ChevronDown />
         </button>
         <label className="field promo-field" onFocusCapture={(e) => centerInView(e.currentTarget)}><Sparkles /><span><small>Promo code</small><input placeholder="Optional" value={s.promo} onChange={(e) => patchSearch({ promo: e.target.value.toUpperCase() })} /></span></label>
-        <Button className={guide && step === 3 ? 'button--guide' : ''} onClick={submit}><Search size={19} /> Search rooms</Button>
+        {!hideSubmit && <Button className={guide && step === 3 ? 'button--guide' : ''} onClick={submit}><Search size={19} /> Search rooms</Button>}
       </div>
       {guide && !dateOpen && !guestOpen && (
         <div className={`guide guide--${step}`} role="status">

@@ -27,3 +27,11 @@ Then open `https://<your-site>/#/login` and choose Continue with Google.
 
 ## 5. Adding people
 Super admin > People > Add admin (name, username, email, temporary password) or Add super admin (Google email). Copy the sign-in details and share them privately. Admins must choose their own password at first sign-in. Accounts are turned off, never deleted.
+
+## Map (until the Content screen is saved to the database)
+```sql
+update hotel_settings set value = jsonb_set(coalesce(value,'{}'::jsonb), '{map}', '{"show": true, "lat": 11.9615, "lng": 121.9243}') where key = 'contact';
+-- if no contact row exists yet:
+insert into hotel_settings (key, value) select 'contact', '{"map": {"show": true, "lat": 11.9615, "lng": 121.9243}}' where not exists (select 1 from hotel_settings where key = 'contact');
+```
+Replace lat/lng with the guest house's coordinates (right-click the spot in Google Maps and copy the numbers).

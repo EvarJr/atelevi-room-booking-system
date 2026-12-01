@@ -8,6 +8,7 @@ import { Toaster, go, usePath } from './ui'
 import { GuestShell } from './guest/Shell'
 import { HomePage } from './guest/Home'
 import { ResultsPage } from './guest/Results'
+import { RoomsPage } from './guest/Rooms'
 import { ReviewPage } from './guest/Review'
 import { SentPage } from './guest/Sent'
 import { ExplorePage, MaintenancePage, NotFound, PrivacyPage } from './guest/Pages'
@@ -64,6 +65,7 @@ export default function App() {
   } else {
     const page =
       path === '/' ? <HomePage /> :
+      path === '/rooms' ? <RoomsPage /> :
       path === '/results' ? <ResultsPage /> :
       path === '/review' ? <ReviewPage /> :
       path === '/sent' ? <SentPage /> :

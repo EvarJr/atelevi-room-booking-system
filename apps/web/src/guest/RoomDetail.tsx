@@ -4,7 +4,7 @@ import { app, bookedMap } from '../state'
 import { fmtRange, fromDay, todayIso, toDay } from '@atelevi/domain/dates'
 import { Button, Modal, Photo, peso } from '../ui'
 
-export function RoomDetail({ roomId, selected, onSelect, onClose }: { roomId: string; selected: boolean; onSelect: () => void; onClose: () => void }) {
+export function RoomDetail({ roomId, selected = false, onSelect, onBook, onClose }: { roomId: string; selected?: boolean; onSelect?: () => void; onBook?: () => void; onClose: () => void }) {
   const st = app.use()
   const info = st.rooms.find((r) => r.id === roomId)!
   const price = st.published.rooms.find((r) => r.id === roomId)!
@@ -13,7 +13,7 @@ export function RoomDetail({ roomId, selected, onSelect, onClose }: { roomId: st
   const booked = (bookedMap(st)[roomId] || []).filter(([, e]) => e > today).sort((a, b) => a[0] - b[0]).slice(0, 6)
   const photos = info.photos.length ? info.photos : ['']
   return (
-    <Modal title={info.name} onClose={onClose} wide>
+    <Modal title={info.name} onClose={onClose} wide glass>
       <div className="gallery">
         <Photo src={photos[i]} alt={`${info.name}, photo ${i + 1}`} />
         {photos.length > 1 && (
@@ -48,7 +48,7 @@ export function RoomDetail({ roomId, selected, onSelect, onClose }: { roomId: st
           {booked.length === 0 ? <p className="muted-note">No bookings coming up.</p> : <ul className="booked-list">{booked.map(([s, e]) => <li key={s}>{fmtRange(fromDay(s), fromDay(e))}</li>)}</ul>}
         </div>
       </div>
-      <div className="modal__foot"><Button variant="ghost" onClick={onClose}>Close</Button><Button variant={selected ? 'secondary' : 'primary'} onClick={() => { onSelect(); onClose() }}>{selected ? <><Check size={18} /> Selected, remove</> : 'Select room'}</Button></div>
+      <div className="modal__foot"><Button variant="ghost" onClick={onClose}>Close</Button>{onBook ? <Button onClick={onBook}>Book room</Button> : onSelect && <Button variant={selected ? 'secondary' : 'primary'} onClick={() => { onSelect(); onClose() }}>{selected ? <><Check size={18} /> Selected, remove</> : 'Select room'}</Button>}</div>
     </Modal>
   )
 }

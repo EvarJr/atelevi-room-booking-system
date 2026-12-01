@@ -95,10 +95,12 @@ export function createHandler(deps: Deps) {
       if (req.method === 'GET' && path === '/api/rooms') { await repo.count(todayIso(now()), '/'); return json({ rooms: await repo.rooms() }, 200, 'public, max-age=60') }
       // how guests reach the hotel: set by a super admin, shown on the Sent page
       if (req.method === 'GET' && path === '/api/contact') {
-        const c = await repo.setting<{ messenger?: unknown; whatsapp?: unknown }>('contact', {})
+        const c = await repo.setting<{ messenger?: unknown; whatsapp?: unknown; map?: { show?: unknown; lat?: unknown; lng?: unknown } }>('contact', {})
         const messenger = typeof c.messenger === 'string' && /^[A-Za-z0-9.\-_]{3,80}$/.test(c.messenger.trim()) ? c.messenger.trim() : null
         const whatsapp = typeof c.whatsapp === 'string' && /^\d{8,15}$/.test(c.whatsapp.replace(/[\s+\-()]/g, '')) ? c.whatsapp.replace(/[\s+\-()]/g, '') : null
-        return json({ messenger, whatsapp }, 200, 'public, max-age=60')
+        const m = c.map, lat = Number(m?.lat), lng = Number(m?.lng)
+        const map = m && m.show === true && Number.isFinite(lat) && Number.isFinite(lng) && Math.abs(lat) <= 90 && Math.abs(lng) <= 180 ? { lat, lng } : null // hidden maps are never sent
+        return json({ messenger, whatsapp, map }, 200, 'public, max-age=60')
       }
       if (req.method === 'GET' && path === '/api/prices') { const p = await repo.livePrices(); return json(p, 200, 'public, max-age=60') }
 

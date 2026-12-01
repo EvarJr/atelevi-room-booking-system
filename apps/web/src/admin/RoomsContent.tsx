@@ -5,6 +5,8 @@ import type { RoomInfo } from '@atelevi/domain/types'
 import { Button, Notice, Photo, Switch, go, peso, toast } from '../ui'
 import { buildMessage, isPlaceholderPage } from '../guest/message'
 import { Card, Confirm, Field } from './kit'
+import { LocationMap } from '../guest/LocationMap'
+import { parsePlace } from '../guest/map'
 
 /** Shrink a chosen photo in the browser so pages stay fast, whatever the camera produced. */
 function resizeImage(file: File, max = 1400): Promise<string> {
@@ -111,6 +113,22 @@ function RoomEditor({ id, onClose }: { id: string; onClose: () => void }) {
   )
 }
 
+function MapCard() {
+  const st = app.use(), m = st.hotel.map
+  const [link, setLink] = useState(`${m.lat}, ${m.lng}`)
+  const found = parsePlace(link)
+  const dirty = !!found && (found.lat !== m.lat || found.lng !== m.lng)
+  return (
+    <Card title="Map" sub="Show guests exactly where the guest house is">
+      <Switch checked={m.show} onChange={(v) => setHotel({ map: { ...m, show: v } }, v ? 'Map shown' : 'Map hidden')} label={m.show ? 'Map is shown to guests' : 'Map is hidden'} />
+      <Field label="Location" hint="Open Google Maps, find the guest house, then copy the link from the address bar (or tap Share and copy). You can also type latitude and longitude, like 11.9615, 121.9243."><input value={link} onChange={(e) => setLink(e.target.value)} autoCapitalize="none" spellCheck={false} /></Field>
+      {link.trim() && !found && <Notice tone="warning" title="We could not find a place in that">Paste the full Google Maps link, or type two numbers like 11.9615, 121.9243. Short links such as maps.app.goo.gl do not work. Open the link first, then copy the address from the browser.</Notice>}
+      {found && <LocationMap lat={found.lat} lng={found.lng} address={st.hotel.address} height={220} />}
+      <Button disabled={!dirty} onClick={() => { setHotel({ map: { ...m, ...found! } }, 'Map location'); toast('Map location saved') }}>Save location</Button>
+    </Card>
+  )
+}
+
 export function ContentAdmin() {
   const st = app.use()
   const h = st.hotel
@@ -130,6 +148,7 @@ export function ContentAdmin() {
           <Field label="WhatsApp number (optional)" hint="With country code, for example 63917 123 4567. Guests get an “Open WhatsApp” button."><input inputMode="tel" value={f.whatsapp} onChange={(e) => setF({ ...f, whatsapp: e.target.value.replace(/[^\d+\s-]/g, '') })} placeholder="63917 123 4567" /></Field>
           <Button disabled={!dirty} onClick={() => { setHotel({ name: f.name, tagline: f.tagline, address: f.address, messengerPage: f.messengerPage, whatsapp: f.whatsapp.replace(/\D/g, '') }, 'Hotel details'); setHotel({ bannerText: f.bannerText }, 'Offer banner'); toast('Saved. Guests see it now.') }}>Save changes</Button>
         </Card>
+        <MapCard />
         <Card title="Offer banner" sub="The strip at the top of the home page">
           <Switch checked={h.bannerOn} onChange={(v) => setHotel({ bannerOn: v }, v ? 'Offer banner on' : 'Offer banner off')} label={h.bannerOn ? 'Shown on the home page' : 'Hidden'} />
           <Field label="Banner text"><input value={f.bannerText} onChange={(e) => setF({ ...f, bannerText: e.target.value })} /></Field>

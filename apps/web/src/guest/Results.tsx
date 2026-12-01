@@ -8,7 +8,6 @@ import { RoomDetail } from './RoomDetail'
 
 export function ResultsPage() {
   const st = app.use(), s = search.use()
-  const [editing, setEditing] = useState(false)
   const [detail, setDetail] = useState<string | null>(null)
   const [onlyFree, setOnlyFree] = useState(false)
   const [lowFloor, setLowFloor] = useState(false)
@@ -59,9 +58,8 @@ export function ResultsPage() {
         <button aria-label="Back to home" onClick={() => go('/')}><ArrowLeft /></button>
         <div><small>Your stay</small><strong>{hasDates ? `${fmtRange(s.checkIn, s.checkOut)} · ${nights} night${nights > 1 ? 's' : ''}` : 'Choose dates'}</strong></div>
         <div><small>Guests</small><strong>{guestsText(s.adults, s.kids)}</strong></div>
-        <Button variant="secondary" onClick={() => setEditing(!editing)}>{editing ? 'Close' : 'Edit search'}</Button>
       </div></div>
-      {editing && <div className="container edit-search"><SearchPanel compact onDone={() => setEditing(false)} /></div>}
+      <div className="container edit-search"><SearchPanel compact /></div>
 
       <div className="container results-head">
         <span className="eyebrow">{shown.length} of {cards.length} rooms shown</span>
@@ -94,10 +92,10 @@ export function ResultsPage() {
             const muted = unavailable || minStay > 0
             return (
               <article key={info.id} className={`room-card ${muted ? 'room-card--muted' : ''} ${isSel ? 'room-card--selected' : ''}`}>
-                <div className="room-photo"><Photo src={info.photos[0]} alt={`${info.name} room`} />{info.photos.length > 1 && <span>1 / {info.photos.length}</span>}{solo.ok && solo.promoName && !unavailable && <b>{solo.promoName}</b>}</div>
+                <div className="room-photo room-photo--click" onClick={() => setDetail(info.id)}><Photo src={info.photos[0]} alt={`${info.name} room`} />{info.photos.length > 1 && <span>1 / {info.photos.length}</span>}{solo.ok && solo.promoName && !unavailable && <b>{solo.promoName}</b>}</div>
                 <div className="room-info">
                   <div>
-                    <div className="room-title"><h3>{info.name}</h3><span>{info.floorNote}</span></div>
+                    <button className="room-title room-title--click" onClick={() => setDetail(info.id)} aria-label={`See details of ${info.name}`}><h3>{info.name}</h3><span>{info.floorNote}</span></button>
                     <p>{info.tagline}</p>
                     <div className="room-meta"><span><Users size={16} /> Sleeps {room.capacity}</span>{room.maxExtra > 0 && <span><BedDouble size={16} /> Up to {room.maxExtra} extra</span>}</div>
                   </div>

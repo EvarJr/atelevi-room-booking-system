@@ -25,7 +25,7 @@ export function GuestShell({ children, showOffer = false }: { children: ReactNod
         <div className="container header-inner">
           <Brand name={st.hotel.name} onClick={() => go('/')} />
           <nav className="desktop-nav" aria-label="Main navigation">
-            <button className={path === '/results' ? 'on' : ''} onClick={() => go('/results')}>Rooms</button>
+            <button className={path === '/rooms' || path === '/results' ? 'on' : ''} onClick={() => go('/rooms')}>Rooms</button>
             <button className={path === '/explore' ? 'on' : ''} onClick={() => go('/explore')}>Explore the hotel</button>
           </nav>
           <div className="header-actions">
@@ -39,14 +39,14 @@ export function GuestShell({ children, showOffer = false }: { children: ReactNod
           <aside className="mobile-drawer" onClick={(e) => e.stopPropagation()} aria-label="Menu">
             <div className="drawer-head"><Brand name={st.hotel.name} /><button className="icon-button" aria-label="Close menu" onClick={() => setOpen(false)}><X /></button></div>
             <button onClick={() => nav('/')}><Home /> Home</button>
-            <button onClick={() => nav('/results')}><BedDouble /> Rooms</button>
+            <button onClick={() => nav('/rooms')}><BedDouble /> Rooms</button>
             <button onClick={() => nav('/explore')}><Compass /> Explore the hotel</button>
             <button onClick={() => nav('/login')}><LayoutDashboard /> Staff sign in</button>
             <div className="drawer-foot"><MessageCircle /> Questions? Chat with our friendly staff.</div>
           </aside>
         </div>
       )}
-      {showOffer && st.hotel.bannerOn && <div className="maintenance-strip">{st.hotel.bannerText} <button onClick={() => go('/results')}>See rooms <ArrowRight size={14} /></button></div>}
+      {showOffer && st.hotel.bannerOn && <div className="maintenance-strip">{st.hotel.bannerText} <button onClick={() => go('/rooms')}>See rooms <ArrowRight size={14} /></button></div>}
       <div id="main-content">{children}</div>
       <footer>
         <div className="container footer-grid">

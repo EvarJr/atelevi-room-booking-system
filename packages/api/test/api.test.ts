@@ -42,14 +42,22 @@ describe('database check', () => {
 })
 
 describe('contact', () => {
-  it('returns nothing set by default', async () => expect(await (await call('GET', '/api/contact')).json()).toEqual({ messenger: null, whatsapp: null }))
+  it('sends the map only when it is shown and the numbers are real', async () => {
+    repo.settings['contact'] = { map: { show: true, lat: '11.96', lng: 121.92 } }
+    expect((await (await call('GET', '/api/contact')).json() as any).map).toEqual({ lat: 11.96, lng: 121.92 })
+    repo.settings['contact'] = { map: { show: false, lat: 11.96, lng: 121.92 } }
+    expect((await (await call('GET', '/api/contact')).json() as any).map).toBeNull()
+    repo.settings['contact'] = { map: { show: true, lat: 200, lng: 121.92 } }
+    expect((await (await call('GET', '/api/contact')).json() as any).map).toBeNull()
+  })
+  it('returns nothing set by default', async () => expect(await (await call('GET', '/api/contact')).json()).toEqual({ messenger: null, whatsapp: null, map: null }))
   it('returns the page and a cleaned number', async () => {
     repo.settings['contact'] = { messenger: 'atelevi.guesthouse', whatsapp: '+63 917-123-4567' }
-    expect(await (await call('GET', '/api/contact')).json()).toEqual({ messenger: 'atelevi.guesthouse', whatsapp: '639171234567' })
+    expect(await (await call('GET', '/api/contact')).json()).toEqual({ messenger: 'atelevi.guesthouse', whatsapp: '639171234567', map: null })
   })
   it('drops values that are not a page name or a phone number', async () => {
     repo.settings['contact'] = { messenger: 'x y<script>', whatsapp: 'call me' }
-    expect(await (await call('GET', '/api/contact')).json()).toEqual({ messenger: null, whatsapp: null })
+    expect(await (await call('GET', '/api/contact')).json()).toEqual({ messenger: null, whatsapp: null, map: null })
   })
 })
 

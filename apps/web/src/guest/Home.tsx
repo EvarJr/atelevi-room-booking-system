@@ -2,6 +2,7 @@ import { ArrowRight, ChevronDown, MapPin, MessageCircle, Palmtree, Sparkles, Sta
 import { app, search, visibleRooms } from '../state'
 import { Button, Photo, go, peso } from '../ui'
 import { SearchPanel } from './SearchPanel'
+import { LocationMap } from './LocationMap'
 
 export function HomePage() {
   const st = app.use()
@@ -27,7 +28,7 @@ export function HomePage() {
         <section className="section container">
           <div className="section-heading">
             <div><span className="eyebrow">Guest favorites</span><h2>Room to unwind</h2><p>Simple comforts after a full island day.</p></div>
-            <Button variant="ghost" onClick={() => go('/results')}>See all rooms <ArrowRight size={17} /></Button>
+            <Button variant="ghost" onClick={() => go('/rooms')}>See all rooms <ArrowRight size={17} /></Button>
           </div>
           <div className="popular-grid">
             {rooms.slice(0, 3).map((room) => (
@@ -42,6 +43,7 @@ export function HomePage() {
             ))}
           </div>
         </section>
+        {st.hotel.map.show && <section className="section container"><div className="section-heading"><div><span className="eyebrow">Find us</span><h2>Where we are</h2><p>{st.hotel.address}</p></div></div><LocationMap lat={st.hotel.map.lat} lng={st.hotel.map.lng} address={st.hotel.address} height={300} /></section>}
         <section className="sand-section">
           <div className="container how-grid">
             <div><span className="eyebrow">Easy from hello to check-in</span><h2>Three steps. No checkout screen.</h2><p>Pick what works, send a ready-made message, and chat with a real person.</p></div>

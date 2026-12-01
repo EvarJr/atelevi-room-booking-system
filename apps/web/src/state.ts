@@ -11,7 +11,8 @@ export const LIVE = import.meta.env.VITE_DEMO !== '1'
 const PAGE = (import.meta.env.VITE_MESSENGER_PAGE as string | undefined) || 'YOUR.FACEBOOK.PAGE'
 const WHATSAPP = ((import.meta.env.VITE_WHATSAPP_NUMBER as string | undefined) || '').replace(/\D/g, '')
 
-export interface Hotel { name: string; tagline: string; messengerPage: string; whatsapp: string; bannerOn: boolean; bannerText: string; address: string; blocks: Record<string, boolean> }
+export interface Hotel { name: string; tagline: string; messengerPage: string; whatsapp: string; bannerOn: boolean; bannerText: string; address: string; map: MapPin; blocks: Record<string, boolean> }
+export interface MapPin { show: boolean; lat: number; lng: number }
 export interface Session { role: 'admin' | 'super'; name: string; username: string }
 export interface AppState {
   hotel: Hotel
@@ -33,7 +34,7 @@ export interface AppState {
 const fresh = (): AppState => {
   const s = seedSettings()
   return {
-    hotel: { name: LIVE ? 'Atelevi Guest House' : 'Boracay Rooms', tagline: 'Comfortable rooms, honest prices, and friendly local help, a short walk from White Beach.', messengerPage: LIVE ? PAGE : 'YOUR.FACEBOOK.PAGE', whatsapp: LIVE ? WHATSAPP : '', bannerOn: !LIVE, bannerText: 'Save 10% on stays from November to March', address: 'Station 2, Boracay Island, Malay, Aklan', blocks: { story: true, amenities: true, location: true, dining: true, activities: true, tips: true, rules: true } },
+    hotel: { name: LIVE ? 'Atelevi Guest House' : 'Boracay Rooms', tagline: 'Comfortable rooms, honest prices, and friendly local help, a short walk from White Beach.', messengerPage: LIVE ? PAGE : 'YOUR.FACEBOOK.PAGE', whatsapp: LIVE ? WHATSAPP : '', bannerOn: !LIVE, bannerText: 'Save 10% on stays from November to March', address: 'Station 2, Boracay Island, Malay, Aklan', map: { show: !LIVE, lat: 11.9615, lng: 121.9243 }, blocks: { story: true, amenities: true, location: true, dining: true, activities: true, tips: true, rules: true } },
     rooms: seedRooms(),
     published: s,
     draft: JSON.parse(JSON.stringify(s)),
@@ -115,6 +116,30 @@ export function checkSelection(st: AppState, s: Search): Check {
   if (!quote.ok) return { ok: false, reason: quote.reason, quote }
   return { ok: true, quote, selection }
 }
+
+/** What happens when a guest taps "Book room" on one room, given the dates and guests they have set so far. */
+export type RoomPlan =
+  | { kind: 'need-info'; needDates: boolean; needGuests: boolean }
+  | { kind: 'unavailable'; free: [number, number][] }
+  | { kind: 'min-stay'; nights: number }
+  | { kind: 'fits'; quote: QuoteOk; here: number }
+  | { kind: 'needs-more'; here: number; options: { id: string; name: string; sleeps: number }[] }
+export function planRoom(st: AppState, s: Search, roomId: string): RoomPlan {
+  const needDates = !s.checkIn || !s.checkOut, needGuests = !s.guestsSeen
+  if (needDates || needGuests) return { kind: 'need-info', needDates, needGuests }
+  const av = availability(st), room = st.published.rooms.find((r) => r.id === roomId)!
+  const status = av.roomStatus(roomId, toDay(s.checkIn), toDay(s.checkOut))
+  if (status.status !== 'available') return { kind: 'unavailable', free: status.status === 'partial' ? status.free : [] }
+  const maxHere = room.capacity + room.maxExtra, here = Math.min(s.adults, maxHere)
+  const quote = pricing(st).quote({ checkIn: s.checkIn, checkOut: s.checkOut, rooms: [{ roomId, adults: Math.min(here, room.capacity), extra: Math.max(0, here - room.capacity), kids: s.adults <= maxHere ? s.kids : [] }], promoCode: s.promo || undefined })
+  if (!quote.ok) return quote.reason === 'min-stay' ? { kind: 'min-stay', nights: Number(quote.detail) } : { kind: 'unavailable', free: [] }
+  if (s.adults <= maxHere) return { kind: 'fits', quote, here }
+  const options = visibleRooms(st).filter((r) => r.id !== roomId && av.roomStatus(r.id, toDay(s.checkIn), toDay(s.checkOut)).status === 'available')
+    .map((r) => { const x = st.published.rooms.find((p) => p.id === r.id)!; return { id: r.id, name: r.name, sleeps: x.capacity + x.maxExtra } })
+  return { kind: 'needs-more', here, options }
+}
+/** Select these rooms for the current search and split the guests between them. */
+export const chooseRooms = (ids: string[]) => patchSearch({ selected: ids, split: suggestSplit(app.get(), search.get().adults, ids) })
 
 export const toggleRoom = (roomId: string) => {
   const st = app.get(), s = search.get()

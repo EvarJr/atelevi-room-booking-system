@@ -1,0 +1,18 @@
+import { MapPin, Navigation } from 'lucide-react'
+import { mapDirectionsUrl, mapEmbedUrl, mapOpenUrl } from './map'
+
+/** A real map of the guest house. Nothing loads until the page needs it, and no API key is used. */
+export function LocationMap({ lat, lng, address, height = 320 }: { lat: number; lng: number; address?: string; height?: number }) {
+  return (
+    <div className="location-map">
+      <iframe title="Map of the guest house" src={mapEmbedUrl(lat, lng)} loading="lazy" referrerPolicy="no-referrer" style={{ height }} />
+      <div className="location-map__bar">
+        <span><MapPin size={16} /> {address || 'Our location'}</span>
+        <span className="location-map__links">
+          <a href={mapOpenUrl(lat, lng)} target="_blank" rel="noreferrer">Open in Google Maps</a>
+          <a className="button button--secondary" href={mapDirectionsUrl(lat, lng)} target="_blank" rel="noreferrer"><Navigation size={15} /> Get directions</a>
+        </span>
+      </div>
+    </div>
+  )
+}

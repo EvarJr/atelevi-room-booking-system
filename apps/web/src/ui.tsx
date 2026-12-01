@@ -59,13 +59,13 @@ export function Photo({ src, alt, className = '' }: { src?: string; alt: string;
   return <img className={className} src={src} alt={alt} loading="lazy" onError={() => setBad(true)} />
 }
 
-export function Modal({ title, onClose, children, wide = false }: { title: string; onClose: () => void; children: ReactNode; wide?: boolean }) {
+export function Modal({ title, onClose, children, wide = false, glass = false }: { title: string; onClose: () => void; children: ReactNode; wide?: boolean; glass?: boolean }) {
   useEffect(() => {
     const k = (e: KeyboardEvent) => { if (e.key === 'Escape') onClose() }
     window.addEventListener('keydown', k); return () => window.removeEventListener('keydown', k)
   }, [onClose])
   return (
-    <div className="modal-backdrop" onClick={onClose}>
+    <div className={`modal-backdrop ${glass ? 'modal-backdrop--glass' : ''}`} onClick={onClose}>
       <div className={`modal ${wide ? 'modal--wide' : ''}`} role="dialog" aria-modal="true" aria-label={title} onClick={(e) => e.stopPropagation()}>
         <div className="modal__head"><h2>{title}</h2><button className="icon-button" aria-label="Close" onClick={onClose}><X /></button></div>
         {children}
