@@ -88,7 +88,7 @@ export function staffRoutes(deps: Deps, now: () => number) {
     }
 
     if (path === '/api/staff/google-start' && req.method === 'GET') {
-      if (!deps.googleStart) return off()
+      if (!deps.googleStart) return new Response(null, { status: 302, headers: { location: `${url.origin}/#/login`, 'cache-control': 'no-store' } }) // a page, not raw JSON, for someone who tapped the button
       return new Response(null, { status: 302, headers: { location: deps.googleStart(url.origin), 'cache-control': 'no-store' } })
     }
 

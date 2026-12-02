@@ -20,6 +20,8 @@ export default {
       identity: supabaseIdentity(env.SUPABASE_URL, env.SUPABASE_SERVICE_KEY),
       mailer: scriptMailer(env.MAIL_SCRIPT_URL, env.MAIL_SCRIPT_SECRET),
       allow,
+      // "Continue with Google": send the person to Supabase, which sends them back to /auth/callback with a token
+      googleStart: (origin) => `${env.SUPABASE_URL.trim().replace(/\/+$/, '')}/auth/v1/authorize?provider=google&redirect_to=${encodeURIComponent(origin + '/auth/callback')}`,
     })
     return handle(request)
   },
