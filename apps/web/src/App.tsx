@@ -28,6 +28,9 @@ export default function App() {
 
   useEffect(() => { void loadLive() }, [])
 
+  // every move to another page starts at the top (instant, even though the page scrolls smoothly otherwise)
+  useEffect(() => { window.scrollTo({ top: 0, left: 0, behavior: 'instant' as ScrollBehavior }) }, [path])
+
   // whenever a guest taps into a text box, bring it to the middle of the screen (the phone keyboard needs a moment to open)
   useEffect(() => {
     let t = 0
