@@ -78,3 +78,13 @@ describe('turnstileVerifier', () => {
     expect(await turnstileVerifier(undefined, f)('tok', 'x')).toBe(false); expect(await turnstileVerifier('s', f)(undefined, 'x')).toBe(false); expect(calls).toHaveLength(0)
   })
 })
+
+describe('SupabaseRepository empty replies', () => {
+  it('accepts the empty 201 a return=minimal write gets, for sessions and the audit log', async () => {
+    const { f, calls } = fake(() => new Response(null, { status: 201 }))
+    const repo = new SupabaseRepository('https://db', 'k', f)
+    await repo.createSession({ tokenHash: 'a'.repeat(64), profileId: 'p', createdAt: 1, expiresAt: 2, lastSeen: 1 }, '1.2.3.4', 'ua')
+    await repo.audit(null, 'x', 'y')
+    expect(calls).toHaveLength(2)
+  })
+})

@@ -44,7 +44,9 @@ export class SupabaseRepository implements Repository {
       const e = await res.json().catch(() => ({})) as { code?: string; message?: string }
       throw Object.assign(new Error(e.message ?? `database error ${res.status}`), { pgCode: e.code, status: res.status })
     }
-    return res.status === 204 ? null : res.json()
+    // writes that ask for return=minimal answer 201/204 with no body at all
+    const text = res.status === 204 ? '' : await res.text()
+    return text ? JSON.parse(text) : null
   }
 
   async livePrices() {
