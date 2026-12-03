@@ -28,6 +28,18 @@ export function SearchPanel({ compact = false, onDone, hideSubmit = false }: { c
   const step = !hasDates ? 1 : !s.guestsSeen ? 2 : 3
   const guide = !compact && !s.tipsOff
 
+  // the "Check availability" button asks the main search box to come into view and open its calendar
+  useEffect(() => {
+    if (compact) return
+    const go = () => {
+      const calm = window.matchMedia?.('(prefers-reduced-motion: reduce)').matches
+      panel.current?.scrollIntoView({ block: 'start', behavior: calm ? 'auto' : 'smooth' })
+      window.setTimeout(() => setDateOpen(true), calm ? 0 : 450)
+    }
+    window.addEventListener('atelevi:search', go)
+    return () => window.removeEventListener('atelevi:search', go)
+  }, [compact])
+
   // when a box opens, bring it to the middle of the screen
   useEffect(() => {
     if (!dateOpen && !guestOpen) return
@@ -54,7 +66,7 @@ export function SearchPanel({ compact = false, onDone, hideSubmit = false }: { c
     setError(''); onDone?.(); go('/results')
   }
   return (
-    <div ref={panel} className={`search-panel ${compact ? 'search-panel--compact' : ''}`}>
+    <div ref={panel} id={compact ? undefined : 'find-your-room'} className={`search-panel ${compact ? 'search-panel--compact' : ''}`}>
       {!compact && (
         <div className="search-panel__heading">
           <div><span className="eyebrow">Find your room</span><h2>When are you coming?</h2></div>

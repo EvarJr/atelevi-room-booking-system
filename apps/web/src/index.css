@@ -869,3 +869,54 @@ input, select, textarea { font-size: max(16px, 1em); }
 .option__open { all: unset; cursor: pointer; display: grid; flex: 1; min-width: 0; }
 .option__open:focus-visible { outline: 3px solid var(--ocean-600); outline-offset: 4px; border-radius: 6px; }
 .option__open small { color: var(--ink-600); }
+
+/* ---------- phone fixes ---------- */
+/* explore: never wider than the screen */
+.explore-body { grid-template-columns: minmax(0, 1fr); }
+.explore-body > * { min-width: 0; }
+.amenity-grid { grid-template-columns: repeat(auto-fit, minmax(min(100%, 170px), 1fr)); }
+.amenity-grid span, .chip-row span { min-width: 0; overflow-wrap: anywhere; }
+@media (max-width: 780px) { .amenity-grid { grid-template-columns: repeat(auto-fit, minmax(min(100%, 150px), 1fr)); } }
+@media (max-width: 540px) { .explore-hero { padding: 40px 0 34px; } .explore-body { padding: 28px 0 48px; gap: 30px; } }
+
+/* the see-all button under the home carousel (the heading one is hidden on phones) */
+.see-all-phone { display: none; }
+@media (max-width: 540px) { .see-all-phone { display: block; margin-top: 18px; } .see-all-phone .button { width: 100%; } }
+
+/* check availability: a small hop every few seconds, gone while the search box is already on screen */
+.mobile-sticky { transition: transform .25s ease, opacity .25s ease; }
+.mobile-sticky--hidden { transform: translateY(110%); opacity: 0; pointer-events: none; }
+@keyframes cta-hop { 0%, 78%, 100% { transform: translateY(0) scale(1); } 82% { transform: translateY(-7px) scale(1.03); } 86% { transform: translateY(0) scale(1); } 90% { transform: translateY(-4px) scale(1.015); } 94% { transform: translateY(0); } }
+@keyframes cta-glow { 0%, 100% { box-shadow: 0 8px 22px rgba(16, 104, 128, .28); } 50% { box-shadow: 0 8px 30px rgba(16, 104, 128, .55), 0 0 0 6px rgba(16, 104, 128, .12); } }
+.cta-wiggle { animation: cta-hop 4.2s ease-in-out infinite, cta-glow 2.4s ease-in-out infinite; }
+@media (prefers-reduced-motion: reduce) { .cta-wiggle { animation: none; } }
+
+/* rooms list on a phone: air and depth so each card reads as one room */
+.room-tile { box-shadow: 0 10px 28px rgba(13, 19, 33, .13); border-color: #e3e7e6; }
+@media (max-width: 780px) {
+  .rooms-grid { gap: 30px; padding-bottom: 72px; }
+  .results-head { padding-bottom: 8px; }
+  .room-tile { border-radius: 20px; box-shadow: 0 14px 34px rgba(13, 19, 33, .16), 0 2px 6px rgba(13, 19, 33, .06); }
+  .room-tile__body { padding: 18px 18px 8px; gap: 8px; }
+  .room-tile__actions { padding: 12px 18px 20px; border-top: 1px solid var(--line); margin-top: 8px; }
+  .room-tile .room-title h3 { font-size: 1.35rem; }
+}
+body { background-color: #f6f4ec; }
+
+/* selection on a phone: one slim bar at the bottom, details open only when asked */
+.tray-bar { display: none; }
+@media (max-width: 780px) {
+  .selection-tray { position: fixed; left: 0; right: 0; bottom: 0; top: auto; margin: 0; z-index: 20; border-radius: 18px 18px 0 0; border-width: 1px 0 0; padding: 10px 14px calc(10px + env(safe-area-inset-bottom)); gap: 8px; box-shadow: 0 -8px 28px rgba(13, 19, 33, .16); max-height: 70vh; overflow-y: auto; }
+  .selection-tray:not(.selection-tray--open) { display: none; }
+  .selection-tray .tray-title, .selection-tray .tray-total, .selection-tray .tray-save { display: none; }
+  .selection-tray--expanded .tray-title { display: grid; }
+  .tray-bar { display: flex; align-items: center; gap: 10px; justify-content: space-between; width: 100%; border: 0; background: transparent; padding: 2px 0; font-size: .85rem; text-align: left; cursor: pointer; }
+  .tray-bar strong { margin-left: auto; font-size: 1.15rem; }
+  .tray-chev { transition: transform .2s; } .selection-tray--expanded .tray-chev { transform: rotate(180deg); }
+  .selection-tray .tray-detail { display: none; }
+  .selection-tray--expanded .tray-detail { display: grid; max-height: 38vh; overflow-y: auto; }
+  .results-page { padding-bottom: 110px; }
+}
+
+.tray-need { display: block; color: var(--warning); font-weight: 700; font-size: .7rem; }
+@media (max-width: 780px) { .selection-tray:not(.selection-tray--expanded) .notice { display: none; } }

@@ -1,5 +1,6 @@
+import { useEffect, useState } from 'react'
 import { ArrowRight, ChevronDown, MapPin, MessageCircle, Palmtree, Sparkles, Star, Waves } from 'lucide-react'
-import { app, search, visibleRooms } from '../state'
+import { app, visibleRooms } from '../state'
 import { Button, Photo, go, peso } from '../ui'
 import { SearchPanel } from './SearchPanel'
 import { LocationMap } from './LocationMap'
@@ -7,6 +8,14 @@ import { LocationMap } from './LocationMap'
 export function HomePage() {
   const st = app.use()
   const rooms = visibleRooms(st)
+  const [searchSeen, setSearchSeen] = useState(true)
+  useEffect(() => {
+    const el = document.getElementById('find-your-room')
+    if (!el || !('IntersectionObserver' in window)) return
+    const io = new IntersectionObserver(([e]) => setSearchSeen(e.intersectionRatio > 0.5), { threshold: [0, 0.5, 1] })
+    io.observe(el)
+    return () => io.disconnect()
+  }, [])
   const from = (id: string) => Math.min(...Object.values(st.published.rooms.find((r) => r.id === id)?.rates ?? { 0: 0 }))
   return (
     <>
@@ -42,6 +51,7 @@ export function HomePage() {
               </article>
             ))}
           </div>
+          <div className="see-all-phone"><Button onClick={() => go('/rooms')}>See all rooms <ArrowRight size={17} /></Button></div>
         </section>
         {st.hotel.map.show && <section className="section container"><div className="section-heading"><div><span className="eyebrow">Find us</span><h2>Where we are</h2><p>{st.hotel.address}</p></div></div><LocationMap lat={st.hotel.map.lat} lng={st.hotel.map.lng} address={st.hotel.address} height={300} /></section>}
         <section className="sand-section">
@@ -64,7 +74,7 @@ export function HomePage() {
           ].map(([q, a], i) => <details key={q} open={i === 0}><summary>{q}<ChevronDown /></summary><p>{a}</p></details>)}
         </section>
       </main>
-      <div className="mobile-sticky"><Button onClick={() => (search.get().checkIn ? go('/results') : window.scrollTo({ top: 0, behavior: 'smooth' }))}>Check availability</Button></div>
+      <div className={`mobile-sticky ${searchSeen ? 'mobile-sticky--hidden' : ''}`}><Button className="cta-wiggle" onClick={() => window.dispatchEvent(new Event('atelevi:search'))}>Check availability</Button></div>
     </>
   )
 }

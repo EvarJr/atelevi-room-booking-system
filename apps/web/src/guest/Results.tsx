@@ -1,5 +1,5 @@
 import { useMemo, useState } from 'react'
-import { ArrowLeft, ArrowRight, BedDouble, Check, CircleHelp, Clock3, Minus, Plus, Sparkles, Users } from 'lucide-react'
+import { ArrowLeft, ArrowRight, BedDouble, Check, ChevronUp, CircleHelp, Clock3, Minus, Plus, Sparkles, Users } from 'lucide-react'
 import { app, availability, checkSelection, nightsOf, patchSearch, pricing, search, suggestSplit, toggleRoom, visibleRooms } from '../state'
 import { fmtRange, fromDay, toDay } from '@atelevi/domain/dates'
 import { Button, Notice, Photo, go, peso } from '../ui'
@@ -132,10 +132,11 @@ export function ResultsPage() {
             <span className="eyebrow">Your selection</span>
             <strong>{selCount ? `${selCount} room${selCount > 1 ? 's' : ''}` : 'No rooms yet'}</strong>
           </div>
+          {selCount > 0 && <button className="tray-bar" onClick={() => setTray(!tray)} aria-expanded={tray}><span><b>{selCount} room{selCount > 1 ? 's' : ''}</b> · {nights} night{nights > 1 ? 's' : ''}{placed !== s.adults && <small className="tray-need">{placed} of {s.adults} adults placed</small>}</span><strong>{check.ok ? peso(check.quote.total) : '—'}</strong><ChevronUp className="tray-chev" size={18} /></button>}
           {selCount === 0 && <p>Select one or more rooms to see your running total.</p>}
           {selCount > 0 && (
             <>
-              <button className="tray-toggle" onClick={() => setTray(!tray)}>{tray ? 'Hide guests per room' : 'Edit guests per room'}</button>
+              
               <div className="tray-detail">
                 {s.selected.map((id) => {
                   const room = st.published.rooms.find((r) => r.id === id)!, sp = s.split[id] ?? { adults: 1, extra: 0 }
