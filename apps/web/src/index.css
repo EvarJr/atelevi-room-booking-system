@@ -3,7 +3,7 @@
 
 :root {
   /* Palette from the Atelevi flyer: sunset orange, amber, warm cream. The logo's sea teal stays as a small cool accent. */
-  --ocean-600: #cc4a0c;   /* main action colour: buttons, selected states (white text passes 4.6:1) */
+  --ocean-600: #c2410c;   /* main action colour: buttons, links, selected (white text passes 5:1) */
   --ocean-700: #9a3412;
   --ocean-50: #fff1e6;    /* soft peach wash */
   --orange-500: #f26a1b;  /* bright flyer orange: big headings, badges, decoration */
@@ -872,28 +872,3 @@ input, select, textarea { font-size: max(16px, 1em); }
 .option__open { all: unset; cursor: pointer; display: grid; flex: 1; min-width: 0; }
 .option__open:focus-visible { outline: 3px solid var(--ocean-600); outline-offset: 4px; border-radius: 6px; }
 .option__open small { color: var(--ink-600); }
-
-/* ---------- colour roles (60 cream and white · 30 warm brown ink · 7 orange for actions · 3 teal for guidance) ----------
-   Orange is only for things a guest can press or has chosen. Money and headings are ink. Labels, links and helper icons are the logo's teal. */
-.eyebrow, .results-head .eyebrow { color: var(--sea-600); }
-.button--secondary { color: var(--sea-600); border-color: var(--sea-600); background: var(--white); }
-.button--ghost { color: var(--sea-600); }
-.desktop-nav button.on { color: var(--ink-900); text-decoration-color: var(--orange-500); text-decoration-thickness: 3px; }
-.bottom-tabs button.active { color: var(--ink-900); }
-.header-actions a, .header-actions button.link, .header-actions .contact { color: var(--sea-600); }
-.room-price strong, .tray-total strong, .total-line strong, .popular-card > div > strong, .drawer-price, .room-tile__price { color: var(--ink-900); }
-.back-link, .panel-head button, .card-title button, .tray-toggle, .text-button, .reference button, .message-preview button, .maintenance-strip button { color: var(--sea-600); }
-.guide button { color: var(--sea-600); }
-.guide { background: var(--sea-50); border-color: #bcdce4; }
-.group-banner, .drawer-foot, .map-card { background: var(--sea-50); color: var(--sea-600); }
-.suggest { background: var(--sea-50); color: var(--sea-600); }
-.highlights > div > span, .next-steps b, .role-badge, .version-chip, .maint-icon, .coming > span { background: var(--sea-50); color: var(--sea-600); }
-.field > svg:first-child, .amenity-grid svg, .chip-row svg, .price-note svg, .empty-state svg { color: var(--sea-600); }
-.status--new { background: var(--sea-50); color: var(--sea-600); }
-.status--replied { background: #f3ece1; color: #6b4f2e; }
-.status--positive { background: var(--sun-100); color: var(--sun-700); }
-.link-small { color: var(--sea-600); }
-.location-map__links a:not(.button) { color: var(--sea-600); }
-.notice.info { background: var(--sea-50); color: var(--sea-600); }
-.room-photo > b { background: var(--sun-500); color: var(--ink-900); }
-.how-grid li b { color: var(--sea-600); }
