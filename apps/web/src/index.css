@@ -954,3 +954,10 @@ body { background-color: #f6f4ec; }
 @media (min-width: 1500px) { .container { width: min(1320px, calc(100% - 64px)); } }
 @media (min-width: 781px) { .filter-panel, .selection-tray { top: 168px; } }
 .results-head + .rooms-grid { margin-top: 24px; }
+
+/* phones: keep promo code, keep footer clear of the sticky button */
+@media (max-width: 780px) {
+  .promo-field { display: flex; grid-column: 1 / -1; }
+  .search-grid > .button { grid-column: 1 / -1; }
+  .site-footer, footer { padding-bottom: 104px; }
+}
