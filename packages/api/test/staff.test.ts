@@ -324,3 +324,15 @@ describe('audit trail', () => {
     const dump = JSON.stringify(repo.auditLog); expect(dump).not.toContain(GOOD); expect(dump).not.toContain('wrong-password-1')
   })
 })
+
+describe('with email codes switched off (no mailer set up)', () => {
+  it('signs an admin in with just the right username and password, and refuses wrong ones', async () => {
+    const { r } = await addAdmin(await signInSuper())
+    expect(r.status).toBe(201)
+    const off = createHandler({ repo, now: () => now, allow: () => true, turnstile: async () => true, auth: sessionAuth(repo, () => now), identity })
+    const post = (b: unknown) => off(new Request('http://x/api/staff/login', { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify(b) }))
+    const ok = await post({ username: 'joy', password: GOOD, turnstileToken: 'ok' })
+    expect(ok.status).toBe(200); expect((await ok.json() as any).user.username).toBe('joy'); expect(ok.headers.get('set-cookie')).toContain('__Host-atelevi')
+    expect((await post({ username: 'joy', password: 'wrong-password-1', turnstileToken: 'ok' })).status).toBe(401)
+  })
+})

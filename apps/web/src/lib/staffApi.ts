@@ -27,7 +27,7 @@ async function call<T>(method: string, path: string, body?: unknown): Promise<T>
 
 export const staffApi = {
   me: () => call<{ user: StaffUser }>('GET', '/api/staff/me'),
-  login: (username: string, password: string, turnstileToken?: string) => call<{ challengeId: string; emailHint: string }>('POST', '/api/staff/login', { username, password, turnstileToken }),
+  login: (username: string, password: string, turnstileToken?: string) => call<{ challengeId?: string; emailHint?: string; user?: StaffUser }>('POST', '/api/staff/login', { username, password, turnstileToken }),
   resend: (challengeId: string) => call<{ ok: true; emailHint: string }>('POST', '/api/staff/resend', { challengeId }),
   verify: (challengeId: string, code: string) => call<{ user: StaffUser }>('POST', '/api/staff/verify', { challengeId, code }),
   google: (accessToken: string) => call<{ user: StaffUser }>('POST', '/api/staff/google', { accessToken }),

@@ -34,7 +34,7 @@ export function staffRoutes(deps: Deps, now: () => number) {
   return async function staff(req: Request, path: string, url: URL, ip: string): Promise<Response | null> {
     if (!path.startsWith('/api/staff') && !path.startsWith('/api/admin')) return null
     const ua = req.headers.get('user-agent') ?? ''
-    if (!deps.identity || !deps.mailer) return off()
+    if (!deps.identity) return off() // the email code is optional: with no mailer set up, a correct password signs the admin in
     const identity = deps.identity
 
     // ---------- before sign-in ----------
@@ -55,6 +55,7 @@ export function staffRoutes(deps: Deps, now: () => number) {
         return err(401, 'invalid-login', { message: 'That username and password do not match.' })
       }
       await repo.updateProfile(p.id, { failedAttempts: 0 })
+      if (!deps.mailer) return startSession(p, ip, ua, 'password') // email codes are switched off
       const challengeId = crypto.randomUUID()
       await repo.createChallenge({ id: challengeId, profileId: p.id, codeHash: '', attempts: 0, expiresAt: 0 })
       try { await sendCode(p, challengeId) } catch { await repo.deleteChallenge(challengeId); return err(502, 'email-failed', { message: 'We could not send the code. Try again in a minute.' }) }
@@ -62,6 +63,7 @@ export function staffRoutes(deps: Deps, now: () => number) {
     }
 
     if (path === '/api/staff/resend' && req.method === 'POST') {
+      if (!deps.mailer) return off()
       if (!deps.allow(`${ip}:staff-resend`)) return err(429, 'slow-down')
       const b = resendBody(await body(req))
       const c = await repo.challengeById(b.challengeId)
@@ -72,6 +74,7 @@ export function staffRoutes(deps: Deps, now: () => number) {
     }
 
     if (path === '/api/staff/verify' && req.method === 'POST') {
+      if (!deps.mailer) return off()
       if (!deps.allow(`${ip}:staff-verify`)) return err(429, 'slow-down')
       const b = verifyBody(await body(req))
       const c = await repo.challengeById(b.challengeId)

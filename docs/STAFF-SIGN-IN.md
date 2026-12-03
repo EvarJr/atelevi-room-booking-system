@@ -1,6 +1,6 @@
 # Staff sign-in setup
 
-Admins sign in with a username, a password and a 6-digit code sent to their email. Super admins sign in with Google, and only emails saved in the system get in.
+Admins sign in with a username and a password. A 6-digit email code is added automatically once the mailer (step 2) is set up; until then it is off. Super admins sign in with Google, and only emails saved in the system get in.
 
 ## 1. Database
 Run `supabase/migrations/0004_staff_auth.sql` in the Supabase SQL editor.

@@ -25,7 +25,8 @@ export function StaffLogin() {
     setBusy(true); setError('')
     try {
       const r = await staffApi.login(user.trim().toLowerCase(), pass, bot.token ?? undefined)
-      setChallenge(r.challengeId); setHint(r.emailHint); setStep('code'); setWait(30); setPass('')
+      if (r.user) { setStaff(r.user); go('/staff'); return }
+      setChallenge(r.challengeId ?? ''); setHint(r.emailHint ?? ''); setStep('code'); setWait(30); setPass('')
     } catch (e) { fail(e); bot.reset() } finally { setBusy(false) }
   }
   const verify = async () => {
@@ -56,7 +57,7 @@ export function StaffLogin() {
         <Brand name={st.hotel.name} onClick={() => go('/')} />
         {step === 'password' ? <>
           <h1>Staff sign in</h1>
-          <p>Admins sign in with the username and password a super admin gave you. We then email you a 6-digit code.</p>
+          <p>Admins sign in with the username and password a super admin gave you.</p>
           <form className="login-form" onSubmit={(e) => { e.preventDefault(); void login() }}>
             <label className="input-label">Username<input value={user} onChange={(e) => setUser(e.target.value)} autoComplete="username" autoCapitalize="none" spellCheck={false} /></label>
             <label className="input-label">Password<span className="promo-row"><input type={show ? 'text' : 'password'} value={pass} onChange={(e) => setPass(e.target.value)} autoComplete="current-password" /><Button variant="ghost" onClick={() => setShow(!show)}>{show ? 'Hide' : 'Show'}</Button></span></label>
