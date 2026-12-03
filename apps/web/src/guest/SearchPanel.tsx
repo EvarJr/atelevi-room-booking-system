@@ -25,6 +25,29 @@ export function centerInView(el: Element | null | undefined) {
   h.scrollIntoView({ block: 'center', inline: 'nearest', behavior: calm ? 'auto' : 'smooth' })
 }
 
+const ageText = (n: number) => (n === 0 ? 'Under 1' : n === 1 ? '1 year' : `${n} years`)
+
+/** A child's age: shows the chosen age, and opens a short list that scrolls (never all 18 at once). */
+function AgePicker({ label, value, onChange }: { label: string; value: number; onChange: (n: number) => void }) {
+  const [open, setOpen] = useState(false)
+  const list = useRef<HTMLDivElement>(null)
+  useEffect(() => { // show the chosen age in the middle of the list, without moving the page
+    const box = list.current, on = box?.querySelector<HTMLElement>('[aria-selected="true"]')
+    if (open && box && on) box.scrollTop = on.offsetTop - box.clientHeight / 2 + on.clientHeight / 2
+  }, [open])
+  return (
+    <div className="age-field" onKeyDown={(e) => { if (e.key === 'Escape' && open) { e.stopPropagation(); setOpen(false) } }}>
+      <span>{label}</span>
+      <button type="button" className="age-button" aria-haspopup="listbox" aria-expanded={open} onClick={() => setOpen(!open)}>{ageText(value)}<ChevronDown size={16} /></button>
+      {open && (
+        <div className="age-list" role="listbox" aria-label={label} ref={list}>
+          {Array.from({ length: 18 }, (_, n) => <button key={n} type="button" role="option" aria-selected={n === value} className={n === value ? 'on' : ''} onClick={() => { onChange(n); setOpen(false) }}>{ageText(n)}</button>)}
+        </div>
+      )}
+    </div>
+  )
+}
+
 export function SearchPanel({ compact = false, onDone, hideSubmit = false }: { compact?: boolean; onDone?: () => void; hideSubmit?: boolean }) {
   const s = search.use()
   const [dateOpen, setDateOpen] = useState(false)
@@ -108,11 +131,7 @@ export function SearchPanel({ compact = false, onDone, hideSubmit = false }: { c
           <Counter label="Adults" hint="Age 18 and up" value={s.adults} min={1} max={MAX_ADULTS} setValue={(n) => patchSearch({ adults: n, ...reset })} />
           <Counter label="Kids" hint="Age 0 to 17" value={s.kids.length} max={MAX_KIDS} setValue={setKids} />
           {s.kids.map((age, i) => (
-            <label className="age-field" key={i}>Kid {i + 1} age
-              <select value={age} onChange={(e) => patchSearch({ kids: s.kids.map((k, j) => j === i ? Number(e.target.value) : k), ...reset })}>
-                {Array.from({ length: 18 }, (_, n) => <option key={n} value={n}>{n === 0 ? 'Under 1' : n}</option>)}
-              </select>
-            </label>
+            <AgePicker key={i} label={`Kid ${i + 1} age`} value={age} onChange={(n) => patchSearch({ kids: s.kids.map((k, j) => (j === i ? n : k)), ...reset })} />
           ))}
           <p>Extra persons are added per room on the next page, if a room needs them.</p>
           <Button onClick={closeGuests}>Apply guests</Button>

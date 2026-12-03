@@ -934,3 +934,13 @@ body { background-color: #f6f4ec; }
 @media (prefers-reduced-motion: reduce) { .page-enter { animation: none; } }
 #choose-rooms { scroll-margin-top: 170px; }
 @media (max-width: 760px) { #choose-rooms { scroll-margin-top: 12px; } }
+
+/* kids' ages: a button that opens a short scrolling list, kept inside the guests box */
+.age-field { flex-wrap: wrap; align-items: center; gap: 6px 12px; }
+.age-button { display: inline-flex; align-items: center; gap: 8px; min-width: 112px; justify-content: space-between; border: 1px solid var(--line); border-radius: 8px; padding: 7px 12px; background: var(--white); font: inherit; font-weight: 700; cursor: pointer; }
+.age-button[aria-expanded="true"] { border-color: var(--ocean-600); }
+.age-list { flex-basis: 100%; display: grid; max-height: 164px; overflow-y: auto; overscroll-behavior: contain; border: 1px solid var(--line); border-radius: 10px; background: var(--white); padding: 4px; }
+.age-list button { text-align: left; border: 0; background: transparent; border-radius: 7px; padding: 9px 10px; font: inherit; font-size: .85rem; cursor: pointer; }
+.age-list button.on { background: var(--ocean-600); color: var(--white); font-weight: 800; }
+@media (hover: hover) { .age-list button:not(.on):hover { background: var(--ocean-50); } }
+.guest-popover { max-height: min(82vh, 640px); overflow-y: auto; }
