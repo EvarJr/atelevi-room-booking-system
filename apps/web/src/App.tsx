@@ -3,7 +3,7 @@ import { app, LIVE, signIn } from './state'
 import { liveStatus, loadLive } from './live'
 import { messengerLink } from './guest/message'
 import { Button } from './ui'
-import { centerInView } from './guest/SearchPanel'
+import { centerInView, scrollToResults } from './guest/SearchPanel'
 import { Toaster, go, usePath } from './ui'
 import { GuestShell } from './guest/Shell'
 import { HomePage } from './guest/Home'
@@ -34,8 +34,11 @@ export default function App() {
     document.title = page ? `${page} · ${st.hotel.name}` : `${st.hotel.name} · Boracay`
   }, [path, staff, st.hotel.name])
 
-  // every move to another page starts at the top (instant, even though the page scrolls smoothly otherwise)
-  useEffect(() => { window.scrollTo({ top: 0, left: 0, behavior: 'instant' as ScrollBehavior }) }, [path])
+  // every move to another page starts at the top, except the results: those open right at the rooms to choose from
+  useEffect(() => {
+    if (path === '/results') { const id = window.setTimeout(scrollToResults, 40); return () => window.clearTimeout(id) }
+    window.scrollTo({ top: 0, left: 0, behavior: 'instant' as ScrollBehavior })
+  }, [path])
 
   // whenever a guest taps into a text box, bring it to the middle of the screen (the phone keyboard needs a moment to open)
   useEffect(() => {
@@ -80,7 +83,7 @@ export default function App() {
       path === '/sent' ? <SentPage /> :
       path === '/explore' ? <ExplorePage /> :
       path === '/privacy' ? <PrivacyPage /> : <NotFound />
-    view = <GuestShell showOffer={path === '/'}>{page}</GuestShell>
+    view = <GuestShell showOffer={path === '/'}><div key={path} className="page-enter">{page}</div></GuestShell>
   }
   return (
     <div className="app-shell">

@@ -8,6 +8,14 @@ import { DatePicker } from './DatePicker'
 export const guestsText = (adults: number, kids: number[]) => `${adults} adult${adults > 1 ? 's' : ''}${kids.length ? `, ${kids.length} kid${kids.length > 1 ? 's' : ''}` : ''}`
 const MAX_ADULTS = 100, MAX_KIDS = 30
 
+/** Bring the list of rooms to the top of the screen (used after Search rooms, so the guest lands on the choosing part). */
+export function scrollToResults() {
+  const el = document.getElementById('choose-rooms')
+  if (!el) { window.scrollTo({ top: 0, behavior: 'instant' as ScrollBehavior }); return }
+  const calm = window.matchMedia?.('(prefers-reduced-motion: reduce)').matches
+  el.scrollIntoView({ block: 'start', behavior: calm ? 'auto' : 'smooth' })
+}
+
 /** Bring an element to the middle of the screen, unless it is a bottom sheet (those are already in view). */
 export function centerInView(el: Element | null | undefined) {
   if (!el) return
@@ -64,6 +72,7 @@ export function SearchPanel({ compact = false, onDone, hideSubmit = false }: { c
   const submit = () => {
     if (!s.checkIn || !s.checkOut) { setError('Choose your check-in and check-out dates first.'); setDateOpen(true); return }
     setError(''); onDone?.(); go('/results')
+    if (location.hash.replace(/^#/, '').split('?')[0] === '/results') window.setTimeout(scrollToResults, 40) // already on the results: no page change happens, so move there ourselves
   }
   return (
     <div ref={panel} id={compact ? undefined : 'find-your-room'} className={`search-panel ${compact ? 'search-panel--compact' : ''}`}>

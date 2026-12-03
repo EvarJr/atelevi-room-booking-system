@@ -927,3 +927,10 @@ body { background-color: #f6f4ec; }
 .popular-card--link { cursor: pointer; -webkit-tap-highlight-color: transparent; transition: transform .15s; }
 .popular-card--link:active { transform: scale(.985); }
 .popular-card--link:focus-visible { outline: 3px solid var(--ocean-600); outline-offset: 3px; }
+
+/* going to another page: the new page eases in. Only opacity and a small lift, so nothing jumps; skipped when the phone asks for less motion. */
+@keyframes page-in { from { opacity: 0; transform: translateY(12px); } to { opacity: 1; transform: none; } }
+.page-enter { animation: page-in .32s cubic-bezier(.2, .7, .2, 1); }
+@media (prefers-reduced-motion: reduce) { .page-enter { animation: none; } }
+#choose-rooms { scroll-margin-top: 170px; }
+@media (max-width: 760px) { #choose-rooms { scroll-margin-top: 12px; } }

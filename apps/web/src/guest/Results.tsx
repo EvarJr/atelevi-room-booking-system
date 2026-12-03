@@ -59,7 +59,7 @@ export function ResultsPage() {
         <SearchPanel compact />
       </div></div>
 
-      <div className="container results-head">
+      <div className="container results-head" id="choose-rooms">
         <span className="eyebrow">{shown.length} of {cards.length} rooms shown</span>
         <h1>Choose your island base</h1>
         <p>All prices are for your full stay of {nights} night{nights > 1 ? 's' : ''}, with extras and offers already included.</p>
