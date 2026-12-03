@@ -880,8 +880,6 @@ input, select, textarea { font-size: max(16px, 1em); }
 @media (max-width: 540px) { .explore-hero { padding: 40px 0 34px; } .explore-body { padding: 28px 0 48px; gap: 30px; } }
 
 /* the see-all button under the home carousel (the heading one is hidden on phones) */
-.see-all-phone { display: none; }
-@media (max-width: 540px) { .see-all-phone { display: block; margin-top: 18px; } .see-all-phone .button { width: 100%; } }
 
 /* check availability: a small hop every few seconds, gone while the search box is already on screen */
 .mobile-sticky { transition: transform .25s ease, opacity .25s ease; }
@@ -925,3 +923,7 @@ body { background-color: #f6f4ec; }
 .calendar-grid button { -webkit-tap-highlight-color: transparent; }
 .calendar-grid button.selected, .calendar-grid button.selected:hover, .calendar-grid button.selected:focus { background: var(--ocean-600); color: var(--white); font-weight: 800; }
 .calendar-grid button.range, .calendar-grid button.range:hover { background: var(--ocean-50); color: var(--ocean-700); }
+
+.popular-card--link { cursor: pointer; -webkit-tap-highlight-color: transparent; transition: transform .15s; }
+.popular-card--link:active { transform: scale(.985); }
+.popular-card--link:focus-visible { outline: 3px solid var(--ocean-600); outline-offset: 3px; }

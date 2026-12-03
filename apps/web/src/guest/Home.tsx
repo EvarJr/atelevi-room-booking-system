@@ -41,7 +41,7 @@ export function HomePage() {
           </div>
           <div className="popular-grid">
             {rooms.slice(0, 3).map((room) => (
-              <article className="popular-card" key={room.id}>
+              <article className="popular-card popular-card--link" key={room.id} role="link" tabIndex={0} aria-label={`${room.name}: see all rooms`} onClick={() => go('/rooms')} onKeyDown={(e) => { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); go('/rooms') } }}>
                 <Photo src={room.photos[0]} alt={room.name} />
                 <div>
                   <span className="rating"><Star size={14} fill="currentColor" /> Popular choice</span>
@@ -51,7 +51,6 @@ export function HomePage() {
               </article>
             ))}
           </div>
-          <div className="see-all-phone"><Button onClick={() => go('/rooms')}>See all rooms <ArrowRight size={17} /></Button></div>
         </section>
         {st.hotel.map.show && <section className="section container"><div className="section-heading"><div><span className="eyebrow">Find us</span><h2>Where we are</h2><p>{st.hotel.address}</p></div></div><LocationMap lat={st.hotel.map.lat} lng={st.hotel.map.lng} address={st.hotel.address} height={300} /></section>}
         <section className="sand-section">
