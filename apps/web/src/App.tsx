@@ -60,7 +60,7 @@ export default function App() {
 
   let view
   if (LIVE && live.phase === 'loading') {
-    view = <main className="maint" aria-busy="true"><div className="maint-card"><h1>{st.hotel.name}</h1><p>Loading rooms and prices…</p></div></main>
+    view = <main className="maint" aria-busy="true"><div className="maint-card"><img className="boot-logo" src={st.hotel.logo || '/assets/atelevi-logo.png'} alt="" width={72} height={72} /><h1>{st.hotel.name}</h1><p>Loading rooms and prices…</p></div></main>
   } else if (LIVE && live.phase === 'error') {
     view = <main className="maint"><div className="maint-card"><h1>{st.hotel.name}</h1><h2>We could not load our rooms</h2><p>Please check your connection and try again, or message us on Messenger.</p><Button onClick={() => void loadLive()}>Try again</Button><a className="button button--secondary" href={messengerLink(st.hotel.messengerPage)} target="_blank" rel="noreferrer">Message us on Messenger</a></div></main>
   } else if (LIVE && (path === '/login' || path === '/staff' || path.startsWith('/staff/'))) {

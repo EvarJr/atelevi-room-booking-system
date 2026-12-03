@@ -944,3 +944,13 @@ body { background-color: #f6f4ec; }
 .age-list button.on { background: var(--ocean-600); color: var(--white); font-weight: 800; }
 @media (hover: hover) { .age-list button:not(.on):hover { background: var(--ocean-50); } }
 .guest-popover { max-height: min(82vh, 640px); overflow-y: auto; }
+
+/* loading screen logo */
+.boot-logo { width: 72px; height: 72px; border-radius: 20px; object-fit: cover; box-shadow: 0 6px 18px rgba(13,19,33,.12); animation: boot-pulse 1.6s ease-in-out infinite; }
+@keyframes boot-pulse { 0%, 100% { transform: scale(1); opacity: 1; } 50% { transform: scale(1.06); opacity: .8; } }
+@media (prefers-reduced-motion: reduce) { .boot-logo { animation: none; } }
+
+/* wide screens */
+@media (min-width: 1500px) { .container { width: min(1320px, calc(100% - 64px)); } }
+@media (min-width: 781px) { .filter-panel, .selection-tray { top: 168px; } }
+.results-head + .rooms-grid { margin-top: 24px; }
