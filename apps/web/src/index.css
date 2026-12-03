@@ -96,7 +96,7 @@
 .calendar-week, .calendar-grid { display: grid; grid-template-columns: repeat(7, 1fr); gap: 4px; }
 .calendar-week span { text-align: center; color: var(--ink-600); font-size: .7rem; font-weight: 700; padding: 6px; }
 .calendar-grid button { aspect-ratio: 1; border: 0; border-radius: 50%; background: var(--white); cursor: pointer; font-size: .8rem; }
-.calendar-grid button:hover { background: var(--ocean-50); }
+@media (hover: hover) { .calendar-grid button:hover:not(:disabled):not(.selected):not(.range) { background: var(--ocean-50); } }
 .calendar-grid button:disabled { color: var(--ink-300); cursor: default; }
 .calendar-grid .selected { background: var(--ocean-600); color: var(--white); font-weight: 800; }
 .calendar-grid .range { background: var(--ocean-50); color: var(--ocean-700); }
@@ -920,3 +920,8 @@ body { background-color: #f6f4ec; }
 
 .tray-need { display: block; color: var(--warning); font-weight: 700; font-size: .7rem; }
 @media (max-width: 780px) { .selection-tray:not(.selection-tray--expanded) .notice { display: none; } }
+
+/* a picked day keeps its own look: phones leave a tapped button in a "hover" state, which must never paint over it */
+.calendar-grid button { -webkit-tap-highlight-color: transparent; }
+.calendar-grid button.selected, .calendar-grid button.selected:hover, .calendar-grid button.selected:focus { background: var(--ocean-600); color: var(--white); font-weight: 800; }
+.calendar-grid button.range, .calendar-grid button.range:hover { background: var(--ocean-50); color: var(--ocean-700); }
