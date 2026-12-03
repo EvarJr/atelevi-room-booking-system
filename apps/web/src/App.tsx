@@ -28,6 +28,12 @@ export default function App() {
 
   useEffect(() => { void loadLive() }, [])
 
+  // the browser tab says where you are, never a template name
+  useEffect(() => {
+    const page = path === '/rooms' ? 'Rooms' : path === '/results' ? 'Available rooms' : path === '/explore' ? 'Explore the hotel' : path === '/review' ? 'Review your inquiry' : path === '/login' || path.startsWith('/staff') || staff ? 'Staff' : ''
+    document.title = page ? `${page} · ${st.hotel.name}` : `${st.hotel.name} · Boracay`
+  }, [path, staff, st.hotel.name])
+
   // every move to another page starts at the top (instant, even though the page scrolls smoothly otherwise)
   useEffect(() => { window.scrollTo({ top: 0, left: 0, behavior: 'instant' as ScrollBehavior }) }, [path])
 
