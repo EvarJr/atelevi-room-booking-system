@@ -971,3 +971,10 @@ body { background-color: #f6f4ec; }
 .place-hits li:last-child button { border-bottom: 0; }
 .place-hits button:hover, .place-hits button:focus-visible { background: #f3f7f8; }
 .alt-entry { margin: 4px 0 14px; } .alt-entry summary { cursor: pointer; color: var(--ocean-700, #0b5266); font-weight: 600; padding: 6px 0; }
+
+/* reports: many bars fit their card, two equal columns, even spacing */
+.chart { gap: clamp(2px, .8%, 12px); overflow: hidden; }
+.chart span { min-width: 0; }
+.dash-grid--even { grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); }
+.report-gap { margin-top: 14px; }
+@media (max-width: 780px) { .dash-grid--even { grid-template-columns: 1fr; } }

@@ -77,6 +77,12 @@ with sync_playwright() as p:
     pg.locator('.dash-content label.switch').first.click(); pg.wait_for_timeout(1500)
     check('guests are back after turning it off', urllib.request.urlopen(B + '/api/rooms').status == 200)
 
+    # reports
+    urllib.request.urlopen(B + '/__test/seed-inquiry').read(); nav('Reports'); pg.wait_for_selector('text=Visits per day', timeout=8000); pg.wait_for_timeout(500)
+    t = pg.inner_text('.dash-content'); check('reports show inquiries and the room breakdown', 'Inquiries sent' in t and 'Inquiries by room' in t, t[:200])
+    check('reports count the seeded inquiry', re.search(r'Inquiries sent\s*\n?\s*([1-9]\d*)', t) is not None, t[:300])
+    pg.screenshot(path='/tmp/reports.png', full_page=True)
+
     # change log
     nav('Change log'); pg.wait_for_timeout(600); t = pg.inner_text('.dash-content')
     check('change log lists what was done', 'Published prices' in t and 'Changed hotel details' in t, t[:300])

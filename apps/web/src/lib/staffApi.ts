@@ -16,6 +16,11 @@ export interface InquiryRow {
 export interface PriceVersionRow { version: number; at: number; by: string | null; note: string | null }
 export interface LogRow { id: number; at: number; by: string | null; action: string; target: string | null; detail: unknown }
 export interface SitePayload { hotel: { name: string; tagline: string; address: string; bannerOn: boolean; bannerText: string; logo: string; heroImage: string; blocks: Record<string, boolean> }; contact: { messenger: string; whatsapp: string; map: { show: boolean; lat: number; lng: number } } }
+export interface Reports {
+  days: number; perDay: { day: string; visits: number; inquiries: number }[]
+  totals: { visits: number; inquiries: number; conversion: number; booked: number; bookedValue: number; avgQuote: number; avgNights: number; waiting: number }
+  byStatus: Record<string, number>; byRoom: { id: string; name: string; inquiries: number; booked: number }[]; byMonth: { month: string; inquiries: number }[]; note: string | null
+}
 export interface InquiryEvent { from: InquiryStatus | null; to: InquiryStatus; note: string | null; at: number; by: string | null }
 
 async function call<T>(method: string, path: string, body?: unknown): Promise<T> {
@@ -55,6 +60,7 @@ export const staffApi = {
   saveDraft: (settings: Settings) => call<{ ok: true }>('PUT', '/api/admin/prices/draft', { settings }),
   publishPrices: (settings: Settings, note: string) => call<{ version: number }>('POST', '/api/admin/prices/publish', { settings, note }),
   restorePrices: (version: number) => call<{ version: number }>('POST', '/api/admin/prices/restore', { version }),
+  reports: (days: number) => call<Reports>('GET', `/api/admin/reports?days=${days}`),
   log: () => call<{ log: LogRow[] }>('GET', '/api/admin/log'),
   editPerson: (id: string, patch: { displayName?: string; username?: string; email?: string; active?: boolean; newPassword?: string }) => call<{ person: Person }>('PATCH', `/api/admin/people/${id}`, patch),
 }

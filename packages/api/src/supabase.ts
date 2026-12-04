@@ -103,6 +103,11 @@ export class SupabaseRepository implements Repository {
     const rows = await this.req(`price_versions?select=body&id=eq.${Number(version)}&limit=1`) as { body: Settings }[]
     return rows[0] ? { ...rows[0].body, version } : null
   }
+  async visitsSince(fromDay: string) {
+    const rows = await this.req(`visit_daily?select=day,hits&day=gte.${encodeURIComponent(fromDay)}&limit=5000`) as { day: string; hits: number }[]
+    const by: Record<string, number> = {}; for (const r of rows) by[r.day] = (by[r.day] ?? 0) + r.hits
+    return Object.entries(by).map(([day, hits]) => ({ day, hits }))
+  }
   async listAudit(limit: number) {
     const rows = await this.req(`audit_log?select=id,action,target,detail,at,profiles(display_name)&order=id.desc&limit=${Math.min(200, Math.max(1, limit))}`) as { id: number; action: string; target: string | null; detail: unknown; at: string; profiles: { display_name: string } | null }[]
     return rows.map((r) => ({ id: r.id, at: Date.parse(r.at), by: r.profiles?.display_name ?? null, action: r.action, target: r.target, detail: r.detail }))

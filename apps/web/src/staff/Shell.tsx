@@ -1,5 +1,5 @@
 import { useEffect, useState } from 'react'
-import { ArrowLeft, BarChart3, BedDouble, Eye, FilePen, MessageCircle, ShieldCheck, UserRound, Users, Wrench } from 'lucide-react'
+import { ArrowLeft, BarChart3, BedDouble, FileText, Eye, FilePen, MessageCircle, ShieldCheck, UserRound, Users, Wrench } from 'lucide-react'
 import { Brand, go, usePath } from '../ui'
 import { refreshStaff, signOutStaff, staffSession } from './session'
 import { StaffLogin } from './Login'
@@ -9,11 +9,13 @@ import { AccountPage, ForcedPassword } from './Account'
 import { app } from '../state'
 import { PricingAdmin } from '../admin/PricingAdmin'
 import { RoomsAdmin, ContentAdmin } from '../admin/RoomsContent'
+import { StaffReports } from './Reports'
 import { StaffLog, StaffMaintenance } from './Site'
 import { loadAdminData, startSiteSync } from '../lib/siteSync'
 
 const ITEMS = [
   { id: 'inquiries', label: 'Inquiries', icon: MessageCircle, superOnly: false },
+  { id: 'reports', label: 'Reports', icon: FileText, superOnly: true },
   { id: 'rooms', label: 'Rooms', icon: BedDouble, superOnly: true },
   { id: 'pricing', label: 'Pricing', icon: BarChart3, superOnly: true },
   { id: 'content', label: 'Content', icon: FilePen, superOnly: true },
@@ -66,6 +68,7 @@ export function StaffArea() {
           {user.role === 'super' && ready && cur.id === 'rooms' && <RoomsAdmin />}
           {user.role === 'super' && ready && cur.id === 'pricing' && <PricingAdmin />}
           {user.role === 'super' && ready && cur.id === 'content' && <ContentAdmin />}
+          {user.role === 'super' && cur.id === 'reports' && <StaffReports />}
           {user.role === 'super' && cur.id === 'log' && <StaffLog />}
           {user.role === 'super' && ready && cur.id === 'system' && <StaffMaintenance />}
           {cur.id === 'account' && <AccountPage />}

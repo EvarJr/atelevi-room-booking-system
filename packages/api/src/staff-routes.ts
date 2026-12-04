@@ -256,6 +256,35 @@ export function staffRoutes(deps: Deps, now: () => number) {
         await repo.audit(self.id, b.on ? 'maintenance.on' : 'maintenance.off', 'Guest site')
         return json({ ok: true })
       }
+      if (path === '/api/admin/reports' && req.method === 'GET') {
+        const days = Math.min(90, Math.max(7, Number(url.searchParams.get('days')) || 30))
+        const t = now(), DAY = 86_400_000
+        const labels = Array.from({ length: days }, (_, i) => new Date(t - (days - 1 - i) * DAY).toLocaleDateString('en-CA', { timeZone: 'Asia/Manila' }))
+        const since = Date.parse(labels[0] + 'T00:00:00+08:00')
+        const visits = await repo.visitsSince(labels[0])
+        const all = (await repo.listInquiries({ limit: 500 })).filter((q) => q.createdAt >= since)
+        const perDay = labels.map((d) => ({ day: d, visits: visits.find((v) => v.day === d)?.hits ?? 0, inquiries: all.filter((q) => new Date(q.createdAt).toLocaleDateString('en-CA', { timeZone: 'Asia/Manila' }) === d).length }))
+        const names = new Map((await repo.rooms()).map((r) => [r.id, r.name]))
+        const nightsOf = (q: { checkIn: string; checkOut: string }) => Math.round((Date.parse(q.checkOut) - Date.parse(q.checkIn)) / DAY)
+        const byRoom: Record<string, { inquiries: number; booked: number }> = {}
+        for (const q of all) for (const r of q.rooms) { const x = (byRoom[r.roomId] ??= { inquiries: 0, booked: 0 }); x.inquiries++; if (q.status === 'Booked') x.booked++ }
+        const byStatus: Record<string, number> = {}; for (const q of all) byStatus[q.status] = (byStatus[q.status] ?? 0) + 1
+        const byMonth: Record<string, number> = {}; for (const q of all) { const m = q.checkIn.slice(0, 7); byMonth[m] = (byMonth[m] ?? 0) + 1 }
+        const totalVisits = perDay.reduce((n, d) => n + d.visits, 0)
+        const booked = all.filter((q) => q.status === 'Booked')
+        return json({
+          days, perDay,
+          totals: {
+            visits: totalVisits, inquiries: all.length, conversion: totalVisits ? all.length / totalVisits : 0, booked: booked.length,
+            bookedValue: booked.reduce((n, q) => n + q.total, 0), avgQuote: all.length ? Math.round(all.reduce((n, q) => n + q.total, 0) / all.length) : 0,
+            avgNights: all.length ? +(all.reduce((n, q) => n + nightsOf(q), 0) / all.length).toFixed(1) : 0,
+            waiting: all.filter((q) => q.status === 'New' && t - q.createdAt > 2 * 3_600_000).length,
+          },
+          byStatus, byRoom: Object.entries(byRoom).map(([id, v]) => ({ id, name: names.get(id) ?? id, ...v })).sort((a, b) => b.inquiries - a.inquiries),
+          byMonth: Object.entries(byMonth).sort(([a], [b]) => a.localeCompare(b)).map(([month, inquiries]) => ({ month, inquiries })),
+          note: all.length >= 500 ? 'Showing the latest 500 inquiries.' : null,
+        })
+      }
       if (path === '/api/admin/log' && req.method === 'GET') return json({ log: await repo.listAudit(100) })
 
       // ---------- prices: a draft, then publish as a new version ----------

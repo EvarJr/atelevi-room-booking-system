@@ -1,0 +1,48 @@
+import { useEffect, useState } from 'react'
+import { staffApi, type Reports } from '../lib/staffApi'
+import { Bars } from '../admin/Overview'
+import { Card } from '../admin/kit'
+import { peso } from '../ui'
+
+const STATUSES = ['New', 'Replied', 'Positive inquiry', 'Booked', 'Lost', 'Cancelled']
+const monthName = (m: string) => new Date(m + '-01T00:00:00').toLocaleDateString('en-PH', { month: 'short', year: 'numeric' })
+
+function HBars({ rows }: { rows: { label: string; n: number }[] }) {
+  const max = Math.max(1, ...rows.map((r) => r.n))
+  return <div className="hbars">{rows.map((r) => <div key={r.label}><span>{r.label}</span><i style={{ width: `${(r.n / max) * 100}%` }} /><b>{r.n}</b></div>)}</div>
+}
+
+/** How the guest site is doing: counts only. No guest names, no tracking of individual visitors. */
+export function StaffReports() {
+  const [days, setDays] = useState(30), [r, setR] = useState<Reports | null>(null), [bad, setBad] = useState(false)
+  useEffect(() => { setR(null); setBad(false); staffApi.reports(days).then(setR).catch(() => setBad(true)) }, [days])
+  const t = r?.totals
+  const stats: [string, string, string][] = t ? [
+    ['Visits', t.visits.toLocaleString(), `Last ${days} days`], ['Inquiries sent', t.inquiries.toLocaleString(), `Last ${days} days`],
+    ['Inquiries per 100 visits', (t.conversion * 100).toFixed(1), 'How many visitors send an inquiry'], ['Booked', String(t.booked), peso(t.bookedValue) + ' in total'],
+    ['Average quoted total', t.inquiries ? peso(t.avgQuote) : '—', 'Per inquiry'], ['Average stay', t.inquiries ? `${t.avgNights} nights` : '—', 'Across inquiries'],
+    ['Waiting over 2 hours', String(t.waiting), t.waiting ? 'Reply soon' : 'All answered'],
+  ] : []
+  return (
+    <>
+      <div className="toolbar"><label className="search-mini">Period <select value={days} onChange={(e) => setDays(+e.target.value)} aria-label="Report period"><option value={7}>Last 7 days</option><option value={30}>Last 30 days</option><option value={90}>Last 90 days</option></select></label></div>
+      {bad && <p className="muted-note">We could not load the reports. Refresh to try again.</p>}
+      {!r && !bad && <p className="muted-note" aria-busy="true">Loading…</p>}
+      {r && t && (
+        <>
+          <div className="stats-grid">{stats.map(([l, v, d]) => <article className="stat-card" key={l}><span>{l}</span><strong>{v}</strong><small>{d}</small></article>)}</div>
+          <div className="dash-grid dash-grid--even">
+            <Card className="chart-card" title="Visits per day" sub={`Last ${days} days`}><Bars values={r.perDay.map((d) => d.visits)} labels={r.perDay.map((d) => d.day)} unit="visits" /></Card>
+            <Card className="chart-card" title="Inquiries per day" sub={`Last ${days} days`}><Bars values={r.perDay.map((d) => d.inquiries)} labels={r.perDay.map((d) => d.day)} unit="inquiries" /></Card>
+          </div>
+          <div className="dash-grid dash-grid--even">
+            <Card title="Inquiries by status">{t.inquiries ? <HBars rows={STATUSES.filter((s) => r.byStatus[s]).map((s) => ({ label: s, n: r.byStatus[s] }))} /> : <p className="muted-note">No inquiries in this period yet.</p>}</Card>
+            <Card title="Inquiries by room" sub="A multi-room inquiry counts for each room">{r.byRoom.length ? <HBars rows={r.byRoom.map((x) => ({ label: x.name, n: x.inquiries }))} /> : <p className="muted-note">No inquiries in this period yet.</p>}</Card>
+          </div>
+          <Card className="report-gap" title="When guests want to stay" sub="Inquiries by the month of check-in">{r.byMonth.length ? <HBars rows={r.byMonth.map((x) => ({ label: monthName(x.month), n: x.inquiries }))} /> : <p className="muted-note">Nothing yet.</p>}</Card>
+          <p className="muted-note">Visits count guest page loads, with no names or personal details. {r.note ?? ''}</p>
+        </>
+      )}
+    </>
+  )
+}

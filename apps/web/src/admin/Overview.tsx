@@ -5,7 +5,7 @@ import { fmtShort } from '@atelevi/domain/dates'
 import { Button, go } from '../ui'
 import { Card } from './kit'
 
-function Bars({ values, labels, unit }: { values: number[]; labels: string[]; unit: string }) {
+export function Bars({ values, labels, unit }: { values: number[]; labels: string[]; unit: string }) {
   const max = Math.max(...values, 1)
   return (
     <>

@@ -74,6 +74,7 @@ export interface Repository {
   publishPrices(settings: Settings, note: string, actorId: string): Promise<number>   // returns the new live version
   priceVersions(): Promise<PriceVersionRow[]>
   priceVersion(version: number): Promise<Settings | null>
+  visitsSince(fromDay: string): Promise<{ day: string; hits: number }[]>   // page loads per day, no personal data
   listAudit(limit: number): Promise<AuditRow[]>
 
   // inquiries as staff see them

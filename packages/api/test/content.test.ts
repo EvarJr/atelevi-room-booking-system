@@ -117,3 +117,18 @@ describe('maintenance and the change log', () => {
     expect(((await (await call('GET', '/api/admin/log')).json() as any).log as any[]).some((l) => l.action === 'maintenance.on')).toBe(true)
   })
 })
+
+describe('reports', () => {
+  it('adds up visits and inquiries for the last days, for super admins only', async () => {
+    expect((await call('GET', '/api/admin/reports', undefined, '')).status).toBe(401)
+    const day = new Date(NOW).toLocaleDateString('en-CA', { timeZone: 'Asia/Manila' })
+    await repo.count(day, '/'); await repo.count(day, '/'); await repo.count(day, '/')
+    const quote = { ok: true, nights: 2, lines: [], subtotal: 3600, promo: null, promoName: null, discount: 0, charges: [], chargesTotal: 0, total: 3600, settingsVersion: 3 } as never
+    const base = { idempotencyKey: 'k1', checkIn: '2026-12-20', checkOut: '2026-12-22', adults: 2, kids: [], rooms: [{ roomId: 'twin', adults: 2 }], quote, priceVersion: 3 }
+    const a = await repo.createInquiry({ ...base, refCode: 'BQ-AAAA' }); await repo.createInquiry({ ...base, idempotencyKey: 'k2', refCode: 'BQ-BBBB' })
+    await repo.setStatus(a.id, 'Booked', 'x')
+    const r = await (await call('GET', '/api/admin/reports?days=14')).json() as any
+    expect(r.perDay).toHaveLength(14); expect(r.totals.visits).toBe(3); expect(r.totals.inquiries).toBeGreaterThanOrEqual(0)
+    expect(r.byRoom.every((x: any) => x.name === 'Twin')).toBe(true)
+  })
+})

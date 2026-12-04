@@ -90,6 +90,7 @@ export class MemoryRepository implements Repository {
   }
   async priceVersions() { return this.versions.map(({ settings: _s, ...v }) => v).reverse() }
   async priceVersion(version: number) { return this.versions.find((v) => v.version === version)?.settings ?? (version === this.prices.version ? this.prices.settings : null) }
+  async visitsSince(fromDay: string) { const by: Record<string, number> = {}; for (const [k, n] of Object.entries(this.visits)) { const d = k.slice(0, 10); if (d >= fromDay) by[d] = (by[d] ?? 0) + n } return Object.entries(by).map(([day, hits]) => ({ day, hits })) }
   async listAudit(limit: number) { return this.auditLog.slice(-limit).reverse().map((a, i) => ({ id: i, at: Date.now(), by: this.profiles.find((p) => p.id === a.actorId)?.displayName ?? null, action: a.action, target: a.target, detail: a.detail ?? null })) }
 
   private view(i: StoredInquiry): InquiryView {
