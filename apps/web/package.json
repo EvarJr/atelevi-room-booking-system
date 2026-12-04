@@ -12,6 +12,7 @@
   },
   "dependencies": {
     "@atelevi/domain": "*",
+    "heic2any": "^0.0.4",
     "leaflet": "^1.9.4",
     "lucide-react": "^1.80.0",
     "react": "^19.0.0",

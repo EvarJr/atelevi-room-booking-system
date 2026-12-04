@@ -12,30 +12,45 @@ import { Card, Confirm, Field } from './kit'
 import { LocationPicker } from '../guest/LocationPicker'
 import { parsePlace } from '../guest/map'
 
-/** Shrink a chosen photo in the browser so pages stay fast and uploads stay small, whatever the camera produced.
- *  Tries smaller sizes and lower quality until it is under `limit` (base64 characters, about 4/3 of the bytes). */
-function resizeImage(file: File, max = 1280, png = false, limit = 300_000): Promise<string> {
+/** Turn any file the browser or a converter can understand into something drawable.
+ *  Order: the browser's own decoder (JPEG, PNG, WebP, GIF, BMP, SVG, AVIF...), then the file's real content if the
+ *  name or type lies (an iPhone HEIC saved as .jpg), converting HEIC/HEIF on the spot. */
+function loadImage(blob: Blob): Promise<HTMLImageElement> {
   return new Promise((resolve, reject) => {
-    const img = new Image(), url = URL.createObjectURL(file)
-    img.onload = () => {
-      URL.revokeObjectURL(url)
-      const draw = (longSide: number) => {
-        const k = Math.min(1, longSide / Math.max(img.width, img.height))
-        const c = document.createElement('canvas'); c.width = Math.max(1, Math.round(img.width * k)); c.height = Math.max(1, Math.round(img.height * k))
-        c.getContext('2d')!.drawImage(img, 0, 0, c.width, c.height)
-        return c
-      }
-      if (png) { resolve(draw(max).toDataURL('image/png')); return }
-      let out = ''
-      for (const side of [max, Math.round(max * 0.8), Math.round(max * 0.62), Math.round(max * 0.5)]) {
-        const c = draw(side)
-        for (const q of [0.82, 0.7, 0.58, 0.45]) { out = c.toDataURL('image/jpeg', q); if (out.length < limit) { resolve(out); return } }
-      }
-      resolve(out) // the smallest we could make; the server has the final say
-    }
+    const img = new Image(), url = URL.createObjectURL(blob)
+    img.onload = () => { URL.revokeObjectURL(url); resolve(img) }
     img.onerror = () => { URL.revokeObjectURL(url); reject(new Error('not-readable')) }
     img.src = url
   })
+}
+async function decodeAny(file: File): Promise<HTMLImageElement> {
+  try { return await loadImage(file) } catch { /* try the converter next */ }
+  try {
+    const { default: heic2any } = await import('heic2any')
+    const out = await heic2any({ blob: file, toType: 'image/jpeg', quality: 0.9 })
+    return await loadImage(Array.isArray(out) ? out[0] : out)
+  } catch { throw new Error('not-readable') }
+}
+/** Shrink a chosen photo in the browser so pages stay fast and uploads stay small, whatever the camera produced.
+ *  Tries smaller sizes and lower quality until it is under `limit` (base64 characters, about 4/3 of the bytes). */
+async function resizeImage(file: File, max = 1280, png = false, limit = 300_000): Promise<string> {
+  const img = await decodeAny(file)
+  const w = img.naturalWidth || img.width || 1, h = img.naturalHeight || img.height || 1
+  const draw = (longSide: number) => {
+    const k = Math.min(1, longSide / Math.max(w, h))
+    const c = document.createElement('canvas'); c.width = Math.max(1, Math.round(w * k)); c.height = Math.max(1, Math.round(h * k))
+    const g = c.getContext('2d')!
+    if (!png) { g.fillStyle = '#fff'; g.fillRect(0, 0, c.width, c.height) } // transparent PNG/SVG would turn black as JPEG
+    g.drawImage(img, 0, 0, c.width, c.height)
+    return c
+  }
+  if (png) return draw(max).toDataURL('image/png')
+  let out = ''
+  for (const side of [max, Math.round(max * 0.8), Math.round(max * 0.62), Math.round(max * 0.5)]) {
+    const c = draw(side)
+    for (const q of [0.82, 0.7, 0.58, 0.45]) { out = c.toDataURL('image/jpeg', q); if (out.length < limit) return out }
+  }
+  return out // the smallest we could make; the server has the final say
 }
 /** Why a picture could not be added, in words staff can act on. */
 function whyPhotoFailed(e: unknown): string {
@@ -47,7 +62,7 @@ function whyPhotoFailed(e: unknown): string {
     if (e.status === 0) return 'no connection to the server'
     return `the server could not save it (error ${e.status}). If this keeps happening, the database update for pictures has not been run`
   }
-  if (e instanceof Error && e.message === 'not-readable') return 'this browser cannot read that file as a picture (iPhone HEIC pictures need to be saved as JPEG first)'
+  if (e instanceof Error && e.message === 'not-readable') return 'this file is not a picture this browser can open, or it is damaged. Try another copy of it'
   return 'something went wrong'
 }
 /** On the real site a picture is sent to the server and replaced by its short address; in the demo it stays in the browser. */
@@ -175,7 +190,7 @@ function RoomEditor({ id, onClose }: { id: string; onClose: () => void }) {
             ))}
             <button className="photo-add" disabled={busy} onClick={() => file.current?.click()}><ImagePlus />{busy ? `Adding ${progress}…` : 'Add photos'}</button>
           </div>
-          <input ref={file} type="file" accept="image/*" multiple hidden onChange={(e) => { void add(e.target.files); e.target.value = '' }} />
+          <input ref={file} type="file" accept="image/*,.heic,.heif,.avif,.svg,.bmp,.gif,.tif,.tiff" multiple hidden onChange={(e) => { void add(e.target.files); e.target.value = '' }} />
           {photoMsg && <Notice tone="danger" title={photoMsg} />}
           <p className="muted-note">You can choose several pictures at once. They are shrunk automatically.</p>
         </section>
@@ -211,8 +226,8 @@ function BrandCard() {
         <span className="promo-row"><Button variant="secondary" onClick={() => heroIn.current?.click()}><ImagePlus size={16} /> {h.heroImage ? 'Change picture' : 'Upload picture'}</Button>{h.heroImage && <Button variant="ghost" onClick={() => { setHotel({ heroImage: '' }, 'Header picture removed'); toast('Header picture removed') }}>Use the default</Button>}</span>
         <p className="muted-note">A wide photo, at least 1600 pixels across. Keep the left side calm, because the title sits there.</p>
       </div>
-      <input ref={logoIn} type="file" accept="image/*" hidden onChange={(e) => { void pick(e.target.files?.[0], 'logo'); e.target.value = '' }} />
-      <input ref={heroIn} type="file" accept="image/*" hidden onChange={(e) => { void pick(e.target.files?.[0], 'heroImage'); e.target.value = '' }} />
+      <input ref={logoIn} type="file" accept="image/*,.heic,.heif,.avif,.svg,.bmp,.gif,.tif,.tiff" hidden onChange={(e) => { void pick(e.target.files?.[0], 'logo'); e.target.value = '' }} />
+      <input ref={heroIn} type="file" accept="image/*,.heic,.heif,.avif,.svg,.bmp,.gif,.tif,.tiff" hidden onChange={(e) => { void pick(e.target.files?.[0], 'heroImage'); e.target.value = '' }} />
     </Card>
   )
 }

@@ -152,16 +152,19 @@ with sync_playwright() as p:
     def chunk(t, d): c = struct.pack('>I', len(d)) + t + d; return c + struct.pack('>I', zlib.crc32(t + d) & 0xffffffff)
     open('/tmp/big.png', 'wb').write(b'\x89PNG\r\n\x1a\n' + chunk(b'IHDR', struct.pack('>IIBBBBB', w, h, 8, 2, 0, 0, 0)) + chunk(b'IDAT', zlib.compress(raw, 1)) + chunk(b'IEND', b''))
     open('/tmp/notes.png', 'w').write('this is not a picture')
+    import shutil, base64; shutil.copy('/tmp/room0.png', '/tmp/Atelevi Room Bar.jpg')  # a PNG wearing a .jpg name
+    open('/tmp/odd.svg', 'w').write('<svg xmlns="http://www.w3.org/2000/svg" width="400" height="300"><rect width="400" height="300" fill="#0a6"/></svg>')
+    open('/tmp/odd.gif', 'wb').write(base64.b64decode('R0lGODlhAQABAIAAAAUEBAAAACwAAAAAAQABAAACAkQBADs='))
     row('Family Room').get_by_role('button', name='Edit').click(); pg.wait_for_selector('text=Room editor')
     n0 = pg.locator('.detail-drawer button[aria-label="Delete photo"]').count()
-    pg.locator('.detail-drawer input[type=file]').set_input_files(['/tmp/room0.png', '/tmp/room1.png', '/tmp/room2.png', '/tmp/big.png', '/tmp/notes.png']); pg.wait_for_timeout(9000)
+    pg.locator('.detail-drawer input[type=file]').set_input_files(['/tmp/room0.png', '/tmp/Atelevi Room Bar.jpg', '/tmp/odd.svg', '/tmp/odd.gif', '/tmp/room1.png', '/tmp/room2.png', '/tmp/big.png', '/tmp/notes.png']); pg.wait_for_timeout(9000)
     n1 = pg.locator('.detail-drawer button[aria-label="Delete photo"]').count()
     msg = pg.inner_text('.detail-drawer')
-    check('four good pictures added at once, the bad file skipped', n1 == n0 + 4, f'{n0} -> {n1}')
-    check('the message names the bad file and why', 'Added 4 of 5' in msg and 'notes.png' in msg and 'cannot read that file' in msg, msg[-500:])
+    check('seven pictures of mixed types added at once, the bad file skipped', n1 == n0 + 7, f'{n0} -> {n1}')
+    check('the message names the bad file and why', 'Added 7 of 8' in msg and 'notes.png' in msg and 'not a picture this browser can open' in msg, msg[-500:])
     urls = pg.eval_on_selector_all('.detail-drawer .photo-tile img, .detail-drawer img', 'els => els.map(e => e.getAttribute("src")).filter(s => s && s.startsWith("/api/img/"))')
-    sizes = [len(urllib.request.urlopen(B + u).read()) for u in urls[-4:]]
-    check('every stored picture is small (the big one was shrunk)', len(sizes) == 4 and max(sizes) < 400_000, str(sizes))
+    sizes = [len(urllib.request.urlopen(B + u).read()) for u in urls[-7:]]
+    check('every stored picture is small (the big one was shrunk)', len(sizes) == 7 and max(sizes) < 400_000, str(sizes))
     pg.get_by_role('button', name='Cancel').first.click(); pg.wait_for_timeout(300)
 
     # delete a room: refused while an open inquiry includes it, allowed once nothing does
