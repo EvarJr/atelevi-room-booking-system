@@ -168,7 +168,7 @@ function RoomEditor({ id, onClose }: { id: string; onClose: () => void }) {
         <section>
           <h3>Capacity and extra persons</h3>
           <p className="muted-note">Sleeps {price.capacity}. {price.maxExtra ? `Up to ${price.maxExtra} extra at ${peso(price.extraFee)} per night.` : 'No extra persons.'} These change guest prices, so they are edited in Pricing and published with a version.</p>
-          <Button variant="secondary" onClick={() => go('/super/pricing')}>Open Pricing</Button>
+          <Button variant="secondary" onClick={() => go(LIVE ? '/staff/pricing' : '/super/pricing')}>Open Pricing</Button>
         </section>
         <section>
           <h3>Photos</h3>

@@ -92,6 +92,11 @@ with sync_playwright() as p:
     tw = [r for r in get('/api/prices')['settings']['rooms'] if r['id'] == 'twin'][0]
     check('most kids per room is published', tw.get('maxKids') == 1, str(tw))
 
+    # "Open Pricing" from the room editor goes to Pricing (it used to fall back to Inquiries)
+    nav('Rooms'); pg.wait_for_selector('.gt-row'); pg.locator('.gt-row:has-text("Family Room")').first.get_by_role('button', name='Edit').click(); pg.wait_for_selector('text=Room editor')
+    pg.get_by_role('button', name='Open Pricing').click(); pg.wait_for_timeout(800)
+    check('Open Pricing lands on Pricing', 'Rate cards' in pg.inner_text('.dash-content') and pg.url.endswith('/staff/pricing'), pg.url)
+
     # maintenance
     nav('Maintenance'); pg.locator('label:has-text("Message guests see") textarea').fill('Back tomorrow'); pg.locator('label:has-text("Message guests see") textarea').blur()
     pg.locator('.dash-content label.switch').first.click()
