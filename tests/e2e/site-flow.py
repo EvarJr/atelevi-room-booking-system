@@ -145,6 +145,25 @@ with sync_playwright() as p:
     check('typed spreadsheet link comes back', pg.locator('.sheet-card input[placeholder^="https://script.google.com"]').input_value().endswith('key=zzz'))
     pg.locator('.sheet-card input[placeholder^="https://script.google.com"]').fill('https://script.google.com/macros/s/AKtest/exec?key=abc'); pg.wait_for_timeout(300)
 
+    # several photos at once; one bad file never loses the others; a big noisy photo is shrunk to fit
+    import os, random
+    for i in range(3): png(f'/tmp/room{i}.png')
+    w, h = 1800, 1400; raw = b''.join(b'\x00' + bytes(random.getrandbits(8) for _ in range(w * 3)) for _ in range(h))
+    def chunk(t, d): c = struct.pack('>I', len(d)) + t + d; return c + struct.pack('>I', zlib.crc32(t + d) & 0xffffffff)
+    open('/tmp/big.png', 'wb').write(b'\x89PNG\r\n\x1a\n' + chunk(b'IHDR', struct.pack('>IIBBBBB', w, h, 8, 2, 0, 0, 0)) + chunk(b'IDAT', zlib.compress(raw, 1)) + chunk(b'IEND', b''))
+    open('/tmp/notes.png', 'w').write('this is not a picture')
+    row('Family Room').get_by_role('button', name='Edit').click(); pg.wait_for_selector('text=Room editor')
+    n0 = pg.locator('.detail-drawer button[aria-label="Delete photo"]').count()
+    pg.locator('.detail-drawer input[type=file]').set_input_files(['/tmp/room0.png', '/tmp/room1.png', '/tmp/room2.png', '/tmp/big.png', '/tmp/notes.png']); pg.wait_for_timeout(9000)
+    n1 = pg.locator('.detail-drawer button[aria-label="Delete photo"]').count()
+    msg = pg.inner_text('.detail-drawer')
+    check('four good pictures added at once, the bad file skipped', n1 == n0 + 4, f'{n0} -> {n1}')
+    check('the message names the bad file and why', 'Added 4 of 5' in msg and 'notes.png' in msg and 'cannot read that file' in msg, msg[-500:])
+    urls = pg.eval_on_selector_all('.detail-drawer .photo-tile img, .detail-drawer img', 'els => els.map(e => e.getAttribute("src")).filter(s => s && s.startsWith("/api/img/"))')
+    sizes = [len(urllib.request.urlopen(B + u).read()) for u in urls[-4:]]
+    check('every stored picture is small (the big one was shrunk)', len(sizes) == 4 and max(sizes) < 400_000, str(sizes))
+    pg.get_by_role('button', name='Cancel').first.click(); pg.wait_for_timeout(300)
+
     # delete a room: refused while an open inquiry includes it, allowed once nothing does
     row = lambda name: pg.locator(f'.gt-row:has-text("{name}")').first
     row('Twin Room').get_by_role('button', name='Edit').click(); pg.wait_for_selector('text=Delete this room')

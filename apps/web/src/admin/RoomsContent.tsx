@@ -12,24 +12,43 @@ import { Card, Confirm, Field } from './kit'
 import { LocationPicker } from '../guest/LocationPicker'
 import { parsePlace } from '../guest/map'
 
-/** Shrink a chosen photo in the browser so pages stay fast, whatever the camera produced. */
-function resizeImage(file: File, max = 1400, png = false): Promise<string> {
+/** Shrink a chosen photo in the browser so pages stay fast and uploads stay small, whatever the camera produced.
+ *  Tries smaller sizes and lower quality until it is under `limit` (base64 characters, about 4/3 of the bytes). */
+function resizeImage(file: File, max = 1280, png = false, limit = 300_000): Promise<string> {
   return new Promise((resolve, reject) => {
     const img = new Image(), url = URL.createObjectURL(file)
     img.onload = () => {
-      const k = Math.min(1, max / Math.max(img.width, img.height))
-      const c = document.createElement('canvas'); c.width = Math.round(img.width * k); c.height = Math.round(img.height * k)
-      c.getContext('2d')!.drawImage(img, 0, 0, c.width, c.height)
       URL.revokeObjectURL(url)
-      if (png) { resolve(c.toDataURL('image/png')); return }
-      // keep each picture small enough for the server: lower the quality until it fits
+      const draw = (longSide: number) => {
+        const k = Math.min(1, longSide / Math.max(img.width, img.height))
+        const c = document.createElement('canvas'); c.width = Math.max(1, Math.round(img.width * k)); c.height = Math.max(1, Math.round(img.height * k))
+        c.getContext('2d')!.drawImage(img, 0, 0, c.width, c.height)
+        return c
+      }
+      if (png) { resolve(draw(max).toDataURL('image/png')); return }
       let out = ''
-      for (const q of [0.82, 0.7, 0.58, 0.45]) { out = c.toDataURL('image/jpeg', q); if (out.length < 850_000) break }
-      resolve(out)
+      for (const side of [max, Math.round(max * 0.8), Math.round(max * 0.62), Math.round(max * 0.5)]) {
+        const c = draw(side)
+        for (const q of [0.82, 0.7, 0.58, 0.45]) { out = c.toDataURL('image/jpeg', q); if (out.length < limit) { resolve(out); return } }
+      }
+      resolve(out) // the smallest we could make; the server has the final say
     }
-    img.onerror = () => { URL.revokeObjectURL(url); reject(new Error('not an image')) }
+    img.onerror = () => { URL.revokeObjectURL(url); reject(new Error('not-readable')) }
     img.src = url
   })
+}
+/** Why a picture could not be added, in words staff can act on. */
+function whyPhotoFailed(e: unknown): string {
+  if (e instanceof ApiError) {
+    if (e.status === 429) return 'too many uploads in a minute. Wait a moment and try again'
+    if (e.status === 413) return 'the picture is too large'
+    if (e.status === 401 || e.status === 403) return 'you are signed out. Sign in again'
+    if (e.status === 400) return 'the server did not accept it as a JPEG, PNG or WebP picture'
+    if (e.status === 0) return 'no connection to the server'
+    return `the server could not save it (error ${e.status}). If this keeps happening, the database update for pictures has not been run`
+  }
+  if (e instanceof Error && e.message === 'not-readable') return 'this browser cannot read that file as a picture (iPhone HEIC pictures need to be saved as JPEG first)'
+  return 'something went wrong'
 }
 /** On the real site a picture is sent to the server and replaced by its short address; in the demo it stays in the browser. */
 const keep = (dataUrl: string) => LIVE ? uploadPicture(dataUrl) : Promise.resolve(dataUrl)
@@ -98,15 +117,23 @@ function RoomEditor({ id, onClose }: { id: string; onClose: () => void }) {
   const [f, setF] = useDraft<RoomInfo>(`room:${id}`, { ...room, amenities: [...room.amenities], photos: [...room.photos] })
   const [amen, setAmen] = useDraft(`room:${id}:amen`, room.amenities.join(', '), { quiet: true })
   const [rm, setRm] = useState<number | null>(null)
-  const [busy, setBusy] = useState(false), [askDelete, setAskDelete] = useState(false)
+  const [busy, setBusy] = useState(false), [askDelete, setAskDelete] = useState(false), [photoMsg, setPhotoMsg] = useState(''), [progress, setProgress] = useState('')
   const file = useRef<HTMLInputElement>(null)
   const dirty = JSON.stringify({ ...f, amenities: amen }) !== JSON.stringify({ ...room, amenities: room.amenities.join(', ') })
   const move = (i: number, d: number) => { const p = [...f.photos]; const j = i + d; if (j < 0 || j >= p.length) return; [p[i], p[j]] = [p[j], p[i]]; setF({ ...f, photos: p }) }
   const add = async (list: FileList | null) => {
-    if (!list?.length) return
-    setBusy(true)
-    try { const urls = await Promise.all([...list].map(async (x) => keep(await resizeImage(x, 1400)))); setF((x) => ({ ...x, photos: [...x.photos, ...urls] })) } catch { toast('We could not add that photo. Use a JPEG or PNG, and check your connection.') }
-    setBusy(false)
+    const files = [...(list ?? [])]   // copied first: the input is emptied right after the click handler
+    if (!files.length) return
+    setBusy(true); setPhotoMsg('')
+    const urls: string[] = [], failed: string[] = []
+    for (const [i, x] of files.entries()) {   // one at a time: gentle on the connection, and one bad file never loses the others
+      setProgress(`${i + 1} of ${files.length}`)
+      try { urls.push(await keep(await resizeImage(x))) } catch (e) { failed.push(`${x.name}: ${whyPhotoFailed(e)}`) }
+    }
+    if (urls.length) setF((p) => ({ ...p, photos: [...p.photos, ...urls] }))
+    setProgress(''); setBusy(false)
+    if (failed.length) setPhotoMsg(`${urls.length ? `Added ${urls.length} of ${files.length}. ` : ''}Could not add: ${failed.join(' · ')}`)
+    else toast(urls.length === 1 ? 'Photo added' : `${urls.length} photos added`)
   }
   const save = () => {
     updateRoom(id, { name: f.name.trim() || room.name, tagline: f.tagline, floorNote: f.floorNote, description: f.description, bed: f.bed, size: f.size, amenities: amen.split(',').map((s) => s.trim()).filter(Boolean), photos: f.photos }, 'Details and photos')
@@ -146,9 +173,11 @@ function RoomEditor({ id, onClose }: { id: string; onClose: () => void }) {
                 </div>
               </div>
             ))}
-            <button className="photo-add" disabled={busy} onClick={() => file.current?.click()}><ImagePlus />{busy ? 'Adding…' : 'Add photos'}</button>
+            <button className="photo-add" disabled={busy} onClick={() => file.current?.click()}><ImagePlus />{busy ? `Adding ${progress}…` : 'Add photos'}</button>
           </div>
-          <input ref={file} type="file" accept="image/*" multiple hidden onChange={(e) => { add(e.target.files); e.target.value = '' }} />
+          <input ref={file} type="file" accept="image/*" multiple hidden onChange={(e) => { void add(e.target.files); e.target.value = '' }} />
+          {photoMsg && <Notice tone="danger" title={photoMsg} />}
+          <p className="muted-note">You can choose several pictures at once. They are shrunk automatically.</p>
         </section>
         <section className="danger-zone">
           <h3>Delete this room</h3>
@@ -170,7 +199,7 @@ function BrandCard() {
   const logoIn = useRef<HTMLInputElement>(null), heroIn = useRef<HTMLInputElement>(null)
   const pick = async (f: File | undefined, kind: 'logo' | 'heroImage') => {
     if (!f) return
-    try { const url = await keep(await resizeImage(f, kind === 'logo' ? 256 : 1600, kind === 'logo')); setHotel({ [kind]: url }, kind === 'logo' ? 'Logo changed' : 'Header picture changed'); toast('Saved. Guests see it now.') } catch { toast('That file is not a picture we can use.') }
+    try { const url = await keep(await resizeImage(f, kind === 'logo' ? 256 : 1600, kind === 'logo', 450_000)); setHotel({ [kind]: url }, kind === 'logo' ? 'Logo changed' : 'Header picture changed'); toast('Saved. Guests see it now.') } catch (e) { toast(`Could not add the picture: ${whyPhotoFailed(e)}`) }
   }
   return (
     <Card title="Logo and header picture" sub="The logo shows next to the name on every page. The header picture is the big photo at the top of the home page.">
