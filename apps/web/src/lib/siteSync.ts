@@ -102,10 +102,10 @@ export async function setUnits(lead: string, units: string[]): Promise<void> {
 }
 
 /** Copies a room: details, photos and prices start the same. The copy is hidden from guests until staff switch it to Shown. */
-export async function duplicateRoom(from: string): Promise<string> {
+export async function duplicateRoom(from: string, asUnit = false): Promise<string> {
   const src = app.get().rooms.find((r) => r.id === from)!
   if (LIVE) {
-    const { id, room } = await staffApi.duplicateRoom(from)
+    const { id, room } = await staffApi.duplicateRoom(from, asUnit)
     app.set((st) => ({ ...st, rooms: [...st.rooms, room] }))
     await refreshPrices(0)
     return id
@@ -113,7 +113,8 @@ export async function duplicateRoom(from: string): Promise<string> {
   const base = `${src.name} copy`.toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/^-+|-+$/g, '')
   let id = base; for (let i = 2; app.get().rooms.some((r) => r.id === id); i++) id = `${base}-${i}`
   const copyIn = (s: Settings): Settings => {
-    const r = s.rooms.find((x) => x.id === from); if (!r) return s
+    const r = s.rooms.find((x) => x.id === from) ?? s.rooms.find((x) => x.units?.includes(from)); if (!r) return s
+    if (asUnit) return { ...s, rooms: s.rooms.map((x) => (x.id === r.id ? { ...x, units: [...(x.units ?? []), id] } : x)) }
     const { units: _u, ...plain } = r
     return { ...s, rooms: [...s.rooms, { ...plain, id, rates: { ...r.rates } }] }
   }

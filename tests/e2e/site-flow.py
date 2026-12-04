@@ -217,7 +217,7 @@ with sync_playwright() as p:
     check('change log lists what was done', 'Published prices' in t and 'Changed hotel details' in t, t[:300])
     # copy a room: same details and prices, hidden, ready to edit
     nav('Rooms'); pg.wait_for_selector('.gt-row'); n_before = pg.locator('.gt-row').count()
-    pg.locator('.gt-row:has-text("Family Room")').first.get_by_role('button', name='Copy').click(); pg.wait_for_selector('text=Room editor', timeout=6000); pg.wait_for_timeout(800)
+    pg.locator('.gt-row:has-text("Family Room")').first.get_by_role('button', name='Copy').click(); pg.get_by_role('button', name=re.compile('^A separate room')).click(); pg.wait_for_selector('text=Room editor', timeout=6000); pg.wait_for_timeout(800)
     fam = [r for r in get('/api/prices')['settings']['rooms'] if r['id'] == 'family'][0]; cp = [r for r in get('/api/prices')['settings']['rooms'] if r['id'] == 'family-room-copy']
     check('the copy has the same prices as the original', len(cp) == 1 and cp[0]['rates'] == fam['rates'], str(cp))
     check('the copy is hidden from guests', [r.get('visible') for r in get('/api/site')['rooms'] if r['id'] == 'family-room-copy'] == [False])
@@ -236,6 +236,12 @@ with sync_playwright() as p:
     check('guests never see spreadsheet names', 'Sheet:' not in g.inner_text('body'))
     g.goto(B + '/#/rooms'); g.wait_for_selector('.room-tile'); names = g.eval_on_selector_all('.room-tile h3', 'els => els.map(e => e.textContent)')
     check('guests still see Family Room once and no copy', names.count('Family Room') == 1 and not any('copy' in n for n in names), str(names))
+    # copy as another identical room: it joins the group, never becomes a second original
+    nav('Rooms'); pg.wait_for_selector('.gt-row'); pg.locator('.gt-row:has-text("Family Room")').first.get_by_role('button', name='Copy').click()
+    pg.get_by_role('button', name=re.compile('^Another identical room')).click(); pg.wait_for_timeout(1500)
+    fam = [r for r in get('/api/prices')['settings']['rooms'] if r['id'] == 'family'][0]
+    check('the copy joined the group instead of becoming a new original', len(fam.get('units', [])) == 2, str(fam.get('units')))
+    check('only one Family Room listing is still priced', sum(1 for r in get('/api/prices')['settings']['rooms'] if r['id'].startswith('family')) == 1)
     check('no page errors', not errs, str(errs))
     br.close()
 

@@ -346,3 +346,20 @@ describe('identical rooms behind one listing', () => {
     expect((await repo.livePrices()).settings.rooms.find((r) => r.id === 'twin')!.units).toBeUndefined()
   })
 })
+
+describe('copying into a group of identical rooms', () => {
+  it('a copy made as an identical room joins the group and has no price of its own', async () => {
+    const r = await (await call('POST', '/api/admin/rooms/twin/duplicate', { asUnit: true })).json() as any
+    const live = (await repo.livePrices()).settings.rooms
+    expect(live.find((x) => x.id === 'twin')!.units).toEqual([r.id]); expect(live.some((x) => x.id === r.id)).toBe(false)
+    expect(r.room.visible).toBe(false)
+  })
+  it('copying one of the identical rooms again adds to the same group, and a separate copy of it is priced like the listing', async () => {
+    const a = await (await call('POST', '/api/admin/rooms/twin/duplicate', { asUnit: true })).json() as any
+    const b = await (await call('POST', `/api/admin/rooms/${a.id}/duplicate`, { asUnit: true })).json() as any
+    expect((await repo.livePrices()).settings.rooms.find((x) => x.id === 'twin')!.units).toEqual([a.id, b.id])
+    const c = await (await call('POST', `/api/admin/rooms/${a.id}/duplicate`)).json() as any
+    const own = (await repo.livePrices()).settings.rooms.find((x) => x.id === c.id)!
+    expect(own.rates).toEqual({ 1: 1500, 2: 1800 }); expect(own.units).toBeUndefined()
+  })
+})

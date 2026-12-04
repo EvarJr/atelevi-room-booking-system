@@ -314,6 +314,8 @@ export function staffRoutes(deps: Deps, now: () => number) {
       const dup = path.match(/^\/api\/admin\/rooms\/([a-z0-9-]{2,40})\/duplicate$/)
       if (dup && req.method === 'POST') {
         const from = dup[1]
+        // asUnit: the copy joins the original's group of identical rooms instead of becoming a room of its own
+        const asUnit = await req.json().then((j) => (j as { asUnit?: unknown })?.asUnit === true).catch(() => false)
         const all = await repo.roomNames(), src = all.find((r) => r.id === from)
         if (!src) return json404()
         const name = `${src.name} copy`.slice(0, 80)
@@ -327,18 +329,21 @@ export function staffRoutes(deps: Deps, now: () => number) {
         const pub = (await repo.rooms()).find((r) => r.id === from)
         await repo.addRoom({ id, name, capacity: pub?.capacity ?? 2, maxExtra: pub?.maxExtra ?? 0 })
         const live = await repo.livePrices(), draft = await repo.priceDraft()
+        // the room the copy takes its prices from: the room itself, or the listing it is an identical room of
+        const leadOf = (s: typeof live.settings) => s.rooms.find((x) => x.id === from) ?? s.rooms.find((x) => x.units?.includes(from))
         const withCopy = (s: typeof live.settings): typeof live.settings => {
-          const r = s.rooms.find((x) => x.id === from)
+          const r = leadOf(s)
           if (!r) return s
-          const { units: _u, ...plain } = r // a copy starts on its own, not in the original's group
+          if (asUnit) return withUnits(s, r.id, [...(r.units ?? []), id]) // one more identical room: no price of its own
+          const { units: _u, ...plain } = r // a separate copy starts on its own, not in the original's group
           return {
             ...s, rooms: [...s.rooms.filter((x) => x.id !== id), { ...plain, id, rates: { ...r.rates } }],
-            seasons: s.seasons.map((x) => ({ ...x, ...(x.rates?.[from] ? { rates: { ...x.rates, [id]: { ...x.rates[from] } } } : {}), ...(x.extraFee?.[from] != null ? { extraFee: { ...x.extraFee, [id]: x.extraFee[from] } } : {}) })),
+            seasons: s.seasons.map((x) => ({ ...x, ...(x.rates?.[r.id] ? { rates: { ...x.rates, [id]: { ...x.rates[r.id] } } } : {}), ...(x.extraFee?.[r.id] != null ? { extraFee: { ...x.extraFee, [id]: x.extraFee[r.id] } } : {}) })),
           }
         }
-        if (live.settings.rooms.some((r) => r.id === from)) await repo.publishPrices(withCopy(live.settings), `Copied room: ${src.name}`, self.id)
+        if (leadOf(live.settings)) await repo.publishPrices(withCopy(live.settings), asUnit ? `Added identical room: ${name}` : `Copied room: ${src.name}`, self.id)
         if (draft) await repo.saveDraft(withCopy(draft), self.id)
-        await repo.audit(self.id, 'rooms.duplicate', name, { id, from })
+        await repo.audit(self.id, 'rooms.duplicate', name, { id, from, asUnit })
         return json({ id, room: copy }, 201)
       }
 
