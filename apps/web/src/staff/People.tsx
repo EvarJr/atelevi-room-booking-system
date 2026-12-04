@@ -22,7 +22,7 @@ export function StaffPeople() {
 
   return (
     <>
-      <Card title="People who can sign in" sub="Admins use a username, password and an email code. Super admins use Google."
+      <Card title="People who can sign in" sub="Admins use a username and password. Super admins use Google."
         action={<div className="card-actions"><Button variant="secondary" onClick={() => setModal({ kind: 'super' })}><Plus size={16} /> Super admin</Button><Button onClick={() => setModal({ kind: 'admin' })}><UserPlus size={16} /> Add admin</Button></div>}>
         {error && <Notice tone="danger" title={error} />}
         <div className="people-list">
