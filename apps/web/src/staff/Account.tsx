@@ -43,7 +43,7 @@ export function AccountPage() {
   return (
     <div className="dash-grid pricing-grid">
       <div className="cards-col">
-        <Card title="Your details" sub={admin ? 'You sign in with your username, password and an email code.' : 'You sign in with Google.'}>
+        <Card title="Your details" sub={admin ? 'You sign in with your username and password.' : 'You sign in with Google.'}>
           <form className="modal-stack" onSubmit={(e) => { e.preventDefault(); void save() }}>
             <Field label="Name shown to staff"><input value={name} onChange={(e) => setName(e.target.value)} maxLength={60} /></Field>
             {admin && <Field label="Username"><input value={username} onChange={(e) => setUsername(e.target.value.toLowerCase())} autoCapitalize="none" spellCheck={false} maxLength={32} /></Field>}
