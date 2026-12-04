@@ -83,6 +83,25 @@ with sync_playwright() as p:
     check('reports count the seeded inquiry', re.search(r'Inquiries sent\s*\n?\s*([1-9]\d*)', t) is not None, t[:300])
     pg.screenshot(path='/tmp/reports.png', full_page=True)
 
+    # add a room, then connect the sheet: its rows close the right rooms
+    nav('Rooms'); pg.wait_for_selector('text=What guests see about each room')
+    pg.get_by_role('button', name='Add room').first.click(); pg.wait_for_selector('text=Add a room')
+    pg.locator('.modal input').first.fill('Garden Suite'); pg.locator('.modal input[type=number]').first.fill('3'); pg.locator('.modal label:has-text("Price per night") input').fill('2200')
+    pg.locator('.modal label:has-text("Name in your spreadsheet") input').fill('Garden')
+    pg.locator('.modal').get_by_role('button', name='Add room').click(); pg.wait_for_timeout(1500)
+    check('new room is on the server', any(r['id'] == 'garden-suite' for r in get('/api/rooms')['rooms']))
+    check('new room has live prices', any(r['id'] == 'garden-suite' and r['rates']['3'] == 2200 for r in get('/api/prices')['settings']['rooms']))
+    check('new room is hidden from guests', next(r for r in get('/api/site')['rooms'] if r['id'] == 'garden-suite')['visible'] is False)
+    check('editor opens for the new room', pg.locator('.drawer-head').inner_text().count('Garden Suite') == 1)
+    pg.locator('.drawer-head .icon-button').click(); pg.wait_for_timeout(300)
+    pg.locator('.sheet-card input[placeholder^="https://docs.google.com"]').scroll_into_view_if_needed()
+    pg.locator('.sheet-card input[placeholder^="https://docs.google.com"]').fill('https://docs.google.com/spreadsheets/d/e/2PACX-test/pub?output=csv')
+    check('sheet card lists the new room', 'Garden Suite' in pg.inner_text('.sheet-card'))
+    pg.get_by_role('button', name='Save and check now').click(); pg.wait_for_selector('text=Connected', timeout=5000)
+    t = pg.inner_text('.sheet-status'); check('sheet connected and unknown room reported', 'Penthouse' in t and '2 booked periods' in t, t)
+    closed = get('/api/availability?from=2027-03-01&to=2027-05-01')['closed']
+    check('sheet closes the right rooms for guests', sorted(c['roomId'] for c in closed) == ['garden-suite', 'twin'], str(closed))
+
     # change log
     nav('Change log'); pg.wait_for_timeout(600); t = pg.inner_text('.dash-content')
     check('change log lists what was done', 'Published prices' in t and 'Changed hotel details' in t, t[:300])

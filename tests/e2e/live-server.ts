@@ -30,6 +30,7 @@ const handle = createHandler({
   repo, now: () => Date.now(), allow: () => true,
   turnstile: async (t) => botOk && t !== 'bad',
   auth: sessionAuth(repo), identity, mailer,
+  fetcher: (async () => new Response('Room,Check-in,Check-out,Notes\nTwin Room,2027-04-01,2027-04-05,x\nGarden,2027-04-02,2027-04-03,\nPenthouse,2027-04-02,2027-04-03,')) as unknown as typeof fetch, // the staff sheet
   googleStart: (origin) => `${origin}/__test/google`,
 })
 const MIME: Record<string, string> = { '.html': 'text/html', '.js': 'text/javascript', '.css': 'text/css', '.svg': 'image/svg+xml' }

@@ -1,5 +1,6 @@
 // Strict input checks: every field has a type and range, unknown fields are rejected.
 import type { InquiryStatus, RoomSelection } from '@atelevi/domain/types'
+import { sheetUrlOk } from './sheet'
 
 export class BadRequest extends Error { constructor(public field: string, msg: string) { super(msg) } }
 
@@ -156,6 +157,22 @@ export function roomContentBody(b: unknown) {
       photos: arr(x.photos, 'photos', 20).map((p, j) => picture(p, `photos[${j}]`)).filter(Boolean),
     }
   })
+}
+
+export function newRoomBody(b: unknown) {
+  const o = obj(b, 'body'); only(o, ['name', 'capacity', 'maxExtra', 'extraFee', 'rate', 'sheetName'])
+  const capacity = int(o.capacity, 'capacity', 1, 20), maxExtra = int(o.maxExtra, 'maxExtra', 0, 10)
+  return { name: text(o.name, 'name', 80)!, capacity, maxExtra, extraFee: maxExtra ? int(o.extraFee, 'extraFee', 0, 10_000_000) : 0, rate: int(o.rate, 'rate', 1, 10_000_000), sheetName: text(o.sheetName, 'sheetName', 80, true) ?? '' }
+}
+
+export function sheetBody(b: unknown) {
+  const o = obj(b, 'body'); only(o, ['url', 'dateOrder', 'names'])
+  const url = text(o.url, 'url', 600, true) ?? ''
+  if (url && !sheetUrlOk(url)) throw new BadRequest('url', 'Use the link from File > Share > Publish to web (it starts with https://docs.google.com/).')
+  if (o.dateOrder !== 'mdy' && o.dateOrder !== 'dmy') throw new BadRequest('dateOrder', 'expected mdy or dmy')
+  const n = obj(o.names, 'names'); const names: Record<string, string> = {}
+  for (const [k, v] of Object.entries(n)) { if (!/^[a-z0-9-]{2,40}$/.test(k)) throw new BadRequest('names', 'unknown room'); const t = text(v, `names.${k}`, 80, true); if (t) names[k] = t }
+  return { url, dateOrder: o.dateOrder as 'mdy' | 'dmy', names }
 }
 
 export function imageBody(b: unknown) {

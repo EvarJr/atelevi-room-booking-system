@@ -13,6 +13,8 @@ export interface InquiryRow {
   id: string; refCode: string; status: InquiryStatus; checkIn: string; checkOut: string; adults: number; kids: number[]
   rooms: { roomId: string; adults: number }[]; selection: RoomSelection[]; total: number; request: string | null; createdAt: number; promoCode: string | null; quote: QuoteOk
 }
+export interface SheetConfig { url: string; dateOrder: 'mdy' | 'dmy'; names: Record<string, string> }
+export interface SheetStatus { at: number; ok: boolean; rows: number; applied: number; unmatched: string[]; bad: { line: number; reason: string }[]; error: string | null }
 export interface PriceVersionRow { version: number; at: number; by: string | null; note: string | null }
 export interface LogRow { id: number; at: number; by: string | null; action: string; target: string | null; detail: unknown }
 export interface SitePayload { hotel: { name: string; tagline: string; address: string; bannerOn: boolean; bannerText: string; logo: string; heroImage: string; blocks: Record<string, boolean> }; contact: { messenger: string; whatsapp: string; map: { show: boolean; lat: number; lng: number } } }
@@ -56,6 +58,10 @@ export const staffApi = {
   saveSite: (b: SitePayload) => call<{ ok: true }>('PUT', '/api/admin/site', b),
   saveRooms: (rooms: RoomInfo[]) => call<{ ok: true }>('PUT', '/api/admin/rooms', { rooms }),
   uploadImage: (mime: string, data: string) => call<{ url: string }>('POST', '/api/admin/images', { mime, data }),
+  addRoom: (b: { name: string; capacity: number; maxExtra: number; extraFee: number; rate: number; sheetName: string }) => call<{ id: string }>('POST', '/api/admin/rooms', b),
+  sheet: () => call<{ config: SheetConfig; status: SheetStatus | null }>('GET', '/api/admin/sheet'),
+  saveSheet: (c: SheetConfig) => call<{ ok: true }>('PUT', '/api/admin/sheet', c),
+  syncSheet: () => call<{ status: SheetStatus | null }>('POST', '/api/admin/sheet/sync', {}),
   maintenance: () => call<{ on: boolean; message?: string; returnDate?: string }>('GET', '/api/admin/maintenance'),
   setMaintenance: (b: { on: boolean; message: string; returnDate?: string }) => call<{ ok: true }>('PUT', '/api/admin/maintenance', b),
   prices: () => call<{ published: Settings; draft: Settings; versions: PriceVersionRow[] }>('GET', '/api/admin/prices'),

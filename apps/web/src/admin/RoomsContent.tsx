@@ -1,9 +1,10 @@
 import { useRef, useState } from 'react'
 import { ArrowLeft, ArrowRight, Eye, ImagePlus, Star, Trash2, X } from 'lucide-react'
 import { app, LIVE, setHotel, updateRoom } from '../state'
-import { uploadPicture } from '../lib/siteSync'
+import { addRoom, uploadPicture } from '../lib/siteSync'
+import { SheetCard } from './SheetCard'
 import type { RoomInfo } from '@atelevi/domain/types'
-import { Brand, Button, Notice, Photo, Switch, go, peso, toast } from '../ui'
+import { Brand, Button, Modal, Notice, Photo, Switch, go, peso, toast } from '../ui'
 import { buildMessage, isPlaceholderPage } from '../guest/message'
 import { Card, Confirm, Field } from './kit'
 import { LocationPicker } from '../guest/LocationPicker'
@@ -33,13 +34,13 @@ const keep = (dataUrl: string) => LIVE ? uploadPicture(dataUrl) : Promise.resolv
 
 export function RoomsAdmin() {
   const st = app.use()
-  const [editing, setEditing] = useState<string | null>(null)
+  const [editing, setEditing] = useState<string | null>(null), [adding, setAdding] = useState(false)
   return (
     <>
-      <Card title="Rooms" sub="What guests see about each room. Prices and capacity are set in Pricing." className="table-card">
+      <Card title="Rooms" sub="What guests see about each room. Prices and capacity are set in Pricing." className="table-card" action={<Button onClick={() => setAdding(true)}>Add room</Button>}>
         <div className="grid-table rooms-table"><div className="gt-head"><span>Room</span><span>Sleeps</span><span>Extra</span><span>Photos</span><span>Visible</span><span /></div>
           {st.rooms.map((r) => {
-            const p = st.published.rooms.find((x) => x.id === r.id)!
+            const p = st.published.rooms.find((x) => x.id === r.id) ?? { capacity: 0, maxExtra: 0, extraFee: 0 }
             return (
               <div className="gt-row" key={r.id}>
                 <span className="room-cell"><Photo src={r.photos[0]} alt="" /><span><strong>{r.name}</strong><small>{r.floorNote}</small></span></span>
@@ -51,8 +52,37 @@ export function RoomsAdmin() {
           })}
         </div>
       </Card>
+      {LIVE && <SheetCard />}
+      {adding && <AddRoom onClose={() => setAdding(false)} onAdded={(id) => { setAdding(false); setEditing(id) }} />}
       {editing && <RoomEditor id={editing} onClose={() => setEditing(null)} />}
     </>
+  )
+}
+
+function AddRoom({ onClose, onAdded }: { onClose: () => void; onAdded: (id: string) => void }) {
+  const [f, setF] = useState({ name: '', capacity: 2, maxExtra: 0, extraFee: 400, rate: 1800, sheetName: '' }), [busy, setBusy] = useState(false), [error, setError] = useState('')
+  const num = (k: 'capacity' | 'maxExtra' | 'extraFee' | 'rate', min: number, max: number) => (e: React.ChangeEvent<HTMLInputElement>) => setF({ ...f, [k]: Math.min(max, Math.max(min, Math.round(Number(e.target.value) || 0))) })
+  const ok = f.name.trim().length >= 2 && f.rate >= 1
+  const submit = async () => {
+    if (!ok || busy) return
+    setBusy(true); setError('')
+    try { const id = await addRoom({ ...f, name: f.name.trim(), sheetName: f.sheetName.trim() }); toast('Room added. It stays hidden until you switch it to Shown.'); onAdded(id) }
+    catch (e) { setError(e instanceof Error && 'text' in e ? String((e as { text: string }).text) : 'Could not add the room. Check your connection and try again.') }
+    finally { setBusy(false) }
+  }
+  return (
+    <Modal title="Add a room" onClose={onClose}>
+      <form className="form-grid" onSubmit={(e) => { e.preventDefault(); void submit() }}>
+        <Field label="Room name"><input value={f.name} maxLength={80} autoFocus onChange={(e) => setF({ ...f, name: e.target.value })} placeholder="For example: Garden Suite" /></Field>
+        <Field label="Sleeps"><input type="number" min={1} max={20} value={f.capacity} onChange={num('capacity', 1, 20)} /></Field>
+        <Field label="Extra persons allowed" hint="Beyond the number it sleeps. Use 0 for none."><input type="number" min={0} max={10} value={f.maxExtra} onChange={num('maxExtra', 0, 10)} /></Field>
+        {f.maxExtra > 0 && <Field label="Fee per extra person (₱)"><input type="number" min={0} value={f.extraFee} onChange={num('extraFee', 0, 10_000_000)} /></Field>}
+        <Field label="Price per night (₱)" hint="One price for any number of guests. You can set a price per guest count in Pricing."><input type="number" min={1} value={f.rate} onChange={num('rate', 1, 10_000_000)} /></Field>
+        <Field label="Name in your spreadsheet" hint="How this room is written in the Room column. Leave empty to use the room name."><input value={f.sheetName} maxLength={80} onChange={(e) => setF({ ...f, sheetName: e.target.value })} placeholder={f.name || 'Same as the room name'} /></Field>
+        {error && <Notice tone="danger" title={error} />}
+        <div className="sel-actions"><Button type="submit" disabled={!ok || busy}>{busy ? 'Adding…' : 'Add room'}</Button><Button variant="ghost" onClick={onClose} disabled={busy}>Cancel</Button></div>
+      </form>
+    </Modal>
   )
 }
 

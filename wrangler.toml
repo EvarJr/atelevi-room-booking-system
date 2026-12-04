@@ -12,6 +12,10 @@ run_worker_first = ["/api/*"]
 # Secrets are NOT stored here. Set them in the Cloudflare dashboard (Worker > Settings > Variables and Secrets):
 #   SUPABASE_URL, SUPABASE_SERVICE_KEY, TURNSTILE_SECRET
 
+# Check the staff availability sheet every minute (free plan allows this).
+[triggers]
+crons = ["* * * * *"]
+
 # Keep the Worker's own logs on, so a failing /api call shows its reason (never shown to guests).
 [observability]
 enabled = true

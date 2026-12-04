@@ -16,6 +16,12 @@ export class MemoryRepository implements Repository {
 
   async livePrices() { return this.prices }
   async rooms() { return this.roomList }
+  async roomNames() { return this.roomList.map((r) => ({ id: r.id, name: r.name })) }
+  async replaceSheetBlocks(blocks: { roomId: string; checkIn: string; checkOut: string }[]) {
+    this.blocks = [...this.blocks.filter((b) => (b as { source?: string }).source !== 'sheet'), ...blocks.map((b) => ({ ...b, source: 'sheet' }))]
+    return blocks.length
+  }
+  async addRoom(r: { id: string; name: string; capacity: number; maxExtra: number }) { this.roomList.push({ id: r.id, name: r.name, floorNote: null, description: null, capacity: r.capacity, maxExtra: r.maxExtra }) }
   async closedNights(from: string, to: string) { return this.blocks.filter((b) => b.checkIn < to && from < b.checkOut) }
   async setting<T>(key: string, fallback: T) { return (key in this.settings ? this.settings[key] : fallback) as T }
   async inquiryByKey(k: string) { return this.inquiries.find((i) => i.idempotencyKey === k) ?? null }
@@ -76,7 +82,7 @@ export class MemoryRepository implements Repository {
   images: Record<string, { mime: string; data: string }> = {}
   draft: Settings | null = null
   versions: { version: number; at: number; by: string | null; note: string | null; settings: Settings }[] = []
-  async putSetting(key: string, value: unknown, _actorId: string) { this.settings[key] = value }
+  async putSetting(key: string, value: unknown, _actorId: string | null) { this.settings[key] = value }
   async putImage(img: { id: string; mime: string; data: string }) { this.images[img.id] = { mime: img.mime, data: img.data } }
   async getImage(id: string) { return this.images[id] ?? null }
   async priceDraft() { return this.draft }

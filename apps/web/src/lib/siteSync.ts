@@ -1,9 +1,9 @@
 // Live mode, super admin screens: the dashboard edits the same app state the guest pages read, and this file
 // quietly saves each change to the server a moment after it is made. Nothing is saved until something changes.
-import { app, type Hotel } from '../state'
+import { app, LIVE, type Hotel } from '../state'
 import { staffApi, type SitePayload } from './staffApi'
 import { toast } from '../ui'
-import type { Settings } from '@atelevi/domain/types'
+import type { RoomInfo, Settings } from '@atelevi/domain/types'
 
 const MESSENGER = /^[A-Za-z0-9.\-_]{3,80}$/
 export const hotelPayload = (h: Hotel): SitePayload => ({
@@ -62,4 +62,22 @@ export async function uploadPicture(dataUrl: string): Promise<string> {
   const m = /^data:(image\/(?:jpeg|png|webp));base64,(.+)$/.exec(dataUrl)
   if (!m) throw new Error('not a picture')
   return (await staffApi.uploadImage(m[1], m[2])).url
+}
+
+export interface NewRoom { name: string; capacity: number; maxExtra: number; extraFee: number; rate: number; sheetName: string }
+/** Adds a room. It starts hidden from guests, with one flat nightly price for any number of guests that staff can refine in Pricing. */
+export async function addRoom(n: NewRoom): Promise<string> {
+  let id: string
+  const entry = (rid: string) => ({ id: rid, capacity: n.capacity, maxExtra: n.maxExtra, extraFee: n.maxExtra ? n.extraFee : 0, rates: Object.fromEntries(Array.from({ length: n.capacity }, (_, i) => [i + 1, n.rate])) as Record<number, number> })
+  const info = (rid: string): RoomInfo => ({ id: rid, name: n.name, tagline: '', floor: '', floorNote: '', description: '', bed: '', size: '', amenities: [], photos: [], visible: false })
+  if (LIVE) {
+    id = (await staffApi.addRoom(n)).id
+    app.set((st) => ({ ...st, rooms: [...st.rooms, info(id)] }))
+    await refreshPrices(0)
+  } else {
+    const base = n.name.toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/^-+|-+$/g, '') || 'room'
+    id = base; for (let i = 2; app.get().rooms.some((r) => r.id === id); i++) id = `${base}-${i}`
+    app.set((st) => ({ ...st, rooms: [...st.rooms, info(id)], published: { ...st.published, rooms: [...st.published.rooms, entry(id)] }, draft: { ...st.draft, rooms: [...st.draft.rooms, entry(id)] } }))
+  }
+  return id
 }

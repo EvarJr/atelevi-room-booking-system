@@ -6,8 +6,9 @@ const settings = { version: 3, rooms: [{ id: 'twin', capacity: 2, maxExtra: 1, e
 const rooms = [{ id: 'twin', name: 'Twin', floorNote: null, description: null, capacity: 2, maxExtra: 1 }, { id: 'family', name: 'Family', floorNote: null, description: null, capacity: 4, maxExtra: 0 }]
 const NOW = Date.parse('2026-12-02T04:00:00Z')
 const google = new Map<string, { id: string; email: string; verified: boolean; provider: string }>()
-const identity: Identity = { passwordLogin: async () => false, createUser: async () => 'x', setPassword: async () => {}, setEmail: async () => {}, deleteUser: async () => {}, userFromToken: async (t) => google.get(t) ?? null }
+const identity: Identity = { passwordLogin: async (email, password) => email === 'joy@gmail.com' && password === 'pw', createUser: async () => 'x', setPassword: async () => {}, setEmail: async () => {}, deleteUser: async () => {}, userFromToken: async (t) => google.get(t) ?? null }
 
+let sheetReply = ''
 let repo: MemoryRepository, handle: (r: Request) => Promise<Response>, cookie: string
 const call = (method: string, path: string, body?: unknown, c = cookie) =>
   handle(new Request('http://x' + path, { method, headers: { 'content-type': 'application/json', ...(c ? { cookie: c, 'x-atelevi': '1' } : {}) }, body: body === undefined ? undefined : JSON.stringify(body) }))
@@ -19,9 +20,14 @@ async function signIn(email: string) {
   return (r.headers.get('set-cookie') ?? '').split(';')[0]
 }
 
+async function adminCookie() {
+  const r = await call('POST', '/api/staff/login', { username: 'joy', password: 'pw', turnstileToken: 't' }, '')
+  return (r.headers.get('set-cookie') ?? '').split(';')[0]
+}
+
 beforeEach(async () => {
-  repo = new MemoryRepository({ version: 3, settings }, rooms)
-  handle = createHandler({ repo, now: () => NOW, allow: () => true, turnstile: async () => true, auth: sessionAuth(repo, () => NOW), identity })
+  repo = new MemoryRepository({ version: 3, settings }, rooms.map((r) => ({ ...r })))
+  handle = createHandler({ repo, now: () => NOW, allow: () => true, turnstile: async () => true, auth: sessionAuth(repo, () => NOW), identity, fetcher: (async () => new Response(sheetReply)) as unknown as typeof fetch })
   await repo.createProfile({ username: 'mara', displayName: 'Mara', email: 'mara@gmail.com', role: 'super', authUserId: null, mustChangePassword: false })
   await repo.createProfile({ username: 'joy', displayName: 'Joy', email: 'joy@gmail.com', role: 'admin', authUserId: null, mustChangePassword: false })
   cookie = await signIn('mara@gmail.com')
@@ -170,5 +176,57 @@ describe("changing what a guest picked", () => {
     expect((await patch({ ...stay, rooms: [{ roomId: 'twin', adults: 1 }] }, '')).status).toBe(401)
     await repo.setStatus(id, 'Booked', 'x')
     expect((await patch({ ...stay, rooms: [{ roomId: 'twin', adults: 1 }] })).status).toBe(409)
+  })
+})
+
+describe('adding a room', () => {
+  const room = { name: 'Garden Suite', capacity: 3, maxExtra: 1, extraFee: 350, rate: 2200 }
+  it('creates the room hidden, priced and live, without touching other unpublished price edits', async () => {
+    await repo.saveDraft({ ...settings, seasons: [] } as Settings, 'x')
+    const r = await call('POST', '/api/admin/rooms', { ...room, sheetName: 'Garden' }); expect(r.status).toBe(201)
+    const { id } = await r.json() as any; expect(id).toBe('garden-suite')
+    expect((await repo.rooms()).map((x) => x.id)).toContain(id)
+    const live = (await repo.livePrices()).settings.rooms.find((x) => x.id === id)!
+    expect(live.rates).toEqual({ 1: 2200, 2: 2200, 3: 2200 }); expect(live.maxExtra).toBe(1); expect(live.extraFee).toBe(350)
+    expect((await repo.priceDraft())!.rooms.map((x) => x.id)).toContain(id)
+    const content = (await repo.setting<any[]>('room_content', [])).find((x) => x.id === id); expect(content.visible).toBe(false)
+    expect((await repo.setting<any>('sheet', {})).names[id]).toBe('Garden')
+    const q = await call('POST', '/api/quote', { checkIn: '2026-12-20', checkOut: '2026-12-22', rooms: [{ roomId: id, adults: 2 }] }, ''); expect((await q.json() as any).quote.total).toBe(4400)
+  })
+  it('gives a second room with the same name its own id, and refuses nonsense', async () => {
+    await call('POST', '/api/admin/rooms', room); const r2 = await call('POST', '/api/admin/rooms', room)
+    expect((await r2.json() as any).id).toBe('garden-suite-2')
+    expect((await call('POST', '/api/admin/rooms', { ...room, capacity: 0 })).status).toBe(400)
+    expect((await call('POST', '/api/admin/rooms', { ...room, name: '' })).status).toBe(400)
+    expect((await call('POST', '/api/admin/rooms', { ...room, extra: 1 })).status).toBe(400)
+  })
+  it('is for super admins only', async () => {
+    const joy = await adminCookie(); expect((await call('POST', '/api/admin/rooms', room, joy)).status).toBe(403)
+  })
+})
+
+describe('the availability sheet', () => {
+  const url = 'https://docs.google.com/spreadsheets/d/e/2PACX-abc/pub?output=csv'
+  it('saves the link and room names, and only accepts a Google Sheets link', async () => {
+    expect((await call('PUT', '/api/admin/sheet', { url, dateOrder: 'dmy', names: { twin: 'Rm 1' } })).status).toBe(200)
+    expect((await (await call('GET', '/api/admin/sheet')).json() as any).config).toEqual({ url, dateOrder: 'dmy', names: { twin: 'Rm 1' } })
+    expect((await call('PUT', '/api/admin/sheet', { url: 'https://evil.example/x.csv', dateOrder: 'mdy', names: {} })).status).toBe(400)
+    expect((await call('PUT', '/api/admin/sheet', { url, dateOrder: 'mdy', names: { nope: 'x' } })).status).toBe(400)
+  })
+  it('syncs now, closes the sheet\'s nights for guests, and shows what it could not match', async () => {
+    await call('PUT', '/api/admin/sheet', { url, dateOrder: 'mdy', names: { twin: 'Rm 1' } })
+    sheetReply = 'Room,Check-in,Check-out\nRm 1,2026-12-20,2026-12-23\nPenthouse,2026-12-20,2026-12-23'
+    const s = (await (await call('POST', '/api/admin/sheet/sync', {})).json() as any).status
+    expect(s.ok).toBe(true); expect(s.applied).toBe(1); expect(s.unmatched).toEqual(['Penthouse'])
+    const closed = (await (await call('GET', '/api/availability?from=2026-12-01&to=2027-01-01', undefined, '')).json() as any).closed
+    expect(closed).toEqual([expect.objectContaining({ roomId: 'twin', checkIn: '2026-12-20', checkOut: '2026-12-23' })])
+    const taken = await call('POST', '/api/quote', { checkIn: '2026-12-21', checkOut: '2026-12-22', rooms: [{ roomId: 'twin', adults: 1 }] }, '')
+    expect(taken.status).toBe(200)
+    expect((await call('GET', '/api/admin/sheet')).status).toBe(200)
+    expect((await (await call('GET', '/api/admin/sheet')).json() as any).status.ok).toBe(true)
+  })
+  it('is for super admins only', async () => {
+    const joy = await adminCookie()
+    for (const [m, p] of [['GET', '/api/admin/sheet'], ['PUT', '/api/admin/sheet'], ['POST', '/api/admin/sheet/sync']]) expect((await call(m, p, m === 'GET' ? undefined : {}, joy)).status).toBe(403)
   })
 })

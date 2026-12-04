@@ -1,0 +1,69 @@
+import { describe, expect, it } from 'vitest'
+import { MemoryRepository } from '../src/memory'
+import { csvRows, parseDate, parseSheet, syncSheet } from '../src/sheet'
+
+const rooms = [{ id: 'twin', name: 'Twin Room' }, { id: 'family', name: 'Family Room' }, { id: 'barkada', name: 'Barkada Room' }]
+const cfg = { dateOrder: 'mdy' as const, names: { barkada: 'Rm 8' } }
+const today = '2026-12-01'
+
+describe('reading dates', () => {
+  it('understands the usual spreadsheet formats', () => {
+    expect(parseDate('2026-12-05', 'mdy')).toBe('2026-12-05')
+    expect(parseDate('12/5/2026', 'mdy')).toBe('2026-12-05')
+    expect(parseDate('12/5/2026', 'dmy')).toBe('2026-05-12')
+    expect(parseDate('25/12/2026', 'mdy')).toBe('2026-12-25')
+    expect(parseDate('Dec 5, 2026', 'mdy')).toBe('2026-12-05')
+    expect(parseDate('5 December 2026', 'mdy')).toBe('2026-12-05')
+    expect(parseDate('31/02/2026', 'dmy')).toBeNull()
+    expect(parseDate('soon', 'mdy')).toBeNull()
+  })
+  it('reads quoted cells and line breaks', () => { expect(csvRows('a,"b, c",d\r\n"x ""y""",2\n')).toEqual([['a', 'b, c', 'd'], ['x "y"', '2']]) })
+})
+
+describe('reading the sheet', () => {
+  const csv = (rows: string[]) => ['Room,Check-in,Check-out,Notes', ...rows].join('\n')
+  it('turns each room\'s rows into closed nights, matching by name, id or the sheet name', () => {
+    const r = parseSheet(csv(['Twin Room,2026-12-10,2026-12-12,x', 'family,12/20/2026,12/23/2026,', 'Rm 8,2026-12-24,2026-12-26,']), rooms, cfg, today)
+    expect(r.blocks).toEqual([{ roomId: 'twin', checkIn: '2026-12-10', checkOut: '2026-12-12' }, { roomId: 'family', checkIn: '2026-12-20', checkOut: '2026-12-23' }, { roomId: 'barkada', checkIn: '2026-12-24', checkOut: '2026-12-26' }])
+  })
+  it('merges overlapping and touching stays so the database never sees an overlap', () => {
+    const r = parseSheet(csv(['Twin Room,2026-12-10,2026-12-14,', 'Twin Room,2026-12-12,2026-12-16,', 'Twin Room,2026-12-16,2026-12-18,', 'Twin Room,2026-12-20,2026-12-21,']), rooms, cfg, today)
+    expect(r.blocks).toEqual([{ roomId: 'twin', checkIn: '2026-12-10', checkOut: '2026-12-18' }, { roomId: 'twin', checkIn: '2026-12-20', checkOut: '2026-12-21' }])
+  })
+  it('reports rooms it does not know and dates it cannot read, and still uses the good rows', () => {
+    const r = parseSheet(csv(['Penthouse,2026-12-10,2026-12-12,', 'Twin Room,someday,2026-12-12,', 'Twin Room,2026-12-12,2026-12-10,', 'Twin Room,2026-12-30,2027-01-02,']), rooms, cfg, today)
+    expect(r.unmatched).toEqual(['Penthouse']); expect(r.bad.map((b) => b.line)).toEqual([3, 4]); expect(r.blocks).toHaveLength(1)
+  })
+  it('skips finished stays and blank lines; finds the header below a title row', () => {
+    const r = parseSheet(['Atelevi bookings,,', 'Room,Check in,Check out', 'Twin Room,2026-01-01,2026-01-03', ',,', 'Twin Room,2026-12-10,2026-12-11'].join('\n'), rooms, cfg, today)
+    expect(r.blocks).toEqual([{ roomId: 'twin', checkIn: '2026-12-10', checkOut: '2026-12-11' }])
+  })
+  it('refuses a sheet without the three columns', () => { expect(() => parseSheet('a,b\n1,2', rooms, cfg, today)).toThrow(/Room, Check-in and Check-out/) })
+})
+
+describe('syncing', () => {
+  const mk = () => { const repo = new MemoryRepository({ version: 1, settings: { version: 1, rooms: [], seasons: [], kidRules: [], stayRules: [], promos: [], charges: [] } as never }, rooms.map((r) => ({ ...r, floorNote: null, description: null, capacity: 2, maxExtra: 0 }))); return repo }
+  const URL_OK = 'https://docs.google.com/spreadsheets/d/e/2PACX-abc/pub?output=csv'
+  const reply = (body: string, status = 200) => (async () => new Response(body, { status })) as unknown as typeof fetch
+  it('closes the nights from the sheet, and reopens them when the sheet changes', async () => {
+    const repo = mk(); await repo.putSetting('sheet', { url: URL_OK, dateOrder: 'mdy', names: {} }, null)
+    let s = await syncSheet(repo, reply('Room,Check-in,Check-out\nTwin Room,2026-12-10,2026-12-12\nFamily Room,2026-12-11,2026-12-13'), 0, today)
+    expect(s?.ok).toBe(true); expect(s?.applied).toBe(2); expect((await repo.closedNights('2026-12-01', '2027-01-01')).map((b) => b.roomId).sort()).toEqual(['family', 'twin'])
+    s = await syncSheet(repo, reply('Room,Check-in,Check-out\nFamily Room,2026-12-11,2026-12-13'), 0, today)
+    expect((await repo.closedNights('2026-12-01', '2027-01-01')).map((b) => b.roomId)).toEqual(['family'])
+  })
+  it('keeps the last good dates when the sheet cannot be read', async () => {
+    const repo = mk(); await repo.putSetting('sheet', { url: URL_OK, dateOrder: 'mdy', names: {} }, null)
+    await syncSheet(repo, reply('Room,Check-in,Check-out\nTwin Room,2026-12-10,2026-12-12'), 0, today)
+    for (const bad of [reply('', 500), reply('<!doctype html><html>sign in</html>'), reply('nothing useful')]) {
+      const s = await syncSheet(repo, bad, 0, today); expect(s?.ok).toBe(false); expect(s?.error).toBeTruthy()
+      expect(await repo.closedNights('2026-12-01', '2027-01-01')).toHaveLength(1)
+    }
+  })
+  it('only ever fetches a Google Sheets link, and does nothing when none is set', async () => {
+    const repo = mk(); let called = 0; const spy = (async () => { called++; return new Response('') }) as unknown as typeof fetch
+    expect(await syncSheet(repo, spy, 0, today)).toBeNull()
+    await repo.putSetting('sheet', { url: 'http://169.254.169.254/latest', dateOrder: 'mdy', names: {} }, null)
+    expect((await syncSheet(repo, spy, 0, today))?.ok).toBe(false); expect(called).toBe(0)
+  })
+})

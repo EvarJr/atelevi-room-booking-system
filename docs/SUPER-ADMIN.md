@@ -19,3 +19,19 @@ Nothing else to set up: pictures live in the database, are shrunk in the browser
 ## How saving works
 
 Content, room and maintenance changes save by themselves about a second after you stop typing. If a save fails you get a message saying which one; change it again to retry. Prices are different on purpose: your edits are kept as a draft and only go live when you publish.
+
+## Adding a room
+
+Rooms → **Add room**. Enter the name, how many it sleeps, extra persons (and their fee), one price per night, and how the room is written in your spreadsheet. The room starts **hidden**, so guests see nothing until you add photos and details and switch it to **Shown**. The nightly price goes live straight away; any other unpublished price edits stay in your draft. Refine prices per guest count in Pricing. To take a room off the site, switch it to Hidden (rooms are never deleted, so old inquiries stay readable).
+
+## Availability spreadsheet
+
+Rooms → **Availability spreadsheet**. Your booking sheet decides which nights are taken:
+
+1. Make a tab with the columns **Room**, **Check-in**, **Check-out** (one row per stay; other columns are ignored; keep guest names off this tab).
+2. In Google Sheets: **File → Share → Publish to web**, choose that tab and **CSV**, copy the link.
+3. Paste it into the card and press **Save and check now**.
+
+The site re-reads the sheet every minute and replaces all sheet-based closed nights in one step, so guests never see a half-updated calendar. If Google can't be reached or the sheet is broken, the last good dates stay in use and the card shows the problem. Rows for a room the site doesn't know, or with a date it can't read, are skipped and listed on the card. Rooms are matched by name, id, or the name you set for that room. Overlapping rows for one room are merged. Past stays are ignored. Nights closed by a **Booked** inquiry stay closed too. The sheet is read-only for the site: the site never writes to it.
+
+Needs migration `0007_sheet_sync.sql`, and the Worker's cron trigger (set in `wrangler.toml`, deployed with the build).

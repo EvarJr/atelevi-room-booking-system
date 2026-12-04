@@ -43,6 +43,12 @@ export interface Repository {
   livePrices(): Promise<{ version: number; settings: Settings }>
   rooms(): Promise<PublicRoom[]>
   closedNights(from: string, to: string): Promise<ClosedNight[]>
+  /** id and name of every room (the sheet is matched against these) */
+  roomNames(): Promise<{ id: string; name: string }[]>
+  /** Replaces every closed night that came from the sheet, all at once. Returns how many blocks are now stored. */
+  replaceSheetBlocks(blocks: { roomId: string; checkIn: string; checkOut: string }[]): Promise<number>
+  /** Stores a new room (sorted last). Prices and guest-facing details are saved separately. */
+  addRoom(room: { id: string; name: string; capacity: number; maxExtra: number }): Promise<void>
   setting<T>(key: string, fallback: T): Promise<T>
   inquiryByKey(idempotencyKey: string): Promise<StoredInquiry | null>
   createInquiry(input: NewInquiry): Promise<StoredInquiry>            // throws RefCodeTaken on a code clash
@@ -71,7 +77,7 @@ export interface Repository {
   updateSelection(id: string, input: { checkIn: string; checkOut: string; rooms: RoomSelection[]; adults: number; kids: number[]; quote: QuoteOk; priceVersion: number }, actorId: string, note: string): Promise<'ok' | 'booked' | null>
 
   // content a super admin edits: settings, pictures and prices
-  putSetting(key: string, value: unknown, actorId: string): Promise<void>
+  putSetting(key: string, value: unknown, actorId: string | null): Promise<void>
   putImage(img: { id: string; mime: string; data: string }, actorId: string): Promise<void>
   getImage(id: string): Promise<{ mime: string; data: string } | null>
   priceDraft(): Promise<Settings | null>

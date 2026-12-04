@@ -1,0 +1,116 @@
+// Reads the staff availability sheet. One row per stay: room, check-in, check-out (any extra columns are ignored).
+// The sheet is the truth for which nights are taken, so every room's dates here close that room for guests.
+import type { Repository } from './repository'
+
+export interface SheetConfig { url: string; dateOrder: 'mdy' | 'dmy'; names: Record<string, string> }
+export interface SheetStatus { at: number; ok: boolean; rows: number; applied: number; unmatched: string[]; bad: { line: number; reason: string }[]; error: string | null }
+export interface ParsedSheet { blocks: { roomId: string; checkIn: string; checkOut: string }[]; rows: number; unmatched: string[]; bad: { line: number; reason: string }[] }
+
+const key = (s: string) => s.toLowerCase().replace(/[^a-z0-9]+/g, ' ').trim()
+
+/** Plain CSV reader: quoted cells, escaped quotes, commas and line breaks inside quotes. */
+export function csvRows(text: string): string[][] {
+  const rows: string[][] = []; let row: string[] = [], cell = '', q = false
+  const t = text.replace(/^﻿/, '')
+  for (let i = 0; i < t.length; i++) {
+    const c = t[i]
+    if (q) { if (c === '"') { if (t[i + 1] === '"') { cell += '"'; i++ } else q = false } else cell += c }
+    else if (c === '"') q = true
+    else if (c === ',') { row.push(cell); cell = '' }
+    else if (c === '\n' || c === '\r') { if (c === '\r' && t[i + 1] === '\n') i++; row.push(cell); rows.push(row); row = []; cell = '' }
+    else cell += c
+  }
+  if (cell !== '' || row.length) { row.push(cell); rows.push(row) }
+  return rows
+}
+
+const MONTHS = ['jan', 'feb', 'mar', 'apr', 'may', 'jun', 'jul', 'aug', 'sep', 'oct', 'nov', 'dec']
+const iso = (y: number, m: number, d: number) => {
+  const dt = new Date(Date.UTC(y, m - 1, d))
+  return dt.getUTCFullYear() === y && dt.getUTCMonth() === m - 1 && dt.getUTCDate() === d ? `${y}-${String(m).padStart(2, '0')}-${String(d).padStart(2, '0')}` : null
+}
+/** 2026-12-05, 12/5/2026 or 5/12/2026 (by the chosen order), "Dec 5, 2026", "5 Dec 2026". */
+export function parseDate(raw: string, order: 'mdy' | 'dmy'): string | null {
+  const s = raw.trim(); let m: RegExpMatchArray | null
+  if ((m = s.match(/^(\d{4})-(\d{1,2})-(\d{1,2})/))) return iso(+m[1], +m[2], +m[3])
+  if ((m = s.match(/^(\d{1,2})[/.-](\d{1,2})[/.-](\d{2}|\d{4})$/))) {
+    const y = m[3].length === 2 ? 2000 + +m[3] : +m[3]; let a = +m[1], b = +m[2]
+    if (a > 12 && b <= 12) return iso(y, b, a)   // 25/12/2026 can only be day first
+    if (b > 12 && a <= 12) return iso(y, a, b)   // 12/25/2026 can only be month first
+    return order === 'mdy' ? iso(y, a, b) : iso(y, b, a)
+  }
+  if ((m = s.match(/^([A-Za-z]{3})[a-z]*\.?\s+(\d{1,2}),?\s+(\d{4})$/))) { const mo = MONTHS.indexOf(m[1].toLowerCase()); return mo < 0 ? null : iso(+m[3], mo + 1, +m[2]) }
+  if ((m = s.match(/^(\d{1,2})\s+([A-Za-z]{3})[a-z]*\.?,?\s+(\d{4})$/))) { const mo = MONTHS.indexOf(m[2].toLowerCase()); return mo < 0 ? null : iso(+m[3], mo + 1, +m[1]) }
+  return null
+}
+
+const HEAD = {
+  room: ['room', 'rooms', 'unit', 'room name', 'room no', 'room number'],
+  in: ['check in', 'checkin', 'check in date', 'arrival', 'arrive', 'from', 'start'],
+  out: ['check out', 'checkout', 'check out date', 'departure', 'depart', 'to', 'end'],
+}
+
+/** rooms: id and display name of every room; cfg.names maps a room id to the name used in the sheet. */
+export function parseSheet(csv: string, rooms: { id: string; name: string }[], cfg: Pick<SheetConfig, 'dateOrder' | 'names'>, today: string): ParsedSheet {
+  const rows = csvRows(csv)
+  const hi = rows.findIndex((r) => { const k = r.map(key); return HEAD.room.some((h) => k.includes(h)) && HEAD.in.some((h) => k.includes(h)) && HEAD.out.some((h) => k.includes(h)) })
+  if (hi < 0) throw new Error('The first rows need the column names Room, Check-in and Check-out.')
+  const head = rows[hi].map(key)
+  const col = (names: string[]) => head.findIndex((h) => names.includes(h))
+  const cRoom = col(HEAD.room), cIn = col(HEAD.in), cOut = col(HEAD.out)
+  const lookup = new Map<string, string>()
+  for (const r of rooms) { lookup.set(key(r.id), r.id); lookup.set(key(r.name), r.id) }
+  for (const r of rooms) { const n = cfg.names[r.id]; if (n && key(n)) lookup.set(key(n), r.id) }
+
+  const out: ParsedSheet = { blocks: [], rows: 0, unmatched: [], bad: [] }
+  const per: Record<string, [string, string][]> = {}
+  const unmatched = new Set<string>()
+  for (let i = hi + 1; i < rows.length; i++) {
+    const r = rows[i]; const name = (r[cRoom] ?? '').trim(), a = (r[cIn] ?? '').trim(), b = (r[cOut] ?? '').trim()
+    if (!name && !a && !b) continue
+    out.rows++
+    const id = lookup.get(key(name))
+    if (!id) { if (name) unmatched.add(name); else out.bad.push({ line: i + 1, reason: 'no room name' }); continue }
+    const ci = parseDate(a, cfg.dateOrder), co = parseDate(b, cfg.dateOrder)
+    if (!ci || !co) { out.bad.push({ line: i + 1, reason: `cannot read the date "${!ci ? a : b}"` }); continue }
+    if (co <= ci) { out.bad.push({ line: i + 1, reason: 'check-out is not after check-in' }); continue }
+    if (co < today) continue // finished stays do not matter to guests
+    ;(per[id] ??= []).push([ci, co])
+  }
+  // one clean list per room: overlapping or touching stays become a single block (the database allows no overlaps from the sheet)
+  for (const [roomId, list] of Object.entries(per)) {
+    list.sort((x, y) => (x[0] < y[0] ? -1 : x[0] > y[0] ? 1 : 0))
+    let [s, e] = list[0]
+    for (const [a, b] of list.slice(1)) { if (a <= e) { if (b > e) e = b } else { out.blocks.push({ roomId, checkIn: s, checkOut: e }); s = a; e = b } }
+    out.blocks.push({ roomId, checkIn: s, checkOut: e })
+  }
+  out.unmatched = [...unmatched].sort()
+  return out
+}
+
+export const DEFAULT_SHEET: SheetConfig = { url: '', dateOrder: 'mdy', names: {} }
+const GOOGLE = /^https:\/\/docs\.google\.com\/(spreadsheets\/d\/e\/|spreadsheets\/d\/[A-Za-z0-9_-]+\/(pub|export|gviz))/
+
+export const sheetUrlOk = (u: string) => u.length <= 600 && GOOGLE.test(u)
+
+/** Fetch the sheet and replace the closed nights. On any failure the last good dates stay in place. */
+export async function syncSheet(repo: Repository, fetcher: typeof fetch, nowMs: number, todayIso: string): Promise<SheetStatus | null> {
+  const cfg = { ...DEFAULT_SHEET, ...(await repo.setting<Partial<SheetConfig>>('sheet', {})) }
+  if (!cfg.url) return null
+  const status: SheetStatus = { at: nowMs, ok: false, rows: 0, applied: 0, unmatched: [], bad: [], error: null }
+  try {
+    if (!sheetUrlOk(cfg.url)) throw new Error('The sheet link must be a Google Sheets "Publish to web" link.')
+    const res = await fetcher(cfg.url, { redirect: 'follow', headers: { accept: 'text/csv' }, signal: AbortSignal.timeout(8000) })
+    if (!res.ok) throw new Error(`Google answered ${res.status}. Check that the sheet is published to the web.`)
+    const text = await res.text()
+    if (text.length > 2_000_000) throw new Error('The sheet is too large.')
+    if (/^\s*<(!doctype|html)/i.test(text)) throw new Error('Google sent a web page, not the data. Publish the tab as CSV.')
+    const rooms = await repo.roomNames()
+    const parsed = parseSheet(text, rooms, cfg, todayIso)
+    status.rows = parsed.rows; status.unmatched = parsed.unmatched; status.bad = parsed.bad.slice(0, 20)
+    status.applied = await repo.replaceSheetBlocks(parsed.blocks)
+    status.ok = true
+  } catch (e) { status.error = e instanceof Error ? e.message : 'The sheet could not be read.' }
+  await repo.putSetting('sheet_status', status, null)
+  return status
+}

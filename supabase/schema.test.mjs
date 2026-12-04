@@ -45,6 +45,18 @@ await t('staff can change dates, rooms and guests in one step, with history and 
   const v=q.rows[0]; if(v.ci!=='2026-12-26'||v.tp!==7000||v.n!==2||v.ev!==1||v.au!==1) throw new Error(JSON.stringify(v)); });
 await t('a booked inquiry cannot be changed', async()=>{ await db.query('select update_inquiry_selection($1,$2::jsonb,$3,$4)',[c,sel,U,'x']); }, /booked/);
 await t('changing an unknown inquiry returns nothing', async()=>{ const r=await db.query("select update_inquiry_selection('00000000-0000-0000-0000-00000000dead',$1::jsonb,$2,'x') ok",[sel,U]); if(r.rows[0].ok!==null) throw new Error('expected null'); });
+const count = async (room) => (await db.query("select count(*)::int n from availability_blocks where source='sheet' and room_id=$1",[room])).rows[0].n;
+await t('sheet sync replaces every sheet block in one step', async()=>{
+  await db.query("delete from availability_blocks where source='sheet'");
+  await db.query("select replace_sheet_blocks($1::jsonb)",[JSON.stringify([{room_id:'twin',check_in:'2027-05-01',check_out:'2027-05-04'},{room_id:'family',check_in:'2027-05-02',check_out:'2027-05-03'}])]);
+  const r=await db.query("select replace_sheet_blocks($1::jsonb) n",[JSON.stringify([{room_id:'twin',check_in:'2027-06-01',check_out:'2027-06-02'}])]);
+  if (r.rows[0].n!==1 || await count('twin')!==1 || await count('family')!==0) throw new Error('not replaced'); });
+await t('a sheet block may overlap a booked inquiry (staff mark both)', ()=>db.query("select replace_sheet_blocks($1::jsonb)",[JSON.stringify([{room_id:'twin',check_in:'2026-12-23',check_out:'2026-12-26'}])]));
+await t('a bad sheet leaves the old blocks untouched', async()=>{
+  await db.query("select replace_sheet_blocks($1::jsonb)",[JSON.stringify([{room_id:'twin',check_in:'2027-07-01',check_out:'2027-07-03'}])]);
+  try { await db.query("select replace_sheet_blocks($1::jsonb)",[JSON.stringify([{room_id:'twin',check_in:'2027-08-01',check_out:'2027-08-05'},{room_id:'twin',check_in:'2027-08-03',check_out:'2027-08-06'}])]) } catch {}
+  const r=await db.query("select check_in::text ci from availability_blocks where source='sheet' and room_id='twin'"); if (r.rows.length!==1 || r.rows[0].ci!=='2027-07-01') throw new Error(JSON.stringify(r.rows)); });
+await t('replace_sheet_blocks refuses an unknown room', ()=>db.query("select replace_sheet_blocks($1::jsonb)",[JSON.stringify([{room_id:'ghost',check_in:'2027-08-01',check_out:'2027-08-05'}])]), /foreign key|violates/);
 await t('idempotency key blocks duplicate', ()=>mk('BQ-DDDD','k1','2026-12-01','2026-12-02',['twin']), /unique/);
 await t('bad ref code refused', ()=>mk('xx','k9','2026-12-01','2026-12-02',['twin']), /check/);
 await t('audit log is insert-only', async()=>{ await db.query("insert into audit_log(action) values ('x')"); await db.query("update audit_log set action='y'"); }, /insert-only/);

@@ -65,6 +65,19 @@ export class SupabaseRepository implements Repository {
     return rows.map((r) => ({ roomId: r.room_id, checkIn: r.check_in, checkOut: r.check_out }))
   }
 
+  async roomNames() {
+    const rows = await this.req('rooms?select=id,name&deleted_at=is.null&order=sort_order') as { id: string; name: string }[]
+    return rows
+  }
+  async replaceSheetBlocks(blocks: { roomId: string; checkIn: string; checkOut: string }[]) {
+    const n = await this.req('rpc/replace_sheet_blocks', { method: 'POST', body: JSON.stringify({ p: blocks.map((b) => ({ room_id: b.roomId, check_in: b.checkIn, check_out: b.checkOut })) }) })
+    return Number(n) || 0
+  }
+  async addRoom(r: { id: string; name: string; capacity: number; maxExtra: number }) {
+    const last = await this.req('rooms?select=sort_order&order=sort_order.desc&limit=1') as { sort_order: number }[]
+    await this.req('rooms', { method: 'POST', headers: { prefer: 'return=minimal' }, body: JSON.stringify({ id: r.id, name: r.name, capacity: r.capacity, max_extra: r.maxExtra, sort_order: (last[0]?.sort_order ?? 0) + 1 }) })
+  }
+
   async setting<T>(key: string, fallback: T): Promise<T> {
     const rows = await this.req(`hotel_settings?select=value&key=eq.${encodeURIComponent(key)}&limit=1`) as { value: T }[]
     return rows.length ? rows[0].value : fallback
@@ -84,7 +97,7 @@ export class SupabaseRepository implements Repository {
   }
 
   // ---- content a super admin edits
-  async putSetting(key: string, value: unknown, actorId: string) {
+  async putSetting(key: string, value: unknown, actorId: string | null) {
     await this.req('hotel_settings?on_conflict=key', { method: 'POST', headers: { prefer: 'resolution=merge-duplicates,return=minimal' }, body: JSON.stringify({ key, value, updated_by: actorId, updated_at: new Date().toISOString() }) })
   }
   async putImage(img: { id: string; mime: string; data: string }, actorId: string) {

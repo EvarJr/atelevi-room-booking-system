@@ -1,11 +1,12 @@
 // Everything staff do: sign in, change their own details, look at inquiries, and (super admins) manage people.
 import { ProfileTaken, type Profile } from './repository'
-import { BadRequest, googleBody, imageBody, inquiryListQuery, loginBody, maintenanceBody, meBody, passwordBody, personCreateBody, roomContentBody, selectionBody, settingsBody, siteBody, personPatchBody, resendBody, verifyBody } from './validate'
+import { BadRequest, googleBody, imageBody, inquiryListQuery, loginBody, maintenanceBody, meBody, passwordBody, personCreateBody, newRoomBody, roomContentBody, selectionBody, settingsBody, sheetBody, siteBody, personPatchBody, resendBody, verifyBody } from './validate'
 import { clearCookie, CODE_MINUTES, CODE_TRIES, codeHash, LOCK_MINUTES, LOCK_TRIES, maskEmail, newCode, passwordProblem, randomToken, safeEqual, sessionCookie, SESSION_HOURS, sha256 } from './staff'
 import { AvailabilityService } from '@atelevi/domain/availability'
 import { PricingService } from '@atelevi/domain/pricing'
 import type { BookedMap } from '@atelevi/domain/types'
-import { toDay } from '@atelevi/domain/dates'
+import { toDay, todayIso } from '@atelevi/domain/dates'
+import { DEFAULT_SHEET, syncSheet, type SheetConfig, type SheetStatus } from './sheet'
 import { err, json } from './http'
 import type { Deps, Staff } from './handler'
 
@@ -266,6 +267,43 @@ export function staffRoutes(deps: Deps, now: () => number) {
         await repo.putSetting('room_content', b, self.id)
         await repo.audit(self.id, 'rooms.edit', 'Room details and photos')
         return json({ ok: true })
+      }
+      if (path === '/api/admin/rooms' && req.method === 'POST') {
+        const b = newRoomBody(await body(req))
+        const existing = (await repo.roomNames()).map((r) => r.id)
+        const base = b.name.toLowerCase().normalize('NFKD').replace(/[^a-z0-9]+/g, '-').replace(/^-+|-+$/g, '').slice(0, 34) || 'room'
+        let id = base.length < 2 ? `${base}-room` : base
+        for (let n = 2; existing.includes(id); n++) id = `${base}-${n}`
+        // Hidden first: guests see nothing of the room until staff switch it to Shown. Order matters, so a failure part-way leaves nothing guest-visible.
+        const content = await repo.setting<Record<string, unknown>[]>('room_content', [])
+        await repo.putSetting('room_content', [...content, { id, name: b.name, tagline: '', floor: '', floorNote: '', description: '', bed: '', size: '', visible: false, amenities: [], photos: [] }], self.id)
+        await repo.addRoom({ id, name: b.name, capacity: b.capacity, maxExtra: b.maxExtra })
+        const entry = { id, capacity: b.capacity, maxExtra: b.maxExtra, extraFee: b.extraFee, rates: Object.fromEntries(Array.from({ length: b.capacity }, (_, i) => [i + 1, b.rate])) as Record<number, number> }
+        const draft = await repo.priceDraft()
+        const live = await repo.livePrices()
+        await repo.publishPrices({ ...live.settings, rooms: [...live.settings.rooms, entry] }, `Added room: ${b.name}`, self.id) // goes live now; other unpublished price edits stay in the draft
+        if (draft) await repo.saveDraft({ ...draft, rooms: draft.rooms.some((r) => r.id === id) ? draft.rooms : [...draft.rooms, entry] }, self.id)
+        if (b.sheetName && b.sheetName !== b.name) { const cfg = await repo.setting<Partial<SheetConfig>>('sheet', {}); await repo.putSetting('sheet', { ...DEFAULT_SHEET, ...cfg, names: { ...(cfg.names ?? {}), [id]: b.sheetName } }, self.id) }
+        await repo.audit(self.id, 'rooms.add', b.name, { id })
+        return json({ id }, 201)
+      }
+
+      // ---------- the staff spreadsheet that closes nights ----------
+      if (path === '/api/admin/sheet' && req.method === 'GET') {
+        return json({ config: { ...DEFAULT_SHEET, ...(await repo.setting<Partial<SheetConfig>>('sheet', {})) }, status: await repo.setting<SheetStatus | null>('sheet_status', null) })
+      }
+      if (path === '/api/admin/sheet' && req.method === 'PUT') {
+        const b = sheetBody(await body(req))
+        const known = (await repo.roomNames()).map((r) => r.id)
+        if (Object.keys(b.names).some((k) => !known.includes(k))) return err(400, 'bad-request', { message: 'One of those rooms does not exist.' })
+        await repo.putSetting('sheet', b, self.id)
+        await repo.audit(self.id, 'sheet.edit', 'Availability sheet connection')
+        return json({ ok: true })
+      }
+      if (path === '/api/admin/sheet/sync' && req.method === 'POST') {
+        if (!deps.allow(`${self.id}:sheet`)) return err(429, 'slow-down')
+        const status = await syncSheet(repo, deps.fetcher ?? fetch, now(), todayIso(now()))
+        return json({ status })
       }
       if (path === '/api/admin/images' && req.method === 'POST') {
         if (!deps.allow(`${self.id}:image`)) return err(429, 'slow-down')
