@@ -74,3 +74,9 @@ describe('PricingService, charges', () => {
     const q = new PricingService(base()).quote(sel2); expect(q.ok && [q.charges.length, q.total]).toEqual([0, 3600])
   })
 })
+
+describe('PricingService, a room whose prices start at a minimum number of guests', () => {
+  const s = base(); s.rooms[0].rates = { 2: 1800, 3: 2100 } // 2 guests minimum
+  it('one guest pays the 2-guest price', () => expect(total(s, sel('2026-11-17', '2026-11-19', [{ roomId: 'A', adults: 1 }]))).toBe(3600))
+  it('the listed counts keep their own price', () => expect(total(s, sel('2026-11-17', '2026-11-19', [{ roomId: 'A', adults: 3 }]))).toBe(4200))
+})

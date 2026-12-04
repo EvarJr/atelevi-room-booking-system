@@ -44,11 +44,14 @@ export function diffSettings(a: Settings, b: Settings, roomName: (id: string) =>
   return out
 }
 
+/** The fewest guests a room's price list starts at (1 when every count is priced). */
+const lowestRate = (t: Record<number, number>) => { const k = Object.keys(t).map(Number).filter((n) => n >= 1); return k.length ? Math.min(...k) : 1 }
+
 function validate(d: Settings, roomName: (id: string) => string): string[] {
   const e: string[] = []
   for (const c of d.charges ?? []) { if (!c.name.trim()) e.push('A charge needs a name.'); if (!(c.value >= 0) || (c.type === 'fixed' && !Number.isInteger(c.value))) e.push(`${c.name || 'A charge'}: the amount must be zero or more${c.type === 'fixed' ? ', in whole pesos' : ''}.`) }
   for (const r of d.rooms) {
-    for (let n = 1; n <= r.capacity; n++) { const v = r.rates[n]; if (!Number.isInteger(v) || v <= 0) e.push(`${roomName(r.id)}: the price for ${n} guest${n > 1 ? 's' : ''} must be a whole number above 0.`) }
+    for (let n = lowestRate(r.rates); n <= r.capacity; n++) { const v = r.rates[n]; if (!Number.isInteger(v) || v <= 0) e.push(`${roomName(r.id)}: the price for ${n} guest${n > 1 ? 's' : ''} must be a whole number above 0.`) }
     if (!Number.isInteger(r.extraFee) || r.extraFee < 0) e.push(`${roomName(r.id)}: the extra person fee must be a whole number.`)
   }
   const k = [...d.kidRules].sort((a, b) => a.from - b.from)
@@ -83,14 +86,21 @@ export function PricingAdmin() {
       {tab === 'Rate cards' && (
         <div className="dash-grid pricing-grid">
           <Card title={`${roomName(room.id)} rates`} sub="Nightly price by number of guests" action={<select aria-label="Room" value={room.id} onChange={(e) => setRoomId(e.target.value)}>{d.rooms.map((r) => <option key={r.id} value={r.id}>{roomName(r.id)}</option>)}</select>}>
+            <Field label="Prices start from" hint={lowestRate(room.rates) > 1 ? `Fewer than ${lowestRate(room.rates)} guests pay the ${lowestRate(room.rates)}-guest price.` : 'Every guest count has its own price. Raise this to set a minimum number of guests.'}>
+              <select aria-label="Fewest guests priced" value={lowestRate(room.rates)} onChange={(e) => setRoom((r) => {
+                const to = +e.target.value, from = lowestRate(r.rates)
+                if (to > from) for (let n = from; n < to; n++) delete r.rates[n]
+                else for (let n = to; n < from; n++) r.rates[n] = r.rates[from] ?? 1500
+              })}>{Array.from({ length: room.capacity }, (_, i) => i + 1).map((n) => <option key={n} value={n}>{n} guest{n > 1 ? 's' : ''}{n === 1 ? ' (price every count)' : ' minimum'}</option>)}</select>
+            </Field>
             <div className="rate-table">
-              {Array.from({ length: room.capacity }, (_, i) => i + 1).map((n) => (
+              {Array.from({ length: room.capacity - lowestRate(room.rates) + 1 }, (_, i) => lowestRate(room.rates) + i).map((n) => (
                 <label key={n}><span>{n} guest{n > 1 ? 's' : ''}</span><div><b>₱</b><input inputMode="numeric" aria-label={`Price for ${n} guests`} value={room.rates[n] ?? ''} onChange={(e) => setRoom((r) => { r.rates[n] = num(e.target.value) })} /></div></label>
               ))}
             </div>
             <div className="row-actions">
               <Button variant="secondary" onClick={() => setRoom((r) => { r.capacity += 1; r.rates[r.capacity] = (r.rates[r.capacity - 1] ?? 1500) + 300 })}><Plus size={16} /> Add a guest row</Button>
-              <Button variant="ghost" disabled={room.capacity <= 1} onClick={() => setRoom((r) => { delete r.rates[r.capacity]; r.capacity -= 1 })}>Remove last row</Button>
+              <Button variant="ghost" disabled={room.capacity <= lowestRate(room.rates)} onClick={() => setRoom((r) => { delete r.rates[r.capacity]; r.capacity -= 1 })}>Remove last row</Button>
             </div>
             <Field label="Copy these rates to another room"><select defaultValue="" onChange={(e) => { const to = e.target.value; if (!to) return; editDraft((x) => { const t = x.rooms.find((r) => r.id === to)!; t.rates = { ...room.rates }; t.capacity = room.capacity }); toast('Rates copied to the draft'); e.currentTarget.value = '' }}><option value="">Choose a room…</option>{d.rooms.filter((r) => r.id !== room.id).map((r) => <option key={r.id} value={r.id}>{roomName(r.id)}</option>)}</select></Field>
           </Card>

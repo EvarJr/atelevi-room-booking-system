@@ -71,6 +71,16 @@ with sync_playwright() as p:
     nav('Pricing'); pg.get_by_role('tab', name='Versions').click() if pg.get_by_role('tab', name='Versions').count() else pg.get_by_text('Versions').first.click()
     pg.wait_for_timeout(500); check('version list shows the note', 'Test rate' in pg.inner_text('.dash-content'))
 
+    # a minimum number of guests: prices start from 2 guests, one guest pays the 2-guest price
+    nav('Pricing'); pg.get_by_text('Rate cards').first.click(); pg.wait_for_timeout(400)
+    pg.locator('select[aria-label="Room"]').first.select_option(label='Twin Room'); pg.wait_for_timeout(300)
+    pg.locator('select[aria-label="Fewest guests priced"]').select_option('2'); pg.wait_for_timeout(1500)
+    check('the 1-guest row is gone', pg.locator('input[aria-label="Price for 1 guests"]').count() == 0 and pg.locator('input[aria-label="Price for 2 guests"]').count() == 1)
+    pg.get_by_role('button', name='Publish').first.click(); pg.wait_for_selector('text=Publish prices')
+    pg.locator('.modal input').first.fill('Minimum 2 guests'); pg.get_by_role('button', name=re.compile('Publish version')).click(); pg.wait_for_timeout(1500)
+    r0 = [r for r in get('/api/prices')['settings']['rooms'] if r['id'] == 'twin'][0]
+    check('published prices start at 2 guests', '1' not in r0['rates'] and '2' in r0['rates'], str(r0['rates']))
+
     # maintenance
     nav('Maintenance'); pg.locator('label:has-text("Message guests see") textarea').fill('Back tomorrow'); pg.locator('label:has-text("Message guests see") textarea').blur()
     pg.locator('.dash-content label.switch').first.click()

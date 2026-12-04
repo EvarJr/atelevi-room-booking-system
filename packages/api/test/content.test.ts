@@ -1,6 +1,7 @@
 import { beforeEach, describe, expect, it } from 'vitest'
 import { createHandler, MemoryRepository, sessionAuth, type Identity } from '../src'
 import type { Settings } from '@atelevi/domain/types'
+import { settingsBody } from '../src/validate'
 
 const settings = { version: 3, rooms: [{ id: 'twin', capacity: 2, maxExtra: 1, extraFee: 300, rates: { 1: 1500, 2: 1800 } }, { id: 'family', capacity: 4, maxExtra: 0, extraFee: 0, rates: { 1: 2500, 2: 2800, 3: 3100, 4: 3400 } }], seasons: [], kidRules: [], stayRules: [], promos: [], charges: [] } as unknown as Settings
 const rooms = [{ id: 'twin', name: 'Twin', floorNote: null, description: null, capacity: 2, maxExtra: 1 }, { id: 'family', name: 'Family', floorNote: null, description: null, capacity: 4, maxExtra: 0 }]
@@ -270,5 +271,14 @@ describe('deleting a room', () => {
   it('is for super admins only', async () => {
     expect((await call('DELETE', '/api/admin/rooms/family', undefined, await adminCookie())).status).toBe(403)
     expect((await repo.rooms()).length).toBe(2)
+  })
+})
+
+describe('price lists that start at a minimum number of guests', () => {
+  const room = (rates: Record<number, number>) => ({ settings: { version: 1, rooms: [{ id: 'r1', capacity: 4, maxExtra: 0, extraFee: 0, rates }], seasons: [], kidRules: [], stayRules: [], promos: [], charges: [] }, note: 'x' })
+  it('accepts 2..4 and refuses a gap or a missing top count', () => {
+    expect(() => settingsBody(room({ 2: 1800, 3: 2100, 4: 2400 }), ['r1'])).not.toThrow()
+    expect(() => settingsBody(room({ 2: 1800, 4: 2400 }), ['r1'])).toThrow(/price for 3 guests/)
+    expect(() => settingsBody(room({ 2: 1800, 3: 2100 }), ['r1'])).toThrow(/price for 4 guests/)
   })
 })

@@ -206,7 +206,10 @@ export function settingsBody(b: unknown, roomIds: string[]): { settings: Setting
     const x = obj(r, `rooms[${i}]`); only(x, ['id', 'capacity', 'maxExtra', 'extraFee', 'rates'])
     const id = text(x.id, 'id', 40)!; if (!roomIds.includes(id)) throw new BadRequest(`rooms[${i}].id`, 'unknown room')
     const capacity = int(x.capacity, 'capacity', 1, 20), rates = table(x.rates, 'rates')
-    for (let n = 1; n <= capacity; n++) if (!rates[n]) throw new BadRequest(`rooms[${i}].rates`, `missing the price for ${n} guest${n > 1 ? 's' : ''}`)
+    // The price list may start at a minimum number of guests (any count below it pays the starting price), but must have no gaps up to the capacity.
+    const first = Math.min(...Object.keys(rates).map(Number), capacity + 1)
+    if (first > capacity) throw new BadRequest(`rooms[${i}].rates`, `missing the price for ${capacity} guest${capacity > 1 ? 's' : ''}`)
+    for (let n = first; n <= capacity; n++) if (!rates[n]) throw new BadRequest(`rooms[${i}].rates`, `missing the price for ${n} guest${n > 1 ? 's' : ''}`)
     return { id, capacity, maxExtra: int(x.maxExtra, 'maxExtra', 0, 10), extraFee: int(x.extraFee, 'extraFee', 0, 10_000_000), rates }
   })
   if (new Set(rooms.map((r) => r.id)).size !== rooms.length) throw new BadRequest('rooms', 'a room is listed twice')

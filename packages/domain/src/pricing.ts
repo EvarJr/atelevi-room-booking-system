@@ -7,6 +7,9 @@ import type { Promo, Quote, QuoteCharge, QuoteLine, QuoteRequest, Season, Settin
 const bps = (percent: number) => Math.round(percent * 100)
 const divRound = (n: number, d: number) => Math.floor((n + d / 2) / d)
 
+/** The smallest guest count a rate table has a price for (the room's starting price). */
+const lowestKey = (t: Record<number, number>): number => { const k = Object.keys(t).map(Number).filter((n) => n >= 1); return k.length ? Math.min(...k) : 1 }
+
 export class PricingService {
   private s: Settings
 
@@ -50,14 +53,16 @@ export class PricingService {
         const season = this.seasonFor(date)
         const table = (season && season.rates && season.rates[room.id]) || room.rates
         const fee = season && season.extraFee && season.extraFee[room.id] != null ? season.extraFee[room.id] : room.extraFee
-        if (table[adults] == null) return fail('no-rate', r.roomId + ':' + adults)
+        // A room can start its price list at a minimum number of guests: fewer guests pay the starting price.
+        const lo = lowestKey(table), priced = Math.max(adults, lo)
+        if (table[priced] == null) return fail('no-rate', r.roomId + ':' + priced)
         const mult = 10000 + (season && season.percent ? bps(season.percent) : 0)
-        const roomLine = divRound((table[adults] + extra * fee) * mult, 10000)
+        const roomLine = divRound((table[priced] + extra * fee) * mult, 10000)
         lines.push({ roomId: room.id, date, kind: 'room', amount: roomLine, adults, extra, seasonName: season?.name })
         for (const age of r.kids || []) {
           const rule = (s.kidRules || []).find((k) => age >= k.from && age <= k.to)
           if (!rule || rule.type === 'free') continue
-          const amt = rule.type === 'fixed' ? (rule.value || 0) : divRound(table[1] * mult * bps(rule.value || 0), 100000000)
+          const amt = rule.type === 'fixed' ? (rule.value || 0) : divRound(table[lo] * mult * bps(rule.value || 0), 100000000)
           lines.push({ roomId: room.id, date, kind: 'kid', amount: amt })
         }
       }
