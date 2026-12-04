@@ -135,6 +135,7 @@ export async function syncSheet(repo: Repository, fetcher: typeof fetch, nowMs: 
     if (/^\s*forbidden\s*$/i.test(await res.clone().text())) throw new Error('The script refused the key. Check the key in the link matches the SECRET in the script.')
     const text = await res.text()
     if (text.length > 2_000_000) throw new Error('The sheet is too large.')
+    if (/^\s*error:/i.test(text)) throw new Error(`The script could not open the calendar: ${text.replace(/^\s*error:\s*/i, '').slice(0, 200)}`)
     if (/^\s*<(!doctype|html)/i.test(text)) throw new Error('Google sent a web page, not the data. Publish the tab as CSV, or check the script link and key.')
     const rooms = await repo.roomNames()
     const parsed = parseSheet(text, rooms, cfg, todayIso)

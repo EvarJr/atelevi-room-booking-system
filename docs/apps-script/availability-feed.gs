@@ -10,6 +10,9 @@
  */
 var CONFIG = {
   SECRET: 'CHANGE-THIS-TO-A-LONG-RANDOM-TEXT',
+  // The booking calendar to read, when this script lives in a different spreadsheet than the calendar.
+  // It is the long text between /d/ and /edit in the calendar's address. Leave empty if the script is inside the calendar itself.
+  SOURCE_SHEET_ID: '',
   // Tabs to read. Leave empty to read every tab whose name contains a year (like "2026" or "Jan-Apr 2027").
   TABS: [],
   // false: the last coloured row of a stay is its last NIGHT (guest leaves the next morning).
@@ -111,7 +114,9 @@ function settingsFrom_(p) {
 
 function build_(cfg) {
   var out = { stays: [], blocks: [], tabs: [] };
-  SpreadsheetApp.getActiveSpreadsheet().getSheets().forEach(function (sh) {
+  var ss = CONFIG.SOURCE_SHEET_ID ? SpreadsheetApp.openById(CONFIG.SOURCE_SHEET_ID) : SpreadsheetApp.getActiveSpreadsheet();
+  out.source = ss.getName();
+  ss.getSheets().forEach(function (sh) {
     var name = sh.getName(); var year = yearOfTab_(name);
     var wanted = cfg.TABS.length ? cfg.TABS.indexOf(name) >= 0 : year !== null;
     if (!wanted) return;
@@ -127,8 +132,9 @@ function doGet(e) {
   var cfg = settingsFrom_(p);
   var cache = CacheService.getScriptCache(), cacheKey = p.debug ? null : 'feed-v2-' + Utilities.base64EncodeWebSafe(Utilities.computeDigest(Utilities.DigestAlgorithm.MD5, JSON.stringify([cfg.CHECKOUT_ROW_INCLUDED, cfg.TEXT_WITHOUT_COLOR_COUNTS, cfg.TABS, cfg.BOOKED_COLORS])));
   var hit = cacheKey && cache.get(cacheKey); if (hit) return ContentService.createTextOutput(hit).setMimeType(ContentService.MimeType.CSV);
-  var res = build_(cfg);
-  if (p.debug) return ContentService.createTextOutput(JSON.stringify({ tabs: res.tabs, blocks: res.blocks, stays: res.stays.length }, null, 1)).setMimeType(ContentService.MimeType.TEXT);
+  var res;
+  try { res = build_(cfg); } catch (err) { return ContentService.createTextOutput('error: ' + (err && err.message ? err.message : err)); }
+  if (p.debug) return ContentService.createTextOutput(JSON.stringify({ source: res.source, tabs: res.tabs, blocks: res.blocks, stays: res.stays.length }, null, 1)).setMimeType(ContentService.MimeType.TEXT);
   // every room in the calendar is listed, even one with no bookings (blank dates), so the site can check it has a room for each
   var seen = {}; res.stays.forEach(function (s) { seen[s.room] = true; });
   var empty = []; res.blocks.forEach(function (b) { b.rooms.forEach(function (r) { if (!seen[r]) { seen[r] = true; empty.push([r, '', '']); } }); });

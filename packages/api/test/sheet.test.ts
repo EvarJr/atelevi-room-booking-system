@@ -73,6 +73,7 @@ describe('syncing', () => {
   it('keeps the last good dates when the sheet cannot be read', async () => {
     const repo = mk(); await repo.putSetting('sheet', { ...DEFAULT_SHEET, url: URL_OK }, null)
     await syncSheet(repo, reply('Room,Check-in,Check-out\nTwin Room,2026-12-10,2026-12-12'), 0, today)
+    expect((await syncSheet(repo, reply('error: No access'), 0, today))?.error).toMatch(/could not open the calendar: No access/)
     for (const bad of [reply('', 500), reply('<!doctype html><html>sign in</html>'), reply('nothing useful')]) {
       const s = await syncSheet(repo, bad, 0, today); expect(s?.ok).toBe(false); expect(s?.error).toBeTruthy()
       expect(await repo.closedNights('2026-12-01', '2027-01-01')).toHaveLength(1)

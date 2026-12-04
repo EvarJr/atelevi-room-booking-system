@@ -40,8 +40,10 @@ Needs migration `0007_sheet_sync.sql`, and the Worker's cron trigger (set in `wr
 
 The site can't read colours from a published link, so a small script inside your booking sheet turns the calendar into a plain list for the site. The script only reads; it never changes your sheet.
 
-1. Open the booking sheet. **Extensions → Apps Script**. Delete the sample code and paste the whole of `docs/apps-script/availability-feed.gs`.
-2. Near the top, replace `CHANGE-THIS-TO-A-LONG-RANDOM-TEXT` with a long random text of your own (this is the key; letters and numbers only, 30+ characters). Save. This is the only thing you ever change in the script.
+**If you do not own the calendar:** do not copy it (a copy goes stale). Make a new blank Google Sheet of your own, put the script there, and set `SOURCE_SHEET_ID` (below) to the calendar's id. The script then reads the original, live. You only need to be able to open the calendar.
+
+1. Open the booking sheet (or your own blank sheet). **Extensions → Apps Script**. Delete the sample code and paste the whole of `docs/apps-script/availability-feed.gs`.
+2. Near the top, replace `CHANGE-THIS-TO-A-LONG-RANDOM-TEXT` with a long random text of your own (this is the key; letters and numbers only, 30+ characters). Save. If the calendar is not yours, also paste the calendar's id between the quotes of `SOURCE_SHEET_ID` (the text between `/d/` and `/edit` in its address). These two are the only things you ever change in the script.
 3. **Deploy → New deployment → type: Web app**. *Execute as:* **Me**. *Who has access:* **Anyone**. Deploy, approve the permissions, and copy the **Web app URL** (it ends in `/exec`).
 4. Add the key to the end of it: `…/exec?key=YOUR-KEY`.
 5. Check it first in a browser tab with `&debug=1` added at the end: it lists every block, date range and room name the script found, and how many stays. Fix anything odd before connecting.
