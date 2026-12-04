@@ -1,0 +1,120 @@
+/**
+ * Atelevi availability feed.
+ * Reads the staff booking calendar (dates down the side, rooms across the top, coloured cells = booked)
+ * and serves it to the booking site as a plain list: Room, Check-in, Check-out.
+ * The site never writes to your sheet, and this script never changes it.
+ *
+ * SET UP: see docs/SUPER-ADMIN.md ("Connect your booking calendar"). Change SECRET below first.
+ */
+var CONFIG = {
+  SECRET: 'CHANGE-THIS-TO-A-LONG-RANDOM-TEXT',
+  // Tabs to read. Leave empty to read every tab whose name contains a year (like "2026" or "Jan-Apr 2027").
+  TABS: [],
+  // false: the last coloured row of a stay is its last NIGHT (guest leaves the next morning).
+  // true: the last coloured row is the day the guest LEAVES.
+  CHECKOUT_ROW_INCLUDED: false,
+  // A cell counts as booked when it has any colour except these.
+  FREE_COLORS: ['', '#ffffff', '#fff', 'white'],
+  // true: a cell with writing but no colour also counts as booked.
+  TEXT_WITHOUT_COLOR_COUNTS: false
+};
+
+var MONTHS = ['JAN', 'FEB', 'MAR', 'APR', 'MAY', 'JUN', 'JUL', 'AUG', 'SEP', 'OCT', 'NOV', 'DEC'];
+var DATE_LABEL = /^\s*(JAN|FEB|MAR|APR|MAY|JUN|JUL|AUG|SEP|OCT|NOV|DEC)[A-Z]*\.?\s*(\d{1,2})\s*$/i;
+
+function pad2_(n) { return (n < 10 ? '0' : '') + n; }
+function iso_(y, m, d) { return y + '-' + pad2_(m) + '-' + pad2_(d); }
+function addDays_(isoDate, n) {
+  var p = isoDate.split('-'); var t = new Date(Date.UTC(+p[0], +p[1] - 1, +p[2] + n));
+  return iso_(t.getUTCFullYear(), t.getUTCMonth() + 1, t.getUTCDate());
+}
+function text_(v) { return v === null || v === undefined ? '' : String(v).replace(/\s+/g, ' ').trim(); }
+
+/**
+ * grid: { name, values: [[...]], backgrounds: [[...]], merges: [{row, col, rows, cols}] }   (0-based)
+ * Returns { stays: [{room, checkIn, checkOut}], blocks: [{dateCol, firstDate, lastDate, rooms: [...]}] }
+ */
+function extractStays(grid, baseYear, cfg) {
+  var values = grid.values, bgs = grid.backgrounds, merges = grid.merges || [];
+  var free = {}; cfg.FREE_COLORS.forEach(function (c) { free[String(c).toLowerCase()] = true; });
+  var mergeAt = function (r, c) {
+    for (var i = 0; i < merges.length; i++) { var m = merges[i]; if (r >= m.row && r < m.row + m.rows && c >= m.col && c < m.col + m.cols) return m; }
+    return null;
+  };
+  var valueAt = function (r, c) { var m = mergeAt(r, c); return text_(m ? values[m.row][m.col] : (values[r] || [])[c]); };
+  var colorAt = function (r, c) { var m = mergeAt(r, c); return String((m ? bgs[m.row][m.col] : (bgs[r] || [])[c]) || '').toLowerCase(); };
+
+  // 1. date columns: a column that lists many day labels such as "DEC. 1"
+  var byCol = {};
+  for (var r = 0; r < values.length; r++) for (var c = 0; c < values[r].length; c++) {
+    var mm = DATE_LABEL.exec(text_(values[r][c])); if (mm) (byCol[c] = byCol[c] || []).push({ row: r, month: MONTHS.indexOf(mm[1].toUpperCase()) + 1, day: +mm[2] });
+  }
+  var stays = [], blocks = [];
+  Object.keys(byCol).forEach(function (key) {
+    var dc = +key, cells = byCol[key]; if (cells.length < 10) return;
+    // dates with the year worked out (a month that goes back, like Dec then Jan, is the next year)
+    var year = baseYear, prev = 0;
+    cells.forEach(function (x) { if (prev && x.month < prev - 6) year++; prev = x.month; x.iso = iso_(year, x.month, x.day); });
+    // 2. header row: the nearest row above the first date with a name right of the date column
+    var hr = -1; for (var up = cells[0].row - 1; up >= Math.max(0, cells[0].row - 8); up--) { if (valueAt(up, dc + 1)) { hr = up; break; } }
+    if (hr < 0) return;
+    var cols = []; for (var j = dc + 1; j < values[hr].length && valueAt(hr, j); j++) cols.push(j);
+    // 3. floor label above the header, so "ROOM 5" on two floors stays two rooms
+    var fr = -1; for (var f = hr - 1; f >= Math.max(0, hr - 3); f--) { if (cols.some(function (j) { return valueAt(f, j); })) { fr = f; break; } }
+    var rooms = cols.map(function (j) { var h = valueAt(hr, j), fl = fr >= 0 ? valueAt(fr, j) : ''; return { col: j, name: fl ? h + ' (' + fl + ')' : h }; });
+    blocks.push({ dateCol: dc, firstDate: cells[0].iso, lastDate: cells[cells.length - 1].iso, rooms: rooms.map(function (x) { return x.name; }) });
+    // 4. booked cells -> runs of nights per room
+    rooms.forEach(function (room) {
+      var runStart = null, last = null;
+      var close = function () {
+        if (runStart === null) return;
+        var out = cfg.CHECKOUT_ROW_INCLUDED && last > runStart ? last : addDays_(last, 1);
+        stays.push({ room: room.name, checkIn: runStart, checkOut: out }); runStart = null; last = null;
+      };
+      cells.forEach(function (x) {
+        var booked = !free[colorAt(x.row, room.col)] || (cfg.TEXT_WITHOUT_COLOR_COUNTS && valueAt(x.row, room.col) !== '');
+        if (booked && runStart !== null && addDays_(last, 1) === x.iso) last = x.iso;
+        else { close(); if (booked) { runStart = x.iso; last = x.iso; } }
+      });
+      close();
+    });
+  });
+  return { stays: stays, blocks: blocks };
+}
+
+function yearOfTab_(name) { var m = String(name).match(/(20\d\d)(?!.*20\d\d)/); return m ? +m[1] : null; }
+function csvCell_(v) { v = String(v); return /[",\n]/.test(v) ? '"' + v.replace(/"/g, '""') + '"' : v; }
+
+function readGrid_(sheet) {
+  var range = sheet.getDataRange();
+  return {
+    name: sheet.getName(), values: range.getDisplayValues(), backgrounds: range.getBackgrounds(),
+    merges: range.getMergedRanges().map(function (m) { return { row: m.getRow() - 1, col: m.getColumn() - 1, rows: m.getNumRows(), cols: m.getNumColumns() }; })
+  };
+}
+
+function build_() {
+  var out = { stays: [], blocks: [], tabs: [] };
+  SpreadsheetApp.getActiveSpreadsheet().getSheets().forEach(function (sh) {
+    var name = sh.getName(); var year = yearOfTab_(name);
+    var wanted = CONFIG.TABS.length ? CONFIG.TABS.indexOf(name) >= 0 : year !== null;
+    if (!wanted) return;
+    var r = extractStays(readGrid_(sh), year || new Date().getFullYear(), CONFIG);
+    out.tabs.push(name); out.stays = out.stays.concat(r.stays); out.blocks = out.blocks.concat(r.blocks.map(function (b) { b.tab = name; return b; }));
+  });
+  return out;
+}
+
+function doGet(e) {
+  var p = (e && e.parameter) || {};
+  if (!CONFIG.SECRET || CONFIG.SECRET.indexOf('CHANGE-THIS') === 0 || p.key !== CONFIG.SECRET) return ContentService.createTextOutput('forbidden');
+  var cache = CacheService.getScriptCache(), cacheKey = p.debug ? null : 'feed-v1';
+  var hit = cacheKey && cache.get(cacheKey); if (hit) return ContentService.createTextOutput(hit).setMimeType(ContentService.MimeType.CSV);
+  var res = build_();
+  if (p.debug) return ContentService.createTextOutput(JSON.stringify({ tabs: res.tabs, blocks: res.blocks, stays: res.stays.length }, null, 1)).setMimeType(ContentService.MimeType.TEXT);
+  var lines = ['Room,Check-in,Check-out'].concat(res.stays.map(function (s) { return [s.room, s.checkIn, s.checkOut].map(csvCell_).join(','); }));
+  var body = lines.join('\n'); try { cache.put(cacheKey, body, 45); } catch (err) {}
+  return ContentService.createTextOutput(body).setMimeType(ContentService.MimeType.CSV);
+}
+
+if (typeof module !== 'undefined') module.exports = { extractStays: extractStays, CONFIG: CONFIG };

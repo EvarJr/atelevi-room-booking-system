@@ -89,7 +89,8 @@ export function parseSheet(csv: string, rooms: { id: string; name: string }[], c
 }
 
 export const DEFAULT_SHEET: SheetConfig = { url: '', dateOrder: 'mdy', names: {} }
-const GOOGLE = /^https:\/\/docs\.google\.com\/(spreadsheets\/d\/e\/|spreadsheets\/d\/[A-Za-z0-9_-]+\/(pub|export|gviz))/
+// a published sheet tab, or the Apps Script web app that reads the staff calendar (docs/apps-script/availability-feed.gs)
+const GOOGLE = /^https:\/\/(docs\.google\.com\/(spreadsheets\/d\/e\/|spreadsheets\/d\/[A-Za-z0-9_-]+\/(pub|export|gviz))|script\.google\.com\/macros\/s\/[A-Za-z0-9_-]+\/exec(\?[A-Za-z0-9_=&%.-]*)?$)/
 
 export const sheetUrlOk = (u: string) => u.length <= 600 && GOOGLE.test(u)
 
@@ -99,12 +100,13 @@ export async function syncSheet(repo: Repository, fetcher: typeof fetch, nowMs: 
   if (!cfg.url) return null
   const status: SheetStatus = { at: nowMs, ok: false, rows: 0, applied: 0, unmatched: [], bad: [], error: null }
   try {
-    if (!sheetUrlOk(cfg.url)) throw new Error('The sheet link must be a Google Sheets "Publish to web" link.')
+    if (!sheetUrlOk(cfg.url)) throw new Error('The link must be a Google Sheets "Publish to web" link or your Apps Script web app link.')
     const res = await fetcher(cfg.url, { redirect: 'follow', headers: { accept: 'text/csv' }, signal: AbortSignal.timeout(8000) })
-    if (!res.ok) throw new Error(`Google answered ${res.status}. Check that the sheet is published to the web.`)
+    if (!res.ok) throw new Error(`Google answered ${res.status}. Check that the sheet is published or the script is deployed for Anyone.`)
+    if (/^\s*forbidden\s*$/i.test(await res.clone().text())) throw new Error('The script refused the key. Check the key in the link matches the SECRET in the script.')
     const text = await res.text()
     if (text.length > 2_000_000) throw new Error('The sheet is too large.')
-    if (/^\s*<(!doctype|html)/i.test(text)) throw new Error('Google sent a web page, not the data. Publish the tab as CSV.')
+    if (/^\s*<(!doctype|html)/i.test(text)) throw new Error('Google sent a web page, not the data. Publish the tab as CSV, or check the script link and key.')
     const rooms = await repo.roomNames()
     const parsed = parseSheet(text, rooms, cfg, todayIso)
     status.rows = parsed.rows; status.unmatched = parsed.unmatched; status.bad = parsed.bad.slice(0, 20)

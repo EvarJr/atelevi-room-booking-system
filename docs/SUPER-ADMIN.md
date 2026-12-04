@@ -35,3 +35,21 @@ Rooms → **Availability spreadsheet**. Your booking sheet decides which nights 
 The site re-reads the sheet every minute and replaces all sheet-based closed nights in one step, so guests never see a half-updated calendar. If Google can't be reached or the sheet is broken, the last good dates stay in use and the card shows the problem. Rows for a room the site doesn't know, or with a date it can't read, are skipped and listed on the card. Rooms are matched by name, id, or the name you set for that room. Overlapping rows for one room are merged. Past stays are ignored. Nights closed by a **Booked** inquiry stay closed too. The sheet is read-only for the site: the site never writes to it.
 
 Needs migration `0007_sheet_sync.sql`, and the Worker's cron trigger (set in `wrangler.toml`, deployed with the build).
+
+## Connect your booking calendar (dates down the side, rooms across, coloured cells)
+
+The site can't read colours from a published link, so a small script inside your booking sheet turns the calendar into a plain list for the site. The script only reads; it never changes your sheet.
+
+1. Open the booking sheet. **Extensions → Apps Script**. Delete the sample code and paste the whole of `docs/apps-script/availability-feed.gs`.
+2. Near the top, replace `CHANGE-THIS-TO-A-LONG-RANDOM-TEXT` with a long random text of your own (this is the key; letters and numbers only, 30+ characters). Save.
+3. **Deploy → New deployment → type: Web app**. *Execute as:* **Me**. *Who has access:* **Anyone**. Deploy, approve the permissions, and copy the **Web app URL** (it ends in `/exec`).
+4. Add the key to the end of it: `…/exec?key=YOUR-KEY`.
+5. Check it first in a browser tab with `&debug=1` added at the end: it lists every block, date range and room name the script found, and how many stays. Fix anything odd before connecting.
+6. Paste the full link (with `?key=…`) in Rooms → Availability spreadsheet, and press **Save and check now**.
+
+How it reads the calendar:
+- A column of labels like `DEC. 1 … DEC. 31` is a month block. Tabs are read when their name has a year (`2026`, `Jan-Apr 2027`); set `TABS` to choose tabs by name.
+- The row above the first date holds the room names. The floor label above that (`2ND FLOOR`) is added, so two rooms called ROOM 5 on different floors stay separate. Room names on the site must be written like `ROOM 5 (4TH FLOOR)` (set in the "How each room is written in the sheet" boxes).
+- Any coloured cell (merged or not) is booked. Writing without colour is ignored (`TEXT_WITHOUT_COLOR_COUNTS` changes that).
+- The last coloured row is the last night; the guest leaves the next morning. If your sheet colours the leaving day too, set `CHECKOUT_ROW_INCLUDED` to `true`.
+- After you change the script, deploy a **new version** (Deploy → Manage deployments → edit → New version) so the link keeps working.

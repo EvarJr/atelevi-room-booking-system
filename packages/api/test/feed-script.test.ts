@@ -1,0 +1,61 @@
+import { createRequire } from 'node:module'
+import { describe, expect, it } from 'vitest'
+import { parseSheet } from '../src/sheet'
+
+const { extractStays, CONFIG } = createRequire(import.meta.url)('../../../docs/apps-script/availability-feed.gs') as { extractStays: (g: any, y: number, c: any) => { stays: { room: string; checkIn: string; checkOut: string }[]; blocks: any[] }; CONFIG: any }
+
+// A small copy of the real calendar: floor labels on top, header row, then DEC. 1 ... DEC. 31 down the side.
+// Orange cells are bookings. "ROOM 5" exists on two floors. Guest names sit in the first row of each orange block (merged).
+const O = '#ff9900', W = '#ffffff', C = '#00ffff'
+function calendar() {
+  const rows = 40, cols = 8
+  const values: string[][] = Array.from({ length: rows }, () => Array(cols).fill(''))
+  const bgs: string[][] = Array.from({ length: rows }, () => Array(cols).fill(W))
+  const merges: any[] = []
+  values[1][2] = '2ND FLOOR'; values[1][4] = '4TH FLOOR'; merges.push({ row: 1, col: 2, rows: 1, cols: 2 }, { row: 1, col: 4, rows: 1, cols: 2 })
+  const head = ['DATE', 'ROOM 1', 'room 5', 'ROOM 6', 'ROOM 5']; head.forEach((h, i) => { values[2][1 + i] = h; bgs[2][1 + i] = C })
+  for (let d = 1; d <= 31; d++) values[2 + d][1] = `DEC. ${d}`
+  const book = (col: number, from: number, to: number, who: string) => { // rows are dates
+    values[2 + from][col] = who
+    for (let d = from; d <= to; d++) bgs[2 + d][col] = O
+    if (to > from) merges.push({ row: 2 + from, col, rows: to - from + 1, cols: 1 })
+  }
+  book(2, 7, 9, 'Jomar 2pax')      // ROOM 1, Dec 7-9 nights
+  book(2, 20, 21, 'Rhiz')           // ROOM 1, Dec 20-21
+  book(2, 22, 24, 'Belinda')        // ROOM 1, Dec 22-24 touches the one before
+  book(3, 5, 5, 'single night')     // room 5 (2nd floor)
+  book(5, 28, 31, 'Hazel')          // ROOM 5 (4th floor), to the end of the month
+  values[2 + 12][4] = 'Need change hotel'  // ROOM 6: writing but no colour
+  return { name: '2026', values, backgrounds: bgs, merges }
+}
+
+describe('the booking-calendar script', () => {
+  const r = extractStays(calendar(), 2026, CONFIG)
+  const of = (room: string) => r.stays.filter((s) => s.room === room).map((s) => [s.checkIn, s.checkOut])
+  it('finds the block, its rooms and their floors', () => {
+    expect(r.blocks).toHaveLength(1); expect(r.blocks[0].firstDate).toBe('2026-12-01'); expect(r.blocks[0].lastDate).toBe('2026-12-31')
+    expect(r.blocks[0].rooms).toEqual(['ROOM 1 (2ND FLOOR)', 'room 5 (2ND FLOOR)', 'ROOM 6 (4TH FLOOR)', 'ROOM 5 (4TH FLOOR)'])
+  })
+  it('turns coloured rows into stays; the last coloured row is the last night', () => {
+    expect(of('ROOM 1 (2ND FLOOR)')).toEqual([['2026-12-07', '2026-12-10'], ['2026-12-20', '2026-12-25']]) // 20-21 and 22-24 join: same room, back to back
+    expect(of('room 5 (2ND FLOOR)')).toEqual([['2026-12-05', '2026-12-06']])
+  })
+  it('keeps two rooms called ROOM 5 apart, and runs to the end of the month', () => {
+    expect(of('ROOM 5 (4TH FLOOR)')).toEqual([['2026-12-28', '2027-01-01']])
+  })
+  it('ignores writing without colour unless asked', () => {
+    expect(of('ROOM 6 (4TH FLOOR)')).toEqual([])
+    const t = extractStays(calendar(), 2026, { ...CONFIG, TEXT_WITHOUT_COLOR_COUNTS: true }).stays.filter((s) => s.room === 'ROOM 6 (4TH FLOOR)')
+    expect(t).toEqual([{ room: 'ROOM 6 (4TH FLOOR)', checkIn: '2026-12-12', checkOut: '2026-12-13' }])
+  })
+  it('can treat the last coloured row as the leaving day', () => {
+    const o = extractStays(calendar(), 2026, { ...CONFIG, CHECKOUT_ROW_INCLUDED: true }).stays.filter((s) => s.room === 'ROOM 1 (2ND FLOOR)')
+    expect(o[0]).toEqual({ room: 'ROOM 1 (2ND FLOOR)', checkIn: '2026-12-07', checkOut: '2026-12-09' })
+  })
+  it('hands the site a list it can read, matched by the room names above', () => {
+    const csv = ['Room,Check-in,Check-out', ...r.stays.map((s) => `"${s.room}",${s.checkIn},${s.checkOut}`)].join('\n')
+    const rooms = [{ id: 'r1', name: 'ROOM 1 (2ND FLOOR)' }, { id: 'r5a', name: 'room 5 (2ND FLOOR)' }, { id: 'r5b', name: 'ROOM 5 (4TH FLOOR)' }]
+    const p = parseSheet(csv, rooms, { dateOrder: 'mdy', names: {} }, '2026-12-01')
+    expect(p.unmatched).toEqual([]); expect(p.blocks.map((b) => b.roomId).sort()).toEqual(['r1', 'r1', 'r5a', 'r5b'])
+  })
+})

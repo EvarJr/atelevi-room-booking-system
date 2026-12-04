@@ -60,6 +60,12 @@ describe('syncing', () => {
       expect(await repo.closedNights('2026-12-01', '2027-01-01')).toHaveLength(1)
     }
   })
+  it('accepts the Apps Script web app link too', async () => {
+    const { sheetUrlOk } = await import('../src/sheet')
+    expect(sheetUrlOk('https://script.google.com/macros/s/AKfycbx_abc-123/exec?key=abc123')).toBe(true)
+    expect(sheetUrlOk('https://script.google.com/macros/s/AKfycbx/evil')).toBe(false)
+    expect(sheetUrlOk('https://script.google.com.evil.com/macros/s/A/exec')).toBe(false)
+  })
   it('only ever fetches a Google Sheets link, and does nothing when none is set', async () => {
     const repo = mk(); let called = 0; const spy = (async () => { called++; return new Response('') }) as unknown as typeof fetch
     expect(await syncSheet(repo, spy, 0, today)).toBeNull()

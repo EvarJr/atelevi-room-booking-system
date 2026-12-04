@@ -32,11 +32,11 @@ export function SheetCard() {
     <Card title="Availability spreadsheet" sub="Keep your booking sheet as it is. Every date listed for a room closes that room for guests, and the site checks the sheet every minute.">
       <div className="sheet-card">
         <ol className="sheet-steps">
-          <li>In your sheet, make a tab with the columns <b>Room</b>, <b>Check-in</b> and <b>Check-out</b>, one row per stay. Leave guest names out of this tab.</li>
-          <li>Choose <b>File → Share → Publish to web</b>, pick that tab, choose <b>CSV</b>, then copy the link.</li>
-          <li>Paste the link below and press <b>Save and check now</b>.</li>
+          <li><b>Your calendar sheet</b> (dates down the side, rooms across, coloured cells for bookings): add the availability script to that sheet, deploy it as a web app, and paste the web app link with its key below.</li>
+          <li><b>A simple list</b> (columns Room, Check-in, Check-out): publish that tab as CSV with <b>File → Share → Publish to web</b> and paste the link below.</li>
+          <li>Press <b>Save and check now</b>. Steps are in docs/SUPER-ADMIN.md.</li>
         </ol>
-        <Field label="Published link"><input value={cfg.url} onChange={(e) => setCfg({ ...cfg, url: e.target.value })} placeholder="https://docs.google.com/spreadsheets/d/e/…/pub?output=csv" inputMode="url" /></Field>
+        <Field label="Link (web app or published CSV)"><input value={cfg.url} onChange={(e) => setCfg({ ...cfg, url: e.target.value })} placeholder="https://script.google.com/macros/s/…/exec?key=…" inputMode="url" /></Field>
         <Field label="Dates like 12/5/2026 mean"><select value={cfg.dateOrder} onChange={(e) => setCfg({ ...cfg, dateOrder: e.target.value as 'mdy' | 'dmy' })}><option value="mdy">December 5 (month first)</option><option value="dmy">May 12 (day first)</option></select></Field>
         <div className="sheet-names">
           <strong>How each room is written in the sheet</strong>

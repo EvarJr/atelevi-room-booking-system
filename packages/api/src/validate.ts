@@ -168,7 +168,7 @@ export function newRoomBody(b: unknown) {
 export function sheetBody(b: unknown) {
   const o = obj(b, 'body'); only(o, ['url', 'dateOrder', 'names'])
   const url = text(o.url, 'url', 600, true) ?? ''
-  if (url && !sheetUrlOk(url)) throw new BadRequest('url', 'Use the link from File > Share > Publish to web (it starts with https://docs.google.com/).')
+  if (url && !sheetUrlOk(url)) throw new BadRequest('url', 'Use the Publish to web link (https://docs.google.com/...) or your Apps Script web app link (https://script.google.com/...).')
   if (o.dateOrder !== 'mdy' && o.dateOrder !== 'dmy') throw new BadRequest('dateOrder', 'expected mdy or dmy')
   const n = obj(o.names, 'names'); const names: Record<string, string> = {}
   for (const [k, v] of Object.entries(n)) { if (!/^[a-z0-9-]{2,40}$/.test(k)) throw new BadRequest('names', 'unknown room'); const t = text(v, `names.${k}`, 80, true); if (t) names[k] = t }
