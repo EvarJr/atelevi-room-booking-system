@@ -171,7 +171,7 @@ export function sheetBody(b: unknown) {
   if (url && !sheetUrlOk(url)) throw new BadRequest('url', 'Use the Publish to web link (https://docs.google.com/...) or your Apps Script web app link (https://script.google.com/...).')
   if (o.dateOrder !== 'mdy' && o.dateOrder !== 'dmy') throw new BadRequest('dateOrder', 'expected mdy or dmy')
   const n = obj(o.names, 'names'); const names: Record<string, string> = {}
-  for (const [k, v] of Object.entries(n)) { if (!/^[a-z0-9-]{2,40}$/.test(k)) throw new BadRequest('names', 'unknown room'); const t = text(v, `names.${k}`, 80, true); if (t) names[k] = t }
+  for (const [k, v] of Object.entries(n)) { if (!/^[a-z0-9-]{2,40}$/.test(k)) throw new BadRequest('names', 'unknown room'); const t = text(v, `names.${k}`, 300, true); if (t) names[k] = t }
   if (o.checkout !== 'night' && o.checkout !== 'leave') throw new BadRequest('checkout', 'expected night or leave')
   const colors = (text(o.colors, 'colors', 300, true) ?? '').split(',').map((c) => c.trim().replace('#', '')).filter(Boolean)
   if (colors.some((c) => !/^[0-9a-fA-F]{6}$/.test(c))) throw new BadRequest('colors', 'Colours are written like ff9900, separated by commas.')

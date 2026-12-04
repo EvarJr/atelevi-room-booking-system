@@ -57,6 +57,10 @@ How it reads the calendar (all of this is chosen on the site, in the card, with 
 - **Writing in a cell with no colour also means booked:** off by default.
 - After you change the script itself, deploy a **new version** (Deploy → Manage deployments → edit → New version) so the link keeps working.
 
+## Room names that change from month to month
+
+Staff often write the same room a little differently each month (`ROOM 1`, `ROOM 1 (2nd floor)`, `B1(2-3pax) (2ND FLOOR(building 2))`). The site treats these as one room: a building note never matters, and a missing floor note is fine when only one room has that name. Two rooms that share a name (ROOM 5 on the 2nd and 4th floors) are kept apart, and a bare `room 5` is then flagged so you can say which one it is: type it in that room's box under "How each room is written in the sheet" (several spellings can be separated by a semicolon). Months that are already over are ignored and never ask for rooms. A day label that does not exist (like `SEP. 31`) is skipped.
+
 ## Room check
 
 After every check, the card lists each room the sheet has, even rooms with no bookings, and shows which system room it matches:

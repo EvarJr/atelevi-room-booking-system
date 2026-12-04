@@ -15,6 +15,7 @@ function calendar() {
   values[1][2] = '2ND FLOOR'; values[1][4] = '4TH FLOOR'; merges.push({ row: 1, col: 2, rows: 1, cols: 2 }, { row: 1, col: 4, rows: 1, cols: 2 })
   const head = ['DATE', 'ROOM 1', 'room 5', 'ROOM 6', 'ROOM 5']; head.forEach((h, i) => { values[2][1 + i] = h; bgs[2][1 + i] = C })
   for (let d = 1; d <= 31; d++) values[2 + d][1] = `DEC. ${d}`
+  values[2 + 32][1] = 'DEC. 32' // not a day
   const book = (col: number, from: number, to: number, who: string) => { // rows are dates
     values[2 + from][col] = who
     for (let d = from; d <= to; d++) bgs[2 + d][col] = O
@@ -57,6 +58,15 @@ describe('the booking-calendar script', () => {
     expect(only.stays).toEqual([]) // nothing in the calendar is cyan below the header
     const orange = extractStays(calendar(), 2026, { ...CONFIG, BOOKED_COLORS: ['#ff9900'] })
     expect(orange.stays).toHaveLength(r.stays.length)
+  })
+  it('skips a label for a day the month does not have', () => {
+    const g = calendar(); for (let d = 1; d <= 31; d++) g.values[2 + d][1] = d <= 30 ? `SEP. ${d}` : 'SEP. 31'
+    const b = extractStays(g, 2026, CONFIG).blocks[0]; expect(b.lastDate).toBe('2026-09-30')
+  })
+  it('leaves out a month that is already over', () => {
+    const out = extractStays(calendar(), 2026, { ...CONFIG, TODAY: '2027-01-05' })
+    expect(out.stays).toEqual([]); expect(out.blocks[0].past).toBe(true); expect(out.blocks[0].rooms).toEqual([])
+    expect(extractStays(calendar(), 2026, { ...CONFIG, TODAY: '2026-12-05' }).stays.length).toBeGreaterThan(0)
   })
   it('hands the site a list it can read, matched by the room names above', () => {
     const csv = ['Room,Check-in,Check-out', ...r.stays.map((s) => `"${s.room}",${s.checkIn},${s.checkOut}`)].join('\n')

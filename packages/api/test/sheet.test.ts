@@ -44,8 +44,35 @@ describe('reading the sheet', () => {
 describe('rooms listed without dates', () => {
   it('counts as a room that exists, not a bad row', () => {
     const r = parseSheet('Room,Check-in,Check-out\nTwin Room,,\nPenthouse,,\nFamily Room,2026-12-10,2026-12-12', rooms, cfg, today)
-    expect(r.bad).toEqual([]); expect(r.seen).toEqual([{ name: 'Twin Room', roomId: 'twin' }, { name: 'Penthouse', roomId: null }, { name: 'Family Room', roomId: 'family' }])
+    expect(r.bad).toEqual([]); expect(r.seen).toEqual([{ name: 'Twin Room', roomId: 'twin', also: [] }, { name: 'Penthouse', roomId: null, also: [] }, { name: 'Family Room', roomId: 'family', also: [] }])
     expect(r.unmatched).toEqual(['Penthouse']); expect(r.blocks).toHaveLength(1)
+  })
+})
+
+describe('the same room written differently from month to month', () => {
+  const sys = [{ id: 'r1', name: 'ROOM 1 (2ND FLOOR)' }, { id: 'b1', name: 'B1(2-3pax) (2ND FLOOR)' }, { id: 'r5a', name: 'ROOM 5 (2ND FLOOR)' }, { id: 'r5b', name: 'ROOM 5 (4TH FLOOR)' }]
+  const csv = (labels: string[]) => ['Room,Check-in,Check-out', ...labels.map((l) => `"${l}",2026-12-10,2026-12-12`)].join('\n')
+  const run = (labels: string[], rooms = sys) => parseSheet(csv(labels), rooms, { dateOrder: 'mdy', names: {} }, today)
+  it('matches a name with another floor spelling, a building note, or no floor note', () => {
+    const r = run(['ROOM 1 (2nd floor)', 'ROOM 1', 'B1(2-3pax) (2ND FLOOR(building 2))', 'B1(2-3pax)'])
+    expect(r.unmatched).toEqual([]); expect(r.blocks.map((b) => b.roomId).sort()).toEqual(['b1', 'r1'])   // merged: the same room twice on one night is one block
+    expect(r.seen.map((x) => x.roomId)).toEqual(['r1', 'b1'])
+  })
+  it('keeps two rooms that share a name apart, and will not guess when the floor is missing', () => {
+    const r = run(['ROOM 5 (2ND FLOOR)', 'ROOM 5 (4TH FLOOR)', 'room 5'])
+    expect(r.seen).toEqual([{ name: 'ROOM 5 (2ND FLOOR)', roomId: 'r5a', also: [] }, { name: 'ROOM 5 (4TH FLOOR)', roomId: 'r5b', also: [] }, { name: 'room 5', roomId: null, also: [] }])
+  })
+  it('lists the variants of a room that has no system room yet as one room', () => {
+    const r = run(['B7 (Family 4-5) (3RD FLOOR)', 'B7 (Family 4-5)', 'B7 (Family 4-5) (3RD FLOOR(building 2))'], [])
+    expect(r.seen).toEqual([{ name: 'B7 (Family 4-5) (3RD FLOOR)', roomId: null, also: ['B7 (Family 4-5)'] }])
+  })
+  it('does not ask for rooms that only appear in finished stays', () => {
+    const r = parseSheet('Room,Check-in,Check-out\nROOM 9,2026-01-01,2026-01-03\nROOM 1 (2ND FLOOR),2026-12-10,2026-12-12', sys, { dateOrder: 'mdy', names: {} }, today)
+    expect(r.seen.map((x) => x.name)).toEqual(['ROOM 1 (2ND FLOOR)'])
+  })
+  it('accepts several names for one room', () => {
+    const r = parseSheet(csv(['Rm One', 'Room Uno']), sys, { dateOrder: 'mdy', names: { r1: 'Rm One; Room Uno' } }, today)
+    expect(r.unmatched).toEqual([])
   })
 })
 

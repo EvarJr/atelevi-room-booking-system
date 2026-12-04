@@ -13,14 +13,51 @@ export interface SheetConfig {
 export interface SheetStatus {
   at: number; ok: boolean; rows: number; applied: number; unmatched: string[]; bad: { line: number; reason: string }[]; error: string | null
   /** every room the sheet lists, and the system room it matched (null = no room in the system yet) */
-  sheetRooms: { name: string; roomId: string | null }[]
+  sheetRooms: { name: string; roomId: string | null; also?: string[] }[]
   /** system rooms the sheet never mentions, so their dates are never closed. Only set when the sheet lists all its rooms. */
   missingInSheet: { id: string; name: string }[]
   listsAllRooms: boolean
 }
-export interface ParsedSheet { blocks: { roomId: string; checkIn: string; checkOut: string }[]; rows: number; unmatched: string[]; bad: { line: number; reason: string }[]; seen: { name: string; roomId: string | null }[] }
+export interface ParsedSheet { blocks: { roomId: string; checkIn: string; checkOut: string }[]; rows: number; unmatched: string[]; bad: { line: number; reason: string }[]; seen: { name: string; roomId: string | null; also: string[] }[] }
 
 const key = (s: string) => s.toLowerCase().replace(/[^a-z0-9]+/g, ' ').trim()
+
+// The same room is written a little differently from month to month: "ROOM 1", "ROOM 1 (2nd floor)",
+// "B1(2-3pax) (2ND FLOOR(building 2))". Building notes never matter; a floor note only matters to tell apart rooms that share a name.
+const BUILDING = /\(\s*building\s*\d+\s*\)|\bbuilding\s*\d+\b/gi
+const FLOOR = /\([^()]*\b(?:floor|flr)\b[^()]*\)/gi
+const norm = (label: string) => key(label.replace(BUILDING, ' '))
+export const baseOf = (label: string) => key(label.replace(BUILDING, ' ').replace(FLOOR, ' '))
+const hasFloor = (label: string) => new RegExp(FLOOR.source, 'i').test(label.replace(BUILDING, ' '))
+
+/** Finds the system room for a sheet label: the exact name (or the id, or a name set for it), else the same name without its floor note when only one room has it. */
+export function makeMatcher(rooms: { id: string; name: string }[], names: Record<string, string>) {
+  const exact = new Map<string, string>(), base = new Map<string, Set<string>>()
+  const add = (label: string, id: string) => { exact.set(norm(label), id); const b = baseOf(label); if (!base.has(b)) base.set(b, new Set()); base.get(b)!.add(id) }
+  for (const r of rooms) { add(r.id, r.id); add(r.name, r.id); for (const a of (names[r.id] ?? '').split(';')) if (key(a)) add(a, r.id) }
+  return (label: string): string | null => {
+    const e = exact.get(norm(label)); if (e) return e
+    const ids = base.get(baseOf(label)); return ids && ids.size === 1 ? [...ids][0] : null
+  }
+}
+
+/** One entry per room: labels that match the same system room are listed together, and a label with no floor note joins the one floor-noted label it could be. */
+function groupLabels(labels: string[], match: (l: string) => string | null) {
+  type G = { name: string; roomId: string | null; also: string[] }
+  const out: G[] = [], byNorm = new Map<string, G>(), byRoom = new Map<string, G>()
+  for (const l of labels) {
+    const id = match(l), n = norm(l)
+    const existing = byNorm.get(n) ?? (id ? byRoom.get(id) : undefined)
+    if (existing) { if (existing.name !== l && !existing.also.includes(l)) existing.also.push(l); byNorm.set(n, existing); continue }
+    const g: G = { name: l, roomId: id, also: [] }; out.push(g); byNorm.set(n, g); if (id) byRoom.set(id, g)
+  }
+  for (const g of [...out]) {
+    if (g.roomId || hasFloor(g.name)) continue
+    const sibs = out.filter((o) => o !== g && !o.roomId && hasFloor(o.name) && baseOf(o.name) === baseOf(g.name))
+    if (sibs.length === 1) { sibs[0].also.push(g.name, ...g.also); out.splice(out.indexOf(g), 1) }
+  }
+  return out
+}
 
 /** Plain CSV reader: quoted cells, escaped quotes, commas and line breaks inside quotes. */
 export function csvRows(text: string): string[][] {
@@ -72,26 +109,23 @@ export function parseSheet(csv: string, rooms: { id: string; name: string }[], c
   const head = rows[hi].map(key)
   const col = (names: string[]) => head.findIndex((h) => names.includes(h))
   const cRoom = col(HEAD.room), cIn = col(HEAD.in), cOut = col(HEAD.out)
-  const lookup = new Map<string, string>()
-  for (const r of rooms) { lookup.set(key(r.id), r.id); lookup.set(key(r.name), r.id) }
-  for (const r of rooms) { const n = cfg.names[r.id]; if (n && key(n)) lookup.set(key(n), r.id) }
-
+  const match = makeMatcher(rooms, cfg.names)
   const out: ParsedSheet = { blocks: [], rows: 0, unmatched: [], bad: [], seen: [] }
-  const seen = new Map<string, { name: string; roomId: string | null }>()
+  const labels: string[] = [], seenKeys = new Set<string>()
+  const register = (name: string) => { const k = norm(name); if (!seenKeys.has(k)) { seenKeys.add(k); labels.push(name) } }
   const per: Record<string, [string, string][]> = {}
-  const unmatched = new Set<string>()
   for (let i = hi + 1; i < rows.length; i++) {
     const r = rows[i]; const name = (r[cRoom] ?? '').trim(), a = (r[cIn] ?? '').trim(), b = (r[cOut] ?? '').trim()
     if (!name && !a && !b) continue
-    const id = lookup.get(key(name))
-    if (name && !seen.has(key(name))) seen.set(key(name), { name, roomId: id ?? null })
-    if (name && !a && !b) continue // a room listed with no dates: it exists in the sheet, nothing is booked
+    if (name && !a && !b) { register(name); continue } // a room listed with no dates: it exists in the sheet, nothing is booked
     out.rows++
-    if (!id) { if (name) unmatched.add(name); else out.bad.push({ line: i + 1, reason: 'no room name' }); continue }
+    if (!name) { out.bad.push({ line: i + 1, reason: 'no room name' }); continue }
     const ci = parseDate(a, cfg.dateOrder), co = parseDate(b, cfg.dateOrder)
-    if (!ci || !co) { out.bad.push({ line: i + 1, reason: `cannot read the date "${!ci ? a : b}"` }); continue }
-    if (co <= ci) { out.bad.push({ line: i + 1, reason: 'check-out is not after check-in' }); continue }
-    if (co < today) continue // finished stays do not matter to guests
+    if (!ci || !co) { register(name); out.bad.push({ line: i + 1, reason: `cannot read the date "${!ci ? a : b}"` }); continue }
+    if (co <= ci) { register(name); out.bad.push({ line: i + 1, reason: 'check-out is not after check-in' }); continue }
+    if (co < today) continue // finished stays do not matter to guests, and their room names are not checked
+    register(name)
+    const id = match(name); if (!id) continue
     ;(per[id] ??= []).push([ci, co])
   }
   // one clean list per room: overlapping or touching stays become a single block (the database allows no overlaps from the sheet)
@@ -101,8 +135,8 @@ export function parseSheet(csv: string, rooms: { id: string; name: string }[], c
     for (const [a, b] of list.slice(1)) { if (a <= e) { if (b > e) e = b } else { out.blocks.push({ roomId, checkIn: s, checkOut: e }); s = a; e = b } }
     out.blocks.push({ roomId, checkIn: s, checkOut: e })
   }
-  out.unmatched = [...seen.values()].filter((x) => !x.roomId).map((x) => x.name).sort()
-  out.seen = [...seen.values()]
+  out.seen = groupLabels(labels, match)
+  out.unmatched = out.seen.filter((x) => !x.roomId).map((x) => x.name).sort()
   return out
 }
 

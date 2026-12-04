@@ -35,6 +35,7 @@ function addDays_(isoDate, n) {
   var p = isoDate.split('-'); var t = new Date(Date.UTC(+p[0], +p[1] - 1, +p[2] + n));
   return iso_(t.getUTCFullYear(), t.getUTCMonth() + 1, t.getUTCDate());
 }
+function year0(iso) { return +iso.slice(0, 4); }
 function text_(v) { return v === null || v === undefined ? '' : String(v).replace(/\s+/g, ' ').trim(); }
 
 /**
@@ -56,7 +57,10 @@ function extractStays(grid, baseYear, cfg) {
   // 1. date columns: a column that lists many day labels such as "DEC. 1"
   var byCol = {};
   for (var r = 0; r < values.length; r++) for (var c = 0; c < values[r].length; c++) {
-    var mm = DATE_LABEL.exec(text_(values[r][c])); if (mm) (byCol[c] = byCol[c] || []).push({ row: r, month: MONTHS.indexOf(mm[1].toUpperCase()) + 1, day: +mm[2] });
+    var mm = DATE_LABEL.exec(text_(values[r][c])); if (!mm) continue;
+    var mo = MONTHS.indexOf(mm[1].toUpperCase()) + 1, dy = +mm[2];
+    if (dy < 1 || dy > 31) continue;
+    (byCol[c] = byCol[c] || []).push({ row: r, month: mo, day: dy });
   }
   var stays = [], blocks = [];
   Object.keys(byCol).forEach(function (key) {
@@ -64,6 +68,9 @@ function extractStays(grid, baseYear, cfg) {
     // dates with the year worked out (a month that goes back, like Dec then Jan, is the next year)
     var year = baseYear, prev = 0;
     cells.forEach(function (x) { if (prev && x.month < prev - 6) year++; prev = x.month; x.iso = iso_(year, x.month, x.day); });
+    // a label for a day the month does not have ("SEP. 31") is not a date: leave it out
+    cells = cells.filter(function (x) { var t = new Date(Date.UTC(year0(x.iso), +x.iso.slice(5, 7) - 1, x.day)); return pad2_(t.getUTCMonth() + 1) === x.iso.slice(5, 7) && t.getUTCDate() === x.day; });
+    if (cells.length < 10) return;
     // 2. header row: the nearest row above the first date with a name right of the date column
     var hr = -1; for (var up = cells[0].row - 1; up >= Math.max(0, cells[0].row - 8); up--) { if (valueAt(up, dc + 1)) { hr = up; break; } }
     if (hr < 0) return;
@@ -71,7 +78,9 @@ function extractStays(grid, baseYear, cfg) {
     // 3. floor label above the header, so "ROOM 5" on two floors stays two rooms
     var fr = -1; for (var f = hr - 1; f >= Math.max(0, hr - 3); f--) { if (cols.some(function (j) { return valueAt(f, j); })) { fr = f; break; } }
     var rooms = cols.map(function (j) { var h = valueAt(hr, j), fl = fr >= 0 ? valueAt(fr, j) : ''; return { col: j, name: fl ? h + ' (' + fl + ')' : h }; });
-    blocks.push({ dateCol: dc, firstDate: cells[0].iso, lastDate: cells[cells.length - 1].iso, rooms: rooms.map(function (x) { return x.name; }) });
+    var lastDate = cells[cells.length - 1].iso, past = !!cfg.TODAY && lastDate < cfg.TODAY;
+    blocks.push({ dateCol: dc, firstDate: cells[0].iso, lastDate: lastDate, past: past, rooms: past ? [] : rooms.map(function (x) { return x.name; }) });
+    if (past) return; // a month that is over closes nothing and needs no rooms
     // 4. booked cells -> runs of nights per room
     rooms.forEach(function (room) {
       var runStart = null, last = null;
@@ -105,6 +114,7 @@ function readGrid_(sheet) {
 /** The site sends its choices as link parameters: checkout=leave, text=1, tabs=2026,Jan-Apr 2027, colors=ff9900,ffff00 */
 function settingsFrom_(p) {
   var cfg = JSON.parse(JSON.stringify(CONFIG));
+  cfg.TODAY = Utilities.formatDate(new Date(), 'Asia/Manila', 'yyyy-MM-dd');
   if (p.checkout) cfg.CHECKOUT_ROW_INCLUDED = p.checkout === 'leave';
   if (p.text) cfg.TEXT_WITHOUT_COLOR_COUNTS = p.text === '1';
   if (p.tabs) cfg.TABS = String(p.tabs).split(',').map(function (t) { return t.trim(); }).filter(Boolean);

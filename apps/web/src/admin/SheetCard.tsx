@@ -12,6 +12,16 @@ import { Card, Field } from './kit'
 const EMPTY: SheetConfig = { url: '', dateOrder: 'mdy', names: {}, checkout: 'night', textCounts: false, tabs: '', colors: '' }
 const isScript = (u: string) => u.trim().startsWith('https://script.google.com/')
 
+const BUILDING = /\(\s*building\s*\d+\s*\)|\bbuilding\s*\d+\b/gi
+const FLOOR = /\([^()]*\b(?:floor|flr)\b[^()]*\)/gi
+const baseOf = (l: string) => l.replace(BUILDING, ' ').replace(FLOOR, ' ').toLowerCase().replace(/[^a-z0-9]+/g, ' ').trim()
+/** A friendly name for the site: no building note, and no floor note unless two rooms would then look the same. */
+const cleanName = (l: string, all: string[]) => {
+  const noBuilding = l.replace(BUILDING, ' ').replace(/\s+/g, ' ').trim()
+  const shared = all.filter((x) => baseOf(x) === baseOf(l)).length > 1
+  return (shared ? noBuilding : noBuilding.replace(FLOOR, ' ').replace(/\s+/g, ' ').trim()) || l
+}
+
 /** A guess from names like "B1(2-3pax)" or "B6 (8 pax)"; staff can change it. */
 const guessSleeps = (label: string) => {
   const range = /(\d+)\s*[-–]\s*(\d+)/.exec(label); if (range) return Math.min(20, Math.max(+range[1], +range[2]))
@@ -66,9 +76,9 @@ export function SheetCard() {
 
         <div className="sheet-names">
           <strong>How each room is written in the sheet</strong>
-          <p className="row-sub">Leave a box empty to use the room's name. The room id works too.</p>
+          <p className="row-sub">Leave a box empty to use the room's name. If the sheet writes a room in more than one way, list them separated by a semicolon.</p>
           {st.rooms.map((r) => (
-            <label key={r.id} className="sheet-name"><span>{r.name}</span><input value={cfg.names[r.id] ?? ''} placeholder={r.name} maxLength={80} onChange={(e) => setCfg({ ...cfg, names: { ...cfg.names, [r.id]: e.target.value } })} /></label>
+            <label key={r.id} className="sheet-name"><span>{r.name}</span><input value={cfg.names[r.id] ?? ''} placeholder={r.name} maxLength={300} onChange={(e) => setCfg({ ...cfg, names: { ...cfg.names, [r.id]: e.target.value } })} /></label>
           ))}
         </div>
         {error && <Notice tone="danger" title={error} />}
@@ -95,7 +105,7 @@ export function SheetCard() {
               {sheetRooms.map((x) => (
                 <li key={x.name} className={x.roomId ? 'ok' : 'miss'}>
                   <span>{x.roomId ? <Check size={14} /> : <TriangleAlert size={14} />} {x.name}</span>
-                  <small>{x.roomId ? `Room: ${nameOf(x.roomId)}` : 'No room in the system'}</small>
+                  <small>{x.roomId ? `Room: ${nameOf(x.roomId)}` : 'No room in the system'}{x.also && x.also.length > 0 ? ` · also written: ${x.also.join('; ')}` : ''}</small>
                 </li>
               ))}
             </ul>
@@ -115,7 +125,7 @@ export function SheetCard() {
 
 /** Make a room for every sheet room that has none. One price for all to start; each can be changed here or later in Pricing. */
 function CreateMissing({ labels, onClose, onDone }: { labels: string[]; onClose: () => void; onDone: () => void }) {
-  const [rows, setRows] = useState(() => labels.map((l) => ({ label: l, name: l, sleeps: guessSleeps(l), rate: 0 })))
+  const [rows, setRows] = useState(() => labels.map((l) => ({ label: l, name: cleanName(l, labels), sleeps: guessSleeps(l), rate: 0 })))
   const [all, setAll] = useState(0), [busy, setBusy] = useState(false), [done, setDone] = useState(0), [error, setError] = useState('')
   const set = (i: number, p: Partial<(typeof rows)[number]>) => setRows((rs) => rs.map((r, j) => (j === i ? { ...r, ...p } : r)))
   const ok = rows.every((r) => r.name.trim().length >= 2 && r.rate >= 1)
@@ -130,7 +140,7 @@ function CreateMissing({ labels, onClose, onDone }: { labels: string[]; onClose:
   return (
     <Modal title="Create the missing rooms" onClose={busy ? () => undefined : onClose} wide>
       <div className="form-grid">
-        <p className="row-sub">Each room starts hidden from guests. Fill in what it sleeps and its price per night (one price for any number of guests; refine it later in Pricing). The sheet name is kept, so its dates connect straight away.</p>
+        <p className="row-sub">Each room starts hidden from guests. Check the name and what it sleeps (guessed from the sheet's name, so fix any that are wrong), and set a price per night: one price for any number of guests, refined later in Pricing. Press Skip on any row that is not a real room. The sheet name is kept, so its dates connect straight away.</p>
         <Field label="Price per night for every room below (₱)"><input type="number" min={0} value={all || ''} onChange={(e) => { const v = Math.max(0, Math.round(Number(e.target.value) || 0)); setAll(v); setRows((rs) => rs.map((r) => ({ ...r, rate: v }))) }} placeholder="Fill all at once" /></Field>
         <div className="create-rooms">
           <div className="create-rooms-head"><span>Name on the site</span><span>Sleeps</span><span>Price (₱)</span></div>
@@ -138,7 +148,7 @@ function CreateMissing({ labels, onClose, onDone }: { labels: string[]; onClose:
             <div className="create-rooms-row" key={r.label}>
               <label><input aria-label={`Name for ${r.label}`} value={r.name} maxLength={80} onChange={(e) => set(i, { name: e.target.value })} /><small>Sheet: {r.label}</small></label>
               <input type="number" aria-label={`Sleeps in ${r.label}`} min={1} max={20} value={r.sleeps} onChange={(e) => set(i, { sleeps: Math.min(20, Math.max(1, Math.round(Number(e.target.value) || 1))) })} />
-              <input type="number" aria-label={`Price for ${r.label}`} min={1} value={r.rate || ''} onChange={(e) => set(i, { rate: Math.max(0, Math.round(Number(e.target.value) || 0)) })} />
+              <span className="create-price"><input type="number" aria-label={`Price for ${r.label}`} min={1} value={r.rate || ''} onChange={(e) => set(i, { rate: Math.max(0, Math.round(Number(e.target.value) || 0)) })} /><button type="button" className="sel-remove" aria-label={`Skip ${r.label}`} onClick={() => setRows((rs) => rs.filter((_, j) => j !== i))}>Skip</button></span>
             </div>
           ))}
         </div>

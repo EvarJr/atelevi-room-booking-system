@@ -234,7 +234,7 @@ describe('the availability sheet', () => {
     await call('PUT', '/api/admin/sheet', { url: script, dateOrder: 'mdy', names: {}, ...opts })
     sheetReply = 'Room,Check-in,Check-out\nTwin,2026-12-20,2026-12-23\nB1 (2ND FLOOR),,\nB2 (2ND FLOOR),2026-12-25,2026-12-26'
     const s = (await (await call('POST', '/api/admin/sheet/sync', {})).json() as any).status
-    expect(s.sheetRooms).toEqual([{ name: 'Twin', roomId: 'twin' }, { name: 'B1 (2ND FLOOR)', roomId: null }, { name: 'B2 (2ND FLOOR)', roomId: null }])
+    expect(s.sheetRooms).toEqual([{ name: 'Twin', roomId: 'twin', also: [] }, { name: 'B1 (2ND FLOOR)', roomId: null, also: [] }, { name: 'B2 (2ND FLOOR)', roomId: null, also: [] }])
     expect(s.unmatched).toEqual(['B1 (2ND FLOOR)', 'B2 (2ND FLOOR)']); expect(s.missingInSheet).toEqual([{ id: 'family', name: 'Family' }]); expect(s.listsAllRooms).toBe(true); expect(s.bad).toEqual([])
   })
   it('is for super admins only', async () => {
