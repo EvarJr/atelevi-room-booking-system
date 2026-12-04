@@ -48,6 +48,7 @@ export class PricingService {
       const adults = r.adults, extra = r.extra || 0
       if (!(adults >= 1) || adults > room.capacity) return fail('capacity', r.roomId)
       if (extra < 0 || extra > room.maxExtra) return fail('extra-limit', r.roomId)
+      if (room.maxKids != null && (r.kids || []).length > room.maxKids) return fail('kids-limit', r.roomId)
       for (let d = toDay(sel.checkIn); d < toDay(sel.checkOut); d++) {
         const date = fromDay(d)
         const season = this.seasonFor(date)

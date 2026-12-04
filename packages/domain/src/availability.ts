@@ -31,9 +31,10 @@ export class AvailabilityService {
   }
 
   // Can this group be placed in the rooms that are free for the whole stay? (adults beyond capacity are extra persons)
-  groupFits(adults: number, availableRoomIds: string[]): boolean {
+  groupFits(adults: number, availableRoomIds: string[], kids = 0): boolean {
     const cap = availableRoomIds.reduce((n, id) => { const r = this.rooms.find((x) => x.id === id)!; return n + r.capacity + r.maxExtra }, 0)
-    return availableRoomIds.length > 0 && cap >= adults
+    const kidCap = availableRoomIds.reduce((n, id) => n + (this.rooms.find((x) => x.id === id)!.maxKids ?? Infinity), 0)
+    return availableRoomIds.length > 0 && cap >= adults && kidCap >= kids
   }
 
   // Calendar: can the group check in on this night, and what is the latest check-out? Uses the combined capacity
@@ -68,4 +69,12 @@ export function overlaps(a: Overlappable, b: Overlappable): boolean {
   const mine = roomIds(a.rooms)
   const sharesRoom = roomIds(b.rooms).some((r) => mine.includes(r))
   return sharesRoom && a.checkIn < b.checkOut && b.checkIn < a.checkOut
+}
+
+/** Share kids between rooms in the order given (put the room with the most adults first), never above a room's kid limit.
+ *  Returns null when the rooms together cannot take them all. */
+export function splitKids(kids: number[], rooms: { id: string; maxKids?: number }[]): Record<string, number[]> | null {
+  const out: Record<string, number[]> = {}; let at = 0
+  for (const r of rooms) { const take = Math.min(kids.length - at, r.maxKids ?? Infinity); out[r.id] = kids.slice(at, at + take); at += take }
+  return at >= kids.length ? out : null
 }

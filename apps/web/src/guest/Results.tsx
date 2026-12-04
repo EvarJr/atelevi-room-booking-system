@@ -31,10 +31,11 @@ export function ResultsPage() {
     const room = st.published.rooms.find((r) => r.id === info.id)!
     const status = av.roomStatus(info.id, ci, co)
     const maxHere = room.capacity + room.maxExtra
-    const fitsAlone = s.adults <= maxHere
+    const kidsFit = s.kids.length <= (room.maxKids ?? Infinity)
+    const fitsAlone = s.adults <= maxHere && kidsFit
     const here = Math.min(s.adults, maxHere)
-    const solo = pr.quote({ checkIn: s.checkIn, checkOut: s.checkOut, rooms: [{ roomId: info.id, adults: Math.min(here, room.capacity), extra: Math.max(0, here - room.capacity), kids: s.kids }], promoCode: s.promo || undefined })
-    return { info, room, status, maxHere, fitsAlone, here, solo }
+    const solo = pr.quote({ checkIn: s.checkIn, checkOut: s.checkOut, rooms: [{ roomId: info.id, adults: Math.min(here, room.capacity), extra: Math.max(0, here - room.capacity), kids: kidsFit ? s.kids : [] }], promoCode: s.promo || undefined })
+    return { info, room, status, maxHere, fitsAlone, kidsFit, here, solo }
   })
   const anyFitsAlone = cards.some((c) => c.status.status === 'available' && c.fitsAlone)
   const shown = cards
@@ -85,7 +86,7 @@ export function ResultsPage() {
           {shown.length === 0 && (
             <div className="empty-state"><CircleHelp /><h3>No rooms match these filters</h3><p>Try switching off “Available only”, other dates, or message us on Messenger.</p><Button variant="secondary" onClick={() => { setOnlyFree(false); setLowFloor(false) }}>Show every room</Button></div>
           )}
-          {shown.map(({ info, room, status, maxHere, fitsAlone, here, solo }) => {
+          {shown.map(({ info, room, status, maxHere, fitsAlone, kidsFit, here, solo }) => {
             const isSel = s.selected.includes(info.id)
             const unavailable = status.status !== 'available'
             const minStay = !solo.ok && solo.reason === 'min-stay' ? Number(solo.detail) : 0
@@ -108,7 +109,7 @@ export function ResultsPage() {
                   {!unavailable && minStay > 0 && <Notice tone="warning" title={`Needs at least ${minStay} nights for these dates`} icon={<Clock3 />}>Choose a longer stay to book this room.</Notice>}
                   {!unavailable && !minStay && fitsAlone && s.adults > room.capacity && <Notice tone="info" title="Capacity exceeded: extra persons added" icon={<Users />}>{s.adults - room.capacity} extra person{s.adults - room.capacity > 1 ? 's' : ''} at +{peso(room.extraFee)} per person per night is already in the price.</Notice>}
                   {!unavailable && !minStay && fitsAlone && s.adults < Math.min(...Object.keys(room.rates).map(Number)) && <Notice tone="info" title={`Priced for ${Math.min(...Object.keys(room.rates).map(Number))} guests`} icon={<Users />}>This room has a minimum price for {Math.min(...Object.keys(room.rates).map(Number))} guests, so it costs the same for fewer.</Notice>}
-                  {!unavailable && !minStay && !fitsAlone && <Notice tone="info" title={`This room fits up to ${maxHere} adults`} icon={<Users />}>Combine it with another room for your whole group.</Notice>}
+                  {!unavailable && !minStay && !fitsAlone && <Notice tone="info" title={!kidsFit && s.adults <= maxHere ? `This room takes up to ${room.maxKids} kid${room.maxKids === 1 ? '' : 's'}` : `This room fits up to ${maxHere} adults`} icon={<Users />}>Combine it with another room for your whole group.</Notice>}
                   <div className="room-price">
                     <div>
                       {solo.ok ? <>

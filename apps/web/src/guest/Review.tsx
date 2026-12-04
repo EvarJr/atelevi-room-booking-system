@@ -34,7 +34,7 @@ export function ReviewPage() {
   const roomName = (id: string) => st.rooms.find((r) => r.id === id)?.name ?? id
 
   if (!check.ok) {
-    const why = check.reason === 'min-stay' ? 'Your dates are shorter than the minimum stay for these rooms.' : check.reason === 'guest-mismatch' ? 'The guests per room do not add up to your group yet.' : check.reason === 'room-unavailable' ? 'One of your rooms is no longer free for these dates.' : 'You have not picked any rooms yet.'
+    const why = check.reason === 'min-stay' ? 'Your dates are shorter than the minimum stay for these rooms.' : check.reason === 'kids-limit' ? 'One of your rooms takes fewer kids than you added. Choose another room too, or fewer kids per room.' : check.reason === 'guest-mismatch' ? 'The guests per room do not add up to your group yet.' : check.reason === 'room-unavailable' ? 'One of your rooms is no longer free for these dates.' : 'You have not picked any rooms yet.'
     return (
       <main className="review-page"><div className="container narrow">
         <div className="empty-state"><Clock3 /><h2>Almost there</h2><p>{why}</p><Button onClick={() => go('/results')}><ArrowLeft size={18} /> Back to rooms</Button></div>

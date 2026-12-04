@@ -89,3 +89,17 @@ describe('a room with a 6-guest minimum and 2 extra persons', () => {
     expect(total(s, sel('2026-11-17', '2026-11-18', [{ roomId: 'A', adults: 8, extra: 3 }]))).toBe('FAIL:extra-limit')
   })
 })
+
+describe('most kids per room', () => {
+  const s = base(); s.rooms[0] = { ...s.rooms[0], maxKids: 2 }
+  it('allows up to the limit', () => expect(total(s, sel('2026-11-17', '2026-11-18', [{ roomId: 'A', adults: 2, kids: [5, 7] }]))).toBe(1800))
+  it('refuses more kids than the room takes', () => expect(total(s, sel('2026-11-17', '2026-11-18', [{ roomId: 'A', adults: 2, kids: [5, 7, 9] }]))).toBe('FAIL:kids-limit'))
+  it('a room without a limit takes any number', () => expect(total(s, sel('2026-11-17', '2026-11-18', [{ roomId: 'C', adults: 2, kids: [5, 7, 9] }]))).toBe(2200))
+})
+describe('splitKids', () => {
+  it('moves on to the next room when one is full, and fails when all are full', async () => {
+    const { splitKids } = await import('../src/availability')
+    expect(splitKids([5, 6, 7], [{ id: 'A', maxKids: 2 }, { id: 'B' }])).toEqual({ A: [5, 6], B: [7] })
+    expect(splitKids([5, 6, 7], [{ id: 'A', maxKids: 1 }, { id: 'B', maxKids: 1 }])).toBeNull()
+  })
+})

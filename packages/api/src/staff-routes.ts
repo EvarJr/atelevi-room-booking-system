@@ -181,7 +181,7 @@ export function staffRoutes(deps: Deps, now: () => number) {
       if (Date.parse(b.checkOut) - Date.parse(b.checkIn) > 60 * 86_400_000) return err(400, 'dates', { message: 'That stay is longer than 60 nights.' })
       const { version, settings } = await repo.livePrices()
       const quote = new PricingService(settings).quote({ checkIn: b.checkIn, checkOut: b.checkOut, rooms: b.rooms, promoCode: cur.inquiry.promoCode ?? undefined })
-      if (!quote.ok) return err(422, 'no-quote', { reason: quote.reason, detail: quote.detail ?? null, message: 'That selection cannot be priced. Check the guests per room and the minimum stay.' })
+      if (!quote.ok) return err(422, 'no-quote', { reason: quote.reason, detail: quote.detail ?? null, message: quote.reason === 'kids-limit' ? 'A room has more kids than it takes. Move a kid to another room or add a room.' : 'That selection cannot be priced. Check the guests per room and the minimum stay.' })
       const booked: BookedMap = {}
       for (const c of await repo.closedNights(b.checkIn, b.checkOut)) (booked[c.roomId] ??= []).push([toDay(c.checkIn), toDay(c.checkOut)])
       const avail = new AvailabilityService(settings.rooms, booked)

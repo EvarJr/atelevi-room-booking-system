@@ -30,7 +30,7 @@ export function RoomDetail({ roomId, selected = false, onSelect, onBook, onClose
           <p>{info.description}</p>
           <div className="room-meta detail-meta">
             <span><BedDouble size={16} /> {info.bed}</span><span><Ruler size={16} /> {info.size}</span>
-            <span><Users size={16} /> Sleeps {price.capacity}{price.maxExtra ? `, up to ${price.maxExtra} extra` : ''}</span>
+            <span><Users size={16} /> Sleeps {price.capacity}{price.maxExtra ? `, up to ${price.maxExtra} extra` : ''}{price.maxKids != null ? `, up to ${price.maxKids} kid${price.maxKids === 1 ? '' : 's'}` : ''}</span>
           </div>
           <h3>What is included</h3>
           <ul className="amenity-list">{info.amenities.map((a) => <li key={a}><Check size={15} /> {a}</li>)}</ul>

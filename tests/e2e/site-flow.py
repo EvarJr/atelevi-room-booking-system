@@ -84,6 +84,14 @@ with sync_playwright() as p:
     pg.locator('select[aria-label="Fewest guests priced"]').select_option('2'); pg.wait_for_timeout(600)
     check('published prices start at 2 guests', '1' not in r0['rates'] and '2' in r0['rates'], str(r0['rates']))
 
+    # most kids per room: set 1 for the Twin Room, publish, and the server keeps it
+    nav('Pricing'); (pg.get_by_role('tab', name='Extra persons').first if pg.get_by_role('tab', name='Extra persons').count() else pg.get_by_text('Extra persons').first).click(); pg.wait_for_timeout(400)
+    pg.locator('input[aria-label="Most kids in Twin Room"]').fill('1'); pg.wait_for_timeout(1500)
+    pg.get_by_role('button', name='Publish').first.click(); pg.wait_for_selector('text=Publish prices')
+    pg.locator('.modal input').first.fill('Twin takes 1 kid'); pg.get_by_role('button', name=re.compile('Publish version')).click(); pg.wait_for_timeout(1500)
+    tw = [r for r in get('/api/prices')['settings']['rooms'] if r['id'] == 'twin'][0]
+    check('most kids per room is published', tw.get('maxKids') == 1, str(tw))
+
     # maintenance
     nav('Maintenance'); pg.locator('label:has-text("Message guests see") textarea').fill('Back tomorrow'); pg.locator('label:has-text("Message guests see") textarea').blur()
     pg.locator('.dash-content label.switch').first.click()

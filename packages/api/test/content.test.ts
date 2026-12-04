@@ -282,3 +282,12 @@ describe('price lists that start at a minimum number of guests', () => {
     expect(() => settingsBody(room({ 2: 1800, 3: 2100 }), ['r1'])).toThrow(/price for 4 guests/)
   })
 })
+
+describe('most kids per room', () => {
+  it('is optional, kept when given, and limited to 0..10', () => {
+    const body = (maxKids?: number) => ({ settings: { version: 1, rooms: [{ id: 'r1', capacity: 2, maxExtra: 0, extraFee: 0, ...(maxKids === undefined ? {} : { maxKids }), rates: { 1: 1000, 2: 1500 } }], seasons: [], kidRules: [], stayRules: [], promos: [], charges: [] }, note: 'x' })
+    expect(settingsBody(body(), ['r1']).settings.rooms[0].maxKids).toBeUndefined()
+    expect(settingsBody(body(2), ['r1']).settings.rooms[0].maxKids).toBe(2)
+    expect(() => settingsBody(body(11), ['r1'])).toThrow()
+  })
+})

@@ -1,7 +1,7 @@
 import { createStore } from './lib/store'
 import { seedAdmins, seedAudit, seedBooked, seedInquiries, seedRooms, seedSettings, seedVersions } from './data/seed'
 import { addDays, nightsBetween, todayIso, toDay } from '@atelevi/domain/dates'
-import { AvailabilityService, overlaps } from '@atelevi/domain/availability'
+import { AvailabilityService, overlaps, splitKids } from '@atelevi/domain/availability'
 import { PricingService } from '@atelevi/domain/pricing'
 import { postInquiry } from './lib/api'
 import type { Admin, AuditEntry, BookedMap, Inquiry, InquiryStatus, PriceVersion, Quote, QuoteOk, RoomInfo, RoomSelection, Settings } from '@atelevi/domain/types'
@@ -95,11 +95,14 @@ export const availability = (st: AppState) => new AvailabilityService(st.publish
 export const pricing = (st: AppState) => new PricingService(st.published)
 export const visibleRooms = (st: AppState) => st.rooms.filter((r) => r.visible)
 
-/** Split chosen rooms into per-room guests. Kids stay with the room that has the most adults. */
+/** Split chosen rooms into per-room guests. Kids stay with the room that has the most adults, and move on to the next
+ *  room when a room's kid limit is reached. */
 export function buildSelection(st: AppState, s: Search): RoomSelection[] {
   const sel = s.selected.filter((id) => s.split[id])
-  const biggest = sel.slice().sort((a, b) => s.split[b].adults - s.split[a].adults)[0]
-  return sel.map((id) => ({ roomId: id, adults: s.split[id].adults, extra: s.split[id].extra, kids: id === biggest ? s.kids : [] }))
+  const order = sel.slice().sort((a, b) => s.split[b].adults - s.split[a].adults)
+  const shared = splitKids(s.kids, order.map((id) => ({ id, maxKids: st.published.rooms.find((r) => r.id === id)?.maxKids })))
+  // when the rooms cannot take every kid, keep them all with the first room so the price check says why
+  return sel.map((id) => ({ roomId: id, adults: s.split[id].adults, extra: s.split[id].extra, kids: shared ? shared[id] : id === order[0] ? s.kids : [] }))
 }
 
 export type Check = { ok: true; quote: QuoteOk; selection: RoomSelection[] } | { ok: false; reason: string; quote?: Quote }
@@ -131,9 +134,9 @@ export function planRoom(st: AppState, s: Search, roomId: string): RoomPlan {
   const status = av.roomStatus(roomId, toDay(s.checkIn), toDay(s.checkOut))
   if (status.status !== 'available') return { kind: 'unavailable', free: status.status === 'partial' ? status.free : [] }
   const maxHere = room.capacity + room.maxExtra, here = Math.min(s.adults, maxHere)
-  const quote = pricing(st).quote({ checkIn: s.checkIn, checkOut: s.checkOut, rooms: [{ roomId, adults: Math.min(here, room.capacity), extra: Math.max(0, here - room.capacity), kids: s.adults <= maxHere ? s.kids : [] }], promoCode: s.promo || undefined })
+  const quote = pricing(st).quote({ checkIn: s.checkIn, checkOut: s.checkOut, rooms: [{ roomId, adults: Math.min(here, room.capacity), extra: Math.max(0, here - room.capacity), kids: s.adults <= maxHere && s.kids.length <= (room.maxKids ?? Infinity) ? s.kids : [] }], promoCode: s.promo || undefined })
   if (!quote.ok) return quote.reason === 'min-stay' ? { kind: 'min-stay', nights: Number(quote.detail) } : { kind: 'unavailable', free: [] }
-  if (s.adults <= maxHere) return { kind: 'fits', quote, here }
+  if (s.adults <= maxHere && s.kids.length <= (room.maxKids ?? Infinity)) return { kind: 'fits', quote, here }
   const options = visibleRooms(st).filter((r) => r.id !== roomId && av.roomStatus(r.id, toDay(s.checkIn), toDay(s.checkOut)).status === 'available')
     .map((r) => { const x = st.published.rooms.find((p) => p.id === r.id)!; return { id: r.id, name: r.name, sleeps: x.capacity + x.maxExtra } })
   return { kind: 'needs-more', here, options }

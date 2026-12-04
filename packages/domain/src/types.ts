@@ -1,6 +1,7 @@
 export type RateTable = Record<number, number>
 
-export interface PriceRoom { id: string; capacity: number; maxExtra: number; extraFee: number; rates: RateTable }
+/** maxKids: the most kids a room takes, on top of its adults. Left out = no limit. */
+export interface PriceRoom { id: string; capacity: number; maxExtra: number; extraFee: number; maxKids?: number; rates: RateTable }
 export interface Season { id: string; name: string; start: string; end: string; priority: number; percent?: number; rates?: Record<string, RateTable>; extraFee?: Record<string, number> }
 export interface KidRule { from: number; to: number; type: 'free' | 'fixed' | 'percent'; value?: number }
 export interface StayRule { scope: 'all' | string; from?: string; to?: string; nights: number }

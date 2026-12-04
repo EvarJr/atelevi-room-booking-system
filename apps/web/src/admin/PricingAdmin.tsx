@@ -16,6 +16,7 @@ export function reasonText(reason: string, detail?: string | number) {
     case 'min-stay': return `Minimum stay is ${detail} nights for these dates.`
     case 'capacity': return 'Adults are more than the room capacity. Use extra persons for the rest.'
     case 'extra-limit': return 'Extra persons are above the limit for this room.'
+    case 'kids-limit': return 'There are more kids than this room takes.'
     case 'no-rate': return `No price is set for ${String(detail).split(':')[1]} guests in this room.`
     case 'dates': return 'Check-out must be after check-in.'
     case 'no-rooms': return 'Pick at least one room.'
@@ -110,12 +111,13 @@ export function PricingAdmin() {
       )}
 
       {tab === 'Extra persons' && (
-        <Card title="Extra persons" sub="An extra person is an adult beyond the room capacity. Each one has a fee per night.">
-          <div className="grid-table"><div className="gt-head"><span>Room</span><span>Capacity</span><span>Most extra persons</span><span>Fee per person per night</span></div>
+        <Card title="Extra persons and kids" sub="An extra person is an adult beyond the room capacity. Each one has a fee per night. Kids never count as adults, but a room can only take so many.">
+          <div className="grid-table"><div className="gt-head"><span>Room</span><span>Capacity</span><span>Most extra persons</span><span>Fee per person per night</span><span>Most kids</span></div>
             {d.rooms.map((r) => (
               <div className="gt-row" key={r.id}><span>{roomName(r.id)}</span><span>{r.capacity}</span>
                 <input type="number" min={0} max={10} aria-label={`Most extra persons in ${roomName(r.id)}`} value={r.maxExtra} onChange={(e) => editDraft((x) => { x.rooms.find((y) => y.id === r.id)!.maxExtra = Math.max(0, num(e.target.value)) })} />
-                <div className="money"><b>₱</b><input inputMode="numeric" aria-label={`Extra person fee in ${roomName(r.id)}`} value={r.extraFee} onChange={(e) => editDraft((x) => { x.rooms.find((y) => y.id === r.id)!.extraFee = num(e.target.value) })} /></div></div>
+                <div className="money"><b>₱</b><input inputMode="numeric" aria-label={`Extra person fee in ${roomName(r.id)}`} value={r.extraFee} onChange={(e) => editDraft((x) => { x.rooms.find((y) => y.id === r.id)!.extraFee = num(e.target.value) })} /></div>
+                <input type="number" min={0} max={10} placeholder="No limit" aria-label={`Most kids in ${roomName(r.id)}`} value={r.maxKids ?? ''} onChange={(e) => editDraft((x) => { const y = x.rooms.find((z) => z.id === r.id)!; if (e.target.value === '') delete y.maxKids; else y.maxKids = Math.max(0, Math.min(10, num(e.target.value))) })} /></div>
             ))}
           </div>
         </Card>
