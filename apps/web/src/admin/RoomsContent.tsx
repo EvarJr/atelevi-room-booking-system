@@ -12,25 +12,22 @@ import { Card, Confirm, Field } from './kit'
 import { LocationPicker } from '../guest/LocationPicker'
 import { parsePlace } from '../guest/map'
 
-/** Turn any file the browser or a converter can understand into something drawable.
- *  Order: the browser's own decoder (JPEG, PNG, WebP, GIF, BMP, SVG, AVIF...), then the file's real content if the
- *  name or type lies (an iPhone HEIC saved as .jpg), converting HEIC/HEIF on the spot. */
+/** Open any picture the browser itself understands (JPEG, PNG, WebP, GIF, BMP, SVG, AVIF; HEIC only where the browser reads it). */
 function loadImage(blob: Blob): Promise<HTMLImageElement> {
+  // A data: address, not a blob: one: the site's security headers allow pictures from data: but not from blob:.
   return new Promise((resolve, reject) => {
-    const img = new Image(), url = URL.createObjectURL(blob)
-    img.onload = () => { URL.revokeObjectURL(url); resolve(img) }
-    img.onerror = () => { URL.revokeObjectURL(url); reject(new Error('not-readable')) }
-    img.src = url
+    const fr = new FileReader()
+    fr.onerror = () => reject(new Error('not-readable'))
+    fr.onload = () => {
+      const img = new Image()
+      img.onload = () => resolve(img)
+      img.onerror = () => reject(new Error('not-readable'))
+      img.src = String(fr.result)
+    }
+    fr.readAsDataURL(blob)
   })
 }
-async function decodeAny(file: File): Promise<HTMLImageElement> {
-  try { return await loadImage(file) } catch { /* try the converter next */ }
-  try {
-    const { default: heic2any } = await import('heic2any')
-    const out = await heic2any({ blob: file, toType: 'image/jpeg', quality: 0.9 })
-    return await loadImage(Array.isArray(out) ? out[0] : out)
-  } catch { throw new Error('not-readable') }
-}
+const decodeAny = loadImage
 /** Shrink a chosen photo in the browser so pages stay fast and uploads stay small, whatever the camera produced.
  *  Tries smaller sizes and lower quality until it is under `limit` (base64 characters, about 4/3 of the bytes). */
 async function resizeImage(file: File, max = 1280, png = false, limit = 300_000): Promise<string> {
@@ -62,7 +59,7 @@ function whyPhotoFailed(e: unknown): string {
     if (e.status === 0) return 'no connection to the server'
     return `the server could not save it (error ${e.status}). If this keeps happening, the database update for pictures has not been run`
   }
-  if (e instanceof Error && e.message === 'not-readable') return 'this file is not a picture this browser can open, or it is damaged. Try another copy of it'
+  if (e instanceof Error && e.message === 'not-readable') return 'this browser cannot open that file as a picture. It may be damaged, or an iPhone HEIC photo (on Windows, save it as JPEG first)'
   return 'something went wrong'
 }
 /** On the real site a picture is sent to the server and replaced by its short address; in the demo it stays in the browser. */

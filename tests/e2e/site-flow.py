@@ -18,7 +18,12 @@ with sync_playwright() as p:
     br = p.chromium.launch()
     pg = br.new_page(viewport={'width': 1280, 'height': 900})
     pg.route('**/*unsplash*', lambda r: r.abort()); pg.route('**/fonts.g*', lambda r: r.abort()); pg.route('**/openstreetmap*', lambda r: r.abort())
-    errs = []; pg.on('pageerror', lambda e: errs.append(str(e)))
+    # the real site sends a strict Content-Security-Policy (public/_headers); apply it here so the browser test behaves like production
+    csp = re.search(r'Content-Security-Policy: (.+)', open('apps/web/public/_headers').read()).group(1).strip()
+    def with_csp(r):
+        resp = r.fetch(); r.fulfill(response=resp, headers={**resp.headers, 'content-security-policy': csp})
+    pg.route(B + '/', with_csp)
+    errs = []; pg.on('pageerror', lambda e: errs.append(str(e))); pg.on('console', lambda m: print('CONSOLE', m.text[:300]) if 'Refused' in m.text or 'CSP' in m.text or 'Content Security' in m.text else None)
     pg.goto(B + '/#/staff'); pg.get_by_role('link', name='Continue with Google').click(); pg.wait_for_selector('text=Sign out', timeout=8000)
     nav = lambda n: (pg.get_by_role('button', name=n).first.click(), pg.wait_for_timeout(500))
 
@@ -161,7 +166,7 @@ with sync_playwright() as p:
     n1 = pg.locator('.detail-drawer button[aria-label="Delete photo"]').count()
     msg = pg.inner_text('.detail-drawer')
     check('seven pictures of mixed types added at once, the bad file skipped', n1 == n0 + 7, f'{n0} -> {n1}')
-    check('the message names the bad file and why', 'Added 7 of 8' in msg and 'notes.png' in msg and 'not a picture this browser can open' in msg, msg[-500:])
+    check('the message names the bad file and why', 'Added 7 of 8' in msg and 'notes.png' in msg and 'cannot open that file as a picture' in msg, msg[-500:])
     urls = pg.eval_on_selector_all('.detail-drawer .photo-tile img, .detail-drawer img', 'els => els.map(e => e.getAttribute("src")).filter(s => s && s.startsWith("/api/img/"))')
     sizes = [len(urllib.request.urlopen(B + u).read()) for u in urls[-7:]]
     check('every stored picture is small (the big one was shrunk)', len(sizes) == 7 and max(sizes) < 400_000, str(sizes))
