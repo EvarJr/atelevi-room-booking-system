@@ -57,6 +57,10 @@ How it reads the calendar (all of this is chosen on the site, in the card, with 
 - **Writing in a cell with no colour also means booked:** off by default.
 - After you change the script itself, deploy a **new version** (Deploy → Manage deployments → edit → New version) so the link keeps working.
 
+## When a new month is filled in
+
+Nothing to do. The script reads the calendar fresh every minute, so a month that staff add later (a new block of dates, or a new tab whose name has a year, like `May-Aug 2027`) starts closing dates within a minute. The card shows which months the calendar covers and warns about gaps (months nobody has filled in yet show as open to guests). If the new month has a room the system doesn't know, a notice appears at the top of Rooms, and **Create the missing rooms** adds it. A tab without a year in its name is only read if you list it under **Tabs to read**.
+
 ## Room names that change from month to month
 
 Staff often write the same room a little differently each month (`ROOM 1`, `ROOM 1 (2nd floor)`, `B1(2-3pax) (2ND FLOOR(building 2))`). The site treats these as one room: a building note never matters, and a missing floor note is fine when only one room has that name. Two rooms that share a name (ROOM 5 on the 2nd and 4th floors) are kept apart, and a bare `room 5` is then flagged so you can say which one it is: type it in that room's box under "How each room is written in the sheet" (several spellings can be separated by a semicolon). Months that are already over are ignored and never ask for rooms. A day label that does not exist (like `SEP. 31`) is skipped.

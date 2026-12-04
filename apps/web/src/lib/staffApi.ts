@@ -14,7 +14,7 @@ export interface InquiryRow {
   rooms: { roomId: string; adults: number }[]; selection: RoomSelection[]; total: number; request: string | null; createdAt: number; promoCode: string | null; quote: QuoteOk
 }
 export interface SheetConfig { url: string; dateOrder: 'mdy' | 'dmy'; names: Record<string, string>; checkout: 'night' | 'leave'; textCounts: boolean; tabs: string; colors: string }
-export interface SheetStatus { at: number; ok: boolean; rows: number; applied: number; unmatched: string[]; bad: { line: number; reason: string }[]; error: string | null; sheetRooms?: { name: string; roomId: string | null; also?: string[] }[]; missingInSheet?: { id: string; name: string }[]; listsAllRooms?: boolean }
+export interface SheetStatus { at: number; ok: boolean; rows: number; applied: number; unmatched: string[]; bad: { line: number; reason: string }[]; error: string | null; sheetRooms?: { name: string; roomId: string | null; also?: string[] }[]; missingInSheet?: { id: string; name: string }[]; listsAllRooms?: boolean; coverage?: { from: string; to: string }[] }
 export interface PriceVersionRow { version: number; at: number; by: string | null; note: string | null }
 export interface LogRow { id: number; at: number; by: string | null; action: string; target: string | null; detail: unknown }
 export interface SitePayload { hotel: { name: string; tagline: string; address: string; bannerOn: boolean; bannerText: string; logo: string; heroImage: string; blocks: Record<string, boolean> }; contact: { messenger: string; whatsapp: string; map: { show: boolean; lat: number; lng: number } } }

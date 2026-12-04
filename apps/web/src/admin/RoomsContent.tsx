@@ -2,7 +2,7 @@ import { useRef, useState } from 'react'
 import { ArrowLeft, ArrowRight, Eye, ImagePlus, Star, Trash2, X } from 'lucide-react'
 import { app, LIVE, setHotel, updateRoom } from '../state'
 import { addRoom, uploadPicture } from '../lib/siteSync'
-import { SheetCard } from './SheetCard'
+import { SheetAlert, SheetCard } from './SheetCard'
 import type { RoomInfo } from '@atelevi/domain/types'
 import { Brand, Button, Modal, Notice, Photo, Switch, go, peso, toast } from '../ui'
 import { buildMessage, isPlaceholderPage } from '../guest/message'
@@ -37,6 +37,7 @@ export function RoomsAdmin() {
   const [editing, setEditing] = useState<string | null>(null), [adding, setAdding] = useState(false)
   return (
     <>
+      {LIVE && <SheetAlert />}
       <Card title="Rooms" sub="What guests see about each room. Prices and capacity are set in Pricing." className="table-card" action={<Button onClick={() => setAdding(true)}>Add room</Button>}>
         <div className="grid-table rooms-table"><div className="gt-head"><span>Room</span><span>Sleeps</span><span>Extra</span><span>Photos</span><span>Visible</span><span /></div>
           {st.rooms.map((r) => {

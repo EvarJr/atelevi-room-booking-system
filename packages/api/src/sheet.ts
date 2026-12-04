@@ -17,8 +17,10 @@ export interface SheetStatus {
   /** system rooms the sheet never mentions, so their dates are never closed. Only set when the sheet lists all its rooms. */
   missingInSheet: { id: string; name: string }[]
   listsAllRooms: boolean
+  /** dates the calendar has been prepared for (script feed only); anything outside is not in the sheet yet */
+  coverage: { from: string; to: string }[]
 }
-export interface ParsedSheet { blocks: { roomId: string; checkIn: string; checkOut: string }[]; rows: number; unmatched: string[]; bad: { line: number; reason: string }[]; seen: { name: string; roomId: string | null; also: string[] }[] }
+export interface ParsedSheet { blocks: { roomId: string; checkIn: string; checkOut: string }[]; rows: number; unmatched: string[]; bad: { line: number; reason: string }[]; seen: { name: string; roomId: string | null; also: string[] }[]; coverage: { from: string; to: string }[] }
 
 const key = (s: string) => s.toLowerCase().replace(/[^a-z0-9]+/g, ' ').trim()
 
@@ -110,13 +112,14 @@ export function parseSheet(csv: string, rooms: { id: string; name: string }[], c
   const col = (names: string[]) => head.findIndex((h) => names.includes(h))
   const cRoom = col(HEAD.room), cIn = col(HEAD.in), cOut = col(HEAD.out)
   const match = makeMatcher(rooms, cfg.names)
-  const out: ParsedSheet = { blocks: [], rows: 0, unmatched: [], bad: [], seen: [] }
+  const out: ParsedSheet = { blocks: [], rows: 0, unmatched: [], bad: [], seen: [], coverage: [] }
   const labels: string[] = [], seenKeys = new Set<string>()
   const register = (name: string) => { const k = norm(name); if (!seenKeys.has(k)) { seenKeys.add(k); labels.push(name) } }
   const per: Record<string, [string, string][]> = {}
   for (let i = hi + 1; i < rows.length; i++) {
     const r = rows[i]; const name = (r[cRoom] ?? '').trim(), a = (r[cIn] ?? '').trim(), b = (r[cOut] ?? '').trim()
     if (!name && !a && !b) continue
+    if (name === '@covered') { const f = parseDate(a, cfg.dateOrder), t = parseDate(b, cfg.dateOrder); if (f && t && t > f) out.coverage.push({ from: f, to: t }); continue }
     if (name && !a && !b) { register(name); continue } // a room listed with no dates: it exists in the sheet, nothing is booked
     out.rows++
     if (!name) { out.bad.push({ line: i + 1, reason: 'no room name' }); continue }
@@ -135,6 +138,9 @@ export function parseSheet(csv: string, rooms: { id: string; name: string }[], c
     for (const [a, b] of list.slice(1)) { if (a <= e) { if (b > e) e = b } else { out.blocks.push({ roomId, checkIn: s, checkOut: e }); s = a; e = b } }
     out.blocks.push({ roomId, checkIn: s, checkOut: e })
   }
+  // touching or overlapping covered months become one range
+  out.coverage.sort((x, y) => (x.from < y.from ? -1 : x.from > y.from ? 1 : 0))
+  out.coverage = out.coverage.reduce<{ from: string; to: string }[]>((acc, c) => { const l = acc[acc.length - 1]; if (l && c.from <= l.to) { if (c.to > l.to) l.to = c.to } else acc.push({ ...c }); return acc }, [])
   out.seen = groupLabels(labels, match)
   out.unmatched = out.seen.filter((x) => !x.roomId).map((x) => x.name).sort()
   return out
@@ -161,7 +167,7 @@ export function feedUrl(cfg: SheetConfig): string {
 export async function syncSheet(repo: Repository, fetcher: typeof fetch, nowMs: number, todayIso: string): Promise<SheetStatus | null> {
   const cfg = { ...DEFAULT_SHEET, ...(await repo.setting<Partial<SheetConfig>>('sheet', {})) }
   if (!cfg.url) return null
-  const status: SheetStatus = { at: nowMs, ok: false, rows: 0, applied: 0, unmatched: [], bad: [], error: null, sheetRooms: [], missingInSheet: [], listsAllRooms: isScript(cfg.url) }
+  const status: SheetStatus = { at: nowMs, ok: false, rows: 0, applied: 0, unmatched: [], bad: [], error: null, sheetRooms: [], missingInSheet: [], listsAllRooms: isScript(cfg.url), coverage: [] }
   try {
     if (!sheetUrlOk(cfg.url)) throw new Error('The link must be a Google Sheets "Publish to web" link or your Apps Script web app link.')
     const res = await fetcher(feedUrl(cfg), { redirect: 'follow', headers: { accept: 'text/csv' }, signal: AbortSignal.timeout(8000) })
@@ -173,7 +179,7 @@ export async function syncSheet(repo: Repository, fetcher: typeof fetch, nowMs: 
     if (/^\s*<(!doctype|html)/i.test(text)) throw new Error('Google sent a web page, not the data. Publish the tab as CSV, or check the script link and key.')
     const rooms = await repo.roomNames()
     const parsed = parseSheet(text, rooms, cfg, todayIso)
-    status.rows = parsed.rows; status.unmatched = parsed.unmatched; status.bad = parsed.bad.slice(0, 20); status.sheetRooms = parsed.seen.slice(0, 200)
+    status.rows = parsed.rows; status.unmatched = parsed.unmatched; status.bad = parsed.bad.slice(0, 20); status.sheetRooms = parsed.seen.slice(0, 200); status.coverage = parsed.coverage.slice(0, 40)
     if (status.listsAllRooms) { const used = new Set(parsed.seen.map((x) => x.roomId)); status.missingInSheet = rooms.filter((r) => !used.has(r.id)) }
     status.applied = await repo.replaceSheetBlocks(parsed.blocks)
     status.ok = true

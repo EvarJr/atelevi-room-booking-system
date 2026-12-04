@@ -76,6 +76,14 @@ describe('the same room written differently from month to month', () => {
   })
 })
 
+describe('which months the calendar covers', () => {
+  it('merges the covered months and keeps gaps between them', () => {
+    const csv = 'Room,Check-in,Check-out\n@covered,2026-12-01,2027-01-01\n@covered,2027-01-01,2027-02-01\n@covered,2027-04-01,2027-05-01\nTwin Room,2026-12-10,2026-12-12'
+    const r = parseSheet(csv, rooms, cfg, today)
+    expect(r.coverage).toEqual([{ from: '2026-12-01', to: '2027-02-01' }, { from: '2027-04-01', to: '2027-05-01' }]); expect(r.bad).toEqual([]); expect(r.seen.map((x) => x.name)).toEqual(['Twin Room'])
+  })
+})
+
 describe('the link sent to the calendar script', () => {
   const s = { ...DEFAULT_SHEET, url: 'https://script.google.com/macros/s/AK_1/exec?key=abc' }
   it('carries the choices made on the site', () => {

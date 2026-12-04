@@ -22,6 +22,19 @@ const cleanName = (l: string, all: string[]) => {
   return (shared ? noBuilding : noBuilding.replace(FLOOR, ' ').replace(/\s+/g, ' ').trim()) || l
 }
 
+const day = (iso: string, plus = 0) => new Date(Date.parse(iso + 'T00:00:00Z') + plus * 86_400_000).toLocaleDateString('en-PH', { month: 'short', day: 'numeric', year: 'numeric', timeZone: 'UTC' })
+/** The months the calendar has been prepared for, and the gaps between them (a month nobody has filled in yet shows as open to guests). */
+const gapsOf = (c: { from: string; to: string }[]) => c.slice(1).map((x, i) => ({ from: c[i].to, to: x.from })).filter((g) => g.to > g.from)
+
+/** A line at the top of Rooms when the sheet has gained a room the system does not have (for example a new month with a new room). */
+export function SheetAlert() {
+  const st = app.use(); const [status, setStatus] = useState<SheetStatus | null>(null)
+  useEffect(() => { staffApi.sheet().then((r) => setStatus(r.status)).catch(() => undefined) }, [st.rooms.length])
+  const missing = (status?.sheetRooms ?? []).filter((x) => !x.roomId).length
+  if (!status?.ok || !missing) return null
+  return <Notice tone="danger" title={`${missing} room${missing === 1 ? '' : 's'} in your spreadsheet ${missing === 1 ? 'has' : 'have'} no room here yet`}>Guests cannot book {missing === 1 ? 'it' : 'them'} until you create {missing === 1 ? 'it' : 'them'}. Open "Availability spreadsheet" below and press "Create the missing rooms".</Notice>
+}
+
 /** A guess from names like "B1(2-3pax)" or "B6 (8 pax)"; staff can change it. */
 const guessSleeps = (label: string) => {
   const range = /(\d+)\s*[-–]\s*(\d+)/.exec(label); if (range) return Math.min(20, Math.max(+range[1], +range[2]))
@@ -90,6 +103,13 @@ export function SheetCard() {
               ? <Notice tone="info" title={`Connected. Last checked ${timeAgo(status.at)}.`}>{status.rows} row{status.rows === 1 ? '' : 's'} read; {status.applied} booked period{status.applied === 1 ? '' : 's'} now closed for guests.</Notice>
               : <Notice tone="danger" title={status.error ?? 'The sheet could not be read.'}>The dates from the last good check are still in use. Last tried {timeAgo(status.at)}.</Notice>}
             {status.bad.length > 0 && <Notice tone="danger" title="Some rows could not be used">{status.bad.map((b) => `Row ${b.line}: ${b.reason}`).join('; ')}</Notice>}
+          </div>
+        )}
+
+        {status?.ok && (status.coverage?.length ?? 0) > 0 && (
+          <div className="sheet-status">
+            <Notice tone="info" title="The calendar covers">{status.coverage!.map((c) => `${day(c.from)} to ${day(c.to, -1)}`).join(' · ')}. A month filled in later is picked up on its own within a minute.</Notice>
+            {gapsOf(status.coverage!).length > 0 && <Notice tone="danger" title="No calendar for these dates yet, so guests see them as open">{gapsOf(status.coverage!).map((g) => `${day(g.from)} to ${day(g.to, -1)}`).join(' · ')}</Notice>}
           </div>
         )}
 

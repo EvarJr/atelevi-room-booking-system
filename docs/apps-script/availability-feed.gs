@@ -136,6 +136,15 @@ function build_(cfg) {
   return out;
 }
 
+/** The list the site reads. Rooms with no bookings are listed with blank dates, and "@covered" rows say which dates the calendar has been prepared for. */
+function feedLines_(res) {
+  var seen = {}; res.stays.forEach(function (s) { seen[s.room] = true; });
+  var empty = []; res.blocks.forEach(function (b) { b.rooms.forEach(function (r) { if (!seen[r]) { seen[r] = true; empty.push([r, '', '']); } }); });
+  var covered = res.blocks.filter(function (b) { return !b.past; }).map(function (b) { return ['@covered', b.firstDate, addDays_(b.lastDate, 1)]; });
+  var rows = res.stays.map(function (s) { return [s.room, s.checkIn, s.checkOut]; }).concat(empty).concat(covered);
+  return ['Room,Check-in,Check-out'].concat(rows.map(function (row) { return row.map(csvCell_).join(','); }));
+}
+
 function doGet(e) {
   var p = (e && e.parameter) || {};
   if (!CONFIG.SECRET || CONFIG.SECRET.indexOf('CHANGE-THIS') === 0 || p.key !== CONFIG.SECRET) return ContentService.createTextOutput('forbidden');
@@ -145,12 +154,9 @@ function doGet(e) {
   var res;
   try { res = build_(cfg); } catch (err) { return ContentService.createTextOutput('error: ' + (err && err.message ? err.message : err)); }
   if (p.debug) return ContentService.createTextOutput(JSON.stringify({ source: res.source, tabs: res.tabs, blocks: res.blocks, stays: res.stays.length }, null, 1)).setMimeType(ContentService.MimeType.TEXT);
-  // every room in the calendar is listed, even one with no bookings (blank dates), so the site can check it has a room for each
-  var seen = {}; res.stays.forEach(function (s) { seen[s.room] = true; });
-  var empty = []; res.blocks.forEach(function (b) { b.rooms.forEach(function (r) { if (!seen[r]) { seen[r] = true; empty.push([r, '', '']); } }); });
-  var lines = ['Room,Check-in,Check-out'].concat(res.stays.map(function (s) { return [s.room, s.checkIn, s.checkOut]; }).concat(empty).map(function (row) { return row.map(csvCell_).join(','); }));
+  var lines = feedLines_(res);
   var body = lines.join('\n'); try { cache.put(cacheKey, body, 45); } catch (err) {}
   return ContentService.createTextOutput(body).setMimeType(ContentService.MimeType.CSV);
 }
 
-if (typeof module !== 'undefined') module.exports = { extractStays: extractStays, CONFIG: CONFIG };
+if (typeof module !== 'undefined') module.exports = { extractStays: extractStays, feedLines_: feedLines_, CONFIG: CONFIG };

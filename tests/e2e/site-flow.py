@@ -102,6 +102,7 @@ with sync_playwright() as p:
     closed = get('/api/availability?from=2027-03-01&to=2027-05-01')['closed']
     check('sheet closes the right rooms for guests', sorted(c['roomId'] for c in closed) == ['garden-suite', 'twin'], str(closed))
 
+    t = pg.inner_text('.sheet-card'); check('card shows the months covered and the gap', 'The calendar covers' in t and 'No calendar for these dates yet' in t and 'May 31, 2027' in t, t[-600:])
     # the room check lists the sheet's rooms; one has no room in the system, so create it from here
     rc = pg.inner_text('.room-check'); check('room check flags the sheet room with no system room', 'Penthouse' in rc and '1 of 3 rooms' in rc, rc[:300])
     check('room check warns about system rooms missing from the sheet', 'not in the sheet' in rc, rc)

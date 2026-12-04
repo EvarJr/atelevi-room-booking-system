@@ -2,7 +2,7 @@ import { createRequire } from 'node:module'
 import { describe, expect, it } from 'vitest'
 import { parseSheet } from '../src/sheet'
 
-const { extractStays, CONFIG } = createRequire(import.meta.url)('../../../docs/apps-script/availability-feed.gs') as { extractStays: (g: any, y: number, c: any) => { stays: { room: string; checkIn: string; checkOut: string }[]; blocks: any[] }; CONFIG: any }
+const { extractStays, feedLines_, CONFIG } = createRequire(import.meta.url)('../../../docs/apps-script/availability-feed.gs') as { extractStays: (g: any, y: number, c: any) => { stays: { room: string; checkIn: string; checkOut: string }[]; blocks: any[] }; feedLines_: (r: any) => string[]; CONFIG: any }
 
 // A small copy of the real calendar: floor labels on top, header row, then DEC. 1 ... DEC. 31 down the side.
 // Orange cells are bookings. "ROOM 5" exists on two floors. Guest names sit in the first row of each orange block (merged).
@@ -67,6 +67,21 @@ describe('the booking-calendar script', () => {
     const out = extractStays(calendar(), 2026, { ...CONFIG, TODAY: '2027-01-05' })
     expect(out.stays).toEqual([]); expect(out.blocks[0].past).toBe(true); expect(out.blocks[0].rooms).toEqual([])
     expect(extractStays(calendar(), 2026, { ...CONFIG, TODAY: '2026-12-05' }).stays.length).toBeGreaterThan(0)
+  })
+  it('lists rooms with no bookings, and the dates the calendar has been prepared for', () => {
+    const res = extractStays(calendar(), 2026, { ...CONFIG, TODAY: '2026-12-05' }); const lines = feedLines_(res)
+    expect(lines[0]).toBe('Room,Check-in,Check-out'); expect(lines).toContain('"ROOM 6 (4TH FLOOR)",,'.replace(/"/g, '')) // no bookings: blank dates
+    expect(lines).toContain('@covered,2026-12-01,2027-01-01')
+  })
+  it('adapts when a new month is filled in: it is found with no change to the script', () => {
+    const g = calendar(); const g2 = { ...g, values: g.values.map((r: string[]) => [...r, '', '', '', '', '', '', '', '']), backgrounds: g.backgrounds.map((r: string[]) => [...r, ...Array(8).fill(W)]) }
+    // next month's block, 10 columns to the right, same layout
+    for (let d = 1; d <= 28; d++) g2.values[2 + d][10] = `FEB. ${d}`
+    ;['ROOM 1', 'ROOM 2'].forEach((h, i) => { g2.values[2][11 + i] = h; g2.backgrounds[2][11 + i] = C })
+    g2.backgrounds[2 + 10][11] = O; g2.backgrounds[2 + 11][11] = O
+    const out = extractStays(g2, 2027, { ...CONFIG, TODAY: '2027-01-15' })
+    const feb = out.blocks.find((b: any) => b.firstDate === '2027-02-01'); expect(feb.lastDate).toBe('2027-02-28'); expect(feb.rooms).toEqual(['ROOM 1', 'ROOM 2'])
+    expect(out.stays.filter((x) => x.room === 'ROOM 1')).toEqual([{ room: 'ROOM 1', checkIn: '2027-02-10', checkOut: '2027-02-12' }])
   })
   it('hands the site a list it can read, matched by the room names above', () => {
     const csv = ['Room,Check-in,Check-out', ...r.stays.map((s) => `"${s.room}",${s.checkIn},${s.checkOut}`)].join('\n')
