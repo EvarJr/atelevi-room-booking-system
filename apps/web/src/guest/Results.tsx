@@ -41,6 +41,8 @@ export function ResultsPage() {
     .filter((c) => (onlyFree ? c.status.status === 'available' : true))
     .filter((c) => (lowFloor ? /ground|lower/i.test(c.info.floorNote) : true))
     .sort((a, b) => (sort === 'price' ? (a.solo.ok ? a.solo.total : 1e9) - (b.solo.ok ? b.solo.total : 1e9) : 0))
+    // the rooms you picked stay at the top, in the order they were already in
+    .sort((a, b) => Number(s.selected.includes(b.info.id)) - Number(s.selected.includes(a.info.id)))
 
   const check = checkSelection(st, s)
   const selCount = s.selected.length

@@ -984,3 +984,10 @@ html { font-size: 100%; }
 body { font-size: 1rem; }
 @media (min-width: 768px) { html { font-size: 90%; } }
 @media (min-width: 1700px) { html { font-size: 95%; } }
+
+/* select-room cards: more air between them, and a shadow that lifts them off the page */
+.room-list { gap: 26px; }
+.room-card { border-color: #dcd6c4; box-shadow: 0 1px 3px rgba(13,19,33,.10), 0 12px 30px rgba(13,19,33,.16); }
+.room-card--selected { border-color: var(--ocean-600); box-shadow: 0 0 0 3px rgba(16,104,128,.22), 0 14px 34px rgba(16,104,128,.26); }
+.room-card--muted { box-shadow: 0 1px 3px rgba(13,19,33,.08), 0 8px 20px rgba(13,19,33,.10); }
+@media (max-width: 780px) { .room-list { gap: 22px; } }
