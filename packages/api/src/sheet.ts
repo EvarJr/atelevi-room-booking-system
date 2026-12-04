@@ -2,9 +2,23 @@
 // The sheet is the truth for which nights are taken, so every room's dates here close that room for guests.
 import type { Repository } from './repository'
 
-export interface SheetConfig { url: string; dateOrder: 'mdy' | 'dmy'; names: Record<string, string> }
-export interface SheetStatus { at: number; ok: boolean; rows: number; applied: number; unmatched: string[]; bad: { line: number; reason: string }[]; error: string | null }
-export interface ParsedSheet { blocks: { roomId: string; checkIn: string; checkOut: string }[]; rows: number; unmatched: string[]; bad: { line: number; reason: string }[] }
+export interface SheetConfig {
+  url: string; dateOrder: 'mdy' | 'dmy'; names: Record<string, string>
+  // choices for the calendar script (sent with each request, so nobody edits code)
+  checkout: 'night' | 'leave'   // night: the last coloured row is the last night; leave: it is the leaving day
+  textCounts: boolean           // writing without colour also means booked
+  tabs: string                  // comma separated tab names; empty = every tab with a year in its name
+  colors: string                // comma separated hex colours that mean booked; empty = any colour
+}
+export interface SheetStatus {
+  at: number; ok: boolean; rows: number; applied: number; unmatched: string[]; bad: { line: number; reason: string }[]; error: string | null
+  /** every room the sheet lists, and the system room it matched (null = no room in the system yet) */
+  sheetRooms: { name: string; roomId: string | null }[]
+  /** system rooms the sheet never mentions, so their dates are never closed. Only set when the sheet lists all its rooms. */
+  missingInSheet: { id: string; name: string }[]
+  listsAllRooms: boolean
+}
+export interface ParsedSheet { blocks: { roomId: string; checkIn: string; checkOut: string }[]; rows: number; unmatched: string[]; bad: { line: number; reason: string }[]; seen: { name: string; roomId: string | null }[] }
 
 const key = (s: string) => s.toLowerCase().replace(/[^a-z0-9]+/g, ' ').trim()
 
@@ -62,14 +76,17 @@ export function parseSheet(csv: string, rooms: { id: string; name: string }[], c
   for (const r of rooms) { lookup.set(key(r.id), r.id); lookup.set(key(r.name), r.id) }
   for (const r of rooms) { const n = cfg.names[r.id]; if (n && key(n)) lookup.set(key(n), r.id) }
 
-  const out: ParsedSheet = { blocks: [], rows: 0, unmatched: [], bad: [] }
+  const out: ParsedSheet = { blocks: [], rows: 0, unmatched: [], bad: [], seen: [] }
+  const seen = new Map<string, { name: string; roomId: string | null }>()
   const per: Record<string, [string, string][]> = {}
   const unmatched = new Set<string>()
   for (let i = hi + 1; i < rows.length; i++) {
     const r = rows[i]; const name = (r[cRoom] ?? '').trim(), a = (r[cIn] ?? '').trim(), b = (r[cOut] ?? '').trim()
     if (!name && !a && !b) continue
-    out.rows++
     const id = lookup.get(key(name))
+    if (name && !seen.has(key(name))) seen.set(key(name), { name, roomId: id ?? null })
+    if (name && !a && !b) continue // a room listed with no dates: it exists in the sheet, nothing is booked
+    out.rows++
     if (!id) { if (name) unmatched.add(name); else out.bad.push({ line: i + 1, reason: 'no room name' }); continue }
     const ci = parseDate(a, cfg.dateOrder), co = parseDate(b, cfg.dateOrder)
     if (!ci || !co) { out.bad.push({ line: i + 1, reason: `cannot read the date "${!ci ? a : b}"` }); continue }
@@ -84,24 +101,36 @@ export function parseSheet(csv: string, rooms: { id: string; name: string }[], c
     for (const [a, b] of list.slice(1)) { if (a <= e) { if (b > e) e = b } else { out.blocks.push({ roomId, checkIn: s, checkOut: e }); s = a; e = b } }
     out.blocks.push({ roomId, checkIn: s, checkOut: e })
   }
-  out.unmatched = [...unmatched].sort()
+  out.unmatched = [...seen.values()].filter((x) => !x.roomId).map((x) => x.name).sort()
+  out.seen = [...seen.values()]
   return out
 }
 
-export const DEFAULT_SHEET: SheetConfig = { url: '', dateOrder: 'mdy', names: {} }
+export const DEFAULT_SHEET: SheetConfig = { url: '', dateOrder: 'mdy', names: {}, checkout: 'night', textCounts: false, tabs: '', colors: '' }
 // a published sheet tab, or the Apps Script web app that reads the staff calendar (docs/apps-script/availability-feed.gs)
 const GOOGLE = /^https:\/\/(docs\.google\.com\/(spreadsheets\/d\/e\/|spreadsheets\/d\/[A-Za-z0-9_-]+\/(pub|export|gviz))|script\.google\.com\/macros\/s\/[A-Za-z0-9_-]+\/exec(\?[A-Za-z0-9_=&%.-]*)?$)/
 
 export const sheetUrlOk = (u: string) => u.length <= 600 && GOOGLE.test(u)
+const isScript = (u: string) => u.startsWith('https://script.google.com/')
+
+/** The link the Worker fetches: for the calendar script, the site's choices ride along as parameters. */
+export function feedUrl(cfg: SheetConfig): string {
+  if (!isScript(cfg.url)) return cfg.url
+  const u = new URL(cfg.url)
+  u.searchParams.set('checkout', cfg.checkout); u.searchParams.set('text', cfg.textCounts ? '1' : '0')
+  if (cfg.tabs.trim()) u.searchParams.set('tabs', cfg.tabs.trim()); else u.searchParams.delete('tabs')
+  if (cfg.colors.trim()) u.searchParams.set('colors', cfg.colors.trim()); else u.searchParams.delete('colors')
+  return u.toString()
+}
 
 /** Fetch the sheet and replace the closed nights. On any failure the last good dates stay in place. */
 export async function syncSheet(repo: Repository, fetcher: typeof fetch, nowMs: number, todayIso: string): Promise<SheetStatus | null> {
   const cfg = { ...DEFAULT_SHEET, ...(await repo.setting<Partial<SheetConfig>>('sheet', {})) }
   if (!cfg.url) return null
-  const status: SheetStatus = { at: nowMs, ok: false, rows: 0, applied: 0, unmatched: [], bad: [], error: null }
+  const status: SheetStatus = { at: nowMs, ok: false, rows: 0, applied: 0, unmatched: [], bad: [], error: null, sheetRooms: [], missingInSheet: [], listsAllRooms: isScript(cfg.url) }
   try {
     if (!sheetUrlOk(cfg.url)) throw new Error('The link must be a Google Sheets "Publish to web" link or your Apps Script web app link.')
-    const res = await fetcher(cfg.url, { redirect: 'follow', headers: { accept: 'text/csv' }, signal: AbortSignal.timeout(8000) })
+    const res = await fetcher(feedUrl(cfg), { redirect: 'follow', headers: { accept: 'text/csv' }, signal: AbortSignal.timeout(8000) })
     if (!res.ok) throw new Error(`Google answered ${res.status}. Check that the sheet is published or the script is deployed for Anyone.`)
     if (/^\s*forbidden\s*$/i.test(await res.clone().text())) throw new Error('The script refused the key. Check the key in the link matches the SECRET in the script.')
     const text = await res.text()
@@ -109,7 +138,8 @@ export async function syncSheet(repo: Repository, fetcher: typeof fetch, nowMs: 
     if (/^\s*<(!doctype|html)/i.test(text)) throw new Error('Google sent a web page, not the data. Publish the tab as CSV, or check the script link and key.')
     const rooms = await repo.roomNames()
     const parsed = parseSheet(text, rooms, cfg, todayIso)
-    status.rows = parsed.rows; status.unmatched = parsed.unmatched; status.bad = parsed.bad.slice(0, 20)
+    status.rows = parsed.rows; status.unmatched = parsed.unmatched; status.bad = parsed.bad.slice(0, 20); status.sheetRooms = parsed.seen.slice(0, 200)
+    if (status.listsAllRooms) { const used = new Set(parsed.seen.map((x) => x.roomId)); status.missingInSheet = rooms.filter((r) => !used.has(r.id)) }
     status.applied = await repo.replaceSheetBlocks(parsed.blocks)
     status.ok = true
   } catch (e) { status.error = e instanceof Error ? e.message : 'The sheet could not be read.' }

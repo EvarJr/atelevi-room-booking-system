@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest'
 import { MemoryRepository } from '../src/memory'
-import { csvRows, parseDate, parseSheet, syncSheet } from '../src/sheet'
+import { csvRows, DEFAULT_SHEET, feedUrl, parseDate, parseSheet, syncSheet } from '../src/sheet'
 
 const rooms = [{ id: 'twin', name: 'Twin Room' }, { id: 'family', name: 'Family Room' }, { id: 'barkada', name: 'Barkada Room' }]
 const cfg = { dateOrder: 'mdy' as const, names: { barkada: 'Rm 8' } }
@@ -41,19 +41,37 @@ describe('reading the sheet', () => {
   it('refuses a sheet without the three columns', () => { expect(() => parseSheet('a,b\n1,2', rooms, cfg, today)).toThrow(/Room, Check-in and Check-out/) })
 })
 
+describe('rooms listed without dates', () => {
+  it('counts as a room that exists, not a bad row', () => {
+    const r = parseSheet('Room,Check-in,Check-out\nTwin Room,,\nPenthouse,,\nFamily Room,2026-12-10,2026-12-12', rooms, cfg, today)
+    expect(r.bad).toEqual([]); expect(r.seen).toEqual([{ name: 'Twin Room', roomId: 'twin' }, { name: 'Penthouse', roomId: null }, { name: 'Family Room', roomId: 'family' }])
+    expect(r.unmatched).toEqual(['Penthouse']); expect(r.blocks).toHaveLength(1)
+  })
+})
+
+describe('the link sent to the calendar script', () => {
+  const s = { ...DEFAULT_SHEET, url: 'https://script.google.com/macros/s/AK_1/exec?key=abc' }
+  it('carries the choices made on the site', () => {
+    const u = new URL(feedUrl({ ...s, checkout: 'leave', textCounts: true, tabs: '2026,Jan-Apr 2027', colors: 'ff9900,ffff00' }))
+    expect(u.searchParams.get('key')).toBe('abc'); expect(u.searchParams.get('checkout')).toBe('leave'); expect(u.searchParams.get('text')).toBe('1')
+    expect(u.searchParams.get('tabs')).toBe('2026,Jan-Apr 2027'); expect(u.searchParams.get('colors')).toBe('ff9900,ffff00')
+  })
+  it('leaves a published sheet link alone', () => { const p = 'https://docs.google.com/spreadsheets/d/e/X/pub?output=csv'; expect(feedUrl({ ...s, url: p })).toBe(p) })
+})
+
 describe('syncing', () => {
   const mk = () => { const repo = new MemoryRepository({ version: 1, settings: { version: 1, rooms: [], seasons: [], kidRules: [], stayRules: [], promos: [], charges: [] } as never }, rooms.map((r) => ({ ...r, floorNote: null, description: null, capacity: 2, maxExtra: 0 }))); return repo }
   const URL_OK = 'https://docs.google.com/spreadsheets/d/e/2PACX-abc/pub?output=csv'
   const reply = (body: string, status = 200) => (async () => new Response(body, { status })) as unknown as typeof fetch
   it('closes the nights from the sheet, and reopens them when the sheet changes', async () => {
-    const repo = mk(); await repo.putSetting('sheet', { url: URL_OK, dateOrder: 'mdy', names: {} }, null)
+    const repo = mk(); await repo.putSetting('sheet', { ...DEFAULT_SHEET, url: URL_OK }, null)
     let s = await syncSheet(repo, reply('Room,Check-in,Check-out\nTwin Room,2026-12-10,2026-12-12\nFamily Room,2026-12-11,2026-12-13'), 0, today)
     expect(s?.ok).toBe(true); expect(s?.applied).toBe(2); expect((await repo.closedNights('2026-12-01', '2027-01-01')).map((b) => b.roomId).sort()).toEqual(['family', 'twin'])
     s = await syncSheet(repo, reply('Room,Check-in,Check-out\nFamily Room,2026-12-11,2026-12-13'), 0, today)
     expect((await repo.closedNights('2026-12-01', '2027-01-01')).map((b) => b.roomId)).toEqual(['family'])
   })
   it('keeps the last good dates when the sheet cannot be read', async () => {
-    const repo = mk(); await repo.putSetting('sheet', { url: URL_OK, dateOrder: 'mdy', names: {} }, null)
+    const repo = mk(); await repo.putSetting('sheet', { ...DEFAULT_SHEET, url: URL_OK }, null)
     await syncSheet(repo, reply('Room,Check-in,Check-out\nTwin Room,2026-12-10,2026-12-12'), 0, today)
     for (const bad of [reply('', 500), reply('<!doctype html><html>sign in</html>'), reply('nothing useful')]) {
       const s = await syncSheet(repo, bad, 0, today); expect(s?.ok).toBe(false); expect(s?.error).toBeTruthy()
@@ -69,7 +87,7 @@ describe('syncing', () => {
   it('only ever fetches a Google Sheets link, and does nothing when none is set', async () => {
     const repo = mk(); let called = 0; const spy = (async () => { called++; return new Response('') }) as unknown as typeof fetch
     expect(await syncSheet(repo, spy, 0, today)).toBeNull()
-    await repo.putSetting('sheet', { url: 'http://169.254.169.254/latest', dateOrder: 'mdy', names: {} }, null)
+    await repo.putSetting('sheet', { ...DEFAULT_SHEET, url: 'http://169.254.169.254/latest' }, null)
     expect((await syncSheet(repo, spy, 0, today))?.ok).toBe(false); expect(called).toBe(0)
   })
 })

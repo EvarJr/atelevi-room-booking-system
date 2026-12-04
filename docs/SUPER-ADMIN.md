@@ -41,15 +41,22 @@ Needs migration `0007_sheet_sync.sql`, and the Worker's cron trigger (set in `wr
 The site can't read colours from a published link, so a small script inside your booking sheet turns the calendar into a plain list for the site. The script only reads; it never changes your sheet.
 
 1. Open the booking sheet. **Extensions → Apps Script**. Delete the sample code and paste the whole of `docs/apps-script/availability-feed.gs`.
-2. Near the top, replace `CHANGE-THIS-TO-A-LONG-RANDOM-TEXT` with a long random text of your own (this is the key; letters and numbers only, 30+ characters). Save.
+2. Near the top, replace `CHANGE-THIS-TO-A-LONG-RANDOM-TEXT` with a long random text of your own (this is the key; letters and numbers only, 30+ characters). Save. This is the only thing you ever change in the script.
 3. **Deploy → New deployment → type: Web app**. *Execute as:* **Me**. *Who has access:* **Anyone**. Deploy, approve the permissions, and copy the **Web app URL** (it ends in `/exec`).
 4. Add the key to the end of it: `…/exec?key=YOUR-KEY`.
 5. Check it first in a browser tab with `&debug=1` added at the end: it lists every block, date range and room name the script found, and how many stays. Fix anything odd before connecting.
 6. Paste the full link (with `?key=…`) in Rooms → Availability spreadsheet, and press **Save and check now**.
 
-How it reads the calendar:
-- A column of labels like `DEC. 1 … DEC. 31` is a month block. Tabs are read when their name has a year (`2026`, `Jan-Apr 2027`); set `TABS` to choose tabs by name.
-- The row above the first date holds the room names. The floor label above that (`2ND FLOOR`) is added, so two rooms called ROOM 5 on different floors stay separate. Room names on the site must be written like `ROOM 5 (4TH FLOOR)` (set in the "How each room is written in the sheet" boxes).
-- Any coloured cell (merged or not) is booked. Writing without colour is ignored (`TEXT_WITHOUT_COLOR_COUNTS` changes that).
-- The last coloured row is the last night; the guest leaves the next morning. If your sheet colours the leaving day too, set `CHECKOUT_ROW_INCLUDED` to `true`.
-- After you change the script, deploy a **new version** (Deploy → Manage deployments → edit → New version) so the link keeps working.
+How it reads the calendar (all of this is chosen on the site, in the card, with no code):
+- A column of labels like `DEC. 1 … DEC. 31` is a month block. By default every tab with a year in its name (`2026`, `Jan-Apr 2027`) is read; **Tabs to read** picks tabs by name.
+- The row above the first date holds the room names. The floor label above that (`2ND FLOOR`) is added, so two rooms called ROOM 5 on different floors stay separate. On the site they are written like `ROOM 5 (4TH FLOOR)`.
+- **Colours that mean booked:** empty counts any colour (merged blocks too). List colour codes like `ff9900, ffff00` to count only those.
+- **The last coloured row of a stay is:** the last night (default) or the day the guest leaves.
+- **Writing in a cell with no colour also means booked:** off by default.
+- After you change the script itself, deploy a **new version** (Deploy → Manage deployments → edit → New version) so the link keeps working.
+
+## Room check
+
+After every check, the card lists each room the sheet has, even rooms with no bookings, and shows which system room it matches:
+- A sheet room with **no room in the system** is flagged. **Create the missing rooms** makes them all in one form: the name on the site, how many it sleeps, and a price per night (or one price for all). Each stays hidden until you switch it to Shown, and its sheet name is kept, so its dates connect straight away.
+- A system room the **sheet never mentions** is flagged too, because its dates would never close. Set its sheet name in the boxes, or hide the room.

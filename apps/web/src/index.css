@@ -1021,3 +1021,18 @@ body { font-size: 1rem; }
 .sheet-status { display: grid; gap: 10px; }
 
 .form-grid { display: grid; gap: 12px; }
+/* staff: room check against the sheet */
+.room-check { display: grid; gap: 10px; border: 1px solid var(--line); border-radius: 14px; padding: 14px; background: var(--white); }
+.room-check-sum { display: flex; gap: 8px; align-items: flex-start; margin: 0; font-size: .9rem; }
+.room-check-sum.bad { color: var(--danger, #b42318); }
+.room-check-sum.good { color: var(--ocean-700); }
+.room-check-list { list-style: none; margin: 0; padding: 0; display: grid; gap: 4px; max-height: 320px; overflow: auto; }
+.room-check-list li { display: flex; justify-content: space-between; gap: 10px; padding: 6px 8px; border-radius: 8px; font-size: .85rem; }
+.room-check-list li span { display: inline-flex; gap: 6px; align-items: center; }
+.room-check-list li.ok small { color: var(--ink-600); }
+.room-check-list li.miss { background: rgba(180, 35, 24, .07); }
+.room-check-list li.miss span, .room-check-list li.miss small { color: var(--danger, #b42318); }
+.create-rooms { display: grid; gap: 8px; max-height: 50vh; overflow: auto; }
+.create-rooms-head, .create-rooms-row { display: grid; grid-template-columns: minmax(0, 1fr) 80px 110px; gap: 8px; align-items: start; }
+.create-rooms-head { font-size: .75rem; color: var(--ink-600); }
+.create-rooms-row label { display: grid; gap: 2px; } .create-rooms-row small { color: var(--ink-600); font-size: .7rem; }

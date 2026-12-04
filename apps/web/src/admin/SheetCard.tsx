@@ -1,18 +1,31 @@
-// Super admin: connect the staff spreadsheet. Every room's booked dates in the sheet close that room for guests.
+// Super admin: connect the staff spreadsheet. Every room's booked dates in the sheet close that room for guests,
+// and every room the sheet lists is checked against the rooms in the system.
 import { useCallback, useEffect, useState } from 'react'
+import { Check, TriangleAlert } from 'lucide-react'
 import { timeAgo } from '@atelevi/domain/dates'
 import { app } from '../state'
+import { addRoom } from '../lib/siteSync'
 import { ApiError, staffApi, type SheetConfig, type SheetStatus } from '../lib/staffApi'
-import { Button, Notice, toast } from '../ui'
+import { Button, Modal, Notice, Switch, toast } from '../ui'
 import { Card, Field } from './kit'
+
+const EMPTY: SheetConfig = { url: '', dateOrder: 'mdy', names: {}, checkout: 'night', textCounts: false, tabs: '', colors: '' }
+const isScript = (u: string) => u.trim().startsWith('https://script.google.com/')
+
+/** A guess from names like "B1(2-3pax)" or "B6 (8 pax)"; staff can change it. */
+const guessSleeps = (label: string) => {
+  const range = /(\d+)\s*[-–]\s*(\d+)/.exec(label); if (range) return Math.min(20, Math.max(+range[1], +range[2]))
+  const pax = /(\d+)\s*pax/i.exec(label); return pax ? Math.min(20, Math.max(1, +pax[1])) : 2
+}
 
 export function SheetCard() {
   const st = app.use()
-  const [cfg, setCfg] = useState<SheetConfig>({ url: '', dateOrder: 'mdy', names: {} })
+  const [cfg, setCfg] = useState<SheetConfig>(EMPTY)
   const [status, setStatus] = useState<SheetStatus | null>(null), [loaded, setLoaded] = useState(false), [busy, setBusy] = useState(false), [error, setError] = useState('')
+  const [adding, setAdding] = useState(false)
 
   const load = useCallback(async () => {
-    try { const r = await staffApi.sheet(); setCfg(r.config); setStatus(r.status) } catch { setError('Could not load the sheet connection.') }
+    try { const r = await staffApi.sheet(); setCfg({ ...EMPTY, ...r.config }); setStatus(r.status) } catch { setError('Could not load the sheet connection.') }
     setLoaded(true)
   }, [])
   // reload when a room is added, so a room's sheet name saved at creation is never overwritten by an older copy
@@ -22,14 +35,16 @@ export function SheetCard() {
     setBusy(true); setError('')
     try {
       await staffApi.saveSheet({ ...cfg, url: cfg.url.trim(), names: Object.fromEntries(Object.entries(cfg.names).filter(([, v]) => v.trim())) })
-      if (cfg.url.trim()) { const r = await staffApi.syncSheet(); setStatus(r.status); toast(r.status?.ok ? 'Sheet connected' : 'Saved, but the sheet could not be read') } else { setStatus(null); toast('Sheet disconnected') }
+      if (cfg.url.trim()) { const r = await staffApi.syncSheet(); setStatus(r.status); toast(r.status?.ok ? 'Sheet checked' : 'Saved, but the sheet could not be read') } else { setStatus(null); toast('Sheet disconnected') }
     } catch (e) { setError(e instanceof ApiError ? e.text : 'Could not save.') }
     finally { setBusy(false) }
   }
 
   if (!loaded) return null
+  const sheetRooms = status?.sheetRooms ?? [], missing = sheetRooms.filter((x) => !x.roomId), notInSheet = status?.missingInSheet ?? []
+  const nameOf = (id: string | null) => st.rooms.find((r) => r.id === id)?.name ?? id ?? ''
   return (
-    <Card title="Availability spreadsheet" sub="Keep your booking sheet as it is. Every date listed for a room closes that room for guests, and the site checks the sheet every minute.">
+    <Card title="Availability spreadsheet" sub="Keep your booking sheet as it is. Every date booked for a room closes that room for guests, and the site checks the sheet every minute.">
       <div className="sheet-card">
         <ol className="sheet-steps">
           <li><b>Your calendar sheet</b> (dates down the side, rooms across, coloured cells for bookings): add the availability script to that sheet, deploy it as a web app, and paste the web app link with its key below.</li>
@@ -38,6 +53,17 @@ export function SheetCard() {
         </ol>
         <Field label="Link (web app or published CSV)"><input value={cfg.url} onChange={(e) => setCfg({ ...cfg, url: e.target.value })} placeholder="https://script.google.com/macros/s/…/exec?key=…" inputMode="url" /></Field>
         <Field label="Dates like 12/5/2026 mean"><select value={cfg.dateOrder} onChange={(e) => setCfg({ ...cfg, dateOrder: e.target.value as 'mdy' | 'dmy' })}><option value="mdy">December 5 (month first)</option><option value="dmy">May 12 (day first)</option></select></Field>
+
+        {isScript(cfg.url) && (
+          <div className="sheet-names">
+            <strong>How the calendar is read</strong>
+            <Field label="The last coloured row of a stay is"><select value={cfg.checkout} onChange={(e) => setCfg({ ...cfg, checkout: e.target.value as 'night' | 'leave' })}><option value="night">The last night (the guest leaves the next morning)</option><option value="leave">The day the guest leaves</option></select></Field>
+            <Field label="Colours that mean booked" hint="Colour codes like ff9900, separated by commas. Leave empty to count any colour."><input value={cfg.colors} onChange={(e) => setCfg({ ...cfg, colors: e.target.value })} placeholder="Any colour" /></Field>
+            <Field label="Tabs to read" hint="Tab names separated by commas. Leave empty to read every tab that has a year in its name."><input value={cfg.tabs} onChange={(e) => setCfg({ ...cfg, tabs: e.target.value })} placeholder="2026, Jan-Apr 2027" /></Field>
+            <Switch checked={cfg.textCounts} label="Writing in a cell with no colour also means booked" onChange={(v) => setCfg({ ...cfg, textCounts: v })} />
+          </div>
+        )}
+
         <div className="sheet-names">
           <strong>How each room is written in the sheet</strong>
           <p className="row-sub">Leave a box empty to use the room's name. The room id works too.</p>
@@ -47,16 +73,78 @@ export function SheetCard() {
         </div>
         {error && <Notice tone="danger" title={error} />}
         <div className="sheet-actions"><Button onClick={() => void run()} disabled={busy}>{busy ? 'Checking…' : 'Save and check now'}</Button></div>
+
         {status && (
           <div className="sheet-status" aria-live="polite">
             {status.ok
               ? <Notice tone="info" title={`Connected. Last checked ${timeAgo(status.at)}.`}>{status.rows} row{status.rows === 1 ? '' : 's'} read; {status.applied} booked period{status.applied === 1 ? '' : 's'} now closed for guests.</Notice>
               : <Notice tone="danger" title={status.error ?? 'The sheet could not be read.'}>The dates from the last good check are still in use. Last tried {timeAgo(status.at)}.</Notice>}
-            {status.unmatched.length > 0 && <Notice tone="danger" title="These names are not a room, so their rows were skipped">{status.unmatched.join(', ')}. Change the name in the sheet or set it in the boxes above.</Notice>}
             {status.bad.length > 0 && <Notice tone="danger" title="Some rows could not be used">{status.bad.map((b) => `Row ${b.line}: ${b.reason}`).join('; ')}</Notice>}
           </div>
         )}
+
+        {status?.ok && sheetRooms.length > 0 && (
+          <div className="room-check">
+            <strong>Room check</strong>
+            <p className={missing.length ? 'room-check-sum bad' : 'room-check-sum good'}>
+              {missing.length
+                ? <><TriangleAlert size={16} /> {missing.length} of {sheetRooms.length} rooms in the sheet {missing.length === 1 ? 'has' : 'have'} no room in the system. Guests cannot book {missing.length === 1 ? 'it' : 'them'} yet, and {missing.length === 1 ? 'its' : 'their'} dates in the sheet are not used.</>
+                : <><Check size={16} /> All {sheetRooms.length} rooms in the sheet have a room in the system.</>}
+            </p>
+            <ul className="room-check-list">
+              {sheetRooms.map((x) => (
+                <li key={x.name} className={x.roomId ? 'ok' : 'miss'}>
+                  <span>{x.roomId ? <Check size={14} /> : <TriangleAlert size={14} />} {x.name}</span>
+                  <small>{x.roomId ? `Room: ${nameOf(x.roomId)}` : 'No room in the system'}</small>
+                </li>
+              ))}
+            </ul>
+            {missing.length > 0 && <Button onClick={() => setAdding(true)}>Create the {missing.length} missing room{missing.length === 1 ? '' : 's'}</Button>}
+            {notInSheet.length > 0 && (
+              <Notice tone="danger" title="These rooms are in the system but not in the sheet, so their dates are never closed">
+                {notInSheet.map((r) => r.name).join(', ')}. Set the name used in the sheet in the boxes above, or hide the room if it is not real.
+              </Notice>
+            )}
+          </div>
+        )}
       </div>
+      {adding && <CreateMissing labels={missing.map((x) => x.name)} onClose={() => setAdding(false)} onDone={async () => { setAdding(false); try { const r = await staffApi.syncSheet(); setStatus(r.status) } catch { /* the next check updates it */ } }} />}
     </Card>
+  )
+}
+
+/** Make a room for every sheet room that has none. One price for all to start; each can be changed here or later in Pricing. */
+function CreateMissing({ labels, onClose, onDone }: { labels: string[]; onClose: () => void; onDone: () => void }) {
+  const [rows, setRows] = useState(() => labels.map((l) => ({ label: l, name: l, sleeps: guessSleeps(l), rate: 0 })))
+  const [all, setAll] = useState(0), [busy, setBusy] = useState(false), [done, setDone] = useState(0), [error, setError] = useState('')
+  const set = (i: number, p: Partial<(typeof rows)[number]>) => setRows((rs) => rs.map((r, j) => (j === i ? { ...r, ...p } : r)))
+  const ok = rows.every((r) => r.name.trim().length >= 2 && r.rate >= 1)
+  const go = async () => {
+    setBusy(true); setError(''); let n = 0
+    try {
+      for (const r of rows) { await addRoom({ name: r.name.trim(), capacity: r.sleeps, maxExtra: 0, extraFee: 0, rate: r.rate, sheetName: r.label }); n++; setDone(n) }
+      toast(`${n} room${n === 1 ? '' : 's'} added. They stay hidden until you switch them to Shown.`); onDone()
+    } catch (e) { setError(`${n} room${n === 1 ? '' : 's'} added, then it stopped: ${e instanceof ApiError ? e.text : 'check your connection'}. Press Create again to add the rest.`); setRows((rs) => rs.slice(n)); setDone(0) }
+    finally { setBusy(false) }
+  }
+  return (
+    <Modal title="Create the missing rooms" onClose={busy ? () => undefined : onClose} wide>
+      <div className="form-grid">
+        <p className="row-sub">Each room starts hidden from guests. Fill in what it sleeps and its price per night (one price for any number of guests; refine it later in Pricing). The sheet name is kept, so its dates connect straight away.</p>
+        <Field label="Price per night for every room below (₱)"><input type="number" min={0} value={all || ''} onChange={(e) => { const v = Math.max(0, Math.round(Number(e.target.value) || 0)); setAll(v); setRows((rs) => rs.map((r) => ({ ...r, rate: v }))) }} placeholder="Fill all at once" /></Field>
+        <div className="create-rooms">
+          <div className="create-rooms-head"><span>Name on the site</span><span>Sleeps</span><span>Price (₱)</span></div>
+          {rows.map((r, i) => (
+            <div className="create-rooms-row" key={r.label}>
+              <label><input aria-label={`Name for ${r.label}`} value={r.name} maxLength={80} onChange={(e) => set(i, { name: e.target.value })} /><small>Sheet: {r.label}</small></label>
+              <input type="number" aria-label={`Sleeps in ${r.label}`} min={1} max={20} value={r.sleeps} onChange={(e) => set(i, { sleeps: Math.min(20, Math.max(1, Math.round(Number(e.target.value) || 1))) })} />
+              <input type="number" aria-label={`Price for ${r.label}`} min={1} value={r.rate || ''} onChange={(e) => set(i, { rate: Math.max(0, Math.round(Number(e.target.value) || 0)) })} />
+            </div>
+          ))}
+        </div>
+        {error && <Notice tone="danger" title={error} />}
+        <div className="sel-actions"><Button onClick={() => void go()} disabled={!ok || busy || rows.length === 0}>{busy ? `Creating… ${done} of ${rows.length}` : `Create ${rows.length} room${rows.length === 1 ? '' : 's'}`}</Button><Button variant="ghost" onClick={onClose} disabled={busy}>Cancel</Button></div>
+      </div>
+    </Modal>
   )
 }

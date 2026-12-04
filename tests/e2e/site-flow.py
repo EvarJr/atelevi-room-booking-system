@@ -95,12 +95,23 @@ with sync_playwright() as p:
     check('editor opens for the new room', pg.locator('.drawer-head').inner_text().count('Garden Suite') == 1)
     pg.locator('.drawer-head .icon-button').click(); pg.wait_for_timeout(300)
     pg.locator('.sheet-card input[placeholder^="https://script.google.com"]').scroll_into_view_if_needed()
-    pg.locator('.sheet-card input[placeholder^="https://script.google.com"]').fill('https://docs.google.com/spreadsheets/d/e/2PACX-test/pub?output=csv')
+    pg.locator('.sheet-card input[placeholder^="https://script.google.com"]').fill('https://script.google.com/macros/s/AKtest/exec?key=abc')
     check('sheet card lists the new room', 'Garden Suite' in pg.inner_text('.sheet-card'))
     pg.get_by_role('button', name='Save and check now').click(); pg.wait_for_selector('text=Connected', timeout=5000)
-    t = pg.inner_text('.sheet-status'); check('sheet connected and unknown room reported', 'Penthouse' in t and '2 booked periods' in t, t)
+    t = pg.inner_text('.sheet-status'); check('sheet connected', '2 booked periods' in t, t)
     closed = get('/api/availability?from=2027-03-01&to=2027-05-01')['closed']
     check('sheet closes the right rooms for guests', sorted(c['roomId'] for c in closed) == ['garden-suite', 'twin'], str(closed))
+
+    # the room check lists the sheet's rooms; one has no room in the system, so create it from here
+    rc = pg.inner_text('.room-check'); check('room check flags the sheet room with no system room', 'Penthouse' in rc and '1 of 3 rooms' in rc, rc[:300])
+    check('room check warns about system rooms missing from the sheet', 'not in the sheet' in rc, rc)
+    pg.get_by_role('button', name='Create the 1 missing room').click(); pg.wait_for_selector('text=Create the missing rooms')
+    pg.locator('.modal input[type=number]').first.fill('2500'); pg.wait_for_timeout(200)
+    pg.locator('.modal').get_by_role('button', name=re.compile('^Create 1 room')).click(); pg.wait_for_timeout(2500)
+    check('missing room created on the server', any(r['id'] == 'penthouse' for r in get('/api/rooms')['rooms']))
+    closed = get('/api/availability?from=2027-03-01&to=2027-05-01')['closed']
+    check('its sheet dates now close it', sorted(c['roomId'] for c in closed) == ['garden-suite', 'penthouse', 'twin'], str(closed))
+    check('room check is now clean', 'have a room in the system' in pg.inner_text('.room-check') or 'has no room' not in pg.inner_text('.room-check'))
 
     # change log
     nav('Change log'); pg.wait_for_timeout(600); t = pg.inner_text('.dash-content')

@@ -207,14 +207,15 @@ describe('adding a room', () => {
 
 describe('the availability sheet', () => {
   const url = 'https://docs.google.com/spreadsheets/d/e/2PACX-abc/pub?output=csv'
+  const opts = { checkout: 'night', textCounts: false, tabs: '', colors: '' }
   it('saves the link and room names, and only accepts a Google Sheets link', async () => {
-    expect((await call('PUT', '/api/admin/sheet', { url, dateOrder: 'dmy', names: { twin: 'Rm 1' } })).status).toBe(200)
-    expect((await (await call('GET', '/api/admin/sheet')).json() as any).config).toEqual({ url, dateOrder: 'dmy', names: { twin: 'Rm 1' } })
-    expect((await call('PUT', '/api/admin/sheet', { url: 'https://evil.example/x.csv', dateOrder: 'mdy', names: {} })).status).toBe(400)
-    expect((await call('PUT', '/api/admin/sheet', { url, dateOrder: 'mdy', names: { nope: 'x' } })).status).toBe(400)
+    expect((await call('PUT', '/api/admin/sheet', { url, dateOrder: 'dmy', names: { twin: 'Rm 1' }, ...opts })).status).toBe(200)
+    expect((await (await call('GET', '/api/admin/sheet')).json() as any).config).toEqual({ url, dateOrder: 'dmy', names: { twin: 'Rm 1' }, ...opts })
+    expect((await call('PUT', '/api/admin/sheet', { url: 'https://evil.example/x.csv', dateOrder: 'mdy', names: {}, ...opts })).status).toBe(400)
+    expect((await call('PUT', '/api/admin/sheet', { url, dateOrder: 'mdy', names: { nope: 'x' }, ...opts })).status).toBe(400)
   })
   it('syncs now, closes the sheet\'s nights for guests, and shows what it could not match', async () => {
-    await call('PUT', '/api/admin/sheet', { url, dateOrder: 'mdy', names: { twin: 'Rm 1' } })
+    await call('PUT', '/api/admin/sheet', { url, dateOrder: 'mdy', names: { twin: 'Rm 1' }, ...opts })
     sheetReply = 'Room,Check-in,Check-out\nRm 1,2026-12-20,2026-12-23\nPenthouse,2026-12-20,2026-12-23'
     const s = (await (await call('POST', '/api/admin/sheet/sync', {})).json() as any).status
     expect(s.ok).toBe(true); expect(s.applied).toBe(1); expect(s.unmatched).toEqual(['Penthouse'])
@@ -224,6 +225,17 @@ describe('the availability sheet', () => {
     expect(taken.status).toBe(200)
     expect((await call('GET', '/api/admin/sheet')).status).toBe(200)
     expect((await (await call('GET', '/api/admin/sheet')).json() as any).status.ok).toBe(true)
+  })
+  it('refuses a choice it cannot send safely', async () => {
+    for (const bad of [{ colors: 'orange' }, { tabs: '2026&x=1' }, { checkout: 'sometime' }]) expect((await call('PUT', '/api/admin/sheet', { url, dateOrder: 'mdy', names: {}, ...opts, ...bad })).status).toBe(400)
+  })
+  it('checks every room in the sheet against the system, including rooms with no bookings', async () => {
+    const script = 'https://script.google.com/macros/s/AKfyc_abc/exec?key=k1'
+    await call('PUT', '/api/admin/sheet', { url: script, dateOrder: 'mdy', names: {}, ...opts })
+    sheetReply = 'Room,Check-in,Check-out\nTwin,2026-12-20,2026-12-23\nB1 (2ND FLOOR),,\nB2 (2ND FLOOR),2026-12-25,2026-12-26'
+    const s = (await (await call('POST', '/api/admin/sheet/sync', {})).json() as any).status
+    expect(s.sheetRooms).toEqual([{ name: 'Twin', roomId: 'twin' }, { name: 'B1 (2ND FLOOR)', roomId: null }, { name: 'B2 (2ND FLOOR)', roomId: null }])
+    expect(s.unmatched).toEqual(['B1 (2ND FLOOR)', 'B2 (2ND FLOOR)']); expect(s.missingInSheet).toEqual([{ id: 'family', name: 'Family' }]); expect(s.listsAllRooms).toBe(true); expect(s.bad).toEqual([])
   })
   it('is for super admins only', async () => {
     const joy = await adminCookie()

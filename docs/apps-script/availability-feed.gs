@@ -4,7 +4,9 @@
  * and serves it to the booking site as a plain list: Room, Check-in, Check-out.
  * The site never writes to your sheet, and this script never changes it.
  *
- * SET UP: see docs/SUPER-ADMIN.md ("Connect your booking calendar"). Change SECRET below first.
+ * SET UP: see docs/SUPER-ADMIN.md ("Connect your booking calendar"). Change SECRET below first, and nothing else:
+ * the other settings are chosen on the site (Rooms > Availability spreadsheet) and sent with each request.
+ * The values below are only the defaults used when the site sends nothing.
  */
 var CONFIG = {
   SECRET: 'CHANGE-THIS-TO-A-LONG-RANDOM-TEXT',
@@ -16,7 +18,9 @@ var CONFIG = {
   // A cell counts as booked when it has any colour except these.
   FREE_COLORS: ['', '#ffffff', '#fff', 'white'],
   // true: a cell with writing but no colour also counts as booked.
-  TEXT_WITHOUT_COLOR_COUNTS: false
+  TEXT_WITHOUT_COLOR_COUNTS: false,
+  // Empty: any colour counts as booked. Otherwise only these colours (hex, like '#ff9900').
+  BOOKED_COLORS: []
 };
 
 var MONTHS = ['JAN', 'FEB', 'MAR', 'APR', 'MAY', 'JUN', 'JUL', 'AUG', 'SEP', 'OCT', 'NOV', 'DEC'];
@@ -37,6 +41,8 @@ function text_(v) { return v === null || v === undefined ? '' : String(v).replac
 function extractStays(grid, baseYear, cfg) {
   var values = grid.values, bgs = grid.backgrounds, merges = grid.merges || [];
   var free = {}; cfg.FREE_COLORS.forEach(function (c) { free[String(c).toLowerCase()] = true; });
+  var only = {}, onlyOn = false; (cfg.BOOKED_COLORS || []).forEach(function (c) { only[String(c).toLowerCase()] = true; onlyOn = true; });
+  var isBooked = function (color) { return onlyOn ? !!only[color] : !free[color]; };
   var mergeAt = function (r, c) {
     for (var i = 0; i < merges.length; i++) { var m = merges[i]; if (r >= m.row && r < m.row + m.rows && c >= m.col && c < m.col + m.cols) return m; }
     return null;
@@ -72,7 +78,7 @@ function extractStays(grid, baseYear, cfg) {
         stays.push({ room: room.name, checkIn: runStart, checkOut: out }); runStart = null; last = null;
       };
       cells.forEach(function (x) {
-        var booked = !free[colorAt(x.row, room.col)] || (cfg.TEXT_WITHOUT_COLOR_COUNTS && valueAt(x.row, room.col) !== '');
+        var booked = isBooked(colorAt(x.row, room.col)) || (cfg.TEXT_WITHOUT_COLOR_COUNTS && valueAt(x.row, room.col) !== '');
         if (booked && runStart !== null && addDays_(last, 1) === x.iso) last = x.iso;
         else { close(); if (booked) { runStart = x.iso; last = x.iso; } }
       });
@@ -93,13 +99,23 @@ function readGrid_(sheet) {
   };
 }
 
-function build_() {
+/** The site sends its choices as link parameters: checkout=leave, text=1, tabs=2026,Jan-Apr 2027, colors=ff9900,ffff00 */
+function settingsFrom_(p) {
+  var cfg = JSON.parse(JSON.stringify(CONFIG));
+  if (p.checkout) cfg.CHECKOUT_ROW_INCLUDED = p.checkout === 'leave';
+  if (p.text) cfg.TEXT_WITHOUT_COLOR_COUNTS = p.text === '1';
+  if (p.tabs) cfg.TABS = String(p.tabs).split(',').map(function (t) { return t.trim(); }).filter(Boolean);
+  if (p.colors) cfg.BOOKED_COLORS = String(p.colors).split(',').map(function (c) { c = c.trim().replace('#', ''); return /^[0-9a-fA-F]{6}$/.test(c) ? '#' + c.toLowerCase() : ''; }).filter(Boolean);
+  return cfg;
+}
+
+function build_(cfg) {
   var out = { stays: [], blocks: [], tabs: [] };
   SpreadsheetApp.getActiveSpreadsheet().getSheets().forEach(function (sh) {
     var name = sh.getName(); var year = yearOfTab_(name);
-    var wanted = CONFIG.TABS.length ? CONFIG.TABS.indexOf(name) >= 0 : year !== null;
+    var wanted = cfg.TABS.length ? cfg.TABS.indexOf(name) >= 0 : year !== null;
     if (!wanted) return;
-    var r = extractStays(readGrid_(sh), year || new Date().getFullYear(), CONFIG);
+    var r = extractStays(readGrid_(sh), year || new Date().getFullYear(), cfg);
     out.tabs.push(name); out.stays = out.stays.concat(r.stays); out.blocks = out.blocks.concat(r.blocks.map(function (b) { b.tab = name; return b; }));
   });
   return out;
@@ -108,11 +124,15 @@ function build_() {
 function doGet(e) {
   var p = (e && e.parameter) || {};
   if (!CONFIG.SECRET || CONFIG.SECRET.indexOf('CHANGE-THIS') === 0 || p.key !== CONFIG.SECRET) return ContentService.createTextOutput('forbidden');
-  var cache = CacheService.getScriptCache(), cacheKey = p.debug ? null : 'feed-v1';
+  var cfg = settingsFrom_(p);
+  var cache = CacheService.getScriptCache(), cacheKey = p.debug ? null : 'feed-v2-' + Utilities.base64EncodeWebSafe(Utilities.computeDigest(Utilities.DigestAlgorithm.MD5, JSON.stringify([cfg.CHECKOUT_ROW_INCLUDED, cfg.TEXT_WITHOUT_COLOR_COUNTS, cfg.TABS, cfg.BOOKED_COLORS])));
   var hit = cacheKey && cache.get(cacheKey); if (hit) return ContentService.createTextOutput(hit).setMimeType(ContentService.MimeType.CSV);
-  var res = build_();
+  var res = build_(cfg);
   if (p.debug) return ContentService.createTextOutput(JSON.stringify({ tabs: res.tabs, blocks: res.blocks, stays: res.stays.length }, null, 1)).setMimeType(ContentService.MimeType.TEXT);
-  var lines = ['Room,Check-in,Check-out'].concat(res.stays.map(function (s) { return [s.room, s.checkIn, s.checkOut].map(csvCell_).join(','); }));
+  // every room in the calendar is listed, even one with no bookings (blank dates), so the site can check it has a room for each
+  var seen = {}; res.stays.forEach(function (s) { seen[s.room] = true; });
+  var empty = []; res.blocks.forEach(function (b) { b.rooms.forEach(function (r) { if (!seen[r]) { seen[r] = true; empty.push([r, '', '']); } }); });
+  var lines = ['Room,Check-in,Check-out'].concat(res.stays.map(function (s) { return [s.room, s.checkIn, s.checkOut]; }).concat(empty).map(function (row) { return row.map(csvCell_).join(','); }));
   var body = lines.join('\n'); try { cache.put(cacheKey, body, 45); } catch (err) {}
   return ContentService.createTextOutput(body).setMimeType(ContentService.MimeType.CSV);
 }

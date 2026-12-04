@@ -166,13 +166,18 @@ export function newRoomBody(b: unknown) {
 }
 
 export function sheetBody(b: unknown) {
-  const o = obj(b, 'body'); only(o, ['url', 'dateOrder', 'names'])
+  const o = obj(b, 'body'); only(o, ['url', 'dateOrder', 'names', 'checkout', 'textCounts', 'tabs', 'colors'])
   const url = text(o.url, 'url', 600, true) ?? ''
   if (url && !sheetUrlOk(url)) throw new BadRequest('url', 'Use the Publish to web link (https://docs.google.com/...) or your Apps Script web app link (https://script.google.com/...).')
   if (o.dateOrder !== 'mdy' && o.dateOrder !== 'dmy') throw new BadRequest('dateOrder', 'expected mdy or dmy')
   const n = obj(o.names, 'names'); const names: Record<string, string> = {}
   for (const [k, v] of Object.entries(n)) { if (!/^[a-z0-9-]{2,40}$/.test(k)) throw new BadRequest('names', 'unknown room'); const t = text(v, `names.${k}`, 80, true); if (t) names[k] = t }
-  return { url, dateOrder: o.dateOrder as 'mdy' | 'dmy', names }
+  if (o.checkout !== 'night' && o.checkout !== 'leave') throw new BadRequest('checkout', 'expected night or leave')
+  const colors = (text(o.colors, 'colors', 300, true) ?? '').split(',').map((c) => c.trim().replace('#', '')).filter(Boolean)
+  if (colors.some((c) => !/^[0-9a-fA-F]{6}$/.test(c))) throw new BadRequest('colors', 'Colours are written like ff9900, separated by commas.')
+  const tabs = (text(o.tabs, 'tabs', 300, true) ?? '').split(',').map((t) => t.trim()).filter(Boolean)
+  if (tabs.some((t) => /[&=#?%]/.test(t))) throw new BadRequest('tabs', 'Tab names cannot contain & = # ? %.')
+  return { url, dateOrder: o.dateOrder as 'mdy' | 'dmy', names, checkout: o.checkout as 'night' | 'leave', textCounts: bool(o.textCounts, 'textCounts'), tabs: tabs.join(','), colors: colors.join(',') }
 }
 
 export function imageBody(b: unknown) {

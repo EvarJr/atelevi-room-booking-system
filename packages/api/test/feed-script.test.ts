@@ -52,6 +52,12 @@ describe('the booking-calendar script', () => {
     const o = extractStays(calendar(), 2026, { ...CONFIG, CHECKOUT_ROW_INCLUDED: true }).stays.filter((s) => s.room === 'ROOM 1 (2ND FLOOR)')
     expect(o[0]).toEqual({ room: 'ROOM 1 (2ND FLOOR)', checkIn: '2026-12-07', checkOut: '2026-12-09' })
   })
+  it('can count only the colours you name', () => {
+    const only = extractStays(calendar(), 2026, { ...CONFIG, BOOKED_COLORS: ['#00ffff'] })
+    expect(only.stays).toEqual([]) // nothing in the calendar is cyan below the header
+    const orange = extractStays(calendar(), 2026, { ...CONFIG, BOOKED_COLORS: ['#ff9900'] })
+    expect(orange.stays).toHaveLength(r.stays.length)
+  })
   it('hands the site a list it can read, matched by the room names above', () => {
     const csv = ['Room,Check-in,Check-out', ...r.stays.map((s) => `"${s.room}",${s.checkIn},${s.checkOut}`)].join('\n')
     const rooms = [{ id: 'r1', name: 'ROOM 1 (2ND FLOOR)' }, { id: 'r5a', name: 'room 5 (2ND FLOOR)' }, { id: 'r5b', name: 'ROOM 5 (4TH FLOOR)' }]
