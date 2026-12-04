@@ -86,7 +86,7 @@ export class MemoryRepository implements Repository {
   async putImage(img: { id: string; mime: string; data: string }) { this.images[img.id] = { mime: img.mime, data: img.data } }
   async getImage(id: string) { return this.images[id] ?? null }
   async priceDraft() { return this.draft }
-  async saveDraft(settings: Settings) { this.draft = settings }
+  async saveDraft(settings: Settings, _actorId?: string) { this.draft = settings }
   async publishPrices(settings: Settings, note: string, actorId: string) {
     const version = Math.max(this.prices.version, ...this.versions.map((v) => v.version)) + 1
     const live = { ...settings, version }
