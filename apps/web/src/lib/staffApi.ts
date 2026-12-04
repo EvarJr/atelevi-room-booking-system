@@ -1,6 +1,6 @@
 // The staff screens' only way to reach the server. The session lives in an HttpOnly cookie the page cannot read;
 // every change-making call carries a header that another website cannot add.
-import type { InquiryStatus, QuoteOk } from '@atelevi/domain/types'
+import type { InquiryStatus, QuoteOk, RoomInfo, Settings } from '@atelevi/domain/types'
 
 export class ApiError extends Error {
   constructor(public status: number, public code: string, public data: { message?: string; triesLeft?: number }) { super(code) }
@@ -13,6 +13,9 @@ export interface InquiryRow {
   id: string; refCode: string; status: InquiryStatus; checkIn: string; checkOut: string; adults: number; kids: number[]
   rooms: { roomId: string; adults: number }[]; total: number; request: string | null; createdAt: number; promoCode: string | null; quote: QuoteOk
 }
+export interface PriceVersionRow { version: number; at: number; by: string | null; note: string | null }
+export interface LogRow { id: number; at: number; by: string | null; action: string; target: string | null; detail: unknown }
+export interface SitePayload { hotel: { name: string; tagline: string; address: string; bannerOn: boolean; bannerText: string; logo: string; heroImage: string; blocks: Record<string, boolean> }; contact: { messenger: string; whatsapp: string; map: { show: boolean; lat: number; lng: number } } }
 export interface InquiryEvent { from: InquiryStatus | null; to: InquiryStatus; note: string | null; at: number; by: string | null }
 
 async function call<T>(method: string, path: string, body?: unknown): Promise<T> {
@@ -43,5 +46,15 @@ export const staffApi = {
   people: () => call<{ people: Person[] }>('GET', '/api/admin/people'),
   addAdmin: (b: { displayName: string; username: string; email: string; password: string }) => call<{ person: Person }>('POST', '/api/admin/people', { kind: 'admin', ...b }),
   addSuper: (b: { displayName: string; email: string }) => call<{ person: Person }>('POST', '/api/admin/people', { kind: 'super', ...b }),
+  saveSite: (b: SitePayload) => call<{ ok: true }>('PUT', '/api/admin/site', b),
+  saveRooms: (rooms: RoomInfo[]) => call<{ ok: true }>('PUT', '/api/admin/rooms', { rooms }),
+  uploadImage: (mime: string, data: string) => call<{ url: string }>('POST', '/api/admin/images', { mime, data }),
+  maintenance: () => call<{ on: boolean; message?: string; returnDate?: string }>('GET', '/api/admin/maintenance'),
+  setMaintenance: (b: { on: boolean; message: string; returnDate?: string }) => call<{ ok: true }>('PUT', '/api/admin/maintenance', b),
+  prices: () => call<{ published: Settings; draft: Settings; versions: PriceVersionRow[] }>('GET', '/api/admin/prices'),
+  saveDraft: (settings: Settings) => call<{ ok: true }>('PUT', '/api/admin/prices/draft', { settings }),
+  publishPrices: (settings: Settings, note: string) => call<{ version: number }>('POST', '/api/admin/prices/publish', { settings, note }),
+  restorePrices: (version: number) => call<{ version: number }>('POST', '/api/admin/prices/restore', { version }),
+  log: () => call<{ log: LogRow[] }>('GET', '/api/admin/log'),
   editPerson: (id: string, patch: { displayName?: string; username?: string; email?: string; active?: boolean; newPassword?: string }) => call<{ person: Person }>('PATCH', `/api/admin/people/${id}`, patch),
 }

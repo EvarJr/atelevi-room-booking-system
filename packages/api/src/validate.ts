@@ -107,3 +107,114 @@ export function inquiryListQuery(q: URLSearchParams) {
   const search = (q.get('q') ?? '').slice(0, 20)
   return { status: (status as InquiryStatus | null) ?? undefined, limit, before, search: search || undefined }
 }
+
+// ---------- content a super admin edits ----------
+import type { Settings } from '@atelevi/domain/types'
+const bool = (v: unknown, field: string) => { if (typeof v !== 'boolean') throw new BadRequest(field, 'expected true or false'); return v }
+const arr = (v: unknown, field: string, max: number) => { if (!Array.isArray(v) || v.length > max) throw new BadRequest(field, `expected a list of up to ${max}`); return v as unknown[] }
+/** Pictures are ours only: an uploaded one, one shipped with the site, or the sample photos from Unsplash. Never a link to any other website. */
+const picture = (v: unknown, field: string) => {
+  if (v == null || v === '') return ''
+  if (typeof v !== 'string' || !/^(\/api\/img\/[0-9a-f-]{36}|\/assets\/[A-Za-z0-9._\-/]{1,100}|https:\/\/images\.unsplash\.com\/[A-Za-z0-9._\-/?=&%]{1,300})$/.test(v)) throw new BadRequest(field, 'expected a picture uploaded here')
+  return v
+}
+const num = (v: unknown, field: string, min: number, max: number) => { if (typeof v !== 'number' || !Number.isFinite(v) || v < min || v > max) throw new BadRequest(field, `expected a number from ${min} to ${max}`); return v }
+
+export function siteBody(b: unknown) {
+  const o = obj(b, 'body'); only(o, ['hotel', 'contact'])
+  const h = obj(o.hotel, 'hotel'); only(h, ['name', 'tagline', 'address', 'bannerOn', 'bannerText', 'logo', 'heroImage', 'blocks'])
+  const blocks = obj(h.blocks ?? {}, 'blocks'); const bl: Record<string, boolean> = {}
+  for (const [k, v] of Object.entries(blocks)) { if (!/^[a-z]{2,20}$/.test(k)) throw new BadRequest('blocks', 'unknown section'); bl[k] = bool(v, `blocks.${k}`) }
+  const c = obj(o.contact, 'contact'); only(c, ['messenger', 'whatsapp', 'map'])
+  const m = obj(c.map, 'map'); only(m, ['show', 'lat', 'lng'])
+  const messenger = text(c.messenger, 'messenger', 80, true) ?? ''
+  if (messenger && !/^[A-Za-z0-9.\-_]{3,80}$/.test(messenger)) throw new BadRequest('messenger', 'expected the page name only')
+  const whatsapp = (text(c.whatsapp, 'whatsapp', 30, true) ?? '').replace(/[\s+\-()]/g, '')
+  if (whatsapp && !/^\d{8,15}$/.test(whatsapp)) throw new BadRequest('whatsapp', 'expected digits with the country code')
+  return {
+    hotel: { name: text(h.name, 'name', 80)!, tagline: text(h.tagline, 'tagline', 300, true) ?? '', address: text(h.address, 'address', 200, true) ?? '', bannerOn: bool(h.bannerOn, 'bannerOn'), bannerText: text(h.bannerText, 'bannerText', 200, true) ?? '', logo: picture(h.logo, 'logo'), heroImage: picture(h.heroImage, 'heroImage'), blocks: bl },
+    contact: { messenger, whatsapp, map: { show: bool(m.show, 'map.show'), lat: num(m.lat, 'map.lat', -90, 90), lng: num(m.lng, 'map.lng', -180, 180) } },
+  }
+}
+
+export function roomContentBody(b: unknown) {
+  const o = obj(b, 'body'); only(o, ['rooms'])
+  return arr(o.rooms, 'rooms', 40).map((r, i) => {
+    const x = obj(r, `rooms[${i}]`); only(x, ['id', 'name', 'tagline', 'floor', 'floorNote', 'description', 'amenities', 'photos', 'visible', 'bed', 'size'])
+    return {
+      id: text(x.id, 'id', 40)!, name: text(x.name, 'name', 80)!, tagline: text(x.tagline, 'tagline', 160, true) ?? '', floor: text(x.floor, 'floor', 60, true) ?? '', floorNote: text(x.floorNote, 'floorNote', 120, true) ?? '',
+      description: text(x.description, 'description', 1500, true) ?? '', bed: text(x.bed, 'bed', 80, true) ?? '', size: text(x.size, 'size', 40, true) ?? '', visible: bool(x.visible, 'visible'),
+      amenities: arr(x.amenities, 'amenities', 40).map((a, j) => text(a, `amenities[${j}]`, 60)!),
+      photos: arr(x.photos, 'photos', 20).map((p, j) => picture(p, `photos[${j}]`)).filter(Boolean),
+    }
+  })
+}
+
+export function imageBody(b: unknown) {
+  const o = obj(b, 'body'); only(o, ['mime', 'data'])
+  if (o.mime !== 'image/jpeg' && o.mime !== 'image/png' && o.mime !== 'image/webp') throw new BadRequest('mime', 'expected a JPEG, PNG or WebP picture')
+  if (typeof o.data !== 'string' || o.data.length < 100 || o.data.length > 900_000 || !/^[A-Za-z0-9+/]+={0,2}$/.test(o.data)) throw new BadRequest('data', 'picture is too large or not valid')
+  // the first bytes must really be that picture type, whatever the browser claimed
+  const head = atob(o.data.slice(0, 24))
+  const ok = o.mime === 'image/jpeg' ? head.startsWith('\xff\xd8\xff') : o.mime === 'image/png' ? head.startsWith('\x89PNG') : head.startsWith('RIFF') && head.slice(8, 12) === 'WEBP'
+  if (!ok) throw new BadRequest('data', 'that file is not the picture type it says')
+  return { mime: o.mime as string, data: o.data }
+}
+
+export function maintenanceBody(b: unknown) {
+  const o = obj(b, 'body'); only(o, ['on', 'message', 'returnDate'])
+  const returnDate = o.returnDate == null || o.returnDate === '' ? undefined : date(o.returnDate, 'returnDate')
+  return { on: bool(o.on, 'on'), message: text(o.message, 'message', 300, true) ?? '', ...(returnDate ? { returnDate } : {}) }
+}
+
+export function settingsBody(b: unknown, roomIds: string[]): { settings: Settings; note: string } {
+  const o = obj(b, 'body'); only(o, ['settings', 'note']); const s = obj(o.settings, 'settings')
+  only(s, ['version', 'rooms', 'seasons', 'kidRules', 'stayRules', 'promos', 'charges'])
+  const rate = (v: unknown, f: string) => int(v, f, 1, 10_000_000)
+  const table = (v: unknown, f: string) => { const t = obj(v, f); const out: Record<number, number> = {}; for (const [k, p] of Object.entries(t)) out[int(Number(k), `${f}.${k}`, 1, 20)] = rate(p, `${f}.${k}`); return out }
+  const rooms = arr(s.rooms, 'rooms', 40).map((r, i) => {
+    const x = obj(r, `rooms[${i}]`); only(x, ['id', 'capacity', 'maxExtra', 'extraFee', 'rates'])
+    const id = text(x.id, 'id', 40)!; if (!roomIds.includes(id)) throw new BadRequest(`rooms[${i}].id`, 'unknown room')
+    const capacity = int(x.capacity, 'capacity', 1, 20), rates = table(x.rates, 'rates')
+    for (let n = 1; n <= capacity; n++) if (!rates[n]) throw new BadRequest(`rooms[${i}].rates`, `missing the price for ${n} guest${n > 1 ? 's' : ''}`)
+    return { id, capacity, maxExtra: int(x.maxExtra, 'maxExtra', 0, 10), extraFee: int(x.extraFee, 'extraFee', 0, 10_000_000), rates }
+  })
+  if (new Set(rooms.map((r) => r.id)).size !== rooms.length) throw new BadRequest('rooms', 'a room is listed twice')
+  const day = (v: unknown, f: string) => date(v, f)
+  const seasons = arr(s.seasons, 'seasons', 60).map((r, i) => {
+    const x = obj(r, `seasons[${i}]`); only(x, ['id', 'name', 'start', 'end', 'priority', 'percent', 'rates', 'extraFee'])
+    const out: Record<string, unknown> = { id: text(x.id, 'id', 40)!, name: text(x.name, 'name', 60)!, start: day(x.start, 'start'), end: day(x.end, 'end'), priority: int(x.priority, 'priority', 0, 1000) }
+    if (out.start! > out.end!) throw new BadRequest(`seasons[${i}]`, 'start is after end')
+    if (x.percent !== undefined) out.percent = num(x.percent, 'percent', -90, 500)
+    if (x.rates !== undefined) { const rs = obj(x.rates, 'rates'); const m: Record<string, Record<number, number>> = {}; for (const [k, v] of Object.entries(rs)) { if (!roomIds.includes(k)) throw new BadRequest('rates', 'unknown room'); m[k] = table(v, `rates.${k}`) } out.rates = m }
+    if (x.extraFee !== undefined) { const ef = obj(x.extraFee, 'extraFee'); const m: Record<string, number> = {}; for (const [k, v] of Object.entries(ef)) { if (!roomIds.includes(k)) throw new BadRequest('extraFee', 'unknown room'); m[k] = int(v, `extraFee.${k}`, 0, 10_000_000) } out.extraFee = m }
+    return out
+  })
+  const kidRules = arr(s.kidRules, 'kidRules', 20).map((r, i) => {
+    const x = obj(r, `kidRules[${i}]`); only(x, ['from', 'to', 'type', 'value'])
+    if (x.type !== 'free' && x.type !== 'fixed' && x.type !== 'percent') throw new BadRequest('type', 'expected free, fixed or percent')
+    const from = int(x.from, 'from', 0, 17), to = int(x.to, 'to', 0, 17); if (from > to) throw new BadRequest(`kidRules[${i}]`, 'from is above to')
+    return { from, to, type: x.type, ...(x.value !== undefined ? { value: num(x.value, 'value', 0, 10_000_000) } : {}) }
+  })
+  const stayRules = arr(s.stayRules, 'stayRules', 60).map((r, i) => {
+    const x = obj(r, `stayRules[${i}]`); only(x, ['scope', 'from', 'to', 'nights'])
+    const scope = text(x.scope, 'scope', 40)!; if (scope !== 'all' && !roomIds.includes(scope)) throw new BadRequest('scope', 'unknown room')
+    return { scope, ...(x.from ? { from: day(x.from, 'from') } : {}), ...(x.to ? { to: day(x.to, 'to') } : {}), nights: int(x.nights, 'nights', 1, 60) }
+  })
+  const promos = arr(s.promos, 'promos', 60).map((r, i) => {
+    const x = obj(r, `promos[${i}]`); only(x, ['id', 'name', 'code', 'type', 'value', 'start', 'end', 'rooms', 'minNights', 'active'])
+    if (x.type !== 'percent' && x.type !== 'fixed') throw new BadRequest('type', 'expected percent or fixed')
+    const value = num(x.value, 'value', 0, x.type === 'percent' ? 100 : 10_000_000)
+    return { id: text(x.id, 'id', 40)!, name: text(x.name, 'name', 80)!, ...(x.code ? { code: text(x.code, 'code', 40)! } : {}), type: x.type, value, start: day(x.start, 'start'), end: day(x.end, 'end'),
+      ...(x.rooms ? { rooms: arr(x.rooms, 'rooms', 40).map((id) => { if (typeof id !== 'string' || !roomIds.includes(id)) throw new BadRequest('rooms', 'unknown room'); return id }) } : {}),
+      ...(x.minNights !== undefined ? { minNights: int(x.minNights, 'minNights', 1, 60) } : {}), ...(x.active !== undefined ? { active: bool(x.active, 'active') } : {}) }
+  })
+  const charges = s.charges === undefined ? undefined : arr(s.charges, 'charges', 20).map((r, i) => {
+    const x = obj(r, `charges[${i}]`); only(x, ['id', 'name', 'type', 'value', 'per', 'mode', 'active'])
+    if (x.type !== 'percent' && x.type !== 'fixed') throw new BadRequest('type', 'expected percent or fixed')
+    if (x.mode !== 'added' && x.mode !== 'included') throw new BadRequest('mode', 'expected added or included')
+    if (x.per !== undefined && x.per !== 'stay' && x.per !== 'night' && x.per !== 'person') throw new BadRequest('per', 'expected stay, night or person')
+    return { id: text(x.id, 'id', 40)!, name: text(x.name, 'name', 60)!, type: x.type, value: num(x.value, 'value', 0, x.type === 'percent' ? 100 : 10_000_000), mode: x.mode, ...(x.per ? { per: x.per } : {}), ...(x.active !== undefined ? { active: bool(x.active, 'active') } : {}) }
+  })
+  return { settings: { version: 0, rooms, seasons, kidRules, stayRules, promos, ...(charges ? { charges } : {}) } as unknown as Settings, note: text(o.note, 'note', 200, true) ?? '' }
+}

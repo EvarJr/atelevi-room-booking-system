@@ -1,6 +1,7 @@
 import { useRef, useState } from 'react'
 import { ArrowLeft, ArrowRight, Eye, ImagePlus, Star, Trash2, X } from 'lucide-react'
-import { app, setHotel, updateRoom } from '../state'
+import { app, LIVE, setHotel, updateRoom } from '../state'
+import { uploadPicture } from '../lib/siteSync'
 import type { RoomInfo } from '@atelevi/domain/types'
 import { Brand, Button, Notice, Photo, Switch, go, peso, toast } from '../ui'
 import { buildMessage, isPlaceholderPage } from '../guest/message'
@@ -16,12 +17,19 @@ function resizeImage(file: File, max = 1400, png = false): Promise<string> {
       const k = Math.min(1, max / Math.max(img.width, img.height))
       const c = document.createElement('canvas'); c.width = Math.round(img.width * k); c.height = Math.round(img.height * k)
       c.getContext('2d')!.drawImage(img, 0, 0, c.width, c.height)
-      URL.revokeObjectURL(url); resolve(png ? c.toDataURL('image/png') : c.toDataURL('image/jpeg', 0.82))
+      URL.revokeObjectURL(url)
+      if (png) { resolve(c.toDataURL('image/png')); return }
+      // keep each picture small enough for the server: lower the quality until it fits
+      let out = ''
+      for (const q of [0.82, 0.7, 0.58, 0.45]) { out = c.toDataURL('image/jpeg', q); if (out.length < 850_000) break }
+      resolve(out)
     }
     img.onerror = () => { URL.revokeObjectURL(url); reject(new Error('not an image')) }
     img.src = url
   })
 }
+/** On the real site a picture is sent to the server and replaced by its short address; in the demo it stays in the browser. */
+const keep = (dataUrl: string) => LIVE ? uploadPicture(dataUrl) : Promise.resolve(dataUrl)
 
 export function RoomsAdmin() {
   const st = app.use()
@@ -62,7 +70,7 @@ function RoomEditor({ id, onClose }: { id: string; onClose: () => void }) {
   const add = async (list: FileList | null) => {
     if (!list?.length) return
     setBusy(true)
-    try { const urls = await Promise.all([...list].map((x) => resizeImage(x))); setF((x) => ({ ...x, photos: [...x.photos, ...urls] })) } catch { toast('That file is not a photo we can use.') }
+    try { const urls = await Promise.all([...list].map(async (x) => keep(await resizeImage(x, 1400)))); setF((x) => ({ ...x, photos: [...x.photos, ...urls] })) } catch { toast('We could not add that photo. Use a JPEG or PNG, and check your connection.') }
     setBusy(false)
   }
   const save = () => {
@@ -118,7 +126,7 @@ function BrandCard() {
   const logoIn = useRef<HTMLInputElement>(null), heroIn = useRef<HTMLInputElement>(null)
   const pick = async (f: File | undefined, kind: 'logo' | 'heroImage') => {
     if (!f) return
-    try { const url = await resizeImage(f, kind === 'logo' ? 256 : 1800, kind === 'logo'); setHotel({ [kind]: url }, kind === 'logo' ? 'Logo changed' : 'Header picture changed'); toast('Saved. Guests see it now.') } catch { toast('That file is not a picture we can use.') }
+    try { const url = await keep(await resizeImage(f, kind === 'logo' ? 256 : 1600, kind === 'logo')); setHotel({ [kind]: url }, kind === 'logo' ? 'Logo changed' : 'Header picture changed'); toast('Saved. Guests see it now.') } catch { toast('That file is not a picture we can use.') }
   }
   return (
     <Card title="Logo and header picture" sub="The logo shows next to the name on every page. The header picture is the big photo at the top of the home page.">

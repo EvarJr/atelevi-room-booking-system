@@ -12,7 +12,7 @@ export class MemoryRepository implements Repository {
   challenges: Challenge[] = []
   sessions: (StaffSession & { ip: string; userAgent: string })[] = []
   events: (InquiryEvent & { inquiryId: string })[] = []
-  constructor(public prices: { version: number; settings: Settings }, public roomList: PublicRoom[]) {}
+  constructor(public prices: { version: number; settings: Settings }, public roomList: PublicRoom[]) { this.versions.push({ version: prices.version, at: 0, by: null, note: 'Start', settings: prices.settings }) }
 
   async livePrices() { return this.prices }
   async rooms() { return this.roomList }
@@ -71,6 +71,26 @@ export class MemoryRepository implements Repository {
   async touchSession(h: string, lastSeen: number) { const s = this.sessions.find((x) => x.tokenHash === h); if (s) s.lastSeen = lastSeen }
   async deleteSession(h: string) { this.sessions = this.sessions.filter((s) => s.tokenHash !== h) }
   async deleteSessionsFor(profileId: string, except?: string) { this.sessions = this.sessions.filter((s) => s.profileId !== profileId || s.tokenHash === except) }
+
+  // ---- content
+  images: Record<string, { mime: string; data: string }> = {}
+  draft: Settings | null = null
+  versions: { version: number; at: number; by: string | null; note: string | null; settings: Settings }[] = []
+  async putSetting(key: string, value: unknown, _actorId: string) { this.settings[key] = value }
+  async putImage(img: { id: string; mime: string; data: string }) { this.images[img.id] = { mime: img.mime, data: img.data } }
+  async getImage(id: string) { return this.images[id] ?? null }
+  async priceDraft() { return this.draft }
+  async saveDraft(settings: Settings) { this.draft = settings }
+  async publishPrices(settings: Settings, note: string, actorId: string) {
+    const version = Math.max(this.prices.version, ...this.versions.map((v) => v.version)) + 1
+    const live = { ...settings, version }
+    this.versions.push({ version, at: Date.now(), by: this.profiles.find((p) => p.id === actorId)?.displayName ?? null, note, settings: live })
+    this.prices = { version, settings: live }; this.draft = null
+    return version
+  }
+  async priceVersions() { return this.versions.map(({ settings: _s, ...v }) => v).reverse() }
+  async priceVersion(version: number) { return this.versions.find((v) => v.version === version)?.settings ?? (version === this.prices.version ? this.prices.settings : null) }
+  async listAudit(limit: number) { return this.auditLog.slice(-limit).reverse().map((a, i) => ({ id: i, at: Date.now(), by: this.profiles.find((p) => p.id === a.actorId)?.displayName ?? null, action: a.action, target: a.target, detail: a.detail ?? null })) }
 
   private view(i: StoredInquiry): InquiryView {
     return { id: i.id, refCode: i.refCode, status: i.status, checkIn: i.checkIn, checkOut: i.checkOut, adults: i.adults, kids: i.kids, rooms: i.rooms.map((r) => ({ roomId: r.roomId, adults: r.adults })), total: i.quote.total, request: i.request ?? null, createdAt: i.createdAt, promoCode: i.promoCode ?? null, quote: i.quote }

@@ -1,0 +1,77 @@
+# Super admin content, prices and maintenance in a real browser against the real API handler (see live-server.ts). Server on :4180.
+import base64, json, re, struct, urllib.request, zlib
+from playwright.sync_api import sync_playwright
+B = 'http://localhost:4180'
+ok = bad = 0; fails = []
+def check(name, cond, extra=''):
+    global ok, bad
+    if cond: ok += 1
+    else: bad += 1; fails.append(f'{name} {extra}')
+def get(p, ctx=None): return json.loads(urllib.request.urlopen(B + p).read())
+
+def png(path):  # a small real PNG, made here so the test needs no files
+    raw = b''.join(b'\x00' + b'\x10\x80\xa0' * 64 for _ in range(64))
+    def chunk(t, d): c = struct.pack('>I', len(d)) + t + d; return c + struct.pack('>I', zlib.crc32(t + d) & 0xffffffff)
+    open(path, 'wb').write(b'\x89PNG\r\n\x1a\n' + chunk(b'IHDR', struct.pack('>IIBBBBB', 64, 64, 8, 2, 0, 0, 0)) + chunk(b'IDAT', zlib.compress(raw)) + chunk(b'IEND', b''))
+
+with sync_playwright() as p:
+    br = p.chromium.launch()
+    pg = br.new_page(viewport={'width': 1280, 'height': 900})
+    pg.route('**/*unsplash*', lambda r: r.abort()); pg.route('**/fonts.g*', lambda r: r.abort()); pg.route('**/openstreetmap*', lambda r: r.abort())
+    errs = []; pg.on('pageerror', lambda e: errs.append(str(e)))
+    pg.goto(B + '/#/staff'); pg.get_by_role('link', name='Continue with Google').click(); pg.wait_for_selector('text=Sign out', timeout=8000)
+    nav = lambda n: (pg.get_by_role('button', name=n).first.click(), pg.wait_for_timeout(500))
+
+    # hotel details
+    nav('Content'); pg.wait_for_selector('text=Hotel details')
+    name = pg.locator('label:has-text("Hotel name") input'); name.fill('Atelevi Guest House Boracay')
+    pg.locator('label:has-text("Home page line") textarea').fill('Sleep close to the beach.')
+    pg.locator('label:has-text("Facebook page name") input').fill('atelevi.gh')
+    pg.get_by_role('button', name='Save changes').first.click(); pg.wait_for_timeout(1500)
+    site = get('/api/site'); check('hotel name saved on the server', (site['hotel'] or {}).get('name') == 'Atelevi Guest House Boracay', str(site))
+    check('messenger page saved for guests', get('/api/contact')['messenger'] == 'atelevi.gh')
+
+    # logo upload goes to the server and comes back as a short address
+    png('/tmp/logo.png')
+    pg.locator('input[type=file]').first.set_input_files('/tmp/logo.png'); pg.wait_for_timeout(2000)
+    site = get('/api/site'); logo = (site['hotel'] or {}).get('logo', '')
+    check('logo stored as a server address', re.match(r'^/api/img/[0-9a-f-]{36}$', logo) is not None, logo)
+    img = urllib.request.urlopen(B + logo); check('uploaded logo is served as a PNG with a long cache', img.headers['content-type'] == 'image/png' and 'immutable' in img.headers['cache-control'])
+
+    # a guest (new context, signed out) sees the new name, logo and messenger
+    g = br.new_context().new_page(); g.route('**/*unsplash*', lambda r: r.abort()); g.route('**/fonts.g*', lambda r: r.abort()); g.route('**/openstreetmap*', lambda r: r.abort())
+    g.goto(B + '/'); g.wait_for_timeout(1500)
+    check('guest page shows the new hotel name', 'Atelevi Guest House Boracay' in g.inner_text('body'))
+    check('guest page uses the uploaded logo', g.locator(f'img[src="{logo}"]').count() > 0)
+    check('no staff link on guest pages', 'Super admin' not in g.inner_text('body') and 'Staff sign' not in g.inner_text('body'))
+
+    # prices: edit, see the draft saved, publish, guests get the new price
+    nav('Pricing'); pg.wait_for_selector('text=Rate cards')
+    rate = pg.locator('.dash-content input').first; before = rate.input_value(); rate.fill('1777'); rate.blur(); pg.wait_for_timeout(1500)
+    check('price draft saved without changing guests', get('/api/prices')['settings']['rooms'][0]['rates']['1'] == int(before), before)
+    pg.get_by_role('button', name='Publish').first.click(); pg.wait_for_selector('text=Publish prices')
+    pg.locator('.modal input').first.fill('Test rate'); pg.get_by_role('button', name=re.compile('Publish version')).click(); pg.wait_for_timeout(1500)
+    live = get('/api/prices'); check('published price is live for guests', live['settings']['rooms'][0]['rates']['1'] == 1777, str(live['settings']['rooms'][0]['rates']))
+    check('version number went up', live['version'] > 3, str(live['version']))
+    nav('Pricing'); pg.get_by_role('tab', name='Versions').click() if pg.get_by_role('tab', name='Versions').count() else pg.get_by_text('Versions').first.click()
+    pg.wait_for_timeout(500); check('version list shows the note', 'Test rate' in pg.inner_text('.dash-content'))
+
+    # maintenance
+    nav('Maintenance'); pg.locator('label:has-text("Message guests see") textarea').fill('Back tomorrow'); pg.locator('label:has-text("Message guests see") textarea').blur()
+    pg.locator('.dash-content label.switch').first.click()
+    pg.wait_for_timeout(1500)
+    r = urllib.request.Request(B + '/api/rooms')
+    try: code = urllib.request.urlopen(r).status
+    except urllib.error.HTTPError as e: code = e.code
+    check('guests get the maintenance notice', code == 503, str(code))
+    pg.locator('.dash-content label.switch').first.click(); pg.wait_for_timeout(1500)
+    check('guests are back after turning it off', urllib.request.urlopen(B + '/api/rooms').status == 200)
+
+    # change log
+    nav('Change log'); pg.wait_for_timeout(600); t = pg.inner_text('.dash-content')
+    check('change log lists what was done', 'Published prices' in t and 'Changed hotel details' in t, t[:300])
+    check('no page errors', not errs, str(errs))
+    br.close()
+
+print(f'{ok} passed, {bad} failed')
+for f in fails: print('FAIL', f)

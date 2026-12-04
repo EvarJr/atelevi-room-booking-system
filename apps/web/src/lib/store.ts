@@ -27,6 +27,7 @@ export function createStore<T>(initial: T, opts?: { key?: string; storage?: 'loc
   return {
     get: () => state,
     set(next: T | ((s: T) => T)) { state = typeof next === 'function' ? (next as (s: T) => T)(state) : next; save(); emit() },
+    subscribe(cb: () => void) { listeners.add(cb); return () => { listeners.delete(cb) } },
     use: () => useSyncExternalStore((cb) => { listeners.add(cb); return () => { listeners.delete(cb) } }, () => state),
   }
 }

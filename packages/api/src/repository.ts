@@ -31,6 +31,8 @@ export interface InquiryView {
 export interface InquiryEvent { from: InquiryStatus | null; to: InquiryStatus; note: string | null; at: number; by: string | null }
 export interface InquiryQuery { status?: InquiryStatus; search?: string; limit: number; before?: number }
 
+export interface PriceVersionRow { version: number; at: number; by: string | null; note: string | null }
+export interface AuditRow { id: number; at: number; by: string | null; action: string; target: string | null; detail: unknown }
 export class RefCodeTaken extends Error {}
 export class RoomAlreadyBooked extends Error {}
 export class ProfileTaken extends Error { constructor(public field: 'username' | 'email') { super(field + ' taken') } }
@@ -62,6 +64,17 @@ export interface Repository {
   touchSession(hash: string, lastSeen: number): Promise<void>
   deleteSession(hash: string): Promise<void>
   deleteSessionsFor(profileId: string, exceptHash?: string): Promise<void>
+
+  // content a super admin edits: settings, pictures and prices
+  putSetting(key: string, value: unknown, actorId: string): Promise<void>
+  putImage(img: { id: string; mime: string; data: string }, actorId: string): Promise<void>
+  getImage(id: string): Promise<{ mime: string; data: string } | null>
+  priceDraft(): Promise<Settings | null>
+  saveDraft(settings: Settings, actorId: string): Promise<void>
+  publishPrices(settings: Settings, note: string, actorId: string): Promise<number>   // returns the new live version
+  priceVersions(): Promise<PriceVersionRow[]>
+  priceVersion(version: number): Promise<Settings | null>
+  listAudit(limit: number): Promise<AuditRow[]>
 
   // inquiries as staff see them
   listInquiries(q: InquiryQuery): Promise<InquiryView[]>

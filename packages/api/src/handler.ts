@@ -54,6 +54,7 @@ export function createHandler(deps: Deps) {
     const ip = req.headers.get('cf-connecting-ip') ?? 'unknown'
     try {
       if (path === '/api/health' && req.method === 'GET') return json({ ok: true })
+      if (Number(req.headers.get('content-length') ?? 0) > 1_200_000) return err(413, 'too-large') // the biggest thing sent here is one shrunk picture
 
       // staff sign-in and staff tools come first: they work even in maintenance mode
       const staffReply = await staffHandler(req, path, url, ip)
@@ -78,6 +79,14 @@ export function createHandler(deps: Deps) {
 
       if (!path.startsWith('/api/')) return err(404, 'not-found')
 
+      // uploaded pictures: public, and cached for a year because each upload gets its own address
+      const img = path.match(/^\/api\/img\/([0-9a-f-]{36})$/)
+      if (img && req.method === 'GET') {
+        const row = await repo.getImage(img[1]); if (!row) return err(404, 'not-found')
+        const bytes = Uint8Array.from(atob(row.data), (c) => c.charCodeAt(0))
+        return new Response(bytes, { headers: { 'content-type': row.mime, 'cache-control': 'public, max-age=31536000, immutable', 'x-content-type-options': 'nosniff', 'content-security-policy': "default-src 'none'" } })
+      }
+
       // maintenance: guests get nothing but a notice; signed-in staff can preview
       const maint = await repo.setting<{ on: boolean; message?: string; returnDate?: string }>('maintenance', { on: false })
       if (maint.on && !(await deps.auth(req))) return json({ error: 'maintenance', message: maint.message ?? null, returnDate: maint.returnDate ?? null }, 503)
@@ -101,6 +110,12 @@ export function createHandler(deps: Deps) {
         const m = c.map, lat = Number(m?.lat), lng = Number(m?.lng)
         const map = m && m.show === true && Number.isFinite(lat) && Number.isFinite(lng) && Math.abs(lat) <= 90 && Math.abs(lng) <= 180 ? { lat, lng } : null // hidden maps are never sent
         return json({ messenger, whatsapp, map }, 200, 'public, max-age=60')
+      }
+      // what a super admin wrote about the hotel and its rooms: name, pictures, banner, room details
+      if (req.method === 'GET' && path === '/api/site') {
+        const hotel = await repo.setting<Record<string, unknown> | null>('site', null)
+        const rooms = await repo.setting<unknown[]>('room_content', [])
+        return json({ hotel, rooms }, 200, 'public, max-age=60')
       }
       if (req.method === 'GET' && path === '/api/prices') { const p = await repo.livePrices(); return json(p, 200, 'public, max-age=60') }
 

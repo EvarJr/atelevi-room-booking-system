@@ -2,7 +2,7 @@
 import { createStore } from './lib/store'
 import { addDays, todayIso, toDay } from '@atelevi/domain/dates'
 import type { BookedMap, RoomInfo } from '@atelevi/domain/types'
-import { getClosed, getContact, getPrices, getRooms, MaintenanceError, type ApiRoom } from './lib/api'
+import { getClosed, getContact, getSite, getPrices, getRooms, MaintenanceError, type ApiRoom } from './lib/api'
 import { app, LIVE } from './state'
 import { seedRooms } from './data/seed'
 
@@ -36,6 +36,12 @@ export async function loadLive() {
     liveStatus.set({ phase: 'ready' })
     // contact details set by a super admin win over the build settings; a failure here must never block booking
     getContact().then((c) => app.set((st) => ({ ...st, hotel: { ...st.hotel, messengerPage: c.messenger ?? st.hotel.messengerPage, whatsapp: c.whatsapp ?? st.hotel.whatsapp, map: c.map ? { show: true, lat: c.map.lat, lng: c.map.lng } : { ...st.hotel.map, show: false } } }))).catch(() => {})
+    // what a super admin wrote about the hotel and its rooms; a failure here must never block booking either
+    getSite().then((c) => app.set((st) => ({
+      ...st,
+      hotel: c.hotel ? { ...st.hotel, ...c.hotel, blocks: { ...st.hotel.blocks, ...c.hotel.blocks } } : st.hotel,
+      rooms: st.rooms.map((r) => { const e = c.rooms.find((x) => x.id === r.id); return e ? { ...r, ...e, id: r.id } : r }),
+    }))).catch(() => {})
   } catch (e) {
     if (e instanceof MaintenanceError) {
       app.set((st) => ({ ...st, maintenance: { on: true, message: e.info.message ?? st.maintenance.message, eta: e.info.returnDate ?? '' } }))

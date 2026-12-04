@@ -45,3 +45,6 @@ export async function postInquiry(body: InquiryRequest): Promise<InquiryReply> {
   if (res.status === 400) return { ok: false, error: 'bad-request' }
   return { ok: false, error: 'server' }
 }
+
+export interface SiteContent { hotel: { name: string; tagline: string; address: string; bannerOn: boolean; bannerText: string; logo: string; heroImage: string; blocks: Record<string, boolean> } | null; rooms: import('@atelevi/domain/types').RoomInfo[] }
+export const getSite = () => read<SiteContent>('/api/site')

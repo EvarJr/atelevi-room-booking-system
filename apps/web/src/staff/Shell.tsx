@@ -1,5 +1,5 @@
-import { useEffect } from 'react'
-import { ArrowLeft, Eye, MessageCircle, UserRound, Users } from 'lucide-react'
+import { useEffect, useState } from 'react'
+import { ArrowLeft, BarChart3, BedDouble, Eye, FilePen, MessageCircle, ShieldCheck, UserRound, Users, Wrench } from 'lucide-react'
 import { Brand, go, usePath } from '../ui'
 import { refreshStaff, signOutStaff, staffSession } from './session'
 import { StaffLogin } from './Login'
@@ -7,10 +7,19 @@ import { StaffInquiries } from './Inquiries'
 import { StaffPeople } from './People'
 import { AccountPage, ForcedPassword } from './Account'
 import { app } from '../state'
+import { PricingAdmin } from '../admin/PricingAdmin'
+import { RoomsAdmin, ContentAdmin } from '../admin/RoomsContent'
+import { StaffLog, StaffMaintenance } from './Site'
+import { loadAdminData, startSiteSync } from '../lib/siteSync'
 
 const ITEMS = [
   { id: 'inquiries', label: 'Inquiries', icon: MessageCircle, superOnly: false },
+  { id: 'rooms', label: 'Rooms', icon: BedDouble, superOnly: true },
+  { id: 'pricing', label: 'Pricing', icon: BarChart3, superOnly: true },
+  { id: 'content', label: 'Content', icon: FilePen, superOnly: true },
   { id: 'people', label: 'People', icon: Users, superOnly: true },
+  { id: 'log', label: 'Change log', icon: ShieldCheck, superOnly: true },
+  { id: 'system', label: 'Maintenance', icon: Wrench, superOnly: true },
   { id: 'account', label: 'My account', icon: UserRound, superOnly: false },
 ] as const
 
@@ -19,6 +28,10 @@ export function StaffArea() {
   const ss = staffSession.use(), st = app.use()
   const path = usePath().split('?')[0].replace(/\/+$/, '')
   useEffect(() => { if (ss.phase === 'loading') void refreshStaff() }, [ss.phase])
+
+  const isSuper = ss.phase === 'in' && ss.user.role === 'super'
+  const [ready, setReady] = useState(false)
+  useEffect(() => { if (isSuper) void loadAdminData().then(() => { startSiteSync(); setReady(true) }) }, [isSuper])
 
   if (ss.phase === 'loading') return <main className="maint" aria-busy="true"><div className="maint-card"><p>Checking your sign-in…</p></div></main>
   if (ss.phase !== 'in') return <StaffLogin />
@@ -49,6 +62,12 @@ export function StaffArea() {
         <div className="dash-content">
           {cur.id === 'inquiries' && <StaffInquiries />}
           {cur.id === 'people' && <StaffPeople />}
+          {user.role === 'super' && !ready && ['rooms', 'pricing', 'content', 'system'].includes(cur.id) && <p className="muted-note" aria-busy="true">Loading what is saved…</p>}
+          {user.role === 'super' && ready && cur.id === 'rooms' && <RoomsAdmin />}
+          {user.role === 'super' && ready && cur.id === 'pricing' && <PricingAdmin />}
+          {user.role === 'super' && ready && cur.id === 'content' && <ContentAdmin />}
+          {user.role === 'super' && cur.id === 'log' && <StaffLog />}
+          {user.role === 'super' && ready && cur.id === 'system' && <StaffMaintenance />}
           {cur.id === 'account' && <AccountPage />}
         </div>
       </div>

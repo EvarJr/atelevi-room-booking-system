@@ -1,7 +1,8 @@
 import { useMemo, useState } from 'react'
 import { Plus, RotateCcw, Trash2 } from 'lucide-react'
-import { app, discardDraft, editDraft, hasDraftChanges, publishDraft, restoreVersion, search } from '../state'
-import { fmtRange, timeAgo } from '@atelevi/domain/dates'
+import { publishLive, restoreLive } from '../lib/siteSync'
+import { app, LIVE, discardDraft, editDraft, hasDraftChanges, publishDraft, restoreVersion, search } from '../state'
+import { addDays, fmtRange, timeAgo, todayIso } from '@atelevi/domain/dates'
 import { PricingService } from '@atelevi/domain/pricing'
 import type { QuoteRequest, RoomSelection, Settings } from '@atelevi/domain/types'
 import { Button, Modal, Notice, Switch, peso, toast } from '../ui'
@@ -232,10 +233,10 @@ export function PricingAdmin() {
           <p>Guests will see these prices straight away. Open inquiries keep the version they were quoted on.</p>
           <ul className="diff-list">{changes.map((c) => <li key={c}>{c}</li>)}</ul>
           <Field label="What changed? (shown in the version list)"><input value={note} onChange={(e) => setNote(e.target.value)} placeholder="e.g. Raised Family Room rates for January" /></Field>
-          <div className="modal__foot"><Button variant="ghost" onClick={() => setPublish(false)}>Cancel</Button><Button onClick={() => { publishDraft(note || changes.slice(0, 2).join('; ')); setPublish(false); setNote(''); toast('Prices published') }}>Publish version {st.published.version + 1}</Button></div>
+          <div className="modal__foot"><Button variant="ghost" onClick={() => setPublish(false)}>Cancel</Button><Button onClick={async () => { const n = note || changes.slice(0, 2).join('; '); const ok = LIVE ? await publishLive(n) : (publishDraft(n), true); if (ok) { setPublish(false); setNote(''); toast('Prices published') } }}>Publish version {st.published.version + 1}</Button></div>
         </Modal>
       )}
-      {restore !== null && <Confirm title={`Restore version ${restore}?`} confirmLabel="Restore and publish" onClose={() => setRestore(null)} onConfirm={() => { restoreVersion(restore); toast('Restored as a new version') }}><p>This publishes version {restore}’s prices as a new version. Nothing is deleted.</p></Confirm>}
+      {restore !== null && <Confirm title={`Restore version ${restore}?`} confirmLabel="Restore and publish" onClose={() => setRestore(null)} onConfirm={async () => { const ok = LIVE ? await restoreLive(restore) : (restoreVersion(restore), true); if (ok) toast('Restored as a new version') }}><p>This publishes version {restore}’s prices as a new version. Nothing is deleted.</p></Confirm>}
     </>
   )
 }
@@ -244,13 +245,15 @@ function QuotePreview({ roomId, draft }: { roomId: string; draft: Settings }) {
   const st = app.use(), s = search.get()
   const room = draft.rooms.find((r) => r.id === roomId)!
   const here = Math.min(s.adults, room.capacity + room.maxExtra)
-  const req: QuoteRequest = { checkIn: s.checkIn, checkOut: s.checkOut, rooms: [{ roomId, adults: Math.min(here, room.capacity), extra: Math.max(0, here - room.capacity), kids: s.kids }] }
+  // no dates searched yet: show a sample stay a month away, so the preview is never empty
+  const checkIn = s.checkIn || addDays(todayIso(), 30), checkOut = s.checkIn && s.checkOut ? s.checkOut : addDays(checkIn, 2)
+  const req: QuoteRequest = { checkIn, checkOut, rooms: [{ roomId, adults: Math.min(here, room.capacity), extra: Math.max(0, here - room.capacity), kids: s.kids }] }
   const now = new PricingService(st.published).quote(req), next = new PricingService(draft).quote(req)
   return (
     <aside className="dash-card quote-preview">
       <span className="eyebrow">Live preview</span>
       <h3>Sample guest quote</h3>
-      <p className="muted-note">{fmtRange(s.checkIn, s.checkOut)} · {here} adult{here > 1 ? 's' : ''}{s.kids.length ? `, ${s.kids.length} kid${s.kids.length > 1 ? 's' : ''}` : ''} in this room (from the guest search)</p>
+      <p className="muted-note">{fmtRange(checkIn, checkOut)} · {here} adult{here > 1 ? 's' : ''}{s.kids.length ? `, ${s.kids.length} kid${s.kids.length > 1 ? 's' : ''}` : ''} in this room (from the guest search)</p>
       <div><span>Guests see now</span><strong>{now.ok ? peso(now.total) : '—'}</strong></div>
       <div><span>After you publish</span><strong>{next.ok ? peso(next.total) : '—'}</strong></div>
       {next.ok && next.promoName && <div><span>{next.promoName}</span><strong>−{peso(next.discount)}</strong></div>}

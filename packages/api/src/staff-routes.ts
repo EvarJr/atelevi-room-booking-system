@@ -1,6 +1,6 @@
 // Everything staff do: sign in, change their own details, look at inquiries, and (super admins) manage people.
 import { ProfileTaken, type Profile } from './repository'
-import { BadRequest, googleBody, inquiryListQuery, loginBody, meBody, passwordBody, personCreateBody, personPatchBody, resendBody, verifyBody } from './validate'
+import { BadRequest, googleBody, imageBody, inquiryListQuery, loginBody, maintenanceBody, meBody, passwordBody, personCreateBody, roomContentBody, settingsBody, siteBody, personPatchBody, resendBody, verifyBody } from './validate'
 import { clearCookie, CODE_MINUTES, CODE_TRIES, codeHash, LOCK_MINUTES, LOCK_TRIES, maskEmail, newCode, passwordProblem, randomToken, safeEqual, sessionCookie, SESSION_HOURS, sha256 } from './staff'
 import { err, json } from './http'
 import type { Deps, Staff } from './handler'
@@ -226,6 +226,63 @@ export function staffRoutes(deps: Deps, now: () => number) {
           return json({ person: person(next!, now()) })
         } catch (e) { if (e instanceof ProfileTaken) return err(409, `${e.field}-taken`, { message: 'That username or email is already used.' }); throw e }
       }
+      // ---------- the guest site: contact, hotel details, rooms, pictures, maintenance ----------
+      if (path === '/api/admin/site' && req.method === 'PUT') {
+        const b = siteBody(await body(req))
+        await repo.putSetting('site', b.hotel, self.id)
+        await repo.putSetting('contact', b.contact, self.id)
+        await repo.audit(self.id, 'site.edit', 'Hotel details, contact and map')
+        return json({ ok: true })
+      }
+      if (path === '/api/admin/rooms' && req.method === 'PUT') {
+        const b = roomContentBody(await body(req))
+        const known = (await repo.rooms()).map((r) => r.id)
+        if (b.some((r) => !known.includes(r.id))) return err(400, 'bad-request', { message: 'One of those rooms does not exist.' })
+        await repo.putSetting('room_content', b, self.id)
+        await repo.audit(self.id, 'rooms.edit', 'Room details and photos')
+        return json({ ok: true })
+      }
+      if (path === '/api/admin/images' && req.method === 'POST') {
+        if (!deps.allow(`${self.id}:image`)) return err(429, 'slow-down')
+        const b = imageBody(await body(req))
+        const id = crypto.randomUUID()
+        await repo.putImage({ id, ...b }, self.id)
+        return json({ url: `/api/img/${id}` }, 201)
+      }
+      if (path === '/api/admin/maintenance' && req.method === 'GET') return json(await repo.setting('maintenance', { on: false, message: '' }))
+      if (path === '/api/admin/maintenance' && req.method === 'PUT') {
+        const b = maintenanceBody(await body(req))
+        await repo.putSetting('maintenance', b, self.id)
+        await repo.audit(self.id, b.on ? 'maintenance.on' : 'maintenance.off', 'Guest site')
+        return json({ ok: true })
+      }
+      if (path === '/api/admin/log' && req.method === 'GET') return json({ log: await repo.listAudit(100) })
+
+      // ---------- prices: a draft, then publish as a new version ----------
+      if (path === '/api/admin/prices' && req.method === 'GET') {
+        const live = await repo.livePrices()
+        return json({ published: live.settings, draft: (await repo.priceDraft()) ?? live.settings, versions: await repo.priceVersions() })
+      }
+      if (path === '/api/admin/prices/draft' && req.method === 'PUT') {
+        const { settings } = settingsBody(await body(req), (await repo.rooms()).map((r) => r.id))
+        await repo.saveDraft(settings, self.id)
+        return json({ ok: true })
+      }
+      if (path === '/api/admin/prices/publish' && req.method === 'POST') {
+        const { settings, note } = settingsBody(await body(req), (await repo.rooms()).map((r) => r.id))
+        const version = await repo.publishPrices(settings, note || 'Prices updated', self.id)
+        await repo.audit(self.id, 'prices.publish', `Version ${version}`, { note })
+        return json({ version })
+      }
+      if (path === '/api/admin/prices/restore' && req.method === 'POST') {
+        const o = (await body(req)) as { version?: unknown; note?: unknown }
+        const v = Number(o?.version); if (!Number.isInteger(v) || v < 1) return err(400, 'bad-request', { message: 'Pick a version to restore.' })
+        const old = await repo.priceVersion(v); if (!old) return json404()
+        const version = await repo.publishPrices(old, `Restored version ${v}`, self.id)
+        await repo.audit(self.id, 'prices.restore', `Version ${v}`, { newVersion: version })
+        return json({ version })
+      }
+
       if (target && req.method === 'DELETE') return err(405, 'method', { message: 'Accounts are turned off, not deleted, so past actions keep their name.' })
     }
 

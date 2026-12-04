@@ -30,7 +30,7 @@ with sync_playwright() as p:
     pg.get_by_text(seeded['refCode']).first.click(); pg.wait_for_selector('text=Late arrival please')
     check('guest request visible to staff', True)
     check('no guest name field in detail', 'First name' not in pg.inner_text('.modal') )
-    pg.locator('.modal select').select_option(label='Replied'); pg.get_by_role('button', name=re.compile('Save|Update|Change')).first.click(); pg.wait_for_timeout(600)
+    pg.locator('.modal select').select_option(label='Replied'); pg.locator('.modal').get_by_role('button', name=re.compile('Save|Update|Change')).first.click(); pg.wait_for_timeout(600)
     check('status changed on the server', get('/__test/inquiries')[0]['status'] == 'Replied', str(get('/__test/inquiries')[0].get('status')))
     pg.keyboard.press('Escape')
 

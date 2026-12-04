@@ -70,6 +70,44 @@ export class SupabaseRepository implements Repository {
     return rows.length ? rows[0].value : fallback
   }
 
+  // ---- content a super admin edits
+  async putSetting(key: string, value: unknown, actorId: string) {
+    await this.req('hotel_settings?on_conflict=key', { method: 'POST', headers: { prefer: 'resolution=merge-duplicates,return=minimal' }, body: JSON.stringify({ key, value, updated_by: actorId, updated_at: new Date().toISOString() }) })
+  }
+  async putImage(img: { id: string; mime: string; data: string }, actorId: string) {
+    await this.req('site_images', { method: 'POST', headers: { prefer: 'return=minimal' }, body: JSON.stringify({ id: img.id, mime: img.mime, data: img.data, created_by: actorId }) })
+  }
+  async getImage(id: string) {
+    const rows = await this.req(`site_images?select=mime,data&id=eq.${encodeURIComponent(id)}&limit=1`) as { mime: string; data: string }[]
+    return rows[0] ?? null
+  }
+  async priceDraft() {
+    const rows = await this.req('price_draft?select=body&id=eq.1&limit=1') as { body: Settings }[]
+    return rows[0]?.body ?? null
+  }
+  async saveDraft(settings: Settings, actorId: string) {
+    await this.req('price_draft?on_conflict=id', { method: 'POST', headers: { prefer: 'resolution=merge-duplicates,return=minimal' }, body: JSON.stringify({ id: 1, body: settings, updated_by: actorId, updated_at: new Date().toISOString() }) })
+  }
+  async publishPrices(settings: Settings, note: string, actorId: string) {
+    const made = await this.req('price_versions', { method: 'POST', headers: { prefer: 'return=representation' }, body: JSON.stringify({ body: settings, note, published_by: actorId }) }) as { id: number }[]
+    const version = made[0].id
+    await this.req('price_live?id=eq.1', { method: 'PATCH', headers: { prefer: 'return=minimal' }, body: JSON.stringify({ version_id: version }) })
+    await this.req('price_draft?id=eq.1', { method: 'DELETE', headers: { prefer: 'return=minimal' } }).catch(() => undefined)
+    return version
+  }
+  async priceVersions() {
+    const rows = await this.req('price_versions?select=id,note,published_at,profiles(display_name)&order=id.desc&limit=60') as { id: number; note: string | null; published_at: string; profiles: { display_name: string } | null }[]
+    return rows.map((r) => ({ version: r.id, at: Date.parse(r.published_at), by: r.profiles?.display_name ?? null, note: r.note }))
+  }
+  async priceVersion(version: number) {
+    const rows = await this.req(`price_versions?select=body&id=eq.${Number(version)}&limit=1`) as { body: Settings }[]
+    return rows[0] ? { ...rows[0].body, version } : null
+  }
+  async listAudit(limit: number) {
+    const rows = await this.req(`audit_log?select=id,action,target,detail,at,profiles(display_name)&order=id.desc&limit=${Math.min(200, Math.max(1, limit))}`) as { id: number; action: string; target: string | null; detail: unknown; at: string; profiles: { display_name: string } | null }[]
+    return rows.map((r) => ({ id: r.id, at: Date.parse(r.at), by: r.profiles?.display_name ?? null, action: r.action, target: r.target, detail: r.detail }))
+  }
+
   async inquiryByKey(key: string): Promise<StoredInquiry | null> {
     const rows = await this.req(`inquiries?select=id,ref_code,quote,status,created_at,idempotency_key&idempotency_key=eq.${encodeURIComponent(key)}&limit=1`) as { id: string; ref_code: string; quote: StoredInquiry['quote']; status: string; created_at: string; idempotency_key: string }[]
     if (!rows.length) return null
