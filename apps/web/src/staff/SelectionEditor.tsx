@@ -17,7 +17,8 @@ const norm = (s: RoomSelection[]) => s.map((r) => ({ roomId: r.roomId, adults: r
 export function SelectionEditor({ inquiry, locked, onSaved }: { inquiry: InquiryRow; locked: boolean; onSaved: () => void }) {
   const st = app.use()
   const name = (id: string) => st.rooms.find((r) => r.id === id)?.name ?? id
-  const info = (id: string) => st.published.rooms.find((r) => r.id === id)
+  // an identical room (B3 inside the B1 group) is sized and priced as its listing
+  const info = (id: string) => st.published.rooms.find((r) => r.id === id) ?? st.published.rooms.find((r) => r.units?.includes(id))
   const start: { editing: boolean; checkIn: string; checkOut: string; rooms: RoomSelection[]; note: string } = { editing: false, checkIn: inquiry.checkIn, checkOut: inquiry.checkOut, rooms: norm(inquiry.selection), note: '' }
   // kept while unsaved, so closing this window or opening another menu never loses the edit
   const [d, setD] = useDraft(`sel:${inquiry.id}`, start)
