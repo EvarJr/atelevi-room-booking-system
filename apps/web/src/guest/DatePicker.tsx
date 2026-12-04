@@ -8,12 +8,13 @@ const WEEK = ['Su', 'Mo', 'Tu', 'We', 'Th', 'Fr', 'Sa']
 const monthStart = (iso: string) => iso.slice(0, 7) + '-01'
 const nextMonth = (iso: string, n: number) => { const d = new Date(iso + 'T00:00:00Z'); d.setUTCMonth(d.getUTCMonth() + n, 1); return d.toISOString().slice(0, 10) }
 
-export function DatePicker({ checkIn, checkOut, onApply, onClose, finishRef }: { checkIn: string; checkOut: string; onApply: (a: string, b: string) => void; onClose: () => void; finishRef?: { current: (() => void) | null } }) {
+/** `roomId`: show only that room's own availability (used when booking one specific room). Without it, a night counts as full only when every room is taken. */
+export function DatePicker({ checkIn, checkOut, onApply, onClose, finishRef, roomId }: { roomId?: string; checkIn: string; checkOut: string; onApply: (a: string, b: string) => void; onClose: () => void; finishRef?: { current: (() => void) | null } }) {
   const st = app.use()
   const today = todayIso()
   const [a, setA] = useState(checkIn), [b, setB] = useState(checkOut)
   const [view, setView] = useState(monthStart(checkIn >= today ? checkIn : today))
-  const rooms = visibleRooms(st)
+  const rooms = visibleRooms(st).filter((r) => !roomId || r.id === roomId)
   const root = useRef<HTMLDivElement>(null)
   const av = useMemo(() => availability(st), [st])
 
@@ -62,15 +63,19 @@ export function DatePicker({ checkIn, checkOut, onApply, onClose, finishRef }: {
             const iso = fromDay(toDay(first) + i), n = takenCount(iso)
             const past = iso < today
             const full = rooms.length > 0 && n === rooms.length
+            // a fully booked night cannot start a stay, but its morning can still be a check-out.
+            // While picking the check-out, a day only counts if one room is free for every night of the stay (check-in to the night before it).
+            const picking = !!a && !b && iso > a
+            const unreachable = picking && !rooms.some((r) => av.roomStatus(r.id, toDay(a), toDay(iso)).status === 'available')
+            const blocked = past || unreachable || (full && (!a || !!b || iso <= a))
             const cls = [
               iso === a || iso === b ? 'selected' : '',
               a && b && iso > a && iso < b ? 'range' : '',
               full ? 'booked' : n > 0 ? 'partial' : '',
+              unreachable ? 'unreachable' : '',
               iso === today ? 'today' : '',
             ].join(' ')
-            // a fully booked night cannot start a stay, but its morning can still be a check-out
-            const blocked = past || (full && (!a || !!b || iso <= a))
-            return <button key={iso} type="button" className={cls} disabled={blocked} onClick={() => click(iso)} aria-label={`${iso}${full ? ', fully booked' : n ? ', some rooms booked' : ''}`} aria-pressed={iso === a || iso === b}>{i + 1}</button>
+            return <button key={iso} type="button" className={cls} disabled={blocked} onClick={() => click(iso)} aria-label={`${iso}${full ? (roomId ? ', booked' : ', fully booked') : unreachable ? ', cannot check out on this day' : n ? ', some rooms booked' : ''}`} aria-pressed={iso === a || iso === b}>{i + 1}</button>
           })}
         </div>
       </div>
@@ -88,7 +93,7 @@ export function DatePicker({ checkIn, checkOut, onApply, onClose, finishRef }: {
         <button type="button" className="icon-button" aria-label="Next month" disabled={view >= monthStart(addDays(today, 540))} onClick={() => setView(nextMonth(view, 1))}><ChevronRight /></button>
       </div>
       <div className="dp-months">{month(view)}<div className="dp-second">{month(nextMonth(view, 1))}</div></div>
-      <div className="legend"><span><i className="legend-partial" /> Some rooms booked</span><span><i className="legend-booked" /> All rooms booked</span><span><i className="legend-selected" /> Your stay</span></div>
+      <div className="legend">{!roomId && <span><i className="legend-partial" /> Some rooms booked</span>}<span><i className="legend-booked" /> {roomId ? 'Booked' : 'All rooms booked'}</span><span><i className="legend-selected" /> Your stay</span></div>
       {short && <p className="dp-warn">These dates need at least {minAll} nights.</p>}
       <div className="calendar-foot">
         <strong>{nights ? `${fmtRange(a, b)} · ${nights} night${nights > 1 ? 's' : ''}` : 'No dates yet'}</strong>

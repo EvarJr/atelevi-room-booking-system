@@ -1043,3 +1043,10 @@ body { font-size: 1rem; }
 .room-check-list li { flex-wrap: wrap; align-items: center; } .room-check-list li select { max-width: 260px; font-size: .8rem; }
 .danger-zone { border-top: 1px solid var(--line); padding-top: 14px; margin-top: 8px; display: grid; gap: 8px; }
 .gt-row .row-actions { margin: 0; flex-wrap: nowrap; }
+
+/* a calendar opened inside a pop-up sits in the flow, so the pop-up grows to show all of it instead of clipping it */
+@media (min-width: 541px) {
+  .modal .calendar-popover, .modal .guest-popover { position: relative; left: auto; top: auto; width: 100%; margin-top: 10px; box-shadow: none; max-height: none; overflow: visible; }
+  .modal .dp-nav { top: 74px; }
+}
+.calendar-grid button.unreachable:disabled { color: var(--ink-300); background: repeating-linear-gradient(45deg, transparent 0 4px, rgba(110,130,150,.12) 4px 6px); }

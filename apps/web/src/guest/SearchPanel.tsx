@@ -48,7 +48,8 @@ function AgePicker({ label, value, onChange }: { label: string; value: number; o
   )
 }
 
-export function SearchPanel({ compact = false, onDone, hideSubmit = false }: { compact?: boolean; onDone?: () => void; hideSubmit?: boolean }) {
+/** `roomId`: the calendar shows only that one room's availability. */
+export function SearchPanel({ compact = false, onDone, hideSubmit = false, roomId }: { compact?: boolean; onDone?: () => void; hideSubmit?: boolean; roomId?: string }) {
   const s = search.use()
   const [dateOpen, setDateOpen] = useState(false)
   const [guestOpen, setGuestOpen] = useState(false)
@@ -124,7 +125,7 @@ export function SearchPanel({ compact = false, onDone, hideSubmit = false }: { c
         </div>
       )}
       {error && <p className="field-error" role="alert">{error}</p>}
-      {dateOpen && <DatePicker finishRef={finishDates} checkIn={s.checkIn} checkOut={s.checkOut} onClose={() => setDateOpen(false)} onApply={(a, b) => { patchSearch({ checkIn: a, checkOut: b, ...reset }); setDateOpen(false) }} />}
+      {dateOpen && <DatePicker roomId={roomId} finishRef={finishDates} checkIn={s.checkIn} checkOut={s.checkOut} onClose={() => setDateOpen(false)} onApply={(a, b) => { patchSearch({ checkIn: a, checkOut: b, ...reset }); setDateOpen(false) }} />}
       {guestOpen && (
         <div className="guest-popover popover" role="dialog" aria-label="Who is staying?">
           <div className="popover__head"><strong>Who is staying?</strong><button className="icon-button" aria-label="Close" onClick={closeGuests}><X size={19} /></button></div>
