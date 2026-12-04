@@ -8,6 +8,8 @@
  * the other settings are chosen on the site (Rooms > Availability spreadsheet) and sent with each request.
  * The values below are only the defaults used when the site sends nothing.
  */
+var SCRIPT_VERSION = 'feed-2026-12-05-c'; // shown in the ?debug=1 page, so you can tell which code is live
+
 var CONFIG = {
   SECRET: 'CHANGE-THIS-TO-A-LONG-RANDOM-TEXT',
   // The booking calendar to read, when this script lives in a different spreadsheet than the calendar.
@@ -153,7 +155,7 @@ function doGet(e) {
   var hit = cacheKey && cache.get(cacheKey); if (hit) return ContentService.createTextOutput(hit).setMimeType(ContentService.MimeType.CSV);
   var res;
   try { res = build_(cfg); } catch (err) { return ContentService.createTextOutput('error: ' + (err && err.message ? err.message : err)); }
-  if (p.debug) return ContentService.createTextOutput(JSON.stringify({ source: res.source, tabs: res.tabs, blocks: res.blocks, stays: res.stays.length }, null, 1)).setMimeType(ContentService.MimeType.TEXT);
+  if (p.debug) return ContentService.createTextOutput(JSON.stringify({ version: SCRIPT_VERSION, source: res.source, tabs: res.tabs, blocks: res.blocks, stays: res.stays.length }, null, 1)).setMimeType(ContentService.MimeType.TEXT);
   var lines = feedLines_(res);
   var body = lines.join('\n'); try { cache.put(cacheKey, body, 45); } catch (err) {}
   return ContentService.createTextOutput(body).setMimeType(ContentService.MimeType.CSV);
