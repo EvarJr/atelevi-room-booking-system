@@ -65,6 +65,15 @@ Nothing to do. The script reads the calendar fresh every minute, so a month that
 
 Staff often write the same room a little differently each month (`ROOM 1`, `ROOM 1 (2nd floor)`, `B1(2-3pax) (2ND FLOOR(building 2))`). The site treats these as one room: a building note never matters, and a missing floor note is fine when only one room has that name. Two rooms that share a name (ROOM 5 on the 2nd and 4th floors) are kept apart, and a bare `room 5` is then flagged so you can say which one it is: type it in that room's box under "How each room is written in the sheet" (several spellings can be separated by a semicolon). Months that are already over are ignored and never ask for rooms. A day label that does not exist (like `SEP. 31`) is skipped.
 
+## Linking a room to a room in the sheet
+
+You do not have to create new rooms if rooms already exist on the site (for example the sample ones). Choose which sheet room each one is:
+- **In the room's editor** (Rooms → Edit): *Room in your spreadsheet* lists the rooms found in the sheet. Pick one. It saves at once and re-checks the sheet. A sheet room already used by another room is greyed out.
+- **In the Room check list**: each sheet room with no room in the system has an *It is one of my rooms…* list. Pick the room.
+- **In the card**: *Which room in the sheet each room is*. "Type a different name…" is there for a spelling the list does not show.
+
+Pressing **Create the missing rooms** is only for sheet rooms that really are new.
+
 ## Room check
 
 After every check, the card lists each room the sheet has, even rooms with no bookings, and shows which system room it matches:

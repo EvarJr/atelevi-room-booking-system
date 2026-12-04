@@ -2,7 +2,7 @@ import { useRef, useState } from 'react'
 import { ArrowLeft, ArrowRight, Eye, ImagePlus, Star, Trash2, X } from 'lucide-react'
 import { app, LIVE, setHotel, updateRoom } from '../state'
 import { addRoom, uploadPicture } from '../lib/siteSync'
-import { SheetAlert, SheetCard } from './SheetCard'
+import { RoomSheetLink, SheetAlert, SheetCard } from './SheetCard'
 import type { RoomInfo } from '@atelevi/domain/types'
 import { Brand, Button, Modal, Notice, Photo, Switch, go, peso, toast } from '../ui'
 import { buildMessage, isPlaceholderPage } from '../guest/message'
@@ -121,6 +121,7 @@ function RoomEditor({ id, onClose }: { id: string; onClose: () => void }) {
           <Field label="Description"><textarea value={f.description} onChange={(e) => setF({ ...f, description: e.target.value })} /></Field>
           <Field label="What is included" hint="Separate with commas"><input value={amen} onChange={(e) => setAmen(e.target.value)} /></Field>
         </section>
+        {LIVE && <section><h3>Spreadsheet</h3><RoomSheetLink roomId={id} /></section>}
         <section>
           <h3>Capacity and extra persons</h3>
           <p className="muted-note">Sleeps {price.capacity}. {price.maxExtra ? `Up to ${price.maxExtra} extra at ${peso(price.extraFee)} per night.` : 'No extra persons.'} These change guest prices, so they are edited in Pricing and published with a version.</p>

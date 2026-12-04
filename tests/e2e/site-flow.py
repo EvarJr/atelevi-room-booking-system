@@ -104,14 +104,22 @@ with sync_playwright() as p:
 
     t = pg.inner_text('.sheet-card'); check('card shows the months covered and the gap', 'The calendar covers' in t and 'No calendar for these dates yet' in t and 'May 31, 2027' in t, t[-600:])
     # the room check lists the sheet's rooms; one has no room in the system, so create it from here
-    rc = pg.inner_text('.room-check'); check('room check flags the sheet room with no system room', 'Penthouse' in rc and '1 of 3 rooms' in rc, rc[:300])
+    rc = pg.inner_text('.room-check'); check('room check flags the sheet room with no system room', 'Penthouse' in rc and 'Cabana' in rc and '2 of 4 rooms' in rc, rc[:300])
     check('room check warns about system rooms missing from the sheet', 'not in the sheet' in rc, rc)
+    # a sheet room that is one of the existing rooms: just say which
+    pg.locator('.room-check-list li:has-text("Cabana") select').select_option(label='Barkada Room'); pg.wait_for_selector('.room-check-list li:has-text("Cabana"):has-text("Room: Barkada Room")', timeout=5000)
     pg.get_by_role('button', name='Create the 1 missing room').click(); pg.wait_for_selector('text=Create the missing rooms')
     pg.locator('.modal input[type=number]').first.fill('2500'); pg.wait_for_timeout(200)
     pg.locator('.modal').get_by_role('button', name=re.compile('^Create 1 room')).click(); pg.wait_for_timeout(2500)
     check('missing room created on the server', any(r['id'] == 'penthouse' for r in get('/api/rooms')['rooms']))
     closed = get('/api/availability?from=2027-03-01&to=2027-05-01')['closed']
-    check('its sheet dates now close it', sorted(c['roomId'] for c in closed) == ['garden-suite', 'penthouse', 'twin'], str(closed))
+    check('its sheet dates now close it', sorted(c['roomId'] for c in closed) == ['barkada', 'garden-suite', 'penthouse', 'twin'], str(closed))
+    check('the linked room is closed by its sheet dates', any(c['roomId'] == 'barkada' and c['checkIn'] == '2027-04-10' for c in closed))
+    # in a room's own editor, pick which sheet room it is; rooms already used are not offered twice
+    pg.get_by_role('button', name='Edit').first.click(); pg.wait_for_selector('text=Room in your spreadsheet')
+    opts = pg.locator('.detail-drawer select[aria-label="Room in your spreadsheet"] option').all_inner_texts()
+    check('editor lists the sheet rooms and marks the taken ones', any('Cabana' in o and 'already used by Barkada Room' in o for o in opts) and any('Penthouse' in o for o in opts), str(opts))
+    pg.locator('.drawer-head .icon-button').click(); pg.wait_for_timeout(300)
     check('room check is now clean', 'have a room in the system' in pg.inner_text('.room-check') or 'has no room' not in pg.inner_text('.room-check'))
 
     # change log

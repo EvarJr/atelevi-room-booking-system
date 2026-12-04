@@ -1,6 +1,6 @@
 // Super admin: connect the staff spreadsheet. Every room's booked dates in the sheet close that room for guests,
 // and every room the sheet lists is checked against the rooms in the system.
-import { useCallback, useEffect, useState } from 'react'
+import { useCallback, useEffect, useRef, useState } from 'react'
 import { Check, TriangleAlert } from 'lucide-react'
 import { timeAgo } from '@atelevi/domain/dates'
 import { app } from '../state'
@@ -35,6 +35,57 @@ export function SheetAlert() {
   return <Notice tone="danger" title={`${missing} room${missing === 1 ? '' : 's'} in your spreadsheet ${missing === 1 ? 'has' : 'have'} no room here yet`}>Guests cannot book {missing === 1 ? 'it' : 'them'} until you create {missing === 1 ? 'it' : 'them'}. Open "Availability spreadsheet" below and press "Create the missing rooms".</Notice>
 }
 
+/** Pick which room in the spreadsheet this room is (or type a name that is not in the list). */
+export function SheetRoomSelect({ value, options, onChange, label }: { value: string; options: { label: string; note?: string; disabled?: boolean }[]; onChange: (label: string) => void; label: string }) {
+  const [typing, setTyping] = useState(false), [draft, setDraft] = useState(value), done = useRef(false)
+  const known = options.some((o) => o.label === value)
+  if (typing) {
+    const commit = () => { if (done.current) return; done.current = true; setTyping(false); if (draft.trim() !== value) onChange(draft.trim()) }
+    return <input aria-label={label} autoFocus value={draft} maxLength={300} placeholder="Name as written in the sheet" onChange={(e) => setDraft(e.target.value)} onBlur={commit} onKeyDown={(e) => { if (e.key === 'Enter') commit(); if (e.key === 'Escape') { done.current = true; setTyping(false) } }} />
+  }
+  return (
+    <select aria-label={label} value={value ? (known ? value : '__custom') : ''} onChange={(e) => {
+      const v = e.target.value
+      if (v === '__type') { done.current = false; setDraft(value); setTyping(true) } else if (v !== '__custom') onChange(v)
+    }}>
+      <option value="">Same as the room's name</option>
+      {options.map((o) => <option key={o.label} value={o.label} disabled={o.disabled}>{o.label}{o.note ? ` (${o.note})` : ''}</option>)}
+      {value && !known && <option value="__custom">{value} (typed)</option>}
+      <option value="__type">Type a different name…</option>
+    </select>
+  )
+}
+
+/** In a room's own editor: choose which room in the spreadsheet it is. Saves at once and re-checks the sheet. */
+export function RoomSheetLink({ roomId }: { roomId: string }) {
+  const st = app.use()
+  const [cfg, setCfg] = useState<SheetConfig | null>(null), [status, setStatus] = useState<SheetStatus | null>(null), [busy, setBusy] = useState(false), [error, setError] = useState('')
+  useEffect(() => { staffApi.sheet().then((r) => { setCfg({ ...EMPTY, ...r.config }); setStatus(r.status) }).catch(() => setError('Could not load the sheet connection.')) }, [])
+  if (error) return <p className="muted-note">{error}</p>
+  if (!cfg) return null
+  if (!cfg.url) return <p className="muted-note">Connect your spreadsheet first (Rooms, then Availability spreadsheet) and this room can be linked to one of its rooms.</p>
+  const rooms = status?.sheetRooms ?? []
+  if (!rooms.length) return <p className="muted-note">Press "Save and check now" in the Availability spreadsheet card, so the sheet's rooms can be listed here.</p>
+  const nameOf = (id: string | null) => st.rooms.find((r) => r.id === id)?.name ?? ''
+  const mine = rooms.filter((x) => x.roomId === roomId)
+  const change = async (label: string) => {
+    setBusy(true); setError('')
+    const names = { ...cfg.names }; if (label) names[roomId] = label; else delete names[roomId]
+    try { await staffApi.saveSheet({ ...cfg, names }); setCfg({ ...cfg, names }); const r = await staffApi.syncSheet(); setStatus(r.status); toast(label ? 'Linked to the spreadsheet room' : 'Link removed') }
+    catch (e) { setError(e instanceof ApiError ? e.text : 'Could not save.') }
+    finally { setBusy(false) }
+  }
+  return (
+    <Field label="Room in your spreadsheet" hint="Choose which room of the sheet this is. Its booked dates then close this room for guests.">
+      <div className="sheet-link">
+        <SheetRoomSelect label="Room in your spreadsheet" value={cfg.names[roomId] ?? ''} onChange={(v) => void change(v)}
+          options={rooms.map((x) => ({ label: x.name, disabled: !!x.roomId && x.roomId !== roomId, note: x.roomId && x.roomId !== roomId ? `already used by ${nameOf(x.roomId)}` : undefined }))} />
+        <small>{busy ? 'Checking the sheet…' : mine.length ? `Linked to: ${mine.map((x) => x.name).join('; ')}` : 'Not linked to a room in the sheet yet, so its dates are never closed.'}</small>
+      </div>
+    </Field>
+  )
+}
+
 /** A guess from names like "B1(2-3pax)" or "B6 (8 pax)"; staff can change it. */
 const guessSleeps = (label: string) => {
   const range = /(\d+)\s*[-–]\s*(\d+)/.exec(label); if (range) return Math.min(20, Math.max(+range[1], +range[2]))
@@ -54,11 +105,11 @@ export function SheetCard() {
   // reload when a room is added, so a room's sheet name saved at creation is never overwritten by an older copy
   useEffect(() => { void load() }, [load, st.rooms.length])
 
-  const run = async () => {
-    setBusy(true); setError('')
+  const run = async (next: SheetConfig = cfg) => {
+    setBusy(true); setError(''); setCfg(next)
     try {
-      await staffApi.saveSheet({ ...cfg, url: cfg.url.trim(), names: Object.fromEntries(Object.entries(cfg.names).filter(([, v]) => v.trim())) })
-      if (cfg.url.trim()) { const r = await staffApi.syncSheet(); setStatus(r.status); toast(r.status?.ok ? 'Sheet checked' : 'Saved, but the sheet could not be read') } else { setStatus(null); toast('Sheet disconnected') }
+      await staffApi.saveSheet({ ...next, url: next.url.trim(), names: Object.fromEntries(Object.entries(next.names).filter(([, v]) => v.trim())) })
+      if (next.url.trim()) { const r = await staffApi.syncSheet(); setStatus(r.status); toast(r.status?.ok ? 'Sheet checked' : 'Saved, but the sheet could not be read') } else { setStatus(null); toast('Sheet disconnected') }
     } catch (e) { setError(e instanceof ApiError ? e.text : 'Could not save.') }
     finally { setBusy(false) }
   }
@@ -66,6 +117,10 @@ export function SheetCard() {
   if (!loaded) return null
   const sheetRooms = status?.sheetRooms ?? [], missing = sheetRooms.filter((x) => !x.roomId), notInSheet = status?.missingInSheet ?? []
   const nameOf = (id: string | null) => st.rooms.find((r) => r.id === id)?.name ?? id ?? ''
+  const labelsOf = (id: string) => sheetRooms.filter((x) => x.roomId === id).map((x) => x.name)
+  const pick = (roomId: string, label: string) => { const n = { ...cfg.names }; if (label) n[roomId] = label; else delete n[roomId]; void run({ ...cfg, names: n }) }
+  const linkTo = (roomId: string, label: string) => void run({ ...cfg, names: { ...cfg.names, [roomId]: cfg.names[roomId] ? `${cfg.names[roomId]}; ${label}` : label } })
+  const options = (roomId: string) => sheetRooms.map((x) => ({ label: x.name, disabled: !!x.roomId && x.roomId !== roomId, note: x.roomId && x.roomId !== roomId ? `already used by ${nameOf(x.roomId)}` : undefined }))
   return (
     <Card title="Availability spreadsheet" sub="Keep your booking sheet as it is. Every date booked for a room closes that room for guests, and the site checks the sheet every minute.">
       <div className="sheet-card">
@@ -88,10 +143,14 @@ export function SheetCard() {
         )}
 
         <div className="sheet-names">
-          <strong>How each room is written in the sheet</strong>
-          <p className="row-sub">Leave a box empty to use the room's name. If the sheet writes a room in more than one way, list them separated by a semicolon.</p>
+          <strong>Which room in the sheet each room is</strong>
+          <p className="row-sub">Choose the room from your spreadsheet for each of these. "Same as the room's name" works when they are written the same.</p>
           {st.rooms.map((r) => (
-            <label key={r.id} className="sheet-name"><span>{r.name}</span><input value={cfg.names[r.id] ?? ''} placeholder={r.name} maxLength={300} onChange={(e) => setCfg({ ...cfg, names: { ...cfg.names, [r.id]: e.target.value } })} /></label>
+            <label key={r.id} className="sheet-name"><span>{r.name}</span>
+              {sheetRooms.length > 0
+                ? <SheetRoomSelect label={`Room in the sheet for ${r.name}`} value={cfg.names[r.id] ?? ''} options={options(r.id)} onChange={(v) => pick(r.id, v)} />
+                : <input value={cfg.names[r.id] ?? ''} placeholder={r.name} maxLength={300} onChange={(e) => setCfg({ ...cfg, names: { ...cfg.names, [r.id]: e.target.value } })} />}
+            </label>
           ))}
         </div>
         {error && <Notice tone="danger" title={error} />}
@@ -126,6 +185,12 @@ export function SheetCard() {
                 <li key={x.name} className={x.roomId ? 'ok' : 'miss'}>
                   <span>{x.roomId ? <Check size={14} /> : <TriangleAlert size={14} />} {x.name}</span>
                   <small>{x.roomId ? `Room: ${nameOf(x.roomId)}` : 'No room in the system'}{x.also && x.also.length > 0 ? ` · also written: ${x.also.join('; ')}` : ''}</small>
+                  {!x.roomId && (
+                    <select aria-label={`Link ${x.name} to a room`} value="" onChange={(e) => { if (e.target.value) linkTo(e.target.value, x.name) }} disabled={busy}>
+                      <option value="">It is one of my rooms…</option>
+                      {st.rooms.map((r) => <option key={r.id} value={r.id}>{r.name}{labelsOf(r.id).length ? ` (now linked to ${labelsOf(r.id)[0]})` : ''}</option>)}
+                    </select>
+                  )}
                 </li>
               ))}
             </ul>
