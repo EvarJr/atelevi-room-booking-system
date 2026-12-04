@@ -39,7 +39,7 @@ export function RoomDetail({ roomId, selected = false, onSelect, onBook, onClose
           <h3>Price per night</h3>
           <table className="rate-view">
             <tbody>
-              {Object.entries(price.rates).map(([n, v]) => <tr key={n}><td>{n} guest{+n > 1 ? 's' : ''}</td><td>{peso(v)}</td></tr>)}
+              {Object.entries(price.rates).map(([n, v], i) => <tr key={n}><td>{n} guest{+n > 1 ? 's' : ''}{i === 0 && +n > 1 ? ' or fewer' : ''}</td><td>{peso(v)}</td></tr>)}
               {price.maxExtra > 0 && <tr><td>Each extra person (up to {price.maxExtra})</td><td>+{peso(price.extraFee)}</td></tr>}
             </tbody>
           </table>

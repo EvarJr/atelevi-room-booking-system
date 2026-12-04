@@ -80,3 +80,12 @@ describe('PricingService, a room whose prices start at a minimum number of guest
   it('one guest pays the 2-guest price', () => expect(total(s, sel('2026-11-17', '2026-11-19', [{ roomId: 'A', adults: 1 }]))).toBe(3600))
   it('the listed counts keep their own price', () => expect(total(s, sel('2026-11-17', '2026-11-19', [{ roomId: 'A', adults: 3 }]))).toBe(4200))
 })
+
+describe('a room with a 6-guest minimum and 2 extra persons', () => {
+  const s = base(); s.rooms[0] = { id: 'A', capacity: 8, maxExtra: 2, extraFee: 500, rates: { 6: 6000, 7: 6600, 8: 7200 } } as any
+  it('2 guests pay the 6-guest price', () => expect(total(s, sel('2026-11-17', '2026-11-18', [{ roomId: 'A', adults: 2 }]))).toBe(6000))
+  it('the most it takes is capacity + extra persons (10)', () => {
+    expect(total(s, sel('2026-11-17', '2026-11-18', [{ roomId: 'A', adults: 8, extra: 2 }]))).toBe(8200)
+    expect(total(s, sel('2026-11-17', '2026-11-18', [{ roomId: 'A', adults: 8, extra: 3 }]))).toBe('FAIL:extra-limit')
+  })
+})

@@ -107,6 +107,7 @@ export function ResultsPage() {
                   )}
                   {!unavailable && minStay > 0 && <Notice tone="warning" title={`Needs at least ${minStay} nights for these dates`} icon={<Clock3 />}>Choose a longer stay to book this room.</Notice>}
                   {!unavailable && !minStay && fitsAlone && s.adults > room.capacity && <Notice tone="info" title="Capacity exceeded: extra persons added" icon={<Users />}>{s.adults - room.capacity} extra person{s.adults - room.capacity > 1 ? 's' : ''} at +{peso(room.extraFee)} per person per night is already in the price.</Notice>}
+                  {!unavailable && !minStay && fitsAlone && s.adults < Math.min(...Object.keys(room.rates).map(Number)) && <Notice tone="info" title={`Priced for ${Math.min(...Object.keys(room.rates).map(Number))} guests`} icon={<Users />}>This room has a minimum price for {Math.min(...Object.keys(room.rates).map(Number))} guests, so it costs the same for fewer.</Notice>}
                   {!unavailable && !minStay && !fitsAlone && <Notice tone="info" title={`This room fits up to ${maxHere} adults`} icon={<Users />}>Combine it with another room for your whole group.</Notice>}
                   <div className="room-price">
                     <div>
