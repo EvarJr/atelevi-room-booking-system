@@ -89,9 +89,10 @@ export function PricingAdmin() {
             <Field label="Prices start from" hint={lowestRate(room.rates) > 1 ? `Fewer than ${lowestRate(room.rates)} guests pay the ${lowestRate(room.rates)}-guest price.` : 'Every guest count has its own price. Raise this to set a minimum number of guests.'}>
               <select aria-label="Fewest guests priced" value={lowestRate(room.rates)} onChange={(e) => setRoom((r) => {
                 const to = +e.target.value, from = lowestRate(r.rates)
-                if (to > from) for (let n = from; n < to; n++) delete r.rates[n]
+                if (to > r.capacity) { const keep = r.rates[from] ?? 1500; r.rates = { [to]: keep }; r.capacity = to } // the room now starts above its old top row
+                else if (to > from) for (let n = from; n < to; n++) delete r.rates[n]
                 else for (let n = to; n < from; n++) r.rates[n] = r.rates[from] ?? 1500
-              })}>{Array.from({ length: room.capacity }, (_, i) => i + 1).map((n) => <option key={n} value={n}>{n} guest{n > 1 ? 's' : ''}{n === 1 ? ' (price every count)' : ' minimum'}</option>)}</select>
+              })}>{Array.from({ length: Math.max(room.capacity, 20) }, (_, i) => i + 1).map((n) => <option key={n} value={n}>{n} guest{n > 1 ? 's' : ''}{n === 1 ? ' (price every count)' : ' minimum'}</option>)}</select>
             </Field>
             <div className="rate-table">
               {Array.from({ length: room.capacity - lowestRate(room.rates) + 1 }, (_, i) => lowestRate(room.rates) + i).map((n) => (

@@ -79,6 +79,9 @@ with sync_playwright() as p:
     pg.get_by_role('button', name='Publish').first.click(); pg.wait_for_selector('text=Publish prices')
     pg.locator('.modal input').first.fill('Minimum 2 guests'); pg.get_by_role('button', name=re.compile('Publish version')).click(); pg.wait_for_timeout(1500)
     r0 = [r for r in get('/api/prices')['settings']['rooms'] if r['id'] == 'twin'][0]
+    pg.locator('select[aria-label="Fewest guests priced"]').select_option('10'); pg.wait_for_timeout(600)
+    check('a minimum of 10 guests gives one row for 10', pg.locator('input[aria-label="Price for 10 guests"]').count() == 1 and pg.locator('input[aria-label="Price for 2 guests"]').count() == 0)
+    pg.locator('select[aria-label="Fewest guests priced"]').select_option('2'); pg.wait_for_timeout(600)
     check('published prices start at 2 guests', '1' not in r0['rates'] and '2' in r0['rates'], str(r0['rates']))
 
     # maintenance
