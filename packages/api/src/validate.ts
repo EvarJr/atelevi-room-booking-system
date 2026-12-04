@@ -40,6 +40,14 @@ export function quoteBody(b: unknown) {
   return { checkIn: date(o.checkIn, 'checkIn'), checkOut: date(o.checkOut, 'checkOut'), rooms: rooms(o.rooms), promoCode: text(o.promoCode, 'promoCode', 40, true) }
 }
 
+export function selectionBody(b: unknown) {
+  const o = obj(b, 'body'); only(o, ['checkIn', 'checkOut', 'rooms', 'note'])
+  const checkIn = date(o.checkIn, 'checkIn'), checkOut = date(o.checkOut, 'checkOut')
+  if (checkOut <= checkIn) throw new BadRequest('checkOut', 'Check-out must be after check-in.')
+  const rs = rooms(o.rooms); if (new Set(rs.map((r) => r.roomId)).size !== rs.length) throw new BadRequest('rooms', 'A room is listed twice.')
+  return { checkIn, checkOut, rooms: rs, note: text(o.note, 'note', 300, true) ?? '' }
+}
+
 export function inquiryBody(b: unknown) {
   const o = obj(b, 'body'); only(o, ['idempotencyKey', 'checkIn', 'checkOut', 'rooms', 'promoCode', 'request', 'shownTotal', 'turnstileToken', 'source', 'website'])
   return {

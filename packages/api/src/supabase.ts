@@ -1,6 +1,6 @@
 // The real storage: Supabase's REST interface (PostgREST), called with the service key from the server only.
 import type { InquiryStatus, Settings } from '@atelevi/domain/types'
-import { ProfileTaken, RefCodeTaken, RoomAlreadyBooked, type Challenge, type ClosedNight, type InquiryEvent, type InquiryQuery, type InquiryView, type NewInquiry, type NewProfile, type Profile, type ProfilePatch, type PublicRoom, type Repository, type StaffSession, type StoredInquiry } from './repository'
+import { ProfileTaken, RefCodeTaken, RoomAlreadyBooked, selectionFromQuote, type Challenge, type ClosedNight, type InquiryEvent, type InquiryQuery, type InquiryView, type NewInquiry, type NewProfile, type Profile, type ProfilePatch, type PublicRoom, type Repository, type StaffSession, type StoredInquiry } from './repository'
 
 type Fetch = typeof fetch
 const iso = (ms: number | null) => (ms == null ? null : new Date(ms).toISOString())
@@ -17,9 +17,9 @@ const taken = (e: unknown): never => {
   if (x.pgCode === '23505') throw new ProfileTaken(/username/.test(x.message ?? '') ? 'username' : 'email')
   throw e
 }
-const INQ = 'id,ref_code,status,check_in,check_out,adults,kids,total_pesos,quote,request_text,promo_code,created_at,inquiry_rooms(room_id,adults)'
-interface InqRow { id: string; ref_code: string; status: string; check_in: string; check_out: string; adults: number; kids: number[]; total_pesos: number; quote: InquiryView['quote']; request_text: string | null; promo_code: string | null; created_at: string; inquiry_rooms: { room_id: string; adults: number }[] }
-const toView = (r: InqRow): InquiryView => ({ id: r.id, refCode: r.ref_code, status: API_STATUS[r.status], checkIn: r.check_in, checkOut: r.check_out, adults: r.adults, kids: r.kids, rooms: r.inquiry_rooms.map((x) => ({ roomId: x.room_id, adults: x.adults })), total: r.total_pesos, request: r.request_text, createdAt: Date.parse(r.created_at), promoCode: r.promo_code, quote: r.quote })
+const INQ = 'id,ref_code,status,check_in,check_out,adults,kids,total_pesos,quote,request_text,promo_code,created_at,selection,inquiry_rooms(room_id,adults)'
+interface InqRow { id: string; ref_code: string; status: string; check_in: string; check_out: string; adults: number; kids: number[]; total_pesos: number; quote: InquiryView['quote']; request_text: string | null; promo_code: string | null; created_at: string; selection: import('@atelevi/domain/types').RoomSelection[] | null; inquiry_rooms: { room_id: string; adults: number }[] }
+const toView = (r: InqRow): InquiryView => ({ id: r.id, refCode: r.ref_code, status: API_STATUS[r.status], checkIn: r.check_in, checkOut: r.check_out, adults: r.adults, kids: r.kids, rooms: r.inquiry_rooms.map((x) => ({ roomId: x.room_id, adults: x.adults })), total: r.total_pesos, request: r.request_text, createdAt: Date.parse(r.created_at), promoCode: r.promo_code, quote: r.quote, selection: r.selection ?? selectionFromQuote(r.inquiry_rooms.map((x) => ({ roomId: x.room_id, adults: x.adults })), r.quote, r.kids) })
 const DB_STATUS: Record<InquiryStatus, string> = { New: 'new', Replied: 'replied', 'Positive inquiry': 'positive', Booked: 'booked', Lost: 'lost', Cancelled: 'cancelled' }
 const API_STATUS = Object.fromEntries(Object.entries(DB_STATUS).map(([k, v]) => [v, k])) as Record<string, InquiryStatus>
 
@@ -68,6 +68,19 @@ export class SupabaseRepository implements Repository {
   async setting<T>(key: string, fallback: T): Promise<T> {
     const rows = await this.req(`hotel_settings?select=value&key=eq.${encodeURIComponent(key)}&limit=1`) as { value: T }[]
     return rows.length ? rows[0].value : fallback
+  }
+
+  async updateSelection(id: string, i: { checkIn: string; checkOut: string; rooms: import('@atelevi/domain/types').RoomSelection[]; adults: number; kids: number[]; quote: import('@atelevi/domain/types').QuoteOk; priceVersion: number }, actorId: string, note: string) {
+    try {
+      const ok = await this.req('rpc/update_inquiry_selection', { method: 'POST', body: JSON.stringify({ p_id: id, p_actor: actorId, p_note: note, p: {
+        check_in: i.checkIn, check_out: i.checkOut, adults: i.adults, kids: i.kids, price_version: i.priceVersion, total_pesos: i.quote.total, quote: i.quote, selection: i.rooms,
+        rooms: i.rooms.map((r) => ({ room_id: r.roomId, adults: r.adults + (r.extra ?? 0) })),
+      } }) }) as boolean | null
+      return ok ? 'ok' as const : null
+    } catch (e) {
+      if (/booked/.test((e as Error).message)) return 'booked' as const
+      throw e
+    }
   }
 
   // ---- content a super admin edits
@@ -126,7 +139,7 @@ export class SupabaseRepository implements Repository {
       const id = await this.req('rpc/create_inquiry', { method: 'POST', body: JSON.stringify({ p: {
         ref_code: i.refCode, idempotency_key: i.idempotencyKey, check_in: i.checkIn, check_out: i.checkOut, adults: i.adults, kids: i.kids,
         promo_code: i.promoCode ?? '', request_text: i.request ?? '', price_version: i.priceVersion, total_pesos: i.quote.total, quote: i.quote, source: i.source ?? '',
-        rooms: i.rooms.map((r) => ({ room_id: r.roomId, adults: r.adults + (r.extra ?? 0) })),
+        rooms: i.rooms.map((r) => ({ room_id: r.roomId, adults: r.adults + (r.extra ?? 0) })), selection: i.rooms,
       } }) }) as string
       return { ...i, id, status: 'New', createdAt: Date.now() }
     } catch (e) {

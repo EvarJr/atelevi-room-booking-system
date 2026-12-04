@@ -1,7 +1,11 @@
 // Everything staff do: sign in, change their own details, look at inquiries, and (super admins) manage people.
 import { ProfileTaken, type Profile } from './repository'
-import { BadRequest, googleBody, imageBody, inquiryListQuery, loginBody, maintenanceBody, meBody, passwordBody, personCreateBody, roomContentBody, settingsBody, siteBody, personPatchBody, resendBody, verifyBody } from './validate'
+import { BadRequest, googleBody, imageBody, inquiryListQuery, loginBody, maintenanceBody, meBody, passwordBody, personCreateBody, roomContentBody, selectionBody, settingsBody, siteBody, personPatchBody, resendBody, verifyBody } from './validate'
 import { clearCookie, CODE_MINUTES, CODE_TRIES, codeHash, LOCK_MINUTES, LOCK_TRIES, maskEmail, newCode, passwordProblem, randomToken, safeEqual, sessionCookie, SESSION_HOURS, sha256 } from './staff'
+import { AvailabilityService } from '@atelevi/domain/availability'
+import { PricingService } from '@atelevi/domain/pricing'
+import type { BookedMap } from '@atelevi/domain/types'
+import { toDay } from '@atelevi/domain/dates'
 import { err, json } from './http'
 import type { Deps, Staff } from './handler'
 
@@ -157,6 +161,27 @@ export function staffRoutes(deps: Deps, now: () => number) {
     }
     const one = path.match(/^\/api\/staff\/inquiries\/([0-9a-f-]{36})$/)
     if (one && req.method === 'GET') { const v = await repo.inquiryView(one[1]); return v ? json(v) : json404() }
+
+    // staff change what the guest picked, after talking with them: dates, rooms, adults, extra persons, kids
+    const sel = path.match(/^\/api\/staff\/inquiries\/([0-9a-f-]{36})\/selection$/)
+    if (sel && req.method === 'PATCH') {
+      const b = selectionBody(await body(req))
+      const cur = await repo.inquiryView(sel[1]); if (!cur) return json404()
+      if (cur.inquiry.status === 'Booked') return err(409, 'booked', { message: 'This inquiry is booked. Move it back to Replied first, then change the selection.' })
+      if (Date.parse(b.checkOut) - Date.parse(b.checkIn) > 60 * 86_400_000) return err(400, 'dates', { message: 'That stay is longer than 60 nights.' })
+      const { version, settings } = await repo.livePrices()
+      const quote = new PricingService(settings).quote({ checkIn: b.checkIn, checkOut: b.checkOut, rooms: b.rooms, promoCode: cur.inquiry.promoCode ?? undefined })
+      if (!quote.ok) return err(422, 'no-quote', { reason: quote.reason, detail: quote.detail ?? null, message: 'That selection cannot be priced. Check the guests per room and the minimum stay.' })
+      const booked: BookedMap = {}
+      for (const c of await repo.closedNights(b.checkIn, b.checkOut)) (booked[c.roomId] ??= []).push([toDay(c.checkIn), toDay(c.checkOut)])
+      const avail = new AvailabilityService(settings.rooms, booked)
+      const taken = b.rooms.filter((r) => avail.roomStatus(r.roomId, toDay(b.checkIn), toDay(b.checkOut)).status !== 'available').map((r) => r.roomId)
+      if (taken.length) return err(409, 'unavailable', { rooms: taken, message: 'One of those rooms is already taken for these nights.' })
+      const result = await repo.updateSelection(sel[1], { checkIn: b.checkIn, checkOut: b.checkOut, rooms: b.rooms, adults: b.rooms.reduce((n, r) => n + r.adults + (r.extra ?? 0), 0), kids: b.rooms.flatMap((r) => r.kids ?? []), quote, priceVersion: version }, self.id, b.note || 'Selection changed')
+      if (result === 'booked') return err(409, 'booked', { message: 'This inquiry was just booked. Move it back to Replied first.' })
+      if (!result) return json404()
+      return json(await repo.inquiryView(sel[1]))
+    }
 
     // ---------- people (super admins only) ----------
     if (path.startsWith('/api/admin/')) {

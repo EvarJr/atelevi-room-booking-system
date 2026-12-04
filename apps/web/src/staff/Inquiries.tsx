@@ -6,6 +6,7 @@ import { app } from '../state'
 import { ApiError, staffApi, type InquiryEvent, type InquiryRow } from '../lib/staffApi'
 import { Button, Modal, Notice, peso, statusClass, toast } from '../ui'
 import { Card, Field } from '../admin/kit'
+import { SelectionEditor } from './SelectionEditor'
 
 const STATUSES: InquiryStatus[] = ['New', 'Replied', 'Positive inquiry', 'Booked', 'Lost', 'Cancelled']
 
@@ -91,6 +92,7 @@ function InquiryDetail({ id, onClose, onChanged, roomName }: { id: string; onClo
       {!data ? (error ? <Notice tone="danger" title={error} /> : <p aria-busy="true">Loading…</p>) : (
         <div className="inq-detail">
           <div className="inq-head"><span className={statusClass(data.inquiry.status)}>{data.inquiry.status}</span><span>{fmtRange(data.inquiry.checkIn, data.inquiry.checkOut)} · {q!.nights} night{q!.nights > 1 ? 's' : ''}</span><span>Received {timeAgo(data.inquiry.createdAt)}</span></div>
+          <SelectionEditor inquiry={data.inquiry} locked={data.inquiry.status === 'Booked'} onSaved={() => { void refresh(); onChanged() }} />
           <div className="price-list">
             {data.inquiry.rooms.map((r) => { const g = group(r.roomId); return (
               <div key={r.roomId}>
@@ -115,7 +117,7 @@ function InquiryDetail({ id, onClose, onChanged, roomName }: { id: string; onClo
           <div className="timeline"><strong>History</strong>
             <ul>
               <li><b>Inquiry sent</b> from the booking page · {timeAgo(data.inquiry.createdAt)}</li>
-              {data.events.map((e, i) => <li key={i}><b>{e.from ?? 'New'} → {e.to}</b>{e.by ? ` by ${e.by}` : ''} · {timeAgo(e.at)}{e.note ? <em>“{e.note}”</em> : null}</li>)}
+              {data.events.map((e, i) => <li key={i}><b>{e.from === e.to ? 'Selection changed' : `${e.from ?? 'New'} → ${e.to}`}</b>{e.by ? ` by ${e.by}` : ''} · {timeAgo(e.at)}{e.note ? <em>“{e.note}”</em> : null}</li>)}
             </ul>
           </div>
         </div>

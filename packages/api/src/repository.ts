@@ -27,6 +27,8 @@ export interface InquiryView {
   id: string; refCode: string; status: InquiryStatus; checkIn: string; checkOut: string; adults: number; kids: number[]
   rooms: { roomId: string; adults: number }[]; total: number; request: string | null; createdAt: number; promoCode: string | null
   quote: QuoteOk
+  /** what the guest picked, with extra persons and kids per room; rebuilt from the quote for older inquiries */
+  selection: RoomSelection[]
 }
 export interface InquiryEvent { from: InquiryStatus | null; to: InquiryStatus; note: string | null; at: number; by: string | null }
 export interface InquiryQuery { status?: InquiryStatus; search?: string; limit: number; before?: number }
@@ -65,6 +67,9 @@ export interface Repository {
   deleteSession(hash: string): Promise<void>
   deleteSessionsFor(profileId: string, exceptHash?: string): Promise<void>
 
+  /** Staff change dates, rooms or guests. Returns 'booked' when the inquiry is already booked, null when it does not exist. */
+  updateSelection(id: string, input: { checkIn: string; checkOut: string; rooms: RoomSelection[]; adults: number; kids: number[]; quote: QuoteOk; priceVersion: number }, actorId: string, note: string): Promise<'ok' | 'booked' | null>
+
   // content a super admin edits: settings, pictures and prices
   putSetting(key: string, value: unknown, actorId: string): Promise<void>
   putImage(img: { id: string; mime: string; data: string }, actorId: string): Promise<void>
@@ -80,4 +85,14 @@ export interface Repository {
   // inquiries as staff see them
   listInquiries(q: InquiryQuery): Promise<InquiryView[]>
   inquiryView(id: string): Promise<{ inquiry: InquiryView; events: InquiryEvent[] } | null>
+}
+
+/** Old inquiries have no stored selection: rebuild it from the quote lines (kids go to the first room that was charged for kids). */
+export function selectionFromQuote(rooms: { roomId: string; adults: number }[], quote: QuoteOk, kidAges: number[]): RoomSelection[] {
+  const withKids = quote.lines.find((l) => l.kind === 'kid')?.roomId
+  return rooms.map((r) => {
+    const l = quote.lines.find((x) => x.roomId === r.roomId && x.kind === 'room')
+    const extra = l?.extra ?? 0
+    return { roomId: r.roomId, adults: l?.adults ?? Math.max(1, r.adults - extra), extra, kids: r.roomId === (withKids ?? rooms[0]?.roomId) ? kidAges : [] }
+  })
 }

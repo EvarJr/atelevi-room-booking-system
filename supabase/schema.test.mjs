@@ -37,6 +37,14 @@ await t('duplicate sheet block refused', async()=>{
   await db.query("insert into availability_blocks(room_id,check_in,check_out,source) values ('family','2026-12-04','2026-12-06','sheet')"); }, /conflicting|exclusion/);
 await t('adjacent sheet blocks allowed', ()=>db.query("insert into availability_blocks(room_id,check_in,check_out,source) values ('family','2026-12-05','2026-12-08','sheet')"));
 await t('check_out must be after check_in', ()=>db.query("insert into availability_blocks(room_id,check_in,check_out,source) values ('family','2026-12-10','2026-12-10','sheet')"), /check/);
+const sel = JSON.stringify({ check_in:'2026-12-26', check_out:'2026-12-28', adults:3, kids:[6], price_version:1, total_pesos:7000, quote:{total:7000}, selection:[{roomId:'twin',adults:2},{roomId:'family',adults:1}], rooms:[{room_id:'twin',adults:2},{room_id:'family',adults:1}] });
+await t('staff can change dates, rooms and guests in one step, with history and audit', async()=>{
+  const x = await mk('BQ-SELA','k9','2027-03-01','2027-03-03',['twin']);
+  const r = await db.query('select update_inquiry_selection($1,$2::jsonb,$3,$4) ok',[x,sel,U,'Added a family room']); if(!r.rows[0].ok) throw new Error('not updated');
+  const q = await db.query('select check_in::text ci, total_pesos tp, (select count(*)::int from inquiry_rooms where inquiry_id=$1) n, (select count(*)::int from inquiry_events where inquiry_id=$1 and note=$2) ev, (select count(*)::int from audit_log where target=$1::text and action=$3) au from inquiries where id=$1',[x,'Added a family room','inquiry.selection']);
+  const v=q.rows[0]; if(v.ci!=='2026-12-26'||v.tp!==7000||v.n!==2||v.ev!==1||v.au!==1) throw new Error(JSON.stringify(v)); });
+await t('a booked inquiry cannot be changed', async()=>{ await db.query('select update_inquiry_selection($1,$2::jsonb,$3,$4)',[c,sel,U,'x']); }, /booked/);
+await t('changing an unknown inquiry returns nothing', async()=>{ const r=await db.query("select update_inquiry_selection('00000000-0000-0000-0000-00000000dead',$1::jsonb,$2,'x') ok",[sel,U]); if(r.rows[0].ok!==null) throw new Error('expected null'); });
 await t('idempotency key blocks duplicate', ()=>mk('BQ-DDDD','k1','2026-12-01','2026-12-02',['twin']), /unique/);
 await t('bad ref code refused', ()=>mk('xx','k9','2026-12-01','2026-12-02',['twin']), /check/);
 await t('audit log is insert-only', async()=>{ await db.query("insert into audit_log(action) values ('x')"); await db.query("update audit_log set action='y'"); }, /insert-only/);

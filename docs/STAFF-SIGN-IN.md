@@ -35,3 +35,7 @@ update hotel_settings set value = jsonb_set(coalesce(value,'{}'::jsonb), '{map}'
 insert into hotel_settings (key, value) select 'contact', '{"map": {"show": true, "lat": 11.9615, "lng": 121.9243}}' where not exists (select 1 from hotel_settings where key = 'contact');
 ```
 Replace lat/lng with the guest house's coordinates (right-click the spot in Google Maps and copy the numbers).
+
+## Changing what a guest picked
+
+Open an inquiry and use **Edit selection** under *Guest selection*. Staff can change the dates, the adults, extra persons and kids in each room, remove a room, or add a room from the list. The new price shows as they edit and is recalculated by the server on save. Taken rooms and unpriceable selections are refused with a message. Every change is written to the inquiry's history and the change log. A **Booked** inquiry must be moved back to Replied first, so the closed nights are never changed silently. This needs migration `0006_edit_selection.sql`.

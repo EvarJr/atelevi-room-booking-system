@@ -1,6 +1,6 @@
 // The staff screens' only way to reach the server. The session lives in an HttpOnly cookie the page cannot read;
 // every change-making call carries a header that another website cannot add.
-import type { InquiryStatus, QuoteOk, RoomInfo, Settings } from '@atelevi/domain/types'
+import type { InquiryStatus, QuoteOk, RoomInfo, RoomSelection, Settings } from '@atelevi/domain/types'
 
 export class ApiError extends Error {
   constructor(public status: number, public code: string, public data: { message?: string; triesLeft?: number }) { super(code) }
@@ -11,7 +11,7 @@ export interface StaffUser { id: string; name: string; username: string; email: 
 export interface Person { id: string; name: string; username: string; email: string; role: 'admin' | 'super'; active: boolean; mustChangePassword: boolean; lastSignIn: number | null; locked: boolean; signIn: string }
 export interface InquiryRow {
   id: string; refCode: string; status: InquiryStatus; checkIn: string; checkOut: string; adults: number; kids: number[]
-  rooms: { roomId: string; adults: number }[]; total: number; request: string | null; createdAt: number; promoCode: string | null; quote: QuoteOk
+  rooms: { roomId: string; adults: number }[]; selection: RoomSelection[]; total: number; request: string | null; createdAt: number; promoCode: string | null; quote: QuoteOk
 }
 export interface PriceVersionRow { version: number; at: number; by: string | null; note: string | null }
 export interface LogRow { id: number; at: number; by: string | null; action: string; target: string | null; detail: unknown }
@@ -48,6 +48,8 @@ export const staffApi = {
   },
   inquiry: (id: string) => call<{ inquiry: InquiryRow; events: InquiryEvent[] }>('GET', `/api/staff/inquiries/${id}`),
   setStatus: (id: string, status: InquiryStatus, note?: string) => call<{ id: string; status: InquiryStatus }>('PATCH', `/api/inquiries/${id}/status`, { status, note: note || undefined }),
+  updateSelection: (id: string, b: { checkIn: string; checkOut: string; rooms: RoomSelection[]; note?: string }) => call<{ inquiry: InquiryRow }>('PATCH', `/api/staff/inquiries/${id}/selection`, b),
+  previewQuote: (b: { checkIn: string; checkOut: string; rooms: RoomSelection[]; promoCode?: string }) => call<{ quote: QuoteOk }>('POST', '/api/quote', b),
   people: () => call<{ people: Person[] }>('GET', '/api/admin/people'),
   addAdmin: (b: { displayName: string; username: string; email: string; password: string }) => call<{ person: Person }>('POST', '/api/admin/people', { kind: 'admin', ...b }),
   addSuper: (b: { displayName: string; email: string }) => call<{ person: Person }>('POST', '/api/admin/people', { kind: 'super', ...b }),

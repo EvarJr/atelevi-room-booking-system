@@ -30,7 +30,16 @@ with sync_playwright() as p:
     pg.get_by_text(seeded['refCode']).first.click(); pg.wait_for_selector('text=Late arrival please')
     check('guest request visible to staff', True)
     check('no guest name field in detail', 'First name' not in pg.inner_text('.modal') )
-    pg.locator('.modal select').select_option(label='Replied'); pg.locator('.modal').get_by_role('button', name=re.compile('Save|Update|Change')).first.click(); pg.wait_for_timeout(600)
+    # the guest's selection is shown, and staff can add a room to it
+    check('selection shown to staff', 'Guest selection' in pg.inner_text('.modal'))
+    before = get('/__test/inquiries')[0]; n0 = len(before['rooms'])
+    pg.get_by_role('button', name='Edit selection').click()
+    pg.get_by_label('Add a room').select_option(index=1); pg.wait_for_selector('.sel-price strong', timeout=5000)
+    pg.locator('.sel-actions').get_by_role('button', name='Save changes').click(); pg.wait_for_selector('text=Selection changed', timeout=5000)
+    after = get('/__test/inquiries')[0]
+    check('room added to the inquiry', len(after['rooms']) == n0 + 1, str(after.get('rooms')))
+    check('price recalculated on the server', after['quote']['total'] != before['quote']['total'], f"{before['quote']['total']} -> {after['quote']['total']}")
+    pg.locator('.modal select').first.select_option(label='Replied'); pg.locator('.modal').get_by_role('button', name=re.compile('Save|Update|Change')).first.click(); pg.wait_for_timeout(600)
     check('status changed on the server', get('/__test/inquiries')[0]['status'] == 'Replied', str(get('/__test/inquiries')[0].get('status')))
     pg.keyboard.press('Escape')
 

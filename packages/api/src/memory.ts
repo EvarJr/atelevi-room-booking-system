@@ -1,5 +1,5 @@
 import { toDay } from '@atelevi/domain/dates'
-import type { InquiryStatus, Settings } from '@atelevi/domain/types'
+import type { InquiryStatus, QuoteOk, RoomSelection, Settings } from '@atelevi/domain/types'
 import { ProfileTaken, RefCodeTaken, RoomAlreadyBooked, type Challenge, type ClosedNight, type InquiryEvent, type InquiryQuery, type InquiryView, type NewInquiry, type NewProfile, type Profile, type ProfilePatch, type PublicRoom, type Repository, type StaffSession, type StoredInquiry } from './repository'
 
 export class MemoryRepository implements Repository {
@@ -90,11 +90,19 @@ export class MemoryRepository implements Repository {
   }
   async priceVersions() { return this.versions.map(({ settings: _s, ...v }) => v).reverse() }
   async priceVersion(version: number) { return this.versions.find((v) => v.version === version)?.settings ?? (version === this.prices.version ? this.prices.settings : null) }
+  async updateSelection(id: string, input: { checkIn: string; checkOut: string; rooms: RoomSelection[]; adults: number; kids: number[]; quote: QuoteOk; priceVersion: number }, actorId: string, note: string) {
+    const i = this.inquiries.find((x) => x.id === id); if (!i) return null
+    if (i.status === 'Booked') return 'booked' as const
+    Object.assign(i, { checkIn: input.checkIn, checkOut: input.checkOut, rooms: input.rooms, adults: input.adults, kids: input.kids, quote: input.quote, priceVersion: input.priceVersion })
+    this.events.push({ inquiryId: id, from: i.status, to: i.status, note, at: Date.now(), by: this.profiles.find((p) => p.id === actorId)?.displayName ?? null })
+    this.auditLog.push({ actorId, action: 'inquiry.selection', target: id, detail: { note } } as never)
+    return 'ok' as const
+  }
   async visitsSince(fromDay: string) { const by: Record<string, number> = {}; for (const [k, n] of Object.entries(this.visits)) { const d = k.slice(0, 10); if (d >= fromDay) by[d] = (by[d] ?? 0) + n } return Object.entries(by).map(([day, hits]) => ({ day, hits })) }
   async listAudit(limit: number) { return this.auditLog.slice(-limit).reverse().map((a, i) => ({ id: i, at: Date.now(), by: this.profiles.find((p) => p.id === a.actorId)?.displayName ?? null, action: a.action, target: a.target, detail: a.detail ?? null })) }
 
   private view(i: StoredInquiry): InquiryView {
-    return { id: i.id, refCode: i.refCode, status: i.status, checkIn: i.checkIn, checkOut: i.checkOut, adults: i.adults, kids: i.kids, rooms: i.rooms.map((r) => ({ roomId: r.roomId, adults: r.adults })), total: i.quote.total, request: i.request ?? null, createdAt: i.createdAt, promoCode: i.promoCode ?? null, quote: i.quote }
+    return { id: i.id, refCode: i.refCode, status: i.status, checkIn: i.checkIn, checkOut: i.checkOut, adults: i.adults, kids: i.kids, rooms: i.rooms.map((r) => ({ roomId: r.roomId, adults: r.adults })), selection: i.rooms, total: i.quote.total, request: i.request ?? null, createdAt: i.createdAt, promoCode: i.promoCode ?? null, quote: i.quote }
   }
   async listInquiries(q: InquiryQuery) {
     const s = q.search?.trim().toUpperCase()

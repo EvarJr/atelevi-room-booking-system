@@ -2,8 +2,8 @@ import { beforeEach, describe, expect, it } from 'vitest'
 import { createHandler, MemoryRepository, sessionAuth, type Identity } from '../src'
 import type { Settings } from '@atelevi/domain/types'
 
-const settings = { version: 3, rooms: [{ id: 'twin', capacity: 2, maxExtra: 1, extraFee: 300, rates: { 1: 1500, 2: 1800 } }], seasons: [], kidRules: [], stayRules: [], promos: [], charges: [] } as unknown as Settings
-const rooms = [{ id: 'twin', name: 'Twin', floorNote: null, description: null, capacity: 2, maxExtra: 1 }]
+const settings = { version: 3, rooms: [{ id: 'twin', capacity: 2, maxExtra: 1, extraFee: 300, rates: { 1: 1500, 2: 1800 } }, { id: 'family', capacity: 4, maxExtra: 0, extraFee: 0, rates: { 1: 2500, 2: 2800, 3: 3100, 4: 3400 } }], seasons: [], kidRules: [], stayRules: [], promos: [], charges: [] } as unknown as Settings
+const rooms = [{ id: 'twin', name: 'Twin', floorNote: null, description: null, capacity: 2, maxExtra: 1 }, { id: 'family', name: 'Family', floorNote: null, description: null, capacity: 4, maxExtra: 0 }]
 const NOW = Date.parse('2026-12-02T04:00:00Z')
 const google = new Map<string, { id: string; email: string; verified: boolean; provider: string }>()
 const identity: Identity = { passwordLogin: async () => false, createUser: async () => 'x', setPassword: async () => {}, setEmail: async () => {}, deleteUser: async () => {}, userFromToken: async (t) => google.get(t) ?? null }
@@ -130,5 +130,45 @@ describe('reports', () => {
     const r = await (await call('GET', '/api/admin/reports?days=14')).json() as any
     expect(r.perDay).toHaveLength(14); expect(r.totals.visits).toBe(3); expect(r.totals.inquiries).toBeGreaterThanOrEqual(0)
     expect(r.byRoom.every((x: any) => x.name === 'Twin')).toBe(true)
+  })
+})
+
+describe("changing what a guest picked", () => {
+  const stay = { checkIn: '2026-12-20', checkOut: '2026-12-22' }
+  let id: string
+  beforeEach(async () => {
+    const quote = (await call('POST', '/api/quote', { ...stay, rooms: [{ roomId: 'twin', adults: 2 }] }, '').then((r) => r.json()) as any).quote
+    const row = await repo.createInquiry({ idempotencyKey: 'k1', refCode: 'BQ-AAAA', ...stay, adults: 2, kids: [], rooms: [{ roomId: 'twin', adults: 2 }], quote, priceVersion: 3 })
+    id = row.id
+  })
+  const patch = (b: unknown, c = cookie) => call('PATCH', `/api/staff/inquiries/${id}/selection`, b, c)
+
+  it('shows the selection with the inquiry', async () => {
+    const v = await (await call('GET', `/api/staff/inquiries/${id}`)).json() as any
+    expect(v.inquiry.selection).toEqual([{ roomId: 'twin', adults: 2 }])
+  })
+  it('adds a room, reprices it, and writes the change to the history', async () => {
+    const r = await patch({ ...stay, rooms: [{ roomId: 'twin', adults: 2 }, { roomId: 'family', adults: 3 }], note: 'Added a family room after chatting' })
+    expect(r.status).toBe(200)
+    const v = (await r.json() as any).inquiry
+    expect(v.rooms.map((x: any) => x.roomId)).toEqual(['twin', 'family']); expect(v.total).toBe(2 * (1800 + 3100)); expect(v.adults).toBe(5)
+    const d = await (await call('GET', `/api/staff/inquiries/${id}`)).json() as any
+    expect(d.events.at(-1).note).toBe('Added a family room after chatting'); expect(d.events.at(-1).to).toBe(d.inquiry.status)
+  })
+  it('changes the dates and the number of guests', async () => {
+    const v = (await (await patch({ checkIn: '2026-12-21', checkOut: '2026-12-24', rooms: [{ roomId: 'twin', adults: 1 }] })).json() as any).inquiry
+    expect(v.checkIn).toBe('2026-12-21'); expect(v.total).toBe(3 * 1500)
+  })
+  it('refuses what cannot be priced or is taken, leaving the inquiry unchanged', async () => {
+    expect((await patch({ ...stay, rooms: [{ roomId: 'twin', adults: 9 }] })).status).toBe(422)
+    repo.blocks.push({ roomId: 'family', checkIn: '2026-12-20', checkOut: '2026-12-22' })
+    expect((await patch({ ...stay, rooms: [{ roomId: 'family', adults: 2 }] })).status).toBe(409)
+    expect((await patch({ ...stay, rooms: [{ roomId: 'twin', adults: 1 }, { roomId: 'twin', adults: 1 }] })).status).toBe(400)
+    expect((await (await call('GET', `/api/staff/inquiries/${id}`)).json() as any).inquiry.total).toBe(2 * 1800)
+  })
+  it('will not change a booked inquiry, and needs a signed-in staff member', async () => {
+    expect((await patch({ ...stay, rooms: [{ roomId: 'twin', adults: 1 }] }, '')).status).toBe(401)
+    await repo.setStatus(id, 'Booked', 'x')
+    expect((await patch({ ...stay, rooms: [{ roomId: 'twin', adults: 1 }] })).status).toBe(409)
   })
 })
