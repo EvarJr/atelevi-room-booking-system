@@ -6,6 +6,7 @@ import { Minus, Plus, Trash2 } from 'lucide-react'
 import type { QuoteOk, RoomSelection } from '@atelevi/domain/types'
 import { fmtRange } from '@atelevi/domain/dates'
 import { app } from '../state'
+import { dropDraft, useDraft } from '../lib/drafts'
 import { ApiError, staffApi, type InquiryRow } from '../lib/staffApi'
 import { Button, Notice, peso, toast } from '../ui'
 import { Field } from '../admin/kit'
@@ -17,13 +18,19 @@ export function SelectionEditor({ inquiry, locked, onSaved }: { inquiry: Inquiry
   const st = app.use()
   const name = (id: string) => st.rooms.find((r) => r.id === id)?.name ?? id
   const info = (id: string) => st.published.rooms.find((r) => r.id === id)
-  const [editing, setEditing] = useState(false)
-  const [checkIn, setCheckIn] = useState(inquiry.checkIn), [checkOut, setCheckOut] = useState(inquiry.checkOut)
-  const [rooms, setRooms] = useState<RoomSelection[]>(norm(inquiry.selection))
-  const [note, setNote] = useState(''), [busy, setBusy] = useState(false), [error, setError] = useState('')
+  const start: { editing: boolean; checkIn: string; checkOut: string; rooms: RoomSelection[]; note: string } = { editing: false, checkIn: inquiry.checkIn, checkOut: inquiry.checkOut, rooms: norm(inquiry.selection), note: '' }
+  // kept while unsaved, so closing this window or opening another menu never loses the edit
+  const [d, setD] = useDraft(`sel:${inquiry.id}`, start)
+  const { editing, checkIn, checkOut, rooms, note } = d
+  const setEditing = (v: boolean) => setD((x) => ({ ...x, editing: v }))
+  const setCheckIn = (v: string) => setD((x) => ({ ...x, checkIn: v }))
+  const setCheckOut = (v: string) => setD((x) => ({ ...x, checkOut: v }))
+  const setRooms = (v: RoomSelection[] | ((r: RoomSelection[]) => RoomSelection[])) => setD((x) => ({ ...x, rooms: typeof v === 'function' ? v(x.rooms) : v }))
+  const setNote = (v: string) => setD((x) => ({ ...x, note: v }))
+  const [busy, setBusy] = useState(false), [error, setError] = useState('')
   const [preview, setPreview] = useState<QuoteOk | null>(null), [previewMsg, setPreviewMsg] = useState('')
 
-  const reset = () => { setCheckIn(inquiry.checkIn); setCheckOut(inquiry.checkOut); setRooms(norm(inquiry.selection)); setNote(''); setError(''); setPreview(null); setPreviewMsg('') }
+  const reset = () => { dropDraft(`sel:${inquiry.id}`); setD(start); setError(''); setPreview(null); setPreviewMsg('') }
   useEffect(() => { if (!editing) reset() }, [inquiry]) // eslint-disable-line react-hooks/exhaustive-deps
 
   const changed = editing && (checkIn !== inquiry.checkIn || checkOut !== inquiry.checkOut || !sameJson(norm(rooms), norm(inquiry.selection)))
@@ -48,7 +55,7 @@ export function SelectionEditor({ inquiry, locked, onSaved }: { inquiry: Inquiry
   const save = async () => {
     if (!changed || !valid || busy) return
     setBusy(true); setError('')
-    try { await staffApi.updateSelection(inquiry.id, { checkIn, checkOut, rooms, note: note.trim() || undefined }); toast('Selection saved'); setEditing(false); onSaved() }
+    try { await staffApi.updateSelection(inquiry.id, { checkIn, checkOut, rooms, note: note.trim() || undefined }); toast('Selection saved'); dropDraft(`sel:${inquiry.id}`); setEditing(false); onSaved() }
     catch (e) { setError(e instanceof ApiError ? e.text : 'Could not save the selection.') }
     finally { setBusy(false) }
   }

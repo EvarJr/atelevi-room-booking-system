@@ -6,6 +6,7 @@ import { app } from '../state'
 import { ApiError, staffApi, type InquiryEvent, type InquiryRow } from '../lib/staffApi'
 import { Button, Modal, Notice, peso, statusClass, toast } from '../ui'
 import { Card, Field } from '../admin/kit'
+import { dropDraft, hasDraft, readDraft, writeDraft } from '../lib/drafts'
 import { SelectionEditor } from './SelectionEditor'
 
 const STATUSES: InquiryStatus[] = ['New', 'Replied', 'Positive inquiry', 'Booked', 'Lost', 'Cancelled']
@@ -14,7 +15,8 @@ export function StaffInquiries() {
   const st = app.use()
   const [status, setStatus] = useState(''), [q, setQ] = useState(''), [rows, setRows] = useState<InquiryRow[]>([])
   const [next, setNext] = useState<number | null>(null), [loading, setLoading] = useState(true), [error, setError] = useState('')
-  const [open, setOpen] = useState<string | null>(null)
+  const [open, setOpen] = useState<string | null>(() => { const id = readDraft<string>('inq:open'); return id && hasDraft(`sel:${id}`) ? id : null })
+  useEffect(() => { if (open) writeDraft('inq:open', open); else dropDraft('inq:open') }, [open])
   const seq = useRef(0)
   const roomName = (id: string) => st.rooms.find((r) => r.id === id)?.name ?? id
 

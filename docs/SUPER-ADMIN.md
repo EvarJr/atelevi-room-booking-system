@@ -86,3 +86,7 @@ Pressing **Create the missing rooms** is only for sheet rooms that really are ne
 After every check, the card lists each room the sheet has, even rooms with no bookings, and shows which system room it matches:
 - A sheet room with **no room in the system** is flagged. **Create the missing rooms** makes them all in one form: the name on the site, how many it sleeps, and a price per night (or one price for all). Each stays hidden until you switch it to Shown, and its sheet name is kept, so its dates connect straight away.
 - A system room the **sheet never mentions** is flagged too, because its dates would never close. Set its sheet name in the boxes, or hide the room.
+
+## Unsaved edits are kept
+
+What you type in a form (the room editor, Add room, Create the missing rooms, hotel details, the map pin, the spreadsheet card, and the guest-selection editor on an inquiry) is kept in your browser tab until you save or press Cancel. If you click outside a pop-up, open another menu item, press the browser's back button or refresh, your edits come back, with a short "Restored your unsaved changes" note, and an editor that was open reopens. Cancel throws the draft away. Signing out wipes all drafts. They are stored only in that browser tab, never on the server, so closing the tab loses them (the browser warns you first if edits are unsaved).

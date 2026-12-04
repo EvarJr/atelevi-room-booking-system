@@ -122,6 +122,29 @@ with sync_playwright() as p:
     pg.locator('.drawer-head .icon-button').click(); pg.wait_for_timeout(300)
     check('room check is now clean', 'have a room in the system' in pg.inner_text('.room-check') or 'has no room' not in pg.inner_text('.room-check'))
 
+    # unsaved edits survive clicking another menu item, and come back with the editor open
+    row = lambda name: pg.locator(f'.gt-row:has-text("{name}")').first
+    row('Family Room').get_by_role('button', name='Edit').click(); pg.wait_for_selector('text=Room editor')
+    pg.locator('.detail-drawer label:has-text("Short line under the name") input').fill('Typed but not saved yet')
+    box = lambda: pg.locator('.detail-drawer label:has-text("Short line under the name") input')
+    pg.wait_for_timeout(300); pg.mouse.click(40, 400); pg.wait_for_timeout(400)   # an accidental click outside the editor closes it
+    check('click outside closed the editor', pg.locator('.detail-drawer').count() == 0)
+    row('Family Room').get_by_role('button', name='Edit').click(); pg.wait_for_selector('text=Room editor')
+    check('the edit is still there after closing it by accident', box().input_value() == 'Typed but not saved yet')
+    pg.evaluate("location.hash = '#/staff/reports'"); pg.wait_for_timeout(600); pg.evaluate("location.hash = '#/staff/rooms'"); pg.wait_for_selector('text=Room editor', timeout=5000)
+    check('and after going to another page and back (browser back button)', box().input_value() == 'Typed but not saved yet')
+    pg.reload(); pg.wait_for_selector('text=Sign out', timeout=8000); pg.wait_for_selector('text=Room editor', timeout=8000)
+    check('and after a refresh', box().input_value() == 'Typed but not saved yet')
+    pg.get_by_role('button', name='Cancel').first.click(); pg.wait_for_timeout(300)
+    row('Family Room').get_by_role('button', name='Edit').click(); pg.wait_for_selector('text=Room editor')
+    check('Cancel throws the draft away', pg.locator('.detail-drawer label:has-text("Short line under the name") input').input_value() != 'Typed but not saved yet')
+    pg.locator('.drawer-head .icon-button').click(); pg.wait_for_timeout(300)
+    # the spreadsheet link box keeps what was typed
+    pg.locator('.sheet-card input[placeholder^="https://script.google.com"]').fill('https://script.google.com/macros/s/AKtest/exec?key=zzz'); pg.wait_for_timeout(300)
+    nav('Reports'); pg.wait_for_timeout(500); nav('Rooms'); pg.wait_for_selector('.sheet-card', timeout=5000); pg.wait_for_timeout(800)
+    check('typed spreadsheet link comes back', pg.locator('.sheet-card input[placeholder^="https://script.google.com"]').input_value().endswith('key=zzz'))
+    pg.locator('.sheet-card input[placeholder^="https://script.google.com"]').fill('https://script.google.com/macros/s/AKtest/exec?key=abc'); pg.wait_for_timeout(300)
+
     # delete a room: refused while an open inquiry includes it, allowed once nothing does
     row = lambda name: pg.locator(f'.gt-row:has-text("{name}")').first
     row('Twin Room').get_by_role('button', name='Edit').click(); pg.wait_for_selector('text=Delete this room')

@@ -4,6 +4,7 @@ import { useCallback, useEffect, useRef, useState } from 'react'
 import { Check, TriangleAlert } from 'lucide-react'
 import { timeAgo } from '@atelevi/domain/dates'
 import { app } from '../state'
+import { dropDraft, hasDraft, readDraft, useDraft, writeDraft } from '../lib/drafts'
 import { addRoom } from '../lib/siteSync'
 import { ApiError, staffApi, type SheetConfig, type SheetStatus } from '../lib/staffApi'
 import { Button, Modal, Notice, Switch, toast } from '../ui'
@@ -96,19 +97,29 @@ export function SheetCard() {
   const st = app.use()
   const [cfg, setCfg] = useState<SheetConfig>(EMPTY)
   const [status, setStatus] = useState<SheetStatus | null>(null), [loaded, setLoaded] = useState(false), [busy, setBusy] = useState(false), [error, setError] = useState('')
-  const [adding, setAdding] = useState(false)
+  const [adding, setAdding] = useState(() => hasDraft('sheet:adding'))
+  const saved = useRef<SheetConfig>(EMPTY), first = useRef(true)
+  useEffect(() => { if (adding) writeDraft('sheet:adding', true); else dropDraft('sheet:adding') }, [adding])
 
   const load = useCallback(async () => {
-    try { const r = await staffApi.sheet(); setCfg({ ...EMPTY, ...r.config }); setStatus(r.status) } catch { setError('Could not load the sheet connection.') }
-    setLoaded(true)
+    try {
+      const r = await staffApi.sheet(); const server = { ...EMPTY, ...r.config }; saved.current = server
+      // unsaved edits come back; room names saved meanwhile (a room created from here) are never overwritten by an older copy
+      const d = readDraft<SheetConfig>('sheet:cfg')
+      setCfg(d ? { ...d, names: { ...server.names, ...d.names } } : server); if (d && first.current) toast('Restored your unsaved changes')
+      setStatus(r.status)
+    } catch { setError('Could not load the sheet connection.') }
+    first.current = false; setLoaded(true)
   }, [])
+  useEffect(() => { if (!loaded) return; if (JSON.stringify(cfg) === JSON.stringify(saved.current)) dropDraft('sheet:cfg'); else writeDraft('sheet:cfg', cfg) }, [cfg, loaded])
   // reload when a room is added, so a room's sheet name saved at creation is never overwritten by an older copy
   useEffect(() => { void load() }, [load, st.rooms.length])
 
   const run = async (next: SheetConfig = cfg) => {
     setBusy(true); setError(''); setCfg(next)
     try {
-      await staffApi.saveSheet({ ...next, url: next.url.trim(), names: Object.fromEntries(Object.entries(next.names).filter(([, v]) => v.trim())) })
+      const clean = { ...next, url: next.url.trim(), names: Object.fromEntries(Object.entries(next.names).filter(([, v]) => v.trim())) }
+      await staffApi.saveSheet(clean); saved.current = clean; setCfg(clean)
       if (next.url.trim()) { const r = await staffApi.syncSheet(); setStatus(r.status); toast(r.status?.ok ? 'Sheet checked' : 'Saved, but the sheet could not be read') } else { setStatus(null); toast('Sheet disconnected') }
     } catch (e) { setError(e instanceof ApiError ? e.text : 'Could not save.') }
     finally { setBusy(false) }
@@ -210,7 +221,9 @@ export function SheetCard() {
 
 /** Make a room for every sheet room that has none. One price for all to start; each can be changed here or later in Pricing. */
 function CreateMissing({ labels, onClose, onDone }: { labels: string[]; onClose: () => void; onDone: () => void }) {
-  const [rows, setRows] = useState(() => labels.map((l) => ({ label: l, name: cleanName(l, labels), sleeps: guessSleeps(l), rate: 0 })))
+  const initialRows = labels.map((l) => ({ label: l, name: cleanName(l, labels), sleeps: guessSleeps(l), rate: 0 }))
+  const dkey = `create-missing:${labels.join('|').length}:${labels[0] ?? ''}`
+  const [rows, setRows] = useDraft(dkey, initialRows)
   const [all, setAll] = useState(0), [busy, setBusy] = useState(false), [done, setDone] = useState(0), [error, setError] = useState('')
   const set = (i: number, p: Partial<(typeof rows)[number]>) => setRows((rs) => rs.map((r, j) => (j === i ? { ...r, ...p } : r)))
   const ok = rows.every((r) => r.name.trim().length >= 2 && r.rate >= 1)
@@ -218,7 +231,7 @@ function CreateMissing({ labels, onClose, onDone }: { labels: string[]; onClose:
     setBusy(true); setError(''); let n = 0
     try {
       for (const r of rows) { await addRoom({ name: r.name.trim(), capacity: r.sleeps, maxExtra: 0, extraFee: 0, rate: r.rate, sheetName: r.label }); n++; setDone(n) }
-      toast(`${n} room${n === 1 ? '' : 's'} added. They stay hidden until you switch them to Shown.`); onDone()
+      dropDraft(dkey); toast(`${n} room${n === 1 ? '' : 's'} added. They stay hidden until you switch them to Shown.`); onDone()
     } catch (e) { setError(`${n} room${n === 1 ? '' : 's'} added, then it stopped: ${e instanceof ApiError ? e.text : 'check your connection'}. Press Create again to add the rest.`); setRows((rs) => rs.slice(n)); setDone(0) }
     finally { setBusy(false) }
   }
@@ -238,7 +251,7 @@ function CreateMissing({ labels, onClose, onDone }: { labels: string[]; onClose:
           ))}
         </div>
         {error && <Notice tone="danger" title={error} />}
-        <div className="sel-actions"><Button onClick={() => void go()} disabled={!ok || busy || rows.length === 0}>{busy ? `Creating… ${done} of ${rows.length}` : `Create ${rows.length} room${rows.length === 1 ? '' : 's'}`}</Button><Button variant="ghost" onClick={onClose} disabled={busy}>Cancel</Button></div>
+        <div className="sel-actions"><Button onClick={() => void go()} disabled={!ok || busy || rows.length === 0}>{busy ? `Creating… ${done} of ${rows.length}` : `Create ${rows.length} room${rows.length === 1 ? '' : 's'}`}</Button><Button variant="ghost" onClick={() => { dropDraft(dkey); onClose() }} disabled={busy}>Cancel</Button></div>
       </div>
     </Modal>
   )

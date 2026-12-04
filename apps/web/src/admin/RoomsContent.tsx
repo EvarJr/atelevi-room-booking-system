@@ -1,8 +1,9 @@
-import { useRef, useState } from 'react'
+import { useEffect, useRef, useState } from 'react'
 import { ArrowLeft, ArrowRight, Eye, ImagePlus, Star, Trash2, X } from 'lucide-react'
 import { app, LIVE, setHotel, updateRoom } from '../state'
 import { addRoom, deleteRoom, uploadPicture } from '../lib/siteSync'
 import { ApiError } from '../lib/staffApi'
+import { dropDraft, hasDraft, readDraft, useDraft, writeDraft } from '../lib/drafts'
 import { RoomSheetLink, SheetAlert, SheetCard } from './SheetCard'
 import type { RoomInfo } from '@atelevi/domain/types'
 import { Brand, Button, Modal, Notice, Photo, Switch, go, peso, toast } from '../ui'
@@ -35,7 +36,9 @@ const keep = (dataUrl: string) => LIVE ? uploadPicture(dataUrl) : Promise.resolv
 
 export function RoomsAdmin() {
   const st = app.use()
-  const [editing, setEditing] = useState<string | null>(null), [adding, setAdding] = useState(false)
+  const [editing, setEditing] = useState<string | null>(() => { const id = readDraft<string>('rooms:editing'); return id && hasDraft(`room:${id}`) ? id : null })
+  const [adding, setAdding] = useState(() => hasDraft('add-room'))
+  useEffect(() => { if (editing) writeDraft('rooms:editing', editing); else dropDraft('rooms:editing') }, [editing])
   return (
     <>
       {LIVE && <SheetAlert />}
@@ -56,19 +59,19 @@ export function RoomsAdmin() {
       </Card>
       {LIVE && <SheetCard />}
       {adding && <AddRoom onClose={() => setAdding(false)} onAdded={(id) => { setAdding(false); setEditing(id) }} />}
-      {editing && st.rooms.some((r) => r.id === editing) && st.published.rooms.some((r) => r.id === editing) && <RoomEditor id={editing} onClose={() => setEditing(null)} />}
+      {editing && st.rooms.some((r) => r.id === editing) && st.published.rooms.some((r) => r.id === editing) && <RoomEditor key={editing} id={editing} onClose={() => setEditing(null)} />}
     </>
   )
 }
 
 function AddRoom({ onClose, onAdded }: { onClose: () => void; onAdded: (id: string) => void }) {
-  const [f, setF] = useState({ name: '', capacity: 2, maxExtra: 0, extraFee: 400, rate: 1800, sheetName: '' }), [busy, setBusy] = useState(false), [error, setError] = useState('')
+  const [f, setF] = useDraft('add-room', { name: '', capacity: 2, maxExtra: 0, extraFee: 400, rate: 1800, sheetName: '' }), [busy, setBusy] = useState(false), [error, setError] = useState('')
   const num = (k: 'capacity' | 'maxExtra' | 'extraFee' | 'rate', min: number, max: number) => (e: React.ChangeEvent<HTMLInputElement>) => setF({ ...f, [k]: Math.min(max, Math.max(min, Math.round(Number(e.target.value) || 0))) })
   const ok = f.name.trim().length >= 2 && f.rate >= 1
   const submit = async () => {
     if (!ok || busy) return
     setBusy(true); setError('')
-    try { const id = await addRoom({ ...f, name: f.name.trim(), sheetName: f.sheetName.trim() }); toast('Room added. It stays hidden until you switch it to Shown.'); onAdded(id) }
+    try { const id = await addRoom({ ...f, name: f.name.trim(), sheetName: f.sheetName.trim() }); dropDraft('add-room'); toast('Room added. It stays hidden until you switch it to Shown.'); onAdded(id) }
     catch (e) { setError(e instanceof Error && 'text' in e ? String((e as { text: string }).text) : 'Could not add the room. Check your connection and try again.') }
     finally { setBusy(false) }
   }
@@ -82,7 +85,7 @@ function AddRoom({ onClose, onAdded }: { onClose: () => void; onAdded: (id: stri
         <Field label="Price per night (₱)" hint="One price for any number of guests. You can set a price per guest count in Pricing."><input type="number" min={1} value={f.rate} onChange={num('rate', 1, 10_000_000)} /></Field>
         <Field label="Name in your spreadsheet" hint="How this room is written in the Room column. Leave empty to use the room name."><input value={f.sheetName} maxLength={80} onChange={(e) => setF({ ...f, sheetName: e.target.value })} placeholder={f.name || 'Same as the room name'} /></Field>
         {error && <Notice tone="danger" title={error} />}
-        <div className="sel-actions"><Button type="submit" disabled={!ok || busy}>{busy ? 'Adding…' : 'Add room'}</Button><Button variant="ghost" onClick={onClose} disabled={busy}>Cancel</Button></div>
+        <div className="sel-actions"><Button type="submit" disabled={!ok || busy}>{busy ? 'Adding…' : 'Add room'}</Button><Button variant="ghost" onClick={() => { dropDraft('add-room'); onClose() }} disabled={busy}>Cancel</Button></div>
       </form>
     </Modal>
   )
@@ -92,8 +95,8 @@ function RoomEditor({ id, onClose }: { id: string; onClose: () => void }) {
   const st = app.use()
   const room = st.rooms.find((r) => r.id === id)!
   const price = st.published.rooms.find((r) => r.id === id)!
-  const [f, setF] = useState<RoomInfo>({ ...room, amenities: [...room.amenities], photos: [...room.photos] })
-  const [amen, setAmen] = useState(room.amenities.join(', '))
+  const [f, setF] = useDraft<RoomInfo>(`room:${id}`, { ...room, amenities: [...room.amenities], photos: [...room.photos] })
+  const [amen, setAmen] = useDraft(`room:${id}:amen`, room.amenities.join(', '), { quiet: true })
   const [rm, setRm] = useState<number | null>(null)
   const [busy, setBusy] = useState(false), [askDelete, setAskDelete] = useState(false)
   const file = useRef<HTMLInputElement>(null)
@@ -107,7 +110,7 @@ function RoomEditor({ id, onClose }: { id: string; onClose: () => void }) {
   }
   const save = () => {
     updateRoom(id, { name: f.name.trim() || room.name, tagline: f.tagline, floorNote: f.floorNote, description: f.description, bed: f.bed, size: f.size, amenities: amen.split(',').map((s) => s.trim()).filter(Boolean), photos: f.photos }, 'Details and photos')
-    toast('Room saved. Guests see it now.'); onClose()
+    dropDraft(`room:${id}`, `room:${id}:amen`); toast('Room saved. Guests see it now.'); onClose()
   }
   return (
     <div className="detail-backdrop" onClick={onClose}>
@@ -152,10 +155,10 @@ function RoomEditor({ id, onClose }: { id: string; onClose: () => void }) {
           <p className="muted-note">Removes {room.name} from the guest site, Pricing and the spreadsheet link. Old inquiries keep their record. To only take it off the site for now, switch it to Hidden instead.</p>
           <Button variant="danger" onClick={() => setAskDelete(true)} disabled={st.rooms.length <= 1} title={st.rooms.length <= 1 ? 'Add another room first' : undefined}>Delete room</Button>
         </section>
-        {askDelete && <Confirm title={`Delete ${room.name}?`} danger confirmLabel="Delete room" onClose={() => setAskDelete(false)} onConfirm={() => { deleteRoom(id).then(() => { toast('Room deleted'); onClose() }).catch((e) => toast(e instanceof ApiError ? e.text : 'Could not delete the room. Nothing was lost; try again.')) }}>
+        {askDelete && <Confirm title={`Delete ${room.name}?`} danger confirmLabel="Delete room" onClose={() => setAskDelete(false)} onConfirm={() => { deleteRoom(id).then(() => { dropDraft(`room:${id}`, `room:${id}:amen`); toast('Room deleted'); onClose() }).catch((e) => toast(e instanceof ApiError ? e.text : 'Could not delete the room. Nothing was lost; try again.')) }}>
           <p>{room.name} will disappear from the guest site, Pricing and the spreadsheet link. This cannot be undone.</p>
         </Confirm>}
-        <div className="drawer-foot-bar"><Button variant="ghost" onClick={onClose}>Cancel</Button><Button disabled={!dirty} onClick={save}>Save changes</Button></div>
+        <div className="drawer-foot-bar"><Button variant="ghost" onClick={() => { dropDraft(`room:${id}`, `room:${id}:amen`); onClose() }}>Cancel</Button><Button disabled={!dirty} onClick={save}>Save changes</Button></div>
         {rm !== null && <Confirm title="Delete this photo?" danger confirmLabel="Delete photo" onClose={() => setRm(null)} onConfirm={() => setF({ ...f, photos: f.photos.filter((_, j) => j !== rm) })}><p>It is removed from the room when you press Save changes.</p></Confirm>}
       </aside>
     </div>
@@ -187,7 +190,7 @@ function BrandCard() {
 
 function MapCard() {
   const st = app.use(), m = st.hotel.map
-  const [pos, setPos] = useState({ lat: m.lat, lng: m.lng })
+  const [pos, setPos] = useDraft('map:pos', { lat: m.lat, lng: m.lng })
   const [q, setQ] = useState(''), [hits, setHits] = useState<{ name: string; lat: number; lng: number }[] | null>(null), [busy, setBusy] = useState(false)
   const [link, setLink] = useState('')
   const found = parsePlace(link)
@@ -225,7 +228,7 @@ function MapCard() {
 export function ContentAdmin() {
   const st = app.use()
   const h = st.hotel
-  const [f, setF] = useState({ name: h.name, tagline: h.tagline, address: h.address, messengerPage: h.messengerPage, whatsapp: h.whatsapp, bannerText: h.bannerText })
+  const [f, setF] = useDraft('content:hotel', { name: h.name, tagline: h.tagline, address: h.address, messengerPage: h.messengerPage, whatsapp: h.whatsapp, bannerText: h.bannerText })
   const dirty = JSON.stringify(f) !== JSON.stringify({ name: h.name, tagline: h.tagline, address: h.address, messengerPage: h.messengerPage, whatsapp: h.whatsapp, bannerText: h.bannerText })
   const sample = st.inquiries[0]
   const BLOCKS: [string, string][] = [['story', 'Our story'], ['amenities', 'In every room'], ['location', 'Where we are'], ['dining', 'Eat nearby'], ['activities', 'Things to do'], ['tips', 'Good to know'], ['rules', 'House rules']]
