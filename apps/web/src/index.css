@@ -978,3 +978,9 @@ body { background-color: #f6f4ec; }
 .dash-grid--even { grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); }
 .report-gap { margin-top: 14px; }
 @media (max-width: 780px) { .dash-grid--even { grid-template-columns: 1fr; } }
+
+/* a little less zoomed on tablets and computers: every size is in rem, so this scales the whole page together */
+html { font-size: 100%; }
+body { font-size: 1rem; }
+@media (min-width: 768px) { html { font-size: 90%; } }
+@media (min-width: 1700px) { html { font-size: 95%; } }
