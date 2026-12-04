@@ -3,6 +3,7 @@ import { ArrowLeft, ArrowRight, Eye, ImagePlus, Star, Trash2, X } from 'lucide-r
 import { app, LIVE, setHotel, updateRoom } from '../state'
 import { addRoom, deleteRoom, duplicateRoom, setUnits, uploadPicture } from '../lib/siteSync'
 import { ApiError } from '../lib/staffApi'
+import { loadSheetNames, sheetNames, withSheet } from '../lib/sheetNames'
 import { dropDraft, hasDraft, readDraft, useDraft, writeDraft } from '../lib/drafts'
 import { RoomSheetLink, SheetAlert, SheetCard } from './SheetCard'
 import type { RoomInfo } from '@atelevi/domain/types'
@@ -72,9 +73,10 @@ function IdenticalRooms({ id }: { id: string }) {
   const mine = lead?.units ?? []
   const claimed = new Set(st.published.rooms.filter((r) => r.id !== id).flatMap((r) => r.units ?? []))
   const others = st.rooms.filter((r) => r.id !== id && !claimed.has(r.id) && !st.published.rooms.find((p) => p.id === r.id)?.units?.length)
+  const sheet = sheetNames.use()
   const [pick, setPick] = useState<string[]>(mine), [busy, setBusy] = useState(false)
   const changed = pick.slice().sort().join() !== mine.slice().sort().join()
-  const name = (rid: string) => st.rooms.find((r) => r.id === rid)?.name ?? rid
+  const name = (rid: string) => withSheet(st.rooms.find((r) => r.id === rid)?.name ?? rid, sheet[rid])
   const save = () => { setBusy(true); setUnits(id, pick).then(() => toast(pick.length ? 'Saved. Guests now see one room that stays free while any of these is free.' : 'Saved. Each room is its own room again.')).catch((e) => toast(e instanceof ApiError && e.message ? e.message : 'Could not save the group. Try again.')).finally(() => setBusy(false)) }
   if (!others.length && !mine.length) return null
   return (
@@ -85,11 +87,11 @@ function IdenticalRooms({ id }: { id: string }) {
         {others.map((r) => (
           <label key={r.id} className={`option ${pick.includes(r.id) ? 'option--on' : ''}`}>
             <input type="checkbox" checked={pick.includes(r.id)} onChange={() => setPick((x) => (x.includes(r.id) ? x.filter((y) => y !== r.id) : [...x, r.id]))} />
-            <span className="option__open"><strong>{r.name}</strong></span>
+            <span className="option__open"><strong>{r.name}</strong>{sheet[r.id] && <small>Sheet: {sheet[r.id]}</small>}</span>
           </label>
         ))}
       </div>
-      {changed && <p className="muted-note">Ticked rooms lose any prices of their own and are hidden from guests.</p>}
+      {changed && <p className="muted-note"><strong>Not applied yet.</strong> Press Save identical rooms. Ticked rooms lose any prices of their own and are hidden from guests.</p>}
       <Button variant="secondary" disabled={!changed || busy} onClick={save}>{busy ? 'Saving…' : 'Save identical rooms'}</Button>
     </section>
   )
@@ -99,6 +101,8 @@ export function RoomsAdmin() {
   const st = app.use()
   const [editing, setEditing] = useState<string | null>(() => { const id = readDraft<string>('rooms:editing'); return id && hasDraft(`room:${id}`) ? id : null })
   const [adding, setAdding] = useState(() => hasDraft('add-room'))
+  const sheet = sheetNames.use()
+  useEffect(() => { if (LIVE) void loadSheetNames() }, [])
   const copyRoom = (id: string) => duplicateRoom(id).then((nid) => { toast('Room copied. It is hidden from guests until you switch it to Shown. Change its name and details.'); setEditing(nid) }).catch((e) => toast(e instanceof ApiError && e.status === 429 ? 'Too many changes in a minute. Wait a moment and try again.' : 'The room could not be copied. Try again.'))
   useEffect(() => { if (editing) writeDraft('rooms:editing', editing); else dropDraft('rooms:editing') }, [editing])
   return (
@@ -112,7 +116,7 @@ export function RoomsAdmin() {
               const leadName = st.rooms.find((x) => x.id === lead.id)?.name ?? lead.id
               return (
                 <div className="gt-row" key={r.id}>
-                  <span className="room-cell"><Photo src={r.photos[0]} alt="" /><span><strong>{r.name}</strong><small>Same as {leadName}</small></span></span>
+                  <span className="room-cell"><Photo src={r.photos[0]} alt="" /><span><strong>{r.name}</strong><small>{[sheet[r.id] && `Sheet: ${sheet[r.id]}`, `Same as ${leadName}`].filter(Boolean).join(' · ')}</small></span></span>
                   <span>{lead.capacity}</span><span>Priced as {leadName}</span><span>-</span>
                   <span className="muted-note">Shown as {leadName}</span>
                   <span className="row-actions"><Button variant="secondary" onClick={() => setEditing(lead.id)}>Open {leadName}</Button></span>
@@ -122,7 +126,7 @@ export function RoomsAdmin() {
             const p = st.published.rooms.find((x) => x.id === r.id) ?? { capacity: 0, maxExtra: 0, extraFee: 0 }
             return (
               <div className="gt-row" key={r.id}>
-                <span className="room-cell"><Photo src={r.photos[0]} alt="" /><span><strong>{r.name}</strong><small>{r.floorNote}</small></span></span>
+                <span className="room-cell"><Photo src={r.photos[0]} alt="" /><span><strong>{r.name}</strong><small>{[sheet[r.id] && `Sheet: ${sheet[r.id]}`, r.floorNote].filter(Boolean).join(' · ')}</small></span></span>
                 <span>{p.capacity}</span><span>{p.maxExtra ? `up to ${p.maxExtra} at ${peso(p.extraFee)}` : 'None'}</span><span>{r.photos.length}</span>
                 <Switch checked={r.visible} label={r.visible ? 'Shown' : 'Hidden'} onChange={(v) => { updateRoom(r.id, { visible: v }, v ? 'Shown to guests' : 'Hidden from guests') }} />
                 <span className="row-actions"><Button variant="secondary" onClick={() => setEditing(r.id)}>Edit</Button><Button variant="ghost" title={`Copy ${r.name}`} onClick={() => copyRoom(r.id)}>Copy</Button></span>

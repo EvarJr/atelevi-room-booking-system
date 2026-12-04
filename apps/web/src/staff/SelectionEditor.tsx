@@ -7,6 +7,7 @@ import type { QuoteOk, RoomSelection } from '@atelevi/domain/types'
 import { fmtRange } from '@atelevi/domain/dates'
 import { app } from '../state'
 import { dropDraft, useDraft } from '../lib/drafts'
+import { sheetNames, withSheet } from '../lib/sheetNames'
 import { ApiError, staffApi, type InquiryRow } from '../lib/staffApi'
 import { Button, Notice, peso, toast } from '../ui'
 import { Field } from '../admin/kit'
@@ -16,7 +17,8 @@ const norm = (s: RoomSelection[]) => s.map((r) => ({ roomId: r.roomId, adults: r
 
 export function SelectionEditor({ inquiry, locked, onSaved }: { inquiry: InquiryRow; locked: boolean; onSaved: () => void }) {
   const st = app.use()
-  const name = (id: string) => st.rooms.find((r) => r.id === id)?.name ?? id
+  const sheet = sheetNames.use()
+  const name = (id: string) => withSheet(st.rooms.find((r) => r.id === id)?.name ?? id, sheet[id])
   // an identical room (B3 inside the B1 group) is sized and priced as its listing
   const info = (id: string) => st.published.rooms.find((r) => r.id === id) ?? st.published.rooms.find((r) => r.units?.includes(id))
   const start: { editing: boolean; checkIn: string; checkOut: string; rooms: RoomSelection[]; note: string } = { editing: false, checkIn: inquiry.checkIn, checkOut: inquiry.checkOut, rooms: norm(inquiry.selection), note: '' }

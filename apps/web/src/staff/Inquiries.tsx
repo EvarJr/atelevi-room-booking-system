@@ -7,6 +7,7 @@ import { ApiError, staffApi, type InquiryEvent, type InquiryRow } from '../lib/s
 import { Button, Modal, Notice, peso, statusClass, toast } from '../ui'
 import { Card, Field } from '../admin/kit'
 import { dropDraft, hasDraft, readDraft, writeDraft } from '../lib/drafts'
+import { loadSheetNames, sheetNames, withSheet } from '../lib/sheetNames'
 import { SelectionEditor } from './SelectionEditor'
 
 const STATUSES: InquiryStatus[] = ['New', 'Replied', 'Positive inquiry', 'Booked', 'Lost', 'Cancelled']
@@ -18,7 +19,9 @@ export function StaffInquiries() {
   const [open, setOpen] = useState<string | null>(() => { const id = readDraft<string>('inq:open'); return id && hasDraft(`sel:${id}`) ? id : null })
   useEffect(() => { if (open) writeDraft('inq:open', open); else dropDraft('inq:open') }, [open])
   const seq = useRef(0)
-  const roomName = (id: string) => st.rooms.find((r) => r.id === id)?.name ?? id
+  const sheet = sheetNames.use()
+  useEffect(() => { void loadSheetNames() }, [])
+  const roomName = (id: string) => withSheet(st.rooms.find((r) => r.id === id)?.name ?? id, sheet[id])
 
   const load = useCallback(async (more = false) => {
     const my = ++seq.current

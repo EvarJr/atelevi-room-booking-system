@@ -232,6 +232,8 @@ with sync_playwright() as p:
     check('the identical room has no price of its own', 'family-room-copy' not in [r['id'] for r in get('/api/prices')['settings']['rooms']])
     pg.get_by_role('button', name='Cancel').first.click(); pg.wait_for_timeout(300)
     check('the Rooms table shows it as the same as Family Room', 'Same as Family Room' in pg.inner_text('.rooms-table'), pg.inner_text('.rooms-table')[:300])
+    tbl = pg.inner_text('.rooms-table'); check('the Rooms table shows which spreadsheet room each one is (staff only)', 'Sheet: Garden' in tbl, tbl[:400])
+    check('guests never see spreadsheet names', 'Sheet:' not in g.inner_text('body'))
     g.goto(B + '/#/rooms'); g.wait_for_selector('.room-tile'); names = g.eval_on_selector_all('.room-tile h3', 'els => els.map(e => e.textContent)')
     check('guests still see Family Room once and no copy', names.count('Family Room') == 1 and not any('copy' in n for n in names), str(names))
     check('no page errors', not errs, str(errs))

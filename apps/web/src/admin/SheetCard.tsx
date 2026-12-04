@@ -6,6 +6,7 @@ import { timeAgo } from '@atelevi/domain/dates'
 import { app } from '../state'
 import { dropDraft, hasDraft, readDraft, useDraft, writeDraft } from '../lib/drafts'
 import { addRoom, setUnits } from '../lib/siteSync'
+import { loadSheetNames, setSheetNames } from '../lib/sheetNames'
 import { ApiError, staffApi, type SheetConfig, type SheetStatus } from '../lib/staffApi'
 import { Button, Modal, Notice, Switch, toast } from '../ui'
 import { Card, Field } from './kit'
@@ -72,7 +73,7 @@ export function RoomSheetLink({ roomId }: { roomId: string }) {
   const change = async (label: string) => {
     setBusy(true); setError('')
     const names = { ...cfg.names }; if (label) names[roomId] = label; else delete names[roomId]
-    try { await staffApi.saveSheet({ ...cfg, names }); setCfg({ ...cfg, names }); const r = await staffApi.syncSheet(); setStatus(r.status); toast(label ? 'Linked to the spreadsheet room' : 'Link removed') }
+    try { await staffApi.saveSheet({ ...cfg, names }); setCfg({ ...cfg, names }); const r = await staffApi.syncSheet(); setStatus(r.status); void loadSheetNames(); toast(label ? 'Linked to the spreadsheet room' : 'Link removed') }
     catch (e) { setError(e instanceof ApiError ? e.text : 'Could not save.') }
     finally { setBusy(false) }
   }
@@ -103,7 +104,7 @@ export function SheetCard() {
 
   const load = useCallback(async () => {
     try {
-      const r = await staffApi.sheet(); const server = { ...EMPTY, ...r.config }; saved.current = server
+      const r = await staffApi.sheet(); const server = { ...EMPTY, ...r.config }; saved.current = server; setSheetNames(r.config.names ?? {}, r.status?.sheetRooms)
       // unsaved edits come back; room names saved meanwhile (a room created from here) are never overwritten by an older copy
       const d = readDraft<SheetConfig>('sheet:cfg')
       setCfg(d ? { ...d, names: { ...server.names, ...d.names } } : server); if (d && first.current) toast('Restored your unsaved changes')
@@ -120,7 +121,7 @@ export function SheetCard() {
     try {
       const clean = { ...next, url: next.url.trim(), names: Object.fromEntries(Object.entries(next.names).filter(([, v]) => v.trim())) }
       await staffApi.saveSheet(clean); saved.current = clean; setCfg(clean)
-      if (next.url.trim()) { const r = await staffApi.syncSheet(); setStatus(r.status); toast(r.status?.ok ? 'Sheet checked' : 'Saved, but the sheet could not be read') } else { setStatus(null); toast('Sheet disconnected') }
+      if (next.url.trim()) { const r = await staffApi.syncSheet(); setStatus(r.status); void loadSheetNames(); toast(r.status?.ok ? 'Sheet checked' : 'Saved, but the sheet could not be read') } else { setStatus(null); toast('Sheet disconnected') }
     } catch (e) { setError(e instanceof ApiError ? e.text : 'Could not save.') }
     finally { setBusy(false) }
   }
