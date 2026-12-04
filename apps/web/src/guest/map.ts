@@ -8,9 +8,7 @@ export function parsePlace(input: string): { lat: number; lng: number } | null {
   }
   return null
 }
-export const mapEmbedUrl = (lat: number, lng: number) => {
-  const d = 0.004
-  return `https://www.openstreetmap.org/export/embed.html?bbox=${lng - d},${lat - d},${lng + d},${lat + d}&layer=mapnik&marker=${lat},${lng}`
-}
+/** The Google map guests see, with a pin. This embed needs no API key. */
+export const mapEmbedUrl = (lat: number, lng: number) => `https://www.google.com/maps?q=${lat},${lng}&z=17&output=embed`
 export const mapOpenUrl = (lat: number, lng: number) => `https://www.google.com/maps/search/?api=1&query=${lat},${lng}`
 export const mapDirectionsUrl = (lat: number, lng: number) => `https://www.google.com/maps/dir/?api=1&destination=${lat},${lng}`

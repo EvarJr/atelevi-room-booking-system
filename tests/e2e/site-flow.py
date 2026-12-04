@@ -58,6 +58,8 @@ with sync_playwright() as p:
     check('tapping the map moves the pin', pg.locator('.picker-readout').inner_text() != before, before)
     pg.locator('.map-card, .dash-content').get_by_text('Map is hidden').first.click(); pg.wait_for_timeout(300)
     pg.get_by_role('button', name='Save location').click(); pg.wait_for_timeout(1500)
+    g.goto(B + '/'); g.wait_for_selector('.location-map iframe', timeout=8000)
+    check('guests see the Google map on the home page', 'google.com/maps' in (g.locator('.location-map iframe').get_attribute('src') or ''))
     c = get('/api/contact'); check('guests get the new map point', c['map'] is not None and abs(c['map']['lat'] - 11.9615) > 0.00001, str(c['map']))
 
     # prices: edit, see the draft saved, publish, guests get the new price
