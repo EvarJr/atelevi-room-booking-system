@@ -213,6 +213,15 @@ with sync_playwright() as p:
     # change log
     nav('Change log'); pg.wait_for_timeout(600); t = pg.inner_text('.dash-content')
     check('change log lists what was done', 'Published prices' in t and 'Changed hotel details' in t, t[:300])
+    # copy a room: same details and prices, hidden, ready to edit
+    nav('Rooms'); pg.wait_for_selector('.gt-row'); n_before = pg.locator('.gt-row').count()
+    pg.locator('.gt-row:has-text("Family Room")').first.get_by_role('button', name='Copy').click(); pg.wait_for_selector('text=Room editor', timeout=6000); pg.wait_for_timeout(800)
+    fam = [r for r in get('/api/prices')['settings']['rooms'] if r['id'] == 'family'][0]; cp = [r for r in get('/api/prices')['settings']['rooms'] if r['id'] == 'family-room-copy']
+    check('the copy has the same prices as the original', len(cp) == 1 and cp[0]['rates'] == fam['rates'], str(cp))
+    check('the copy is hidden from guests', [r.get('visible') for r in get('/api/site')['rooms'] if r['id'] == 'family-room-copy'] == [False])
+    check('the copy opens in the editor', 'Family Room copy' in pg.inner_text('.detail-drawer') or pg.locator('.detail-drawer input').first.input_value() == 'Family Room copy', pg.inner_text('.detail-drawer')[:200])
+    pg.get_by_role('button', name='Cancel').first.click(); pg.wait_for_timeout(300)
+
     check('no page errors', not errs, str(errs))
     br.close()
 

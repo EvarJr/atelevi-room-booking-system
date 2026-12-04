@@ -297,6 +297,37 @@ export function staffRoutes(deps: Deps, now: () => number) {
         return json({ id }, 201)
       }
 
+      // copy a room: its details, photos, prices (and season prices) start the same, hidden from guests, with no spreadsheet name yet
+      const dup = path.match(/^\/api\/admin\/rooms\/([a-z0-9-]{2,40})\/duplicate$/)
+      if (dup && req.method === 'POST') {
+        const from = dup[1]
+        const all = await repo.roomNames(), src = all.find((r) => r.id === from)
+        if (!src) return json404()
+        const name = `${src.name} copy`.slice(0, 80)
+        const base = name.toLowerCase().normalize('NFKD').replace(/[^a-z0-9]+/g, '-').replace(/^-+|-+$/g, '').slice(0, 34) || 'room'
+        let id = base
+        for (let n = 2; all.some((r) => r.id === id); n++) id = `${base}-${n}`
+        const content = await repo.setting<Record<string, unknown>[]>('room_content', [])
+        const mine = content.find((c) => c.id === from)
+        const copy = { tagline: '', floor: '', floorNote: '', description: '', bed: '', size: '', amenities: [] as string[], photos: [] as string[], ...(mine ?? {}), id, name, visible: false }
+        await repo.putSetting('room_content', [...content, copy], self.id)
+        const pub = (await repo.rooms()).find((r) => r.id === from)
+        await repo.addRoom({ id, name, capacity: pub?.capacity ?? 2, maxExtra: pub?.maxExtra ?? 0 })
+        const live = await repo.livePrices(), draft = await repo.priceDraft()
+        const withCopy = (s: typeof live.settings): typeof live.settings => {
+          const r = s.rooms.find((x) => x.id === from)
+          if (!r) return s
+          return {
+            ...s, rooms: [...s.rooms.filter((x) => x.id !== id), { ...r, id, rates: { ...r.rates } }],
+            seasons: s.seasons.map((x) => ({ ...x, ...(x.rates?.[from] ? { rates: { ...x.rates, [id]: { ...x.rates[from] } } } : {}), ...(x.extraFee?.[from] != null ? { extraFee: { ...x.extraFee, [id]: x.extraFee[from] } } : {}) })),
+          }
+        }
+        if (live.settings.rooms.some((r) => r.id === from)) await repo.publishPrices(withCopy(live.settings), `Copied room: ${src.name}`, self.id)
+        if (draft) await repo.saveDraft(withCopy(draft), self.id)
+        await repo.audit(self.id, 'rooms.duplicate', name, { id, from })
+        return json({ id, room: copy }, 201)
+      }
+
       const del = path.match(/^\/api\/admin\/rooms\/([a-z0-9-]{2,40})$/)
       if (del && req.method === 'DELETE') {
         const id = del[1]

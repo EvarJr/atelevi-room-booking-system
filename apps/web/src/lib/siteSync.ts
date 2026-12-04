@@ -82,6 +82,25 @@ export async function addRoom(n: NewRoom): Promise<string> {
   return id
 }
 
+/** Copies a room: details, photos and prices start the same. The copy is hidden from guests until staff switch it to Shown. */
+export async function duplicateRoom(from: string): Promise<string> {
+  const src = app.get().rooms.find((r) => r.id === from)!
+  if (LIVE) {
+    const { id, room } = await staffApi.duplicateRoom(from)
+    app.set((st) => ({ ...st, rooms: [...st.rooms, room] }))
+    await refreshPrices(0)
+    return id
+  }
+  const base = `${src.name} copy`.toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/^-+|-+$/g, '')
+  let id = base; for (let i = 2; app.get().rooms.some((r) => r.id === id); i++) id = `${base}-${i}`
+  const copyIn = (s: Settings): Settings => {
+    const r = s.rooms.find((x) => x.id === from); if (!r) return s
+    return { ...s, rooms: [...s.rooms, { ...r, id, rates: { ...r.rates } }] }
+  }
+  app.set((st) => ({ ...st, rooms: [...st.rooms, { ...src, id, name: `${src.name} copy`, visible: false, photos: [...src.photos], amenities: [...src.amenities] }], published: copyIn(st.published), draft: copyIn(st.draft) }))
+  return id
+}
+
 /** Deletes a room for good (its old inquiries keep their record). The server refuses while open inquiries still include it. */
 export async function deleteRoom(id: string): Promise<void> {
   if (LIVE) {

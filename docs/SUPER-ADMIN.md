@@ -90,3 +90,7 @@ After every check, the card lists each room the sheet has, even rooms with no bo
 ## Unsaved edits are kept
 
 What you type in a form (the room editor, Add room, Create the missing rooms, hotel details, the map pin, the spreadsheet card, and the guest-selection editor on an inquiry) is kept in your browser tab until you save or press Cancel. If you click outside a pop-up, open another menu item, press the browser's back button or refresh, your edits come back, with a short "Restored your unsaved changes" note, and an editor that was open reopens. Cancel throws the draft away. Signing out wipes all drafts. They are stored only in that browser tab, never on the server, so closing the tab loses them (the browser warns you first if edits are unsaved).
+
+## Copying a room
+
+In **Rooms**, press **Copy** on a room (or **Copy room** inside its editor). The copy has the same details, photos and prices, is **Hidden** from guests, and opens in the editor so you can change its name and whatever is different. It has no spreadsheet name yet: link it in the editor's Spreadsheet section (or Room check) before you switch it to Shown.

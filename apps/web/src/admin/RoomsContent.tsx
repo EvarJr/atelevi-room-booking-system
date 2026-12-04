@@ -1,7 +1,7 @@
 import { useEffect, useRef, useState } from 'react'
 import { ArrowLeft, ArrowRight, Eye, ImagePlus, Star, Trash2, X } from 'lucide-react'
 import { app, LIVE, setHotel, updateRoom } from '../state'
-import { addRoom, deleteRoom, uploadPicture } from '../lib/siteSync'
+import { addRoom, deleteRoom, duplicateRoom, uploadPicture } from '../lib/siteSync'
 import { ApiError } from '../lib/staffApi'
 import { dropDraft, hasDraft, readDraft, useDraft, writeDraft } from '../lib/drafts'
 import { RoomSheetLink, SheetAlert, SheetCard } from './SheetCard'
@@ -69,6 +69,7 @@ export function RoomsAdmin() {
   const st = app.use()
   const [editing, setEditing] = useState<string | null>(() => { const id = readDraft<string>('rooms:editing'); return id && hasDraft(`room:${id}`) ? id : null })
   const [adding, setAdding] = useState(() => hasDraft('add-room'))
+  const copyRoom = (id: string) => duplicateRoom(id).then((nid) => { toast('Room copied. It is hidden from guests until you switch it to Shown. Change its name and details.'); setEditing(nid) }).catch((e) => toast(e instanceof ApiError && e.status === 429 ? 'Too many changes in a minute. Wait a moment and try again.' : 'The room could not be copied. Try again.'))
   useEffect(() => { if (editing) writeDraft('rooms:editing', editing); else dropDraft('rooms:editing') }, [editing])
   return (
     <>
@@ -82,7 +83,7 @@ export function RoomsAdmin() {
                 <span className="room-cell"><Photo src={r.photos[0]} alt="" /><span><strong>{r.name}</strong><small>{r.floorNote}</small></span></span>
                 <span>{p.capacity}</span><span>{p.maxExtra ? `up to ${p.maxExtra} at ${peso(p.extraFee)}` : 'None'}</span><span>{r.photos.length}</span>
                 <Switch checked={r.visible} label={r.visible ? 'Shown' : 'Hidden'} onChange={(v) => { updateRoom(r.id, { visible: v }, v ? 'Shown to guests' : 'Hidden from guests') }} />
-                <Button variant="secondary" onClick={() => setEditing(r.id)}>Edit</Button>
+                <span className="row-actions"><Button variant="secondary" onClick={() => setEditing(r.id)}>Edit</Button><Button variant="ghost" title={`Copy ${r.name}`} onClick={() => copyRoom(r.id)}>Copy</Button></span>
               </div>
             )
           })}
@@ -90,7 +91,7 @@ export function RoomsAdmin() {
       </Card>
       {LIVE && <SheetCard />}
       {adding && <AddRoom onClose={() => setAdding(false)} onAdded={(id) => { setAdding(false); setEditing(id) }} />}
-      {editing && st.rooms.some((r) => r.id === editing) && st.published.rooms.some((r) => r.id === editing) && <RoomEditor key={editing} id={editing} onClose={() => setEditing(null)} />}
+      {editing && st.rooms.some((r) => r.id === editing) && st.published.rooms.some((r) => r.id === editing) && <RoomEditor key={editing} id={editing} onClose={() => setEditing(null)} onCopied={setEditing} />}
     </>
   )
 }
@@ -122,7 +123,7 @@ function AddRoom({ onClose, onAdded }: { onClose: () => void; onAdded: (id: stri
   )
 }
 
-function RoomEditor({ id, onClose }: { id: string; onClose: () => void }) {
+function RoomEditor({ id, onClose, onCopied }: { id: string; onClose: () => void; onCopied?: (id: string) => void }) {
   const st = app.use()
   const room = st.rooms.find((r) => r.id === id)!
   const price = st.published.rooms.find((r) => r.id === id)!
@@ -190,6 +191,11 @@ function RoomEditor({ id, onClose }: { id: string; onClose: () => void }) {
           <input ref={file} type="file" accept="image/*,.heic,.heif,.avif,.svg,.bmp,.gif,.tif,.tiff" multiple hidden onChange={(e) => { void add(e.target.files); e.target.value = '' }} />
           {photoMsg && <Notice tone="danger" title={photoMsg} />}
           <p className="muted-note">You can choose several pictures at once. They are shrunk automatically.</p>
+        </section>
+        <section>
+          <h3>Copy this room</h3>
+          <p className="muted-note">Makes a new hidden room with the same details, photos and prices, so you only change what is different. Give it its own name in the spreadsheet link afterwards.</p>
+          <Button variant="secondary" disabled={dirty} title={dirty ? 'Save your changes first, so the copy includes them' : undefined} onClick={() => { duplicateRoom(id).then((nid) => { dropDraft(`room:${id}`, `room:${id}:amen`); toast('Room copied. It is hidden until you switch it to Shown.'); onClose(); onCopied?.(nid) }).catch(() => toast('The room could not be copied. Try again.')) }}>Copy room</Button>
         </section>
         <section className="danger-zone">
           <h3>Delete this room</h3>

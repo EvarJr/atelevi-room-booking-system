@@ -291,3 +291,20 @@ describe('most kids per room', () => {
     expect(() => settingsBody(body(11), ['r1'])).toThrow()
   })
 })
+
+describe('copying a room', () => {
+  it('copies details, photos and prices, hidden, with no spreadsheet name', async () => {
+    await repo.putSetting('room_content', [{ id: 'family', name: 'Family Room', tagline: 'Big', floor: '2', floorNote: '', description: 'Lots of space', bed: '2 queen', size: '30', visible: true, amenities: ['Wi-Fi'], photos: ['/api/img/a'] }], 'x')
+    const before = (await repo.livePrices()).settings.rooms.find((x) => x.id === 'family')!
+    const r = await call('POST', '/api/admin/rooms/family/duplicate'); expect(r.status).toBe(201)
+    const { id, room } = await r.json() as any; expect(id).toBe('family-copy'); expect(room.name).toMatch(/ copy$/); expect(room.visible).toBe(false)
+    const content = (await repo.setting<any[]>('room_content', [])).find((x) => x.id === id)
+    expect(content.description).toBe('Lots of space'); expect(content.photos).toEqual(['/api/img/a']); expect(content.amenities).toEqual(['Wi-Fi'])
+    expect((await repo.setting<any[]>('room_content', [])).find((x) => x.id === 'family').visible).toBe(true) // the original is untouched
+    const live = (await repo.livePrices()).settings.rooms.find((x) => x.id === id)!
+    expect(live.rates).toEqual(before.rates); expect(live.capacity).toBe(before.capacity); expect(live.extraFee).toBe(before.extraFee)
+    expect((await repo.setting<any>('sheet', {})).names?.[id]).toBeUndefined()
+    const second = await (await call('POST', '/api/admin/rooms/family/duplicate')).json() as any; expect(second.id).toBe('family-copy-2')
+  })
+  it('404s for an unknown room', async () => expect((await call('POST', '/api/admin/rooms/nope-room/duplicate')).status).toBe(404))
+})
