@@ -122,6 +122,18 @@ with sync_playwright() as p:
     pg.locator('.drawer-head .icon-button').click(); pg.wait_for_timeout(300)
     check('room check is now clean', 'have a room in the system' in pg.inner_text('.room-check') or 'has no room' not in pg.inner_text('.room-check'))
 
+    # delete a room: refused while an open inquiry includes it, allowed once nothing does
+    row = lambda name: pg.locator(f'.gt-row:has-text("{name}")').first
+    row('Twin Room').get_by_role('button', name='Edit').click(); pg.wait_for_selector('text=Delete this room')
+    pg.get_by_role('button', name='Delete room').first.click(); pg.locator('.modal').get_by_role('button', name='Delete room').click(); pg.wait_for_timeout(1200)
+    check('a room with an open inquiry cannot be deleted', any(r['id'] == 'twin' for r in get('/api/rooms')['rooms']) and 'open inquir' in pg.inner_text('body'))
+    pg.locator('.drawer-head .icon-button').click(); pg.wait_for_timeout(300)
+    row('Penthouse').get_by_role('button', name='Edit').click(); pg.wait_for_selector('text=Delete this room')
+    pg.get_by_role('button', name='Delete room').first.click(); pg.locator('.modal').get_by_role('button', name='Delete room').click(); pg.wait_for_timeout(1500)
+    check('room deleted on the server', not any(r['id'] == 'penthouse' for r in get('/api/rooms')['rooms']))
+    check('deleted room is out of the prices', not any(r['id'] == 'penthouse' for r in get('/api/prices')['settings']['rooms']))
+    check('deleted room leaves the list and the editor closes', 'Penthouse' not in pg.inner_text('.rooms-table') and pg.locator('.drawer-head').count() == 0)
+
     # change log
     nav('Change log'); pg.wait_for_timeout(600); t = pg.inner_text('.dash-content')
     check('change log lists what was done', 'Published prices' in t and 'Changed hotel details' in t, t[:300])

@@ -1,7 +1,8 @@
 import { useRef, useState } from 'react'
 import { ArrowLeft, ArrowRight, Eye, ImagePlus, Star, Trash2, X } from 'lucide-react'
 import { app, LIVE, setHotel, updateRoom } from '../state'
-import { addRoom, uploadPicture } from '../lib/siteSync'
+import { addRoom, deleteRoom, uploadPicture } from '../lib/siteSync'
+import { ApiError } from '../lib/staffApi'
 import { RoomSheetLink, SheetAlert, SheetCard } from './SheetCard'
 import type { RoomInfo } from '@atelevi/domain/types'
 import { Brand, Button, Modal, Notice, Photo, Switch, go, peso, toast } from '../ui'
@@ -55,7 +56,7 @@ export function RoomsAdmin() {
       </Card>
       {LIVE && <SheetCard />}
       {adding && <AddRoom onClose={() => setAdding(false)} onAdded={(id) => { setAdding(false); setEditing(id) }} />}
-      {editing && <RoomEditor id={editing} onClose={() => setEditing(null)} />}
+      {editing && st.rooms.some((r) => r.id === editing) && st.published.rooms.some((r) => r.id === editing) && <RoomEditor id={editing} onClose={() => setEditing(null)} />}
     </>
   )
 }
@@ -94,7 +95,7 @@ function RoomEditor({ id, onClose }: { id: string; onClose: () => void }) {
   const [f, setF] = useState<RoomInfo>({ ...room, amenities: [...room.amenities], photos: [...room.photos] })
   const [amen, setAmen] = useState(room.amenities.join(', '))
   const [rm, setRm] = useState<number | null>(null)
-  const [busy, setBusy] = useState(false)
+  const [busy, setBusy] = useState(false), [askDelete, setAskDelete] = useState(false)
   const file = useRef<HTMLInputElement>(null)
   const dirty = JSON.stringify({ ...f, amenities: amen }) !== JSON.stringify({ ...room, amenities: room.amenities.join(', ') })
   const move = (i: number, d: number) => { const p = [...f.photos]; const j = i + d; if (j < 0 || j >= p.length) return; [p[i], p[j]] = [p[j], p[i]]; setF({ ...f, photos: p }) }
@@ -146,6 +147,14 @@ function RoomEditor({ id, onClose }: { id: string; onClose: () => void }) {
           </div>
           <input ref={file} type="file" accept="image/*" multiple hidden onChange={(e) => { add(e.target.files); e.target.value = '' }} />
         </section>
+        <section className="danger-zone">
+          <h3>Delete this room</h3>
+          <p className="muted-note">Removes {room.name} from the guest site, Pricing and the spreadsheet link. Old inquiries keep their record. To only take it off the site for now, switch it to Hidden instead.</p>
+          <Button variant="danger" onClick={() => setAskDelete(true)} disabled={st.rooms.length <= 1} title={st.rooms.length <= 1 ? 'Add another room first' : undefined}>Delete room</Button>
+        </section>
+        {askDelete && <Confirm title={`Delete ${room.name}?`} danger confirmLabel="Delete room" onClose={() => setAskDelete(false)} onConfirm={() => { deleteRoom(id).then(() => { toast('Room deleted'); onClose() }).catch((e) => toast(e instanceof ApiError ? e.text : 'Could not delete the room. Nothing was lost; try again.')) }}>
+          <p>{room.name} will disappear from the guest site, Pricing and the spreadsheet link. This cannot be undone.</p>
+        </Confirm>}
         <div className="drawer-foot-bar"><Button variant="ghost" onClick={onClose}>Cancel</Button><Button disabled={!dirty} onClick={save}>Save changes</Button></div>
         {rm !== null && <Confirm title="Delete this photo?" danger confirmLabel="Delete photo" onClose={() => setRm(null)} onConfirm={() => setF({ ...f, photos: f.photos.filter((_, j) => j !== rm) })}><p>It is removed from the room when you press Save changes.</p></Confirm>}
       </aside>

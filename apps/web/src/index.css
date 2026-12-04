@@ -1041,3 +1041,4 @@ body { font-size: 1rem; }
 .sheet-link { display: grid; gap: 4px; } .sheet-link small { color: var(--ink-600); }
 .sheet-name select, .sheet-name input { width: 100%; }
 .room-check-list li { flex-wrap: wrap; align-items: center; } .room-check-list li select { max-width: 260px; font-size: .8rem; }
+.danger-zone { border-top: 1px solid var(--line); padding-top: 14px; margin-top: 8px; display: grid; gap: 8px; }

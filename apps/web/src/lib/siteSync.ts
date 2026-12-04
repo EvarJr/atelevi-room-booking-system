@@ -81,3 +81,15 @@ export async function addRoom(n: NewRoom): Promise<string> {
   }
   return id
 }
+
+/** Deletes a room for good (its old inquiries keep their record). The server refuses while open inquiries still include it. */
+export async function deleteRoom(id: string): Promise<void> {
+  if (LIVE) {
+    await staffApi.deleteRoom(id)
+    await refreshPrices(0) // prices and the draft come back from the server without the room, so autosave never sends a stale draft
+  } else {
+    const strip = (s: Settings): Settings => ({ ...s, rooms: s.rooms.filter((r) => r.id !== id), seasons: s.seasons.map((x) => { const rates = { ...(x.rates ?? {}) }, extraFee = { ...(x.extraFee ?? {}) }; delete rates[id]; delete extraFee[id]; return { ...x, ...(x.rates ? { rates } : {}), ...(x.extraFee ? { extraFee } : {}) } }), promos: s.promos.map((p) => (p.rooms?.includes(id) ? { ...p, rooms: p.rooms.filter((r) => r !== id), ...(p.rooms.length === 1 ? { active: false } : {}) } : p)) })
+    app.set((st) => ({ ...st, published: strip(st.published), draft: strip(st.draft) }))
+  }
+  app.set((st) => ({ ...st, rooms: st.rooms.filter((r) => r.id !== id) }))
+}

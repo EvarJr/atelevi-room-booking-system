@@ -47,6 +47,10 @@ export interface Repository {
   roomNames(): Promise<{ id: string; name: string }[]>
   /** Replaces every closed night that came from the sheet, all at once. Returns how many blocks are now stored. */
   replaceSheetBlocks(blocks: { roomId: string; checkIn: string; checkOut: string }[]): Promise<number>
+  /** How many open inquiries (new, replied, positive or booked, not yet past) include this room. */
+  roomInUse(id: string, today: string): Promise<number>
+  /** Removes a room from the site for good. The row stays, so old inquiries still point at it. */
+  deleteRoom(id: string): Promise<void>
   /** Stores a new room (sorted last). Prices and guest-facing details are saved separately. */
   addRoom(room: { id: string; name: string; capacity: number; maxExtra: number }): Promise<void>
   setting<T>(key: string, fallback: T): Promise<T>

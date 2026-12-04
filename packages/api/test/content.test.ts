@@ -242,3 +242,33 @@ describe('the availability sheet', () => {
     for (const [m, p] of [['GET', '/api/admin/sheet'], ['PUT', '/api/admin/sheet'], ['POST', '/api/admin/sheet/sync']]) expect((await call(m, p, m === 'GET' ? undefined : {}, joy)).status).toBe(403)
   })
 })
+
+describe('deleting a room', () => {
+  const room = { name: 'Garden Suite', capacity: 3, maxExtra: 1, extraFee: 350, rate: 2200 }
+  it('takes the room off the site, out of prices, promos and the sheet link, and keeps the row for old inquiries', async () => {
+    await repo.saveDraft({ ...settings, seasons: [{ id: 's1', name: 'Peak', start: '2026-12-20', end: '2027-01-05', priority: 1, rates: { family: { 1: 3000, 2: 3300, 3: 3600, 4: 3900 } }, extraFee: { family: 400 } }], promos: [{ id: 'p1', name: 'Family deal', type: 'percent', value: 10, start: '2026-12-01', end: '2027-01-31', rooms: ['family'], active: true }] } as Settings, 'x')
+    await call('PUT', '/api/admin/sheet', { url: 'https://docs.google.com/spreadsheets/d/e/X/pub?output=csv', dateOrder: 'mdy', names: { family: 'Fam' }, checkout: 'night', textCounts: false, tabs: '', colors: '' })
+    await call('PUT', '/api/admin/rooms', { rooms: [{ id: 'family', name: 'Family', tagline: '', floor: '', floorNote: '', description: '', bed: '', size: '', visible: true, amenities: [], photos: [] }] })
+    const r = await call('DELETE', '/api/admin/rooms/family'); expect(r.status).toBe(200)
+    expect((await repo.rooms()).map((x) => x.id)).toEqual(['twin'])
+    expect((await repo.livePrices()).settings.rooms.map((x) => x.id)).toEqual(['twin'])
+    const d = (await repo.priceDraft())!; expect(d.rooms.map((x) => x.id)).toEqual(['twin']); expect(d.seasons[0].rates).toEqual({}); expect(d.seasons[0].extraFee).toEqual({}); expect(d.promos[0].active).toBe(false)
+    expect((await repo.setting<any[]>('room_content', [])).some((c) => c.id === 'family')).toBe(false)
+    expect((await repo.setting<any>('sheet', {})).names).toEqual({})
+    expect(((await (await call('POST', '/api/quote', { checkIn: '2026-12-20', checkOut: '2026-12-22', rooms: [{ roomId: 'family', adults: 2 }] }, '')).json()) as any).quote.ok).toBe(false)
+    expect((await call('DELETE', '/api/admin/rooms/family')).status).toBe(404)
+    // the draft still saves: nothing left points at the deleted room
+    expect((await call('PUT', '/api/admin/prices/draft', { settings: d })).status).toBe(200)
+  })
+  it('refuses while open inquiries still include the room, and for the last room', async () => {
+    const quote = (await call('POST', '/api/quote', { checkIn: '2026-12-20', checkOut: '2026-12-22', rooms: [{ roomId: 'twin', adults: 2 }] }, '').then((x) => x.json()) as any).quote
+    const row = await repo.createInquiry({ idempotencyKey: 'kk', refCode: 'BQ-DEL1', checkIn: '2026-12-20', checkOut: '2026-12-22', adults: 2, kids: [], rooms: [{ roomId: 'twin', adults: 2 }], quote, priceVersion: 3 })
+    const busy = await call('DELETE', '/api/admin/rooms/twin'); expect(busy.status).toBe(409); expect((await busy.json() as any).error).toBe('in-use')
+    await repo.setStatus(row.id, 'Lost', 'x'); await call('DELETE', '/api/admin/rooms/family')
+    const last = await call('DELETE', '/api/admin/rooms/twin'); expect((await last.json() as any).error).toBe('last-room')
+  })
+  it('is for super admins only', async () => {
+    expect((await call('DELETE', '/api/admin/rooms/family', undefined, await adminCookie())).status).toBe(403)
+    expect((await repo.rooms()).length).toBe(2)
+  })
+})

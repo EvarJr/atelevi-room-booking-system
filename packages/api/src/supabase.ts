@@ -73,6 +73,14 @@ export class SupabaseRepository implements Repository {
     const n = await this.req('rpc/replace_sheet_blocks', { method: 'POST', body: JSON.stringify({ p: blocks.map((b) => ({ room_id: b.roomId, check_in: b.checkIn, check_out: b.checkOut })) }) })
     return Number(n) || 0
   }
+  async roomInUse(id: string, today: string) {
+    const open = ['New', 'Replied', 'Positive inquiry', 'Booked'].map((x) => DB_STATUS[x as keyof typeof DB_STATUS]).join(',')
+    const rows = await this.req(`inquiry_rooms?select=inquiry_id,inquiries!inner(status,check_out)&room_id=eq.${encodeURIComponent(id)}&inquiries.check_out=gte.${today}&inquiries.status=in.(${open})`) as unknown[]
+    return rows.length
+  }
+  async deleteRoom(id: string) {
+    await this.req(`rooms?id=eq.${encodeURIComponent(id)}`, { method: 'PATCH', headers: { prefer: 'return=minimal' }, body: JSON.stringify({ deleted_at: new Date().toISOString(), visible: false, sheet_key: null }) })
+  }
   async addRoom(r: { id: string; name: string; capacity: number; maxExtra: number }) {
     const last = await this.req('rooms?select=sort_order&order=sort_order.desc&limit=1') as { sort_order: number }[]
     await this.req('rooms', { method: 'POST', headers: { prefer: 'return=minimal' }, body: JSON.stringify({ id: r.id, name: r.name, capacity: r.capacity, max_extra: r.maxExtra, sort_order: (last[0]?.sort_order ?? 0) + 1 }) })

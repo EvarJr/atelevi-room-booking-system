@@ -4,7 +4,7 @@ import { BadRequest, googleBody, imageBody, inquiryListQuery, loginBody, mainten
 import { clearCookie, CODE_MINUTES, CODE_TRIES, codeHash, LOCK_MINUTES, LOCK_TRIES, maskEmail, newCode, passwordProblem, randomToken, safeEqual, sessionCookie, SESSION_HOURS, sha256 } from './staff'
 import { AvailabilityService } from '@atelevi/domain/availability'
 import { PricingService } from '@atelevi/domain/pricing'
-import type { BookedMap } from '@atelevi/domain/types'
+import type { BookedMap, Settings } from '@atelevi/domain/types'
 import { toDay, todayIso } from '@atelevi/domain/dates'
 import { DEFAULT_SHEET, syncSheet, type SheetConfig, type SheetStatus } from './sheet'
 import { err, json } from './http'
@@ -14,6 +14,15 @@ const me = (p: Profile) => ({ id: p.id, name: p.displayName, username: p.usernam
 const person = (p: Profile, now: number) => ({ id: p.id, name: p.displayName, username: p.username, email: p.email, role: p.role, active: p.active, mustChangePassword: p.mustChangePassword, lastSignIn: p.lastSignIn, locked: (p.lockedUntil ?? 0) > now, signIn: p.provider === 'google' ? 'Google' : 'Password and email code' })
 const json404 = () => err(404, 'not-found')
 const body = async (req: Request) => req.json().catch(() => { throw new BadRequest('body', 'expected JSON') })
+
+/** The price settings without one room: its prices, its seasonal prices and extra-person fees, and its place in promos. */
+function withoutRoom(s: Settings, id: string): Settings {
+  return {
+    ...s, rooms: s.rooms.filter((r) => r.id !== id),
+    seasons: s.seasons.map((x) => { const { [id]: _a, ...rates } = x.rates ?? {}; const { [id]: _b, ...extraFee } = x.extraFee ?? {}; return { ...x, ...(x.rates ? { rates } : {}), ...(x.extraFee ? { extraFee } : {}) } }),
+    promos: s.promos.map((p) => { if (!p.rooms?.includes(id)) return p; const rooms = p.rooms.filter((r) => r !== id); return rooms.length ? { ...p, rooms } : { ...p, rooms, active: false } }),
+  }
+}
 
 export function staffRoutes(deps: Deps, now: () => number) {
   const { repo } = deps
@@ -286,6 +295,29 @@ export function staffRoutes(deps: Deps, now: () => number) {
         if (b.sheetName && b.sheetName !== b.name) { const cfg = await repo.setting<Partial<SheetConfig>>('sheet', {}); await repo.putSetting('sheet', { ...DEFAULT_SHEET, ...cfg, names: { ...(cfg.names ?? {}), [id]: b.sheetName } }, self.id) }
         await repo.audit(self.id, 'rooms.add', b.name, { id })
         return json({ id }, 201)
+      }
+
+      const del = path.match(/^\/api\/admin\/rooms\/([a-z0-9-]{2,40})$/)
+      if (del && req.method === 'DELETE') {
+        const id = del[1]
+        const all = await repo.roomNames(), room = all.find((r) => r.id === id)
+        if (!room) return json404()
+        if (all.length <= 1) return err(409, 'last-room', { message: 'This is the only room. Add another room before deleting it.' })
+        const open = await repo.roomInUse(id, todayIso(now()))
+        if (open > 0) return err(409, 'in-use', { message: `${open} open inquiry${open === 1 ? '' : ' inquiries'} (new, replied, positive or booked, with dates still ahead) include this room. Move ${open === 1 ? 'it' : 'them'} to Lost or Cancelled, or change the room in ${open === 1 ? 'it' : 'them'}, then delete the room.` })
+        // Safe order: guests stop seeing the room first, the room row goes last. Every step can be repeated if one fails.
+        const content = await repo.setting<Record<string, unknown>[]>('room_content', [])
+        const mine = content.find((c) => c.id === id)
+        await repo.putSetting('room_content', [...content.filter((c) => c.id !== id), { ...(mine ?? { id, name: room.name, tagline: '', floor: '', floorNote: '', description: '', bed: '', size: '', amenities: [], photos: [] }), visible: false }], self.id)
+        const live = await repo.livePrices(), draft = await repo.priceDraft()
+        if (live.settings.rooms.some((r) => r.id === id)) await repo.publishPrices(withoutRoom(live.settings, id), `Deleted room: ${room.name}`, self.id)
+        if (draft) await repo.saveDraft(withoutRoom(draft, id), self.id)
+        const cfg = await repo.setting<Partial<SheetConfig>>('sheet', {})
+        if (cfg.names && id in cfg.names) { const { [id]: _gone, ...rest } = cfg.names; await repo.putSetting('sheet', { ...DEFAULT_SHEET, ...cfg, names: rest }, self.id) }
+        await repo.putSetting('room_content', (await repo.setting<Record<string, unknown>[]>('room_content', [])).filter((c) => c.id !== id), self.id)
+        await repo.deleteRoom(id)
+        await repo.audit(self.id, 'rooms.delete', room.name, { id })
+        return json({ ok: true })
       }
 
       // ---------- the staff spreadsheet that closes nights ----------

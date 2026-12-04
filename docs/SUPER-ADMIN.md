@@ -24,6 +24,13 @@ Content, room and maintenance changes save by themselves about a second after yo
 
 Rooms → **Add room**. Enter the name, how many it sleeps, extra persons (and their fee), one price per night, and how the room is written in your spreadsheet. The room starts **hidden**, so guests see nothing until you add photos and details and switch it to **Shown**. The nightly price goes live straight away; any other unpublished price edits stay in your draft. Refine prices per guest count in Pricing. To take a room off the site, switch it to Hidden (rooms are never deleted, so old inquiries stay readable).
 
+## Deleting a room
+
+Rooms → Edit → **Delete room** (at the bottom). It removes the room from the guest site, Pricing (live prices, the draft, seasonal prices and promos) and the spreadsheet link, and it is recorded in the change log. The room's row is kept, so old inquiries still show it. It cannot be undone, so to take a room off the site for a while, switch it to **Hidden** instead.
+- It is refused while an open inquiry (New, Replied, Positive or Booked, with dates not yet past) includes the room. Move those to Lost or Cancelled, or change their room, then delete.
+- The last room cannot be deleted.
+- If the spreadsheet still lists the room, the Room check will flag it again as "no room in the system".
+
 ## Availability spreadsheet
 
 Rooms → **Availability spreadsheet**. Your booking sheet decides which nights are taken:
