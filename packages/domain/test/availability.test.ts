@@ -18,3 +18,20 @@ describe('overlaps ignores finished inquiries', () => {
     it(`${status} is ignored`, () => expect(overlaps(a, { ...a, status })).toBe(false))
   }
 })
+
+describe('identical units behind one listing', () => {
+  const rooms = [{ id: 'L', capacity: 2, maxExtra: 0, extraFee: 0, rates: { 1: 1, 2: 2 }, units: ['U1', 'U2'] }, { id: 'M', capacity: 2, maxExtra: 0, extraFee: 0, rates: { 1: 1, 2: 2 } }] as any
+  it('is free while any unit is free, and booked only when every unit is', () => {
+    const av = new AvailabilityService(rooms, { L: [[10, 14]], U1: [[12, 16]], U2: [[13, 18]] })
+    expect(av.roomStatus('L', 10, 12).status).toBe('available') // only L is taken: U1 and U2 are free
+    expect(av.roomStatus('L', 13, 14).status).toBe('booked')   // L, U1 and U2 all taken on night 13
+    expect(av.roomStatus('L', 12, 15).status).toBe('partial')
+    expect(av.roomStatus('L', 12, 15).free).toEqual([[12, 13], [14, 15]])
+  })
+  it('books the first unit that is free for the whole stay', () => {
+    const av = new AvailabilityService(rooms, { L: [[10, 14]], U1: [[12, 16]] })
+    expect(av.pickUnit('L', 14, 16)).toBe('L')
+    expect(av.pickUnit('L', 12, 15)).toBe('U2')
+    expect(av.pickUnit('M', 12, 15)).toBe('M')
+  })
+})

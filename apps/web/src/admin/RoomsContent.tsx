@@ -1,7 +1,7 @@
 import { useEffect, useRef, useState } from 'react'
 import { ArrowLeft, ArrowRight, Eye, ImagePlus, Star, Trash2, X } from 'lucide-react'
 import { app, LIVE, setHotel, updateRoom } from '../state'
-import { addRoom, deleteRoom, duplicateRoom, uploadPicture } from '../lib/siteSync'
+import { addRoom, deleteRoom, duplicateRoom, setUnits, uploadPicture } from '../lib/siteSync'
 import { ApiError } from '../lib/staffApi'
 import { dropDraft, hasDraft, readDraft, useDraft, writeDraft } from '../lib/drafts'
 import { RoomSheetLink, SheetAlert, SheetCard } from './SheetCard'
@@ -65,6 +65,36 @@ function whyPhotoFailed(e: unknown): string {
 /** On the real site a picture is sent to the server and replaced by its short address; in the demo it stays in the browser. */
 const keep = (dataUrl: string) => LIVE ? uploadPicture(dataUrl) : Promise.resolve(dataUrl)
 
+/** Pick the rooms that are set up exactly like this one (B1, B2, B3...). Guests then see one room, and a booking goes to whichever is free. */
+function IdenticalRooms({ id }: { id: string }) {
+  const st = app.use()
+  const lead = st.published.rooms.find((r) => r.id === id)
+  const mine = lead?.units ?? []
+  const claimed = new Set(st.published.rooms.filter((r) => r.id !== id).flatMap((r) => r.units ?? []))
+  const others = st.rooms.filter((r) => r.id !== id && !claimed.has(r.id) && !st.published.rooms.find((p) => p.id === r.id)?.units?.length)
+  const [pick, setPick] = useState<string[]>(mine), [busy, setBusy] = useState(false)
+  const changed = pick.slice().sort().join() !== mine.slice().sort().join()
+  const name = (rid: string) => st.rooms.find((r) => r.id === rid)?.name ?? rid
+  const save = () => { setBusy(true); setUnits(id, pick).then(() => toast(pick.length ? 'Saved. Guests now see one room that stays free while any of these is free.' : 'Saved. Each room is its own room again.')).catch((e) => toast(e instanceof ApiError && e.message ? e.message : 'Could not save the group. Try again.')).finally(() => setBusy(false)) }
+  if (!others.length && !mine.length) return null
+  return (
+    <section>
+      <h3>Identical rooms</h3>
+      <p className="muted-note">If other rooms are set up exactly like {name(id)}, tick them. Guests see one room. It stays open while any of them is free, and a booking goes to a free one. They share this room's photos and prices, and stay hidden on their own.</p>
+      <div className="option-list">
+        {others.map((r) => (
+          <label key={r.id} className={`option ${pick.includes(r.id) ? 'option--on' : ''}`}>
+            <input type="checkbox" checked={pick.includes(r.id)} onChange={() => setPick((x) => (x.includes(r.id) ? x.filter((y) => y !== r.id) : [...x, r.id]))} />
+            <span className="option__open"><strong>{r.name}</strong></span>
+          </label>
+        ))}
+      </div>
+      {changed && <p className="muted-note">Ticked rooms lose any prices of their own and are hidden from guests.</p>}
+      <Button variant="secondary" disabled={!changed || busy} onClick={save}>{busy ? 'Saving…' : 'Save identical rooms'}</Button>
+    </section>
+  )
+}
+
 export function RoomsAdmin() {
   const st = app.use()
   const [editing, setEditing] = useState<string | null>(() => { const id = readDraft<string>('rooms:editing'); return id && hasDraft(`room:${id}`) ? id : null })
@@ -77,6 +107,18 @@ export function RoomsAdmin() {
       <Card title="Rooms" sub="What guests see about each room. Prices and capacity are set in Pricing." className="table-card" action={<Button onClick={() => setAdding(true)}>Add room</Button>}>
         <div className="grid-table rooms-table"><div className="gt-head"><span>Room</span><span>Sleeps</span><span>Extra</span><span>Photos</span><span>Visible</span><span /></div>
           {st.rooms.map((r) => {
+            const lead = st.published.rooms.find((x) => x.units?.includes(r.id))
+            if (lead) { // an identical room: guests see its listing instead
+              const leadName = st.rooms.find((x) => x.id === lead.id)?.name ?? lead.id
+              return (
+                <div className="gt-row" key={r.id}>
+                  <span className="room-cell"><Photo src={r.photos[0]} alt="" /><span><strong>{r.name}</strong><small>Same as {leadName}</small></span></span>
+                  <span>{lead.capacity}</span><span>Priced as {leadName}</span><span>-</span>
+                  <span className="muted-note">Shown as {leadName}</span>
+                  <span className="row-actions"><Button variant="secondary" onClick={() => setEditing(lead.id)}>Open {leadName}</Button></span>
+                </div>
+              )
+            }
             const p = st.published.rooms.find((x) => x.id === r.id) ?? { capacity: 0, maxExtra: 0, extraFee: 0 }
             return (
               <div className="gt-row" key={r.id}>
@@ -192,6 +234,7 @@ function RoomEditor({ id, onClose, onCopied }: { id: string; onClose: () => void
           {photoMsg && <Notice tone="danger" title={photoMsg} />}
           <p className="muted-note">You can choose several pictures at once. They are shrunk automatically.</p>
         </section>
+        <IdenticalRooms id={id} />
         <section>
           <h3>Copy this room</h3>
           <p className="muted-note">Makes a new hidden room with the same details, photos and prices, so you only change what is different. Give it its own name in the spreadsheet link afterwards.</p>

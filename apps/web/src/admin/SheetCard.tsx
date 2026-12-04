@@ -5,7 +5,7 @@ import { Check, TriangleAlert } from 'lucide-react'
 import { timeAgo } from '@atelevi/domain/dates'
 import { app } from '../state'
 import { dropDraft, hasDraft, readDraft, useDraft, writeDraft } from '../lib/drafts'
-import { addRoom } from '../lib/siteSync'
+import { addRoom, setUnits } from '../lib/siteSync'
 import { ApiError, staffApi, type SheetConfig, type SheetStatus } from '../lib/staffApi'
 import { Button, Modal, Notice, Switch, toast } from '../ui'
 import { Card, Field } from './kit'
@@ -226,11 +226,18 @@ function CreateMissing({ labels, onClose, onDone }: { labels: string[]; onClose:
   const [rows, setRows] = useDraft(dkey, initialRows)
   const [all, setAll] = useState(0), [busy, setBusy] = useState(false), [done, setDone] = useState(0), [error, setError] = useState('')
   const set = (i: number, p: Partial<(typeof rows)[number]>) => setRows((rs) => rs.map((r, j) => (j === i ? { ...r, ...p } : r)))
-  const ok = rows.every((r) => r.name.trim().length >= 2 && r.rate >= 1)
+  const st = app.use()
+  // rooms that are set up the same way can join one listing: guests see it once, and it stays open while any of them is free
+  const listings = st.published.rooms.filter((r) => st.rooms.some((x) => x.id === r.id))
+  const [group, setGroup] = useState('')
+  const lead = listings.find((r) => r.id === group)
+  const ok = rows.every((r) => r.name.trim().length >= 2 && (lead || r.rate >= 1))
   const go = async () => {
     setBusy(true); setError(''); let n = 0
+    const made: string[] = []
     try {
-      for (const r of rows) { await addRoom({ name: r.name.trim(), capacity: r.sleeps, maxExtra: 0, extraFee: 0, rate: r.rate, sheetName: r.label }); n++; setDone(n) }
+      for (const r of rows) { made.push(await addRoom({ name: r.name.trim(), capacity: lead ? lead.capacity : r.sleeps, maxExtra: lead ? lead.maxExtra : 0, extraFee: lead ? lead.extraFee : 0, rate: lead ? Math.min(...Object.values(lead.rates)) : r.rate, sheetName: r.label })); n++; setDone(n) }
+      if (lead) await setUnits(lead.id, [...(lead.units ?? []), ...made])
       dropDraft(dkey); toast(`${n} room${n === 1 ? '' : 's'} added. They stay hidden until you switch them to Shown.`); onDone()
     } catch (e) { setError(`${n} room${n === 1 ? '' : 's'} added, then it stopped: ${e instanceof ApiError ? e.text : 'check your connection'}. Press Create again to add the rest.`); setRows((rs) => rs.slice(n)); setDone(0) }
     finally { setBusy(false) }
@@ -240,6 +247,12 @@ function CreateMissing({ labels, onClose, onDone }: { labels: string[]; onClose:
       <div className="form-grid">
         <p className="row-sub">Each room starts hidden from guests. Check the name and what it sleeps (guessed from the sheet's name, so fix any that are wrong), and set a price per night: one price for any number of guests, refined later in Pricing. Press Skip on any row that is not a real room. The sheet name is kept, so its dates connect straight away.</p>
         <Field label="Price per night for every room below (₱)"><input type="number" min={0} value={all || ''} onChange={(e) => { const v = Math.max(0, Math.round(Number(e.target.value) || 0)); setAll(v); setRows((rs) => rs.map((r) => ({ ...r, rate: v }))) }} placeholder="Fill all at once" /></Field>
+        {listings.length > 0 && (
+          <Field label="Are these the same as one of your rooms?" hint="If they are set up exactly like another room (B1, B2, B3...), choose it. Guests see that room once, and it stays open while any of them is free.">
+            <select aria-label="Identical to" value={group} onChange={(e) => setGroup(e.target.value)}><option value="">No, each is its own room</option>{listings.map((r) => <option key={r.id} value={r.id}>Same as {st.rooms.find((x) => x.id === r.id)?.name ?? r.id}</option>)}</select>
+          </Field>
+        )}
+        {lead && <Notice tone="info" title={`These rooms use ${st.rooms.find((x) => x.id === lead.id)?.name}'s prices, photos and details`}>Only the names below are kept, so staff can tell them apart. The sleeps and price boxes are ignored.</Notice>}
         <div className="create-rooms">
           <div className="create-rooms-head"><span>Name on the site</span><span>Sleeps</span><span>Price (₱)</span></div>
           {rows.map((r, i) => (

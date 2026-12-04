@@ -94,3 +94,13 @@ What you type in a form (the room editor, Add room, Create the missing rooms, ho
 ## Copying a room
 
 In **Rooms**, press **Copy** on a room (or **Copy room** inside its editor). The copy has the same details, photos and prices, is **Hidden** from guests, and opens in the editor so you can change its name and whatever is different. It has no spreadsheet name yet: link it in the editor's Spreadsheet section (or Room check) before you switch it to Shown.
+
+## Rooms that are set up the same way (B1, B2, B3...)
+
+You do not need a separate listing for each identical room. Create each real room once (so every sheet column has a room), then open the one you want guests to see, find **Identical rooms**, tick the others and press **Save identical rooms**. Or, in **Create the missing rooms**, choose "Same as ..." and they join that room as they are created.
+
+- Guests see one room, with its photos and prices.
+- It shows as free while any of the identical rooms is free, and as booked only when all of them are.
+- A booking goes to the first one that is free for the whole stay. Staff see which one (for example B3) in the inquiry.
+- The identical rooms have no price of their own and stay hidden. Their sheet dates still close each one separately.
+- To split them again, untick them. They become normal rooms with the same prices, still hidden until you show them.

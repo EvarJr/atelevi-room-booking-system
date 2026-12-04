@@ -159,6 +159,12 @@ export function roomContentBody(b: unknown) {
   })
 }
 
+export function unitsBody(b: unknown): string[] {
+  const o = obj(b, 'body'); only(o, ['units'])
+  const units = arr(o.units, 'units', 30).map((u, i) => text(u, `units[${i}]`, 40)!)
+  if (new Set(units).size !== units.length) throw new BadRequest('units', 'a room is listed twice')
+  return units
+}
 export function newRoomBody(b: unknown) {
   const o = obj(b, 'body'); only(o, ['name', 'capacity', 'maxExtra', 'extraFee', 'rate', 'sheetName'])
   const capacity = int(o.capacity, 'capacity', 1, 20), maxExtra = int(o.maxExtra, 'maxExtra', 0, 10)
@@ -203,16 +209,20 @@ export function settingsBody(b: unknown, roomIds: string[]): { settings: Setting
   const rate = (v: unknown, f: string) => int(v, f, 1, 10_000_000)
   const table = (v: unknown, f: string) => { const t = obj(v, f); const out: Record<number, number> = {}; for (const [k, p] of Object.entries(t)) out[int(Number(k), `${f}.${k}`, 1, 20)] = rate(p, `${f}.${k}`); return out }
   const rooms = arr(s.rooms, 'rooms', 40).map((r, i) => {
-    const x = obj(r, `rooms[${i}]`); only(x, ['id', 'capacity', 'maxExtra', 'extraFee', 'maxKids', 'rates'])
+    const x = obj(r, `rooms[${i}]`); only(x, ['id', 'capacity', 'maxExtra', 'extraFee', 'maxKids', 'units', 'rates'])
     const id = text(x.id, 'id', 40)!; if (!roomIds.includes(id)) throw new BadRequest(`rooms[${i}].id`, 'unknown room')
     const capacity = int(x.capacity, 'capacity', 1, 20), rates = table(x.rates, 'rates')
     // The price list may start at a minimum number of guests (any count below it pays the starting price), but must have no gaps up to the capacity.
     const first = Math.min(...Object.keys(rates).map(Number), capacity + 1)
     if (first > capacity) throw new BadRequest(`rooms[${i}].rates`, `missing the price for ${capacity} guest${capacity > 1 ? 's' : ''}`)
     for (let n = first; n <= capacity; n++) if (!rates[n]) throw new BadRequest(`rooms[${i}].rates`, `missing the price for ${n} guest${n > 1 ? 's' : ''}`)
-    return { id, capacity, maxExtra: int(x.maxExtra, 'maxExtra', 0, 10), extraFee: int(x.extraFee, 'extraFee', 0, 10_000_000), ...(x.maxKids == null ? {} : { maxKids: int(x.maxKids, 'maxKids', 0, 10) }), rates }
+    return { id, capacity, maxExtra: int(x.maxExtra, 'maxExtra', 0, 10), extraFee: int(x.extraFee, 'extraFee', 0, 10_000_000), ...(x.maxKids == null ? {} : { maxKids: int(x.maxKids, 'maxKids', 0, 10) }), ...(x.units == null || (x.units as unknown[]).length === 0 ? {} : { units: arr(x.units, 'units', 30).map((u, j) => { const uid = text(u, `units[${j}]`, 40)!; if (!roomIds.includes(uid) || uid === id) throw new BadRequest(`rooms[${i}].units`, 'unknown room'); return uid }) }), rates }
   })
   if (new Set(rooms.map((r) => r.id)).size !== rooms.length) throw new BadRequest('rooms', 'a room is listed twice')
+  // an identical unit belongs to one listing only, and is not a priced listing itself
+  const claimed = rooms.flatMap((r) => r.units ?? [])
+  if (new Set(claimed).size !== claimed.length) throw new BadRequest('rooms', 'a room is a unit of two listings')
+  if (claimed.some((u) => rooms.some((r) => r.id === u))) throw new BadRequest('rooms', 'a unit cannot also be priced on its own')
   const day = (v: unknown, f: string) => date(v, f)
   const seasons = arr(s.seasons, 'seasons', 60).map((r, i) => {
     const x = obj(r, `seasons[${i}]`); only(x, ['id', 'name', 'start', 'end', 'priority', 'percent', 'rates', 'extraFee'])

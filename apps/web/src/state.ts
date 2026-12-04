@@ -93,7 +93,7 @@ export function bookedMap(st: AppState): BookedMap {
 }
 export const availability = (st: AppState) => new AvailabilityService(st.published.rooms, bookedMap(st))
 export const pricing = (st: AppState) => new PricingService(st.published)
-export const visibleRooms = (st: AppState) => st.rooms.filter((r) => r.visible)
+export const visibleRooms = (st: AppState) => st.rooms.filter((r) => r.visible && st.published.rooms.some((p) => p.id === r.id)) // identical units have no price entry of their own and never show on their own
 
 /** Split chosen rooms into per-room guests. Kids stay with the room that has the most adults, and move on to the next
  *  room when a room's kid limit is reached. */

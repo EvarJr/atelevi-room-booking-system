@@ -59,6 +59,7 @@ export const staffApi = {
   saveRooms: (rooms: RoomInfo[]) => call<{ ok: true }>('PUT', '/api/admin/rooms', { rooms }),
   uploadImage: (mime: string, data: string) => call<{ url: string }>('POST', '/api/admin/images', { mime, data }),
   addRoom: (b: { name: string; capacity: number; maxExtra: number; extraFee: number; rate: number; sheetName: string }) => call<{ id: string }>('POST', '/api/admin/rooms', b),
+  setUnits: (id: string, units: string[]) => call<{ ok: true }>('PUT', `/api/admin/rooms/${id}/units`, { units }),
   duplicateRoom: (id: string) => call<{ id: string; room: import('@atelevi/domain/types').RoomInfo }>('POST', `/api/admin/rooms/${id}/duplicate`),
   deleteRoom: (id: string) => call<{ ok: true }>('DELETE', `/api/admin/rooms/${id}`),
   sheet: () => call<{ config: SheetConfig; status: SheetStatus | null }>('GET', '/api/admin/sheet'),

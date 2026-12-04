@@ -5,8 +5,44 @@ import type { BookedMap, PriceRoom, RoomSelection } from './types'
 
 export type RoomStatus = { status: 'available' | 'partial' | 'booked'; free: [number, number][] }
 
+type Range = [number, number]
+/** Nights taken in both lists of ranges. */
+function intersect(a: Range[], b: Range[]): Range[] {
+  const merge = (r: Range[]) => { const out: Range[] = []; for (const [s, e] of r.slice().sort((x, y) => x[0] - y[0])) { const last = out[out.length - 1]; if (last && s <= last[1]) last[1] = Math.max(last[1], e); else out.push([s, e]) } return out }
+  const x = merge(a), y = merge(b), out: Range[] = []
+  let i = 0, j = 0
+  while (i < x.length && j < y.length) {
+    const s = Math.max(x[i][0], y[j][0]), e = Math.min(x[i][1], y[j][1])
+    if (s < e) out.push([s, e])
+    if (x[i][1] < y[j][1]) i++; else j++
+  }
+  return out
+}
+
 export class AvailabilityService {
-  constructor(private rooms: PriceRoom[], private booked: BookedMap) {}
+  private raw: BookedMap
+  /** `booked` is per real room. A room that has identical units counts as taken only on nights when it and all its units are taken. */
+  constructor(private rooms: PriceRoom[], booked: BookedMap) {
+    this.raw = booked
+    this.booked = { ...booked }
+    for (const r of rooms) {
+      if (!r.units?.length) continue
+      let both = booked[r.id] || []
+      for (const u of r.units) both = intersect(both, booked[u] || [])
+      this.booked[r.id] = both
+    }
+  }
+  private booked: BookedMap
+
+  /** The real room that takes a booking for this stay: the listing itself or, if it has identical units, the first one that is free all the way through. */
+  pickUnit(roomId: string, checkIn: number, checkOut: number): string {
+    const room = this.rooms.find((x) => x.id === roomId)
+    for (const id of [roomId, ...(room?.units ?? [])]) {
+      const taken = (this.raw[id] || []).some(([s, e]) => s < checkOut && checkIn < e)
+      if (!taken) return id
+    }
+    return roomId
+  }
 
   roomStatus(roomId: string, checkIn: number, checkOut: number): RoomStatus {
     const ranges = (this.booked[roomId] || []).slice().sort((a, b) => a[0] - b[0])

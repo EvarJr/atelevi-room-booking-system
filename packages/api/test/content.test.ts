@@ -308,3 +308,41 @@ describe('copying a room', () => {
   })
   it('404s for an unknown room', async () => expect((await call('POST', '/api/admin/rooms/nope-room/duplicate')).status).toBe(404))
 })
+
+describe('identical rooms behind one listing', () => {
+  const add = async (name: string) => (await (await call('POST', '/api/admin/rooms', { name, capacity: 2, maxExtra: 0, extraFee: 0, rate: 1800 })).json() as any).id as string
+  const inquire = (rid: string, key: string) => call('POST', '/api/inquiries', { idempotencyKey: key, checkIn: '2026-12-10', checkOut: '2026-12-12', rooms: [{ roomId: rid, adults: 2 }], turnstileToken: 't' }, '')
+  it('groups rooms, hides them, and prices them as the listing', async () => {
+    const b = await add('Twin B'), c = await add('Twin C')
+    expect((await call('PUT', '/api/admin/rooms/twin/units', { units: [b, c] })).status).toBe(200)
+    const live = (await repo.livePrices()).settings.rooms
+    expect(live.find((r) => r.id === 'twin')!.units).toEqual([b, c]); expect(live.some((r) => r.id === b)).toBe(false)
+    expect((await repo.setting<any[]>('room_content', [])).filter((x) => [b, c].includes(x.id)).every((x) => x.visible === false)).toBe(true)
+    const q = await (await call('POST', '/api/quote', { checkIn: '2026-12-10', checkOut: '2026-12-12', rooms: [{ roomId: b, adults: 2 }] }, '')).json() as any
+    expect(q.quote.total).toBe(3600) // twin's price, not a price of its own
+  })
+  it('a guest booking the listing gets a free unit, and the listing closes when all are taken', async () => {
+    const b = await add('Twin B'); await call('PUT', '/api/admin/rooms/twin/units', { units: [b] })
+    repo.blocks.push({ roomId: 'twin', checkIn: '2026-12-09', checkOut: '2026-12-13' } as any)
+    const r = await inquire('twin', 'k1'); expect(r.status).toBe(201)
+    expect(repo.inquiries[0].rooms[0].roomId).toBe(b) // the listing itself is taken, so the guest gets Twin B
+    repo.blocks.push({ roomId: b, checkIn: '2026-12-11', checkOut: '2026-12-12' } as any)
+    expect((await inquire('twin', 'k2')).status).toBe(409)
+  })
+  it('refuses nonsense groups and a room in two groups, and ungrouping gives the room its own prices back', async () => {
+    const b = await add('Twin B')
+    expect((await call('PUT', '/api/admin/rooms/twin/units', { units: ['nope-room'] })).status).toBe(400)
+    expect((await call('PUT', '/api/admin/rooms/twin/units', { units: ['twin'] })).status).toBe(400)
+    await call('PUT', '/api/admin/rooms/twin/units', { units: [b] })
+    expect((await call('PUT', '/api/admin/rooms/family/units', { units: [b] })).status).toBe(409)
+    expect((await call('PUT', '/api/admin/rooms/twin/units', { units: [] })).status).toBe(200)
+    const back = (await repo.livePrices()).settings.rooms.find((r) => r.id === b)!
+    expect(back.rates).toEqual({ 1: 1500, 2: 1800 }); expect((await repo.livePrices()).settings.rooms.find((r) => r.id === 'twin')!.units).toBeUndefined()
+  })
+  it('will not delete a listing that still has units, but deletes a unit and removes it from the group', async () => {
+    const b = await add('Twin B'); await call('PUT', '/api/admin/rooms/twin/units', { units: [b] })
+    expect((await call('DELETE', '/api/admin/rooms/twin')).status).toBe(409)
+    expect((await call('DELETE', `/api/admin/rooms/${b}`)).status).toBe(200)
+    expect((await repo.livePrices()).settings.rooms.find((r) => r.id === 'twin')!.units).toBeUndefined()
+  })
+})

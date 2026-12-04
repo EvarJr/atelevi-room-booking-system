@@ -1,6 +1,6 @@
 // Everything staff do: sign in, change their own details, look at inquiries, and (super admins) manage people.
 import { ProfileTaken, type Profile } from './repository'
-import { BadRequest, googleBody, imageBody, inquiryListQuery, loginBody, maintenanceBody, meBody, passwordBody, personCreateBody, newRoomBody, roomContentBody, selectionBody, settingsBody, sheetBody, siteBody, personPatchBody, resendBody, verifyBody } from './validate'
+import { BadRequest, googleBody, imageBody, inquiryListQuery, loginBody, maintenanceBody, meBody, passwordBody, personCreateBody, newRoomBody, unitsBody, roomContentBody, selectionBody, settingsBody, sheetBody, siteBody, personPatchBody, resendBody, verifyBody } from './validate'
 import { clearCookie, CODE_MINUTES, CODE_TRIES, codeHash, LOCK_MINUTES, LOCK_TRIES, maskEmail, newCode, passwordProblem, randomToken, safeEqual, sessionCookie, SESSION_HOURS, sha256 } from './staff'
 import { AvailabilityService } from '@atelevi/domain/availability'
 import { PricingService } from '@atelevi/domain/pricing'
@@ -16,6 +16,18 @@ const json404 = () => err(404, 'not-found')
 const body = async (req: Request) => req.json().catch(() => { throw new BadRequest('body', 'expected JSON') })
 
 /** The price settings without one room: its prices, its seasonal prices and extra-person fees, and its place in promos. */
+/** Make `units` the identical rooms of listing `lead`. Rooms that join stop being priced on their own; rooms that leave become priced rooms again, starting from the listing's prices. */
+function withUnits(s: Settings, lead: string, units: string[]): Settings {
+  const l = s.rooms.find((r) => r.id === lead)
+  if (!l) return s
+  const was = l.units ?? [], joined = units.filter((u) => !was.includes(u)), left = was.filter((u) => !units.includes(u))
+  let out: Settings = s
+  for (const u of joined) out = withoutRoom(out, u)
+  const { units: _old, ...base } = l
+  const rooms = out.rooms.map((r) => (r.id === lead ? { ...base, ...(units.length ? { units } : {}), rates: { ...l.rates } } : r))
+  for (const u of left) rooms.push({ ...base, id: u, rates: { ...l.rates } })
+  return { ...out, rooms }
+}
 function withoutRoom(s: Settings, id: string): Settings {
   return {
     ...s, rooms: s.rooms.filter((r) => r.id !== id),
@@ -187,7 +199,8 @@ export function staffRoutes(deps: Deps, now: () => number) {
       const avail = new AvailabilityService(settings.rooms, booked)
       const taken = b.rooms.filter((r) => avail.roomStatus(r.roomId, toDay(b.checkIn), toDay(b.checkOut)).status !== 'available').map((r) => r.roomId)
       if (taken.length) return err(409, 'unavailable', { rooms: taken, message: 'One of those rooms is already taken for these nights.' })
-      const result = await repo.updateSelection(sel[1], { checkIn: b.checkIn, checkOut: b.checkOut, rooms: b.rooms, adults: b.rooms.reduce((n, r) => n + r.adults + (r.extra ?? 0), 0), kids: b.rooms.flatMap((r) => r.kids ?? []), quote, priceVersion: version }, self.id, b.note || 'Selection changed')
+      const placed = b.rooms.map((r) => ({ ...r, roomId: avail.pickUnit(r.roomId, toDay(b.checkIn), toDay(b.checkOut)) })) // a listing with identical units books one that is free
+      const result = await repo.updateSelection(sel[1], { checkIn: b.checkIn, checkOut: b.checkOut, rooms: placed, adults: b.rooms.reduce((n, r) => n + r.adults + (r.extra ?? 0), 0), kids: b.rooms.flatMap((r) => r.kids ?? []), quote, priceVersion: version }, self.id, b.note || 'Selection changed')
       if (result === 'booked') return err(409, 'booked', { message: 'This inquiry was just booked. Move it back to Replied first.' })
       if (!result) return json404()
       return json(await repo.inquiryView(sel[1]))
@@ -317,8 +330,9 @@ export function staffRoutes(deps: Deps, now: () => number) {
         const withCopy = (s: typeof live.settings): typeof live.settings => {
           const r = s.rooms.find((x) => x.id === from)
           if (!r) return s
+          const { units: _u, ...plain } = r // a copy starts on its own, not in the original's group
           return {
-            ...s, rooms: [...s.rooms.filter((x) => x.id !== id), { ...r, id, rates: { ...r.rates } }],
+            ...s, rooms: [...s.rooms.filter((x) => x.id !== id), { ...plain, id, rates: { ...r.rates } }],
             seasons: s.seasons.map((x) => ({ ...x, ...(x.rates?.[from] ? { rates: { ...x.rates, [id]: { ...x.rates[from] } } } : {}), ...(x.extraFee?.[from] != null ? { extraFee: { ...x.extraFee, [id]: x.extraFee[from] } } : {}) })),
           }
         }
@@ -328,11 +342,38 @@ export function staffRoutes(deps: Deps, now: () => number) {
         return json({ id, room: copy }, 201)
       }
 
+      // identical rooms: one listing stands for several real rooms (B1, B2, B3...) that are set up the same way
+      const grp = path.match(/^\/api\/admin\/rooms\/([a-z0-9-]{2,40})\/units$/)
+      if (grp && req.method === 'PUT') {
+        const lead = grp[1], units = unitsBody(await body(req))
+        const all = await repo.roomNames()
+        if (!all.some((r) => r.id === lead)) return json404()
+        const live = await repo.livePrices(), draft = await repo.priceDraft()
+        const listing = live.settings.rooms.find((r) => r.id === lead)
+        if (!listing) return err(409, 'is-unit', { message: 'This room is already one of another room\'s identical rooms. Open that room to change the group.' })
+        const taken = new Set(live.settings.rooms.filter((r) => r.id !== lead).flatMap((r) => r.units ?? []))
+        for (const u of units) {
+          if (u === lead || !all.some((r) => r.id === u)) return err(400, 'bad-request', { message: 'One of those rooms does not exist.' })
+          if (taken.has(u)) return err(409, 'taken', { message: 'One of those rooms already belongs to another group.' })
+          if (live.settings.rooms.find((r) => r.id === u)?.units?.length) return err(409, 'has-units', { message: 'One of those rooms has identical rooms of its own. Ungroup it first.' })
+        }
+        const names = Object.fromEntries(all.map((r) => [r.id, r.name]))
+        await repo.publishPrices(withUnits(live.settings, lead, units), `Identical rooms for ${names[lead]}: ${units.map((u) => names[u]).join(', ') || 'none'}`, self.id)
+        if (draft) await repo.saveDraft(withUnits(draft.rooms.some((r) => r.id === lead) ? draft : { ...draft, rooms: [...draft.rooms, listing] }, lead, units), self.id)
+        // rooms that join are hidden from guests: guests see the listing only
+        const content = await repo.setting<Record<string, unknown>[]>('room_content', [])
+        await repo.putSetting('room_content', content.map((c) => (units.includes(String(c.id)) ? { ...c, visible: false } : c)), self.id)
+        await repo.audit(self.id, 'rooms.units', names[lead], { id: lead, units })
+        return json({ ok: true })
+      }
+
       const del = path.match(/^\/api\/admin\/rooms\/([a-z0-9-]{2,40})$/)
       if (del && req.method === 'DELETE') {
         const id = del[1]
         const all = await repo.roomNames(), room = all.find((r) => r.id === id)
         if (!room) return json404()
+        const listingOf = (await repo.livePrices()).settings.rooms
+        if (listingOf.find((r) => r.id === id)?.units?.length) return err(409, 'has-units', { message: 'This room stands for identical rooms. Remove them from its group first.' })
         if (all.length <= 1) return err(409, 'last-room', { message: 'This is the only room. Add another room before deleting it.' })
         const open = await repo.roomInUse(id, todayIso(now()))
         if (open > 0) return err(409, 'in-use', { message: `${open} open inquiry${open === 1 ? '' : ' inquiries'} (new, replied, positive or booked, with dates still ahead) include this room. Move ${open === 1 ? 'it' : 'them'} to Lost or Cancelled, or change the room in ${open === 1 ? 'it' : 'them'}, then delete the room.` })
@@ -341,8 +382,10 @@ export function staffRoutes(deps: Deps, now: () => number) {
         const mine = content.find((c) => c.id === id)
         await repo.putSetting('room_content', [...content.filter((c) => c.id !== id), { ...(mine ?? { id, name: room.name, tagline: '', floor: '', floorNote: '', description: '', bed: '', size: '', amenities: [], photos: [] }), visible: false }], self.id)
         const live = await repo.livePrices(), draft = await repo.priceDraft()
-        if (live.settings.rooms.some((r) => r.id === id)) await repo.publishPrices(withoutRoom(live.settings, id), `Deleted room: ${room.name}`, self.id)
-        if (draft) await repo.saveDraft(withoutRoom(draft, id), self.id)
+        const unitOf = (s: Settings) => s.rooms.find((r) => r.units?.includes(id))
+        const dropUnit = (s: Settings): Settings => { const l = unitOf(s); if (!l) return withoutRoom(s, id); const rest = (l.units ?? []).filter((u) => u !== id); return { ...s, rooms: s.rooms.map((r) => (r.id === l.id ? (({ units: _u, ...x }) => ({ ...x, ...(rest.length ? { units: rest } : {}) }))(r) : r)) } }
+        if (live.settings.rooms.some((r) => r.id === id) || unitOf(live.settings)) await repo.publishPrices(dropUnit(live.settings), `Deleted room: ${room.name}`, self.id)
+        if (draft) await repo.saveDraft(dropUnit(draft), self.id)
         const cfg = await repo.setting<Partial<SheetConfig>>('sheet', {})
         if (cfg.names && id in cfg.names) { const { [id]: _gone, ...rest } = cfg.names; await repo.putSetting('sheet', { ...DEFAULT_SHEET, ...cfg, names: rest }, self.id) }
         await repo.putSetting('room_content', (await repo.setting<Record<string, unknown>[]>('room_content', [])).filter((c) => c.id !== id), self.id)

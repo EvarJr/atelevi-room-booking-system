@@ -153,7 +153,8 @@ export function createHandler(deps: Deps) {
         const taken = b.rooms.filter((r) => avail.roomStatus(r.roomId, toDay(b.checkIn), toDay(b.checkOut)).status !== 'available').map((r) => r.roomId)
         if (taken.length) return err(409, 'unavailable', { rooms: taken })
 
-        const input = { idempotencyKey: b.idempotencyKey, checkIn: b.checkIn, checkOut: b.checkOut, adults: b.rooms.reduce((n, r) => n + r.adults + (r.extra ?? 0), 0), kids: b.rooms.flatMap((r) => r.kids ?? []), rooms: b.rooms, promoCode: b.promoCode, request: b.request, source: b.source, quote, priceVersion: version }
+        const placed = b.rooms.map((r) => ({ ...r, roomId: avail.pickUnit(r.roomId, toDay(b.checkIn), toDay(b.checkOut)) })) // a room with identical units books one that is free
+        const input = { idempotencyKey: b.idempotencyKey, checkIn: b.checkIn, checkOut: b.checkOut, adults: b.rooms.reduce((n, r) => n + r.adults + (r.extra ?? 0), 0), kids: b.rooms.flatMap((r) => r.kids ?? []), rooms: placed, promoCode: b.promoCode, request: b.request, source: b.source, quote, priceVersion: version }
         for (let tries = 0; ; tries++) {
           try {
             const row = await repo.createInquiry({ ...input, refCode: refCode() })

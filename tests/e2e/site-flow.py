@@ -224,6 +224,16 @@ with sync_playwright() as p:
     check('the copy opens in the editor', 'Family Room copy' in pg.inner_text('.detail-drawer') or pg.locator('.detail-drawer input').first.input_value() == 'Family Room copy', pg.inner_text('.detail-drawer')[:200])
     pg.get_by_role('button', name='Cancel').first.click(); pg.wait_for_timeout(300)
 
+    # identical rooms: tick the copy as the same as Family Room; guests keep seeing one room
+    nav('Rooms'); pg.wait_for_selector('.gt-row'); pg.locator('.gt-row:has-text("Family Room")').first.get_by_role('button', name='Edit').click(); pg.wait_for_selector('text=Identical rooms')
+    pg.locator('.option:has-text("Family Room copy") input[type=checkbox]').check(); pg.get_by_role('button', name='Save identical rooms').click(); pg.wait_for_timeout(1500)
+    fam = [r for r in get('/api/prices')['settings']['rooms'] if r['id'] == 'family'][0]
+    check('the identical room is saved on the listing', fam.get('units') == ['family-room-copy'], str(fam))
+    check('the identical room has no price of its own', 'family-room-copy' not in [r['id'] for r in get('/api/prices')['settings']['rooms']])
+    pg.get_by_role('button', name='Cancel').first.click(); pg.wait_for_timeout(300)
+    check('the Rooms table shows it as the same as Family Room', 'Same as Family Room' in pg.inner_text('.rooms-table'), pg.inner_text('.rooms-table')[:300])
+    g.goto(B + '/#/rooms'); g.wait_for_selector('.room-tile'); names = g.eval_on_selector_all('.room-tile h3', 'els => els.map(e => e.textContent)')
+    check('guests still see Family Room once and no copy', names.count('Family Room') == 1 and not any('copy' in n for n in names), str(names))
     check('no page errors', not errs, str(errs))
     br.close()
 

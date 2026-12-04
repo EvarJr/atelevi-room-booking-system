@@ -36,14 +36,14 @@ export class PricingService {
     let need = 0
     for (const rule of s.stayRules || []) {
       const covers = (!rule.from || sel.checkIn >= rule.from) && (!rule.to || sel.checkIn <= rule.to)
-      const forRoom = rule.scope === 'all' || seen.has(rule.scope)
+      const forRoom = rule.scope === 'all' || seen.has(rule.scope) || sel.rooms.some((r) => s.rooms.find((x) => x.id === rule.scope)?.units?.includes(r.roomId))
       if (covers && forRoom) need = Math.max(need, rule.nights)
     }
     if (nights < need) return fail('min-stay', need)
 
     const lines: QuoteLine[] = []
     for (const r of sel.rooms) {
-      const room = s.rooms.find((x) => x.id === r.roomId)
+      const room = s.rooms.find((x) => x.id === r.roomId) ?? s.rooms.find((x) => x.units?.includes(r.roomId)) // an identical unit is priced as its listing
       if (!room) return fail('unknown-room', r.roomId)
       const adults = r.adults, extra = r.extra || 0
       if (!(adults >= 1) || adults > room.capacity) return fail('capacity', r.roomId)
@@ -77,7 +77,8 @@ export class PricingService {
       if (p.code && (!sel.promoCode || p.code.toUpperCase() !== String(sel.promoCode).trim().toUpperCase())) continue
       if (sel.checkIn < p.start || sel.checkIn > p.end) continue
       if (p.minNights && nights < p.minNights) continue
-      const scoped = lines.filter((l) => !p.rooms || p.rooms.includes(l.roomId))
+      const lead = (id: string) => s.rooms.find((x) => x.units?.includes(id))?.id ?? id
+      const scoped = lines.filter((l) => !p.rooms || p.rooms.includes(lead(l.roomId)))
       const base = scoped.reduce((a, l) => a + l.amount, 0)
       if (base === 0) continue
       const amount = p.type === 'percent' ? divRound(base * bps(p.value), 10000) : Math.min(p.value, subtotal)

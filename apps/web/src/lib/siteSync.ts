@@ -82,6 +82,25 @@ export async function addRoom(n: NewRoom): Promise<string> {
   return id
 }
 
+/** Says which other rooms are identical to this one. Guests see one room; it is free while any of them is free. */
+export async function setUnits(lead: string, units: string[]): Promise<void> {
+  if (LIVE) {
+    await staffApi.setUnits(lead, units)
+    app.set((st) => ({ ...st, rooms: st.rooms.map((r) => (units.includes(r.id) ? { ...r, visible: false } : r)) }))
+    await refreshPrices(0)
+    return
+  }
+  const apply = (s: Settings): Settings => {
+    const l = s.rooms.find((r) => r.id === lead); if (!l) return s
+    const was = l.units ?? [], left = was.filter((u) => !units.includes(u))
+    const { units: _u, ...base } = l
+    const rooms = s.rooms.filter((r) => !units.includes(r.id)).map((r) => (r.id === lead ? { ...base, ...(units.length ? { units } : {}), rates: { ...l.rates } } : r))
+    for (const u of left) rooms.push({ ...base, id: u, rates: { ...l.rates } })
+    return { ...s, rooms }
+  }
+  app.set((st) => ({ ...st, rooms: st.rooms.map((r) => (units.includes(r.id) ? { ...r, visible: false } : r)), published: apply(st.published), draft: apply(st.draft) }))
+}
+
 /** Copies a room: details, photos and prices start the same. The copy is hidden from guests until staff switch it to Shown. */
 export async function duplicateRoom(from: string): Promise<string> {
   const src = app.get().rooms.find((r) => r.id === from)!
@@ -95,7 +114,8 @@ export async function duplicateRoom(from: string): Promise<string> {
   let id = base; for (let i = 2; app.get().rooms.some((r) => r.id === id); i++) id = `${base}-${i}`
   const copyIn = (s: Settings): Settings => {
     const r = s.rooms.find((x) => x.id === from); if (!r) return s
-    return { ...s, rooms: [...s.rooms, { ...r, id, rates: { ...r.rates } }] }
+    const { units: _u, ...plain } = r
+    return { ...s, rooms: [...s.rooms, { ...plain, id, rates: { ...r.rates } }] }
   }
   app.set((st) => ({ ...st, rooms: [...st.rooms, { ...src, id, name: `${src.name} copy`, visible: false, photos: [...src.photos], amenities: [...src.amenities] }], published: copyIn(st.published), draft: copyIn(st.draft) }))
   return id

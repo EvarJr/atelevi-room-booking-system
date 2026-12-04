@@ -1,7 +1,9 @@
 export type RateTable = Record<number, number>
 
-/** maxKids: the most kids a room takes, on top of its adults. Left out = no limit. */
-export interface PriceRoom { id: string; capacity: number; maxExtra: number; extraFee: number; maxKids?: number; rates: RateTable }
+/** maxKids: the most kids a room takes, on top of its adults. Left out = no limit.
+ *  units: other rooms that are identical to this one and share its listing, price and photos. Guests see one room; it is free
+ *  while any of them is free, and a booking goes to a free one. Those rooms have no price entry of their own. */
+export interface PriceRoom { id: string; capacity: number; maxExtra: number; extraFee: number; maxKids?: number; units?: string[]; rates: RateTable }
 export interface Season { id: string; name: string; start: string; end: string; priority: number; percent?: number; rates?: Record<string, RateTable>; extraFee?: Record<string, number> }
 export interface KidRule { from: number; to: number; type: 'free' | 'fixed' | 'percent'; value?: number }
 export interface StayRule { scope: 'all' | string; from?: string; to?: string; nights: number }
