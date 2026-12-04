@@ -6,7 +6,7 @@ import type { RoomInfo } from '@atelevi/domain/types'
 import { Brand, Button, Notice, Photo, Switch, go, peso, toast } from '../ui'
 import { buildMessage, isPlaceholderPage } from '../guest/message'
 import { Card, Confirm, Field } from './kit'
-import { LocationMap } from '../guest/LocationMap'
+import { LocationPicker } from '../guest/LocationPicker'
 import { parsePlace } from '../guest/map'
 
 /** Shrink a chosen photo in the browser so pages stay fast, whatever the camera produced. */
@@ -146,16 +146,37 @@ function BrandCard() {
 
 function MapCard() {
   const st = app.use(), m = st.hotel.map
-  const [link, setLink] = useState(`${m.lat}, ${m.lng}`)
+  const [pos, setPos] = useState({ lat: m.lat, lng: m.lng })
+  const [q, setQ] = useState(''), [hits, setHits] = useState<{ name: string; lat: number; lng: number }[] | null>(null), [busy, setBusy] = useState(false)
+  const [link, setLink] = useState('')
   const found = parsePlace(link)
-  const dirty = !!found && (found.lat !== m.lat || found.lng !== m.lng)
+  const dirty = pos.lat !== m.lat || pos.lng !== m.lng
+  const search = async () => {
+    if (!q.trim() || busy) return
+    setBusy(true); setHits(null)
+    try {
+      const r = await fetch(`https://nominatim.openstreetmap.org/search?format=jsonv2&limit=5&countrycodes=ph&q=${encodeURIComponent(q.trim())}`, { headers: { accept: 'application/json' } })
+      const rows = (await r.json()) as { display_name: string; lat: string; lon: string }[]
+      setHits(rows.map((x) => ({ name: x.display_name, lat: +x.lat, lng: +x.lon })))
+    } catch { toast('The place search is not reachable. Tap the map instead.'); setHits([]) } finally { setBusy(false) }
+  }
   return (
     <Card title="Map" sub="Show guests exactly where the guest house is">
       <Switch checked={m.show} onChange={(v) => setHotel({ map: { ...m, show: v } }, v ? 'Map shown' : 'Map hidden')} label={m.show ? 'Map is shown to guests' : 'Map is hidden'} />
-      <Field label="Location" hint="Open Google Maps, find the guest house, then copy the link from the address bar (or tap Share and copy). You can also type latitude and longitude, like 11.9615, 121.9243."><input value={link} onChange={(e) => setLink(e.target.value)} autoCapitalize="none" spellCheck={false} /></Field>
-      {link.trim() && !found && <Notice tone="warning" title="We could not find a place in that">Paste the full Google Maps link, or type two numbers like 11.9615, 121.9243. Short links such as maps.app.goo.gl do not work. Open the link first, then copy the address from the browser.</Notice>}
-      {found && <LocationMap lat={found.lat} lng={found.lng} address={st.hotel.address} height={220} />}
-      <Button disabled={!dirty} onClick={() => { setHotel({ map: { ...m, ...found! } }, 'Map location'); toast('Map location saved') }}>Save location</Button>
+      <form className="promo-row" onSubmit={(e) => { e.preventDefault(); void search() }}>
+        <input aria-label="Search for a place" placeholder="Search a place, like Station 2 Boracay" value={q} onChange={(e) => setQ(e.target.value)} />
+        <Button type="submit" variant="secondary" disabled={busy || !q.trim()}>{busy ? 'Searching…' : 'Search'}</Button>
+      </form>
+      {hits && (hits.length ? <ul className="place-hits">{hits.map((h) => <li key={h.name + h.lat}><button type="button" onClick={() => { setPos({ lat: +h.lat.toFixed(6), lng: +h.lng.toFixed(6) }); setHits(null) }}>{h.name}</button></li>)}</ul> : <p className="muted-note">No place found. Try a shorter name, or tap the map.</p>)}
+      <LocationPicker lat={pos.lat} lng={pos.lng} onPick={(lat, lng) => setPos({ lat, lng })} />
+      <p className="muted-note">Tap the map or drag the pin to the guest house. Zoom in with the + button for the exact door.</p>
+      <p className="picker-readout"><strong>Pin at</strong> {pos.lat}, {pos.lng}</p>
+      <details className="alt-entry"><summary>Or paste a Google Maps link or coordinates</summary>
+        <Field label="Link or coordinates" hint="Copy the link from the address bar in Google Maps, or type latitude and longitude like 11.9615, 121.9243."><input value={link} onChange={(e) => setLink(e.target.value)} /></Field>
+        {link.trim() && !found && <Notice tone="warning" title="We could not find a place in that">Paste the full Google Maps link, or type two numbers like 11.9615, 121.9243. Short links such as maps.app.goo.gl do not work.</Notice>}
+        {found && <Button variant="secondary" onClick={() => { setPos(found); setLink('') }}>Move the pin there</Button>}
+      </details>
+      <div className="promo-row"><Button disabled={!dirty} onClick={() => { setHotel({ map: { ...m, ...pos } }, 'Map location'); toast('Map location saved') }}>Save location</Button>{dirty && <Button variant="ghost" onClick={() => setPos({ lat: m.lat, lng: m.lng })}>Undo</Button>}</div>
     </Card>
   )
 }

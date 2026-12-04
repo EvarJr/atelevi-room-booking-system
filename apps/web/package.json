@@ -11,13 +11,15 @@
     "typecheck": "tsc --noEmit"
   },
   "dependencies": {
+    "@atelevi/domain": "*",
+    "leaflet": "^1.9.4",
     "lucide-react": "^1.80.0",
     "react": "^19.0.0",
-    "react-dom": "^19.0.0",
-    "@atelevi/domain": "*"
+    "react-dom": "^19.0.0"
   },
   "devDependencies": {
     "@tailwindcss/vite": "^4.0.0",
+    "@types/leaflet": "^1.9.23",
     "@types/node": "^22.0.0",
     "@types/react": "^19.0.0",
     "@types/react-dom": "^19.0.0",

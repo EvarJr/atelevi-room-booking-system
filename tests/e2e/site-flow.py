@@ -45,6 +45,16 @@ with sync_playwright() as p:
     check('guest page uses the uploaded logo', g.locator(f'img[src="{logo}"]').count() > 0)
     check('no staff link on guest pages', 'Super admin' not in g.inner_text('body') and 'Staff sign' not in g.inner_text('body'))
 
+    # map: tap the map, the pin moves, save, guests get the new place
+    nav('Content'); pg.wait_for_selector('.picker-map .leaflet-container, .picker-map.leaflet-container', timeout=8000)
+    pg.route('**/tile.openstreetmap.org/**', lambda r: r.abort())
+    before = pg.locator('.picker-readout').inner_text()
+    pg.locator('.picker-map').scroll_into_view_if_needed(); pg.wait_for_timeout(300); box = pg.locator('.picker-map').bounding_box(); pg.mouse.click(box['x'] + box['width'] * 0.7, box['y'] + box['height'] * 0.3); pg.wait_for_timeout(400)
+    check('tapping the map moves the pin', pg.locator('.picker-readout').inner_text() != before, before)
+    pg.locator('.map-card, .dash-content').get_by_text('Map is hidden').first.click(); pg.wait_for_timeout(300)
+    pg.get_by_role('button', name='Save location').click(); pg.wait_for_timeout(1500)
+    c = get('/api/contact'); check('guests get the new map point', c['map'] is not None and abs(c['map']['lat'] - 11.9615) > 0.00001, str(c['map']))
+
     # prices: edit, see the draft saved, publish, guests get the new price
     nav('Pricing'); pg.wait_for_selector('text=Rate cards')
     rate = pg.locator('.dash-content input').first; before = rate.input_value(); rate.fill('1777'); rate.blur(); pg.wait_for_timeout(1500)
