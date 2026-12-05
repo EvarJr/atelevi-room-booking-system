@@ -400,3 +400,20 @@ describe('a separate copy of a room that has identical rooms', () => {
     expect(live.flatMap((x) => x.units ?? []).filter((u) => u === b)).toHaveLength(1)
   })
 })
+
+describe('adding several identical rooms by their spreadsheet names', () => {
+  it('creates each one in the group, named and linked to its sheet name, in one request', async () => {
+    const r = await call('POST', '/api/admin/rooms/twin/duplicate', { asUnit: true, sheetNames: ['B2', 'B3', 'B3', ' B4 '] })
+    expect(r.status).toBe(201)
+    const j = await r.json() as any
+    expect(j.ids).toHaveLength(3)
+    const live = (await repo.livePrices()).settings.rooms
+    expect(live.find((x) => x.id === 'twin')!.units).toEqual(j.ids)
+    const names = (await repo.setting<any>('sheet', {})).names
+    expect(j.ids.map((id: string) => names[id])).toEqual(['B2', 'B3', 'B4'])
+    expect(j.rooms.every((x: any) => x.visible === false)).toBe(true)
+  })
+  it('rejects an empty list of names', async () => {
+    expect((await call('POST', '/api/admin/rooms/twin/duplicate', { asUnit: true, sheetNames: ['  ', ''] })).status).toBe(400)
+  })
+})

@@ -60,7 +60,7 @@ export const staffApi = {
   uploadImage: (mime: string, data: string) => call<{ url: string }>('POST', '/api/admin/images', { mime, data }),
   addRoom: (b: { name: string; capacity: number; maxExtra: number; extraFee: number; rate: number; sheetName: string }) => call<{ id: string }>('POST', '/api/admin/rooms', b),
   setUnits: (id: string, units: string[]) => call<{ ok: true }>('PUT', `/api/admin/rooms/${id}/units`, { units }),
-  duplicateRoom: (id: string, asUnit = false) => call<{ id: string; room: import('@atelevi/domain/types').RoomInfo }>('POST', `/api/admin/rooms/${id}/duplicate`, asUnit ? { asUnit: true } : undefined),
+  duplicateRoom: (id: string, asUnit = false, sheetNames?: string[]) => call<{ id: string; room: import('@atelevi/domain/types').RoomInfo; ids: string[]; rooms: import('@atelevi/domain/types').RoomInfo[] }>('POST', `/api/admin/rooms/${id}/duplicate`, asUnit ? { asUnit: true, ...(sheetNames?.length ? { sheetNames } : {}) } : undefined),
   deleteRoom: (id: string) => call<{ ok: true }>('DELETE', `/api/admin/rooms/${id}`),
   closures: () => call<{ closures: Closure[] }>('GET', '/api/admin/closures'),
   saveClosures: (closures: Closure[]) => call<{ ok: true }>('PUT', '/api/admin/closures', { closures }),

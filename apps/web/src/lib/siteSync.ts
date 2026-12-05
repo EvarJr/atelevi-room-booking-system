@@ -3,6 +3,7 @@
 import { app, LIVE, type Hotel } from '../state'
 import { staffApi, type SitePayload } from './staffApi'
 import { toast } from '../ui'
+import { loadSheetNames } from './sheetNames'
 import type { RoomInfo, Settings } from '@atelevi/domain/types'
 
 const MESSENGER = /^[A-Za-z0-9.\-_]{3,80}$/
@@ -120,6 +121,23 @@ export async function duplicateRoom(from: string, asUnit = false): Promise<strin
   }
   app.set((st) => ({ ...st, rooms: [...st.rooms, { ...src, id, name: `${src.name} copy`, visible: false, photos: [...src.photos], amenities: [...src.amenities] }], published: copyIn(st.published), draft: copyIn(st.draft) }))
   return id
+}
+
+/** Adds several identical rooms in one go, each named after its row in the spreadsheet (B2, B3...). */
+export async function addIdenticalRooms(lead: string, labels: string[]): Promise<number> {
+  if (LIVE) {
+    const { rooms } = await staffApi.duplicateRoom(lead, true, labels)
+    app.set((st) => ({ ...st, rooms: [...st.rooms, ...rooms] }))
+    await refreshPrices(0)
+    await loadSheetNames()
+    return rooms.length
+  }
+  const base = app.get().rooms.find((r) => r.id === lead)!
+  for (const label of labels) {
+    const id = await duplicateRoom(lead, true)
+    app.set((st) => ({ ...st, rooms: st.rooms.map((r) => (r.id === id ? { ...r, name: `${base.name} ${label}` } : r)) }))
+  }
+  return labels.length
 }
 
 /** Deletes a room for good (its old inquiries keep their record). The server refuses while open inquiries still include it. */

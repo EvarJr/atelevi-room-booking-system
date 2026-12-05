@@ -1,7 +1,7 @@
 import { useEffect, useRef, useState } from 'react'
 import { ArrowLeft, ArrowRight, Eye, ImagePlus, Star, Trash2, X } from 'lucide-react'
 import { app, LIVE, setHotel, updateRoom } from '../state'
-import { addRoom, deleteRoom, duplicateRoom, setUnits, uploadPicture } from '../lib/siteSync'
+import { addIdenticalRooms, addRoom, deleteRoom, duplicateRoom, setUnits, uploadPicture } from '../lib/siteSync'
 import { ApiError } from '../lib/staffApi'
 import { ClosedDatesCard } from './ClosedDates'
 import { loadSheetNames, sheetNames, withSheet } from '../lib/sheetNames'
@@ -79,11 +79,11 @@ function IdenticalRooms({ id }: { id: string }) {
   const changed = pick.slice().sort().join() !== mine.slice().sort().join()
   const name = (rid: string) => withSheet(st.rooms.find((r) => r.id === rid)?.name ?? rid, sheet[rid])
   const save = () => { setBusy(true); setUnits(id, pick).then(() => toast(pick.length ? 'Saved. Guests now see one room that stays free while any of these is free.' : 'Saved. Each room is its own room again.')).catch((e) => toast(e instanceof ApiError && e.message ? e.message : 'Could not save the group. Try again.')).finally(() => setBusy(false)) }
-  if (!others.length && !mine.length) return null
+  const [adding, setAdding] = useState(false)
   return (
     <section>
       <h3>Identical rooms</h3>
-      <p className="muted-note">If other rooms are set up exactly like {name(id)}, tick them. Guests see one room. It stays open while any of them is free, and a booking goes to a free one. They share this room's photos and prices, and stay hidden on their own.</p>
+      <p className="muted-note">Real rooms set up exactly like {name(id)} (B2, B3...): add them by typing their spreadsheet names, or tick rooms you already made. Guests see one room. It stays open while any of them is free, and a booking goes to a free one. They share this room's photos and prices, and stay hidden on their own.</p>
       <div className="option-list">
         {others.map((r) => (
           <label key={r.id} className={`option ${pick.includes(r.id) ? 'option--on' : ''}`}>
@@ -93,7 +93,8 @@ function IdenticalRooms({ id }: { id: string }) {
         ))}
       </div>
       {changed && <p className="muted-note"><strong>Not applied yet.</strong> Press Save identical rooms. Ticked rooms lose any prices of their own and are hidden from guests.</p>}
-      <Button variant="secondary" disabled={!changed || busy} onClick={save}>{busy ? 'Saving…' : 'Save identical rooms'}</Button>
+      <div className="sel-actions"><Button onClick={() => setAdding(true)}>Add identical rooms</Button>{(others.length > 0 || mine.length > 0) && <Button variant="secondary" disabled={!changed || busy} onClick={save}>{busy ? 'Saving…' : 'Save identical rooms'}</Button>}</div>
+      {adding && <AddIdentical id={id} onClose={() => setAdding(false)} />}
     </section>
   )
 }
@@ -178,23 +179,48 @@ function AddRoom({ onClose, onAdded }: { onClose: () => void; onAdded: (id: stri
 }
 
 /** Copy a room as a separate room to edit, or as another identical room (B1, B2...) that guests see as the same room. */
+/** Adds identical rooms in one step: type their names as they are in the spreadsheet. */
+function AddIdentical({ id, onClose }: { id: string; onClose: () => void }) {
+  const st = app.use()
+  const room = st.rooms.find((r) => r.id === id)
+  const [text, setText] = useDraft(`identical:${id}`, ''), [busy, setBusy] = useState(false), [error, setError] = useState('')
+  const labels = [...new Set(text.split(/[\n,;]+/).map((x) => x.trim()).filter(Boolean))]
+  const go = async () => {
+    if (!labels.length || busy) return
+    setBusy(true); setError('')
+    try { const n = await addIdenticalRooms(id, labels); dropDraft(`identical:${id}`); toast(`${n} identical room${n === 1 ? '' : 's'} added. Each is linked to its spreadsheet name and shares this room's photos and prices.`); onClose() }
+    catch (e) { setBusy(false); setError(e instanceof ApiError ? e.text : 'Could not add the rooms. Nothing was lost; try again.') }
+  }
+  return (
+    <Modal title={`Add identical rooms to ${room?.name ?? 'this room'}`} onClose={busy ? () => undefined : onClose}>
+      <form className="form-grid" onSubmit={(e) => { e.preventDefault(); void go() }}>
+        <Field label="Names in your spreadsheet" hint="One per line, or separated by commas. For example: B2, B3, B4. Each one is a real room set up exactly like this one."><textarea rows={4} value={text} autoFocus onChange={(e) => setText(e.target.value)} placeholder={'B2\nB3\nB4'} /></Field>
+        <p className="muted-note">Guests see one room, which stays open while any of them is free. The new rooms share this room's photos and prices and stay hidden on their own. Bookings from the spreadsheet are matched by these names.</p>
+        {error && <Notice tone="danger" title={error} />}
+        <div className="sel-actions"><Button type="submit" disabled={!labels.length || busy}>{busy ? 'Adding…' : labels.length > 1 ? `Add ${labels.length} rooms` : 'Add room'}</Button><Button variant="ghost" onClick={onClose} disabled={busy}>Cancel</Button></div>
+      </form>
+    </Modal>
+  )
+}
+
 function CopyChoice({ id, onClose, onDone }: { id: string; onClose: () => void; onDone: (openId: string | null) => void }) {
   const st = app.use()
   const room = st.rooms.find((r) => r.id === id)
   const inGroup = !!st.published.rooms.find((p) => p.id === id)?.units?.length || !!st.published.rooms.find((p) => p.units?.includes(id))
-  const [busy, setBusy] = useState(false)
+  const [busy, setBusy] = useState(false), [many, setMany] = useState(false)
   const run = (asUnit: boolean) => {
     setBusy(true)
     duplicateRoom(id, asUnit)
       .then((nid) => { toast(asUnit ? 'Added as another identical room. Link it to its spreadsheet room in Room check.' : 'Room copied. It is hidden from guests until you switch it to Shown. Change its name and details.'); onDone(asUnit ? null : nid) })
       .catch((e) => { setBusy(false); toast(e instanceof ApiError && e.status === 429 ? 'Too many changes in a minute. Wait a moment and try again.' : 'The room could not be copied. Try again.') })
   }
+  if (many) return <AddIdentical id={id} onClose={() => onDone(null)} />
   return (
     <Modal title={`Copy ${room?.name ?? 'room'}`} onClose={busy ? () => undefined : onClose}>
       <div className="modal-stack">
-        <button type="button" className={`option option--choice ${inGroup ? 'option--on' : ''}`} disabled={busy} onClick={() => run(true)}>
-          <strong>Another identical room{inGroup ? ' (recommended)' : ''}</strong>
-          <small>A real room set up exactly like this one. Guests keep seeing one room, which stays open while any of them is free. It has no prices or photos of its own.</small>
+        <button type="button" className={`option option--choice ${inGroup ? 'option--on' : ''}`} disabled={busy} onClick={() => setMany(true)}>
+          <strong>Identical rooms{inGroup ? ' (recommended)' : ''}</strong>
+          <small>Real rooms set up exactly like this one (B2, B3...). Type their spreadsheet names and they are all added at once. Guests keep seeing one room.</small>
         </button>
         <button type="button" className="option option--choice" disabled={busy} onClick={() => run(false)}>
           <strong>A separate room</strong>

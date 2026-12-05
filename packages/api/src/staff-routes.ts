@@ -316,38 +316,48 @@ export function staffRoutes(deps: Deps, now: () => number) {
       if (dup && req.method === 'POST') {
         const from = dup[1]
         // asUnit: the copy joins the original's group of identical rooms instead of becoming a room of its own
-        const asUnit = await req.json().then((j) => (j as { asUnit?: unknown })?.asUnit === true).catch(() => false)
-        const all = await repo.roomNames(), src = all.find((r) => r.id === from)
-        if (!src) return json404()
-        // an identical room is not copied itself: copy the main room, so there is only ever one original per group
-        if ((await repo.livePrices()).settings.rooms.some((r) => r.units?.includes(from))) return err(409, 'is-unit', { message: 'This room is one of another room\'s identical rooms. Copy the main room instead.' })
-        const name = `${src.name} copy`.slice(0, 80)
-        const base = name.toLowerCase().normalize('NFKD').replace(/[^a-z0-9]+/g, '-').replace(/^-+|-+$/g, '').slice(0, 34) || 'room'
-        let id = base
-        for (let n = 2; all.some((r) => r.id === id); n++) id = `${base}-${n}`
-        const content = await repo.setting<Record<string, unknown>[]>('room_content', [])
-        const mine = content.find((c) => c.id === from)
-        const copy = { tagline: '', floor: '', floorNote: '', description: '', bed: '', size: '', amenities: [] as string[], photos: [] as string[], ...(mine ?? {}), id, name, visible: false }
-        await repo.putSetting('room_content', [...content, copy], self.id)
-        const pub = (await repo.rooms()).find((r) => r.id === from)
-        await repo.addRoom({ id, name, capacity: pub?.capacity ?? 2, maxExtra: pub?.maxExtra ?? 0 })
-        const live = await repo.livePrices(), draft = await repo.priceDraft()
-        // the room the copy takes its prices from: the room itself, or the listing it is an identical room of
-        const leadOf = (s: typeof live.settings) => s.rooms.find((x) => x.id === from) ?? s.rooms.find((x) => x.units?.includes(from))
-        const withCopy = (s: typeof live.settings): typeof live.settings => {
-          const r = leadOf(s)
-          if (!r) return s
-          if (asUnit) return withUnits(s, r.id, [...(r.units ?? []), id]) // one more identical room: no price of its own
-          const { units: _u, ...plain } = r // a separate copy starts on its own, not in the original's group
-          return {
-            ...s, rooms: [...s.rooms.filter((x) => x.id !== id), { ...plain, id, rates: { ...r.rates } }],
-            seasons: s.seasons.map((x) => ({ ...x, ...(x.rates?.[r.id] ? { rates: { ...x.rates, [id]: { ...x.rates[r.id] } } } : {}), ...(x.extraFee?.[r.id] != null ? { extraFee: { ...x.extraFee, [id]: x.extraFee[r.id] } } : {}) })),
+        const opts = await req.json().then((j) => j as { asUnit?: unknown; sheetNames?: unknown }).catch(() => ({} as { asUnit?: unknown; sheetNames?: unknown }))
+        const asUnit = opts?.asUnit === true
+        // sheetNames: several identical rooms in one go, each named after its row in the spreadsheet (B2, B3...)
+        const labels: (string | null)[] = Array.isArray(opts?.sheetNames) && opts.sheetNames.length
+          ? [...new Set((opts.sheetNames as unknown[]).map((x) => String(x ?? '').trim().slice(0, 80)).filter(Boolean))].slice(0, 30) : [null]
+        if (!labels.length) return err(400, 'bad-request', { message: 'Type at least one room name.' })
+        const made: { id: string; room: unknown }[] = []
+        for (const label of labels) {
+          const all = await repo.roomNames(), src = all.find((r) => r.id === from)
+          if (!src) return json404()
+          // an identical room is not copied itself: copy the main room, so there is only ever one original per group
+          if ((await repo.livePrices()).settings.rooms.some((r) => r.units?.includes(from))) return err(409, 'is-unit', { message: 'This room is one of another room\'s identical rooms. Copy the main room instead.' })
+          const name = (label ? `${src.name} ${label}` : `${src.name} copy`).slice(0, 80)
+          const base = name.toLowerCase().normalize('NFKD').replace(/[^a-z0-9]+/g, '-').replace(/^-+|-+$/g, '').slice(0, 34) || 'room'
+          let id = base
+          for (let n = 2; all.some((r) => r.id === id); n++) id = `${base}-${n}`
+          const content = await repo.setting<Record<string, unknown>[]>('room_content', [])
+          const mine = content.find((c) => c.id === from)
+          const copy = { tagline: '', floor: '', floorNote: '', description: '', bed: '', size: '', amenities: [] as string[], photos: [] as string[], ...(mine ?? {}), id, name, visible: false }
+          await repo.putSetting('room_content', [...content, copy], self.id)
+          const pub = (await repo.rooms()).find((r) => r.id === from)
+          await repo.addRoom({ id, name, capacity: pub?.capacity ?? 2, maxExtra: pub?.maxExtra ?? 0 })
+          const live = await repo.livePrices(), draft = await repo.priceDraft()
+          // the room the copy takes its prices from: the room itself, or the listing it is an identical room of
+          const leadOf = (s: typeof live.settings) => s.rooms.find((x) => x.id === from) ?? s.rooms.find((x) => x.units?.includes(from))
+          const withCopy = (s: typeof live.settings): typeof live.settings => {
+            const r = leadOf(s)
+            if (!r) return s
+            if (asUnit) return withUnits(s, r.id, [...(r.units ?? []), id]) // one more identical room: no price of its own
+            const { units: _u, ...plain } = r // a separate copy starts on its own, not in the original's group
+            return {
+              ...s, rooms: [...s.rooms.filter((x) => x.id !== id), { ...plain, id, rates: { ...r.rates } }],
+              seasons: s.seasons.map((x) => ({ ...x, ...(x.rates?.[r.id] ? { rates: { ...x.rates, [id]: { ...x.rates[r.id] } } } : {}), ...(x.extraFee?.[r.id] != null ? { extraFee: { ...x.extraFee, [id]: x.extraFee[r.id] } } : {}) })),
+            }
           }
+          if (leadOf(live.settings)) await repo.publishPrices(withCopy(live.settings), asUnit ? `Added identical room: ${name}` : `Copied room: ${src.name}`, self.id)
+          if (draft) await repo.saveDraft(withCopy(draft), self.id)
+          await repo.audit(self.id, 'rooms.duplicate', name, { id, from, asUnit })
+          if (label) { const cfg = await repo.setting<Partial<SheetConfig>>('sheet', {}); await repo.putSetting('sheet', { ...DEFAULT_SHEET, ...cfg, names: { ...(cfg.names ?? {}), [id]: label } }, self.id) }
+          made.push({ id, room: copy })
         }
-        if (leadOf(live.settings)) await repo.publishPrices(withCopy(live.settings), asUnit ? `Added identical room: ${name}` : `Copied room: ${src.name}`, self.id)
-        if (draft) await repo.saveDraft(withCopy(draft), self.id)
-        await repo.audit(self.id, 'rooms.duplicate', name, { id, from, asUnit })
-        return json({ id, room: copy }, 201)
+        return json({ id: made[0].id, room: made[0].room, ids: made.map((m) => m.id), rooms: made.map((m) => m.room) }, 201)
       }
 
       // identical rooms: one listing stands for several real rooms (B1, B2, B3...) that are set up the same way

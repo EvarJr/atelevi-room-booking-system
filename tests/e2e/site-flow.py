@@ -238,9 +238,10 @@ with sync_playwright() as p:
     check('guests still see Family Room once and no copy', names.count('Family Room') == 1 and not any('copy' in n for n in names), str(names))
     # copy as another identical room: it joins the group, never becomes a second original
     nav('Rooms'); pg.wait_for_selector('.gt-row'); pg.locator('.gt-row:has-text("Family Room")').first.get_by_role('button', name='Copy').click()
-    pg.get_by_role('button', name=re.compile('^Another identical room')).click(); pg.wait_for_timeout(1500)
+    pg.get_by_role('button', name=re.compile('^Identical rooms')).click()
+    pg.get_by_label('Names in your spreadsheet').fill('FR2, FR3'); pg.get_by_role('button', name='Add 2 rooms').click(); pg.wait_for_timeout(2000)
     fam = [r for r in get('/api/prices')['settings']['rooms'] if r['id'] == 'family'][0]
-    check('the copy joined the group instead of becoming a new original', len(fam.get('units', [])) == 2, str(fam.get('units')))
+    check('the copies joined the group instead of becoming new originals', len(fam.get('units', [])) == 3, str(fam.get('units')))
     check('only one Family Room listing is still priced', sum(1 for r in get('/api/prices')['settings']['rooms'] if r['id'].startswith('family')) == 1)
     # closed dates: close February to March 2027 for guests with a switch
     nav('Rooms'); pg.wait_for_selector('text=Closed dates'); pg.get_by_role('button', name='Close dates').click(); pg.wait_for_timeout(300)

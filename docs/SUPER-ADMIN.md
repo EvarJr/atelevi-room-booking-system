@@ -95,14 +95,14 @@ What you type in a form (the room editor, Add room, Create the missing rooms, ho
 
 In **Rooms**, press **Copy** on a room (or **Copy room** inside its editor) and choose what you are making:
 
-- **Another identical room** joins the original's group (B1, B2...). Guests still see one room, and it has no prices of its own. Only the main room can be copied. The identical rooms themselves have no Copy button, and a separate copy never takes the group along.
+- **Identical rooms** adds real rooms set up exactly like this one (B2, B3...). Type their spreadsheet names, separated by commas or on separate lines, and they are all created, linked to those sheet names and joined to the group in one step. Guests still see one room, and the new rooms have no prices of their own. Only the main room can be copied. The identical rooms themselves have no Copy button, and a separate copy never takes the group along.
 - **A separate room** is the one described below.
 
 A separate copy has the same details, photos and prices, is **Hidden** from guests, and opens in the editor so you can change its name and whatever is different. It has no spreadsheet name yet: link it in the editor's Spreadsheet section (or Room check) before you switch it to Shown.
 
 ## Rooms that are set up the same way (B1, B2, B3...)
 
-You do not need a separate listing for each identical room. Create each real room once (so every sheet column has a room), then open the one you want guests to see, find **Identical rooms**, tick the others and press **Save identical rooms**. Or, in **Create the missing rooms**, choose "Same as ..." and they join that room as they are created.
+You do not need a separate listing for each identical room. Open the room guests should see, find **Identical rooms** and press **Add identical rooms**: type the other rooms' names as they are in the spreadsheet (for example B2, B3, B4) and press Add. Rooms you already made can still be ticked and saved as a group instead.
 
 - Guests see one room, with its photos and prices.
 - It shows as free while any of the identical rooms is free, and as booked only when all of them are.
