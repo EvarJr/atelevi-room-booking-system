@@ -42,7 +42,7 @@ export function HomePage() {
           <div className="popular-grid">
             {rooms.slice(0, 3).map((room) => (
               <article className="popular-card popular-card--link" key={room.id} role="link" tabIndex={0} aria-label={`${room.name}: see all rooms`} onClick={() => go('/rooms')} onKeyDown={(e) => { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); go('/rooms') } }}>
-                <Photo src={room.photos[0]} alt={room.name} />
+                <Photo src={room.photos[0]} focus={room.focus?.[0]} alt={room.name} />
                 <div>
                   <span className="rating"><Star size={14} fill="currentColor" /> Popular choice</span>
                   <h3>{room.name}</h3><p>{room.tagline}</p>

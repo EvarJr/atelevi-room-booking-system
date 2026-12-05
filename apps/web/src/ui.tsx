@@ -54,11 +54,12 @@ export function Counter({ label, value, setValue, min = 0, max = 999, hint }: { 
 }
 
 /** Photo with a calm fallback, so a slow or blocked image never leaves a broken icon on the page. */
-export function Photo({ src, alt, className = '' }: { src?: string; alt: string; className?: string }) {
+export function Photo({ src, alt, className = '', focus, zoom = true }: { src?: string; alt: string; className?: string; focus?: { x: number; y: number; z?: number } | null; zoom?: boolean }) {
   const [bad, setBad] = useState(false)
   useEffect(() => setBad(false), [src])
   if (!src || bad) return <div className={`photo-fallback ${className}`} role="img" aria-label={alt}><Waves size={28} /><span>{alt}</span></div>
-  return <img className={className} src={src} alt={alt} loading="lazy" onError={() => setBad(true)} />
+  const style = focus ? { objectPosition: `${focus.x}% ${focus.y}%`, ...(zoom && focus.z && focus.z > 1 ? { transform: `scale(${focus.z})`, transformOrigin: `${focus.x}% ${focus.y}%` } : {}) } : undefined
+  return <img className={className} src={src} alt={alt} style={style} loading="lazy" onError={() => setBad(true)} />
 }
 
 export function Modal({ title, onClose, children, wide = false, glass = false }: { title: string; onClose: () => void; children: ReactNode; wide?: boolean; glass?: boolean }) {

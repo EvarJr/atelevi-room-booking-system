@@ -124,3 +124,7 @@ Guests see every room as unavailable on those nights and cannot choose them, and
 Open a room and fill in **For staff only**: an **Admin label** (for example "Ground floor, left side") and a **Category** (for example Dorm, Private, Family). Guests never see either. In **Rooms**, rooms are then grouped by category with a count of how many are shown, you can filter by category, and a search box finds a room by name, label, category or spreadsheet name. Identical rooms sit in their own category if you give them one, otherwise in their main room's.
 
 The admin label is also how rooms are named in **Pricing**: the room pickers, the extra persons table and the price test show the label first and the guest name beside it, grouped by category. In the Rooms list the label is the highlighted tag in front of the room's name.
+
+## Photo placement
+
+In a room's **Photos**, press the crop button on a photo to choose which part stays in view in the room cards. Click or drag on the picture to set the point, optionally zoom in, and check the card and thumbnail previews. **Save placement**, then **Save changes** on the room. The first photo (the cover) is the one the cards use. The full photo is always shown whole when a guest opens the room.

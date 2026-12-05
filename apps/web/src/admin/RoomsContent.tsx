@@ -1,5 +1,5 @@
 import { Fragment, useEffect, useRef, useState } from 'react'
-import { ArrowLeft, ArrowRight, Eye, ImagePlus, Star, Trash2, X } from 'lucide-react'
+import { ArrowLeft, ArrowRight, Crop, Eye, ImagePlus, Star, Trash2, X } from 'lucide-react'
 import { app, LIVE, setHotel, updateRoom } from '../state'
 import { addIdenticalRooms, addRoom, deleteRoom, duplicateRoom, setUnits, uploadPicture } from '../lib/siteSync'
 import { ApiError, staffApi } from '../lib/staffApi'
@@ -8,7 +8,7 @@ import { loadSheetNames, sheetNames, withSheet } from '../lib/sheetNames'
 import { loadRoomMeta, roomMeta, saveRoomMeta } from '../lib/roomMeta'
 import { dropDraft, hasDraft, readDraft, useDraft, writeDraft } from '../lib/drafts'
 import { RoomSheetLink, SheetAlert, SheetCard } from './SheetCard'
-import type { RoomInfo } from '@atelevi/domain/types'
+import type { PhotoFocus, RoomInfo } from '@atelevi/domain/types'
 import { Brand, Button, Modal, Notice, Photo, Switch, go, peso, toast } from '../ui'
 import { buildMessage, isPlaceholderPage } from '../guest/message'
 import { Card, Confirm, Field } from './kit'
@@ -307,6 +307,37 @@ function CopyChoice({ id, onClose, onDone }: { id: string; onClose: () => void; 
   )
 }
 
+/** Choose which part of a photo stays in view in the room cards, and how close it is zoomed. */
+function PhotoPlacement({ src, name, value, onSave, onClose }: { src: string; name: string; value: PhotoFocus | null | undefined; onSave: (v: PhotoFocus | null) => void; onClose: () => void }) {
+  const [v, setV] = useState<PhotoFocus>({ x: value?.x ?? 50, y: value?.y ?? 50, z: value?.z ?? 1 })
+  const stage = useRef<HTMLDivElement>(null)
+  const drag = useRef(false)
+  const at = (e: React.PointerEvent) => { const b = stage.current!.getBoundingClientRect(); setV((p) => ({ ...p, x: Math.round(Math.min(100, Math.max(0, ((e.clientX - b.left) / b.width) * 100))), y: Math.round(Math.min(100, Math.max(0, ((e.clientY - b.top) / b.height) * 100))) })) }
+  const fx = { x: v.x, y: v.y, z: v.z }
+  const box = (ratio: string, w?: number) => <div className="placement__box" style={{ aspectRatio: ratio, ...(w ? { width: w } : {}) }}><Photo src={src} focus={fx} alt="" /></div>
+  return (
+    <Modal title={`Photo placement: ${name}`} onClose={onClose} wide>
+      <p className="muted-note">Click or drag on the picture to choose the part that must stay in view. The previews show how the room cards crop it.</p>
+      <div className="placement">
+        <div ref={stage} className="placement__stage" onPointerDown={(e) => { drag.current = true; (e.currentTarget as HTMLElement).setPointerCapture(e.pointerId); at(e) }} onPointerMove={(e) => { if (drag.current) at(e) }} onPointerUp={() => { drag.current = false }}>
+          <img src={src} alt={`${name}, full photo`} draggable={false} />
+          <i className="placement__dot" style={{ left: `${v.x}%`, top: `${v.y}%` }} />
+        </div>
+        <div className="placement__prev">
+          <figure>{box('16 / 10')}<figcaption>Room card</figcaption></figure>
+          <figure>{box('1 / 1', 96)}<figcaption>Small thumbnail</figcaption></figure>
+          <Field label={`Zoom: ${(v.z ?? 1).toFixed(1)}×`} hint="1× shows as much of the photo as fits."><input type="range" min={1} max={3} step={0.1} value={v.z ?? 1} onChange={(e) => setV({ ...v, z: Number(e.target.value) })} /></Field>
+        </div>
+      </div>
+      <div className="sel-actions">
+        <Button onClick={() => { onSave(v.x === 50 && v.y === 50 && (v.z ?? 1) === 1 ? null : { x: v.x, y: v.y, ...((v.z ?? 1) > 1 ? { z: v.z } : {}) }); onClose() }}>Save placement</Button>
+        <Button variant="ghost" onClick={() => setV({ x: 50, y: 50, z: 1 })}>Reset to centre</Button>
+        <Button variant="ghost" onClick={onClose}>Cancel</Button>
+      </div>
+    </Modal>
+  )
+}
+
 function RoomEditor({ id, onClose, onCopied }: { id: string; onClose: () => void; onCopied?: (id: string) => void }) {
   const st = app.use()
   const room = st.rooms.find((r) => r.id === id)!
@@ -316,11 +347,11 @@ function RoomEditor({ id, onClose, onCopied }: { id: string; onClose: () => void
   const [m, setM] = useDraft(`room:${id}:meta`, { label: allMeta[id]?.label ?? '', category: allMeta[id]?.category ?? '' })
   const knownCats = [...new Set(Object.values(allMeta).map((x) => x.category).filter(Boolean))]
   const [amen, setAmen] = useDraft(`room:${id}:amen`, room.amenities.join(', '), { quiet: true })
-  const [rm, setRm] = useState<number | null>(null)
+  const [rm, setRm] = useState<number | null>(null), [place, setPlace] = useState<number | null>(null)
   const [busy, setBusy] = useState(false), [askDelete, setAskDelete] = useState(false), [askCopy, setAskCopy] = useState(false), [photoMsg, setPhotoMsg] = useState(''), [progress, setProgress] = useState('')
   const file = useRef<HTMLInputElement>(null)
   const dirty = JSON.stringify({ ...f, amenities: amen }) !== JSON.stringify({ ...room, amenities: room.amenities.join(', ') }) || m.label !== (allMeta[id]?.label ?? '') || m.category !== (allMeta[id]?.category ?? '')
-  const move = (i: number, d: number) => { const p = [...f.photos]; const j = i + d; if (j < 0 || j >= p.length) return; [p[i], p[j]] = [p[j], p[i]]; setF({ ...f, photos: p }) }
+  const move = (i: number, d: number) => { const p = [...f.photos]; const j = i + d; if (j < 0 || j >= p.length) return; [p[i], p[j]] = [p[j], p[i]]; const fo = p.map((_, k) => f.focus?.[k] ?? null); [fo[i], fo[j]] = [fo[j], fo[i]]; setF({ ...f, photos: p, focus: fo }) }
   const add = async (list: FileList | null) => {
     const files = [...(list ?? [])]   // copied first: the input is emptied right after the click handler
     if (!files.length) return
@@ -336,7 +367,7 @@ function RoomEditor({ id, onClose, onCopied }: { id: string; onClose: () => void
     else toast(urls.length === 1 ? 'Photo added' : `${urls.length} photos added`)
   }
   const save = () => {
-    updateRoom(id, { name: f.name.trim() || room.name, tagline: f.tagline, floorNote: f.floorNote, description: f.description, bed: f.bed, size: f.size, amenities: amen.split(',').map((s) => s.trim()).filter(Boolean), photos: f.photos }, 'Details and photos')
+    updateRoom(id, { name: f.name.trim() || room.name, tagline: f.tagline, floorNote: f.floorNote, description: f.description, bed: f.bed, size: f.size, amenities: amen.split(',').map((s) => s.trim()).filter(Boolean), photos: f.photos, focus: f.focus }, 'Details and photos')
     if (m.label !== (allMeta[id]?.label ?? '') || m.category !== (allMeta[id]?.category ?? '')) saveRoomMeta(id, m).catch(() => toast('The label and category could not be saved. Try again.'))
     dropDraft(`room:${id}`, `room:${id}:amen`, `room:${id}:meta`); toast('Room saved. Guests see it now.'); onClose()
   }
@@ -373,9 +404,10 @@ function RoomEditor({ id, onClose, onCopied }: { id: string; onClose: () => void
           <div className="photo-grid">
             {f.photos.map((p, i) => (
               <div className="photo-tile" key={i}>
-                <Photo src={p} alt={`${f.name}, photo ${i + 1}`} />
+                <Photo src={p} focus={f.focus?.[i]} zoom={false} alt={`${f.name}, photo ${i + 1}`} />
                 {i === 0 && <span className="cover-tag"><Star size={12} /> Cover</span>}
                 <div className="photo-actions">
+                  <button aria-label="Adjust placement" title="Adjust how this photo is cropped in the cards" onClick={() => setPlace(i)}><Crop size={15} /></button>
                   <button aria-label="Move earlier" disabled={i === 0} onClick={() => move(i, -1)}><ArrowLeft size={15} /></button>
                   <button aria-label="Move later" disabled={i === f.photos.length - 1} onClick={() => move(i, 1)}><ArrowRight size={15} /></button>
                   <button aria-label="Delete photo" onClick={() => setRm(i)}><Trash2 size={15} /></button>
@@ -405,7 +437,8 @@ function RoomEditor({ id, onClose, onCopied }: { id: string; onClose: () => void
           <p>{room.name} will disappear from the guest site, Pricing and the spreadsheet link. This cannot be undone.</p>
         </Confirm>}
         <div className="drawer-foot-bar"><Button variant="ghost" onClick={() => { dropDraft(`room:${id}`, `room:${id}:amen`, `room:${id}:meta`); onClose() }}>Cancel</Button><Button disabled={!dirty} onClick={save}>Save changes</Button></div>
-        {rm !== null && <Confirm title="Delete this photo?" danger confirmLabel="Delete photo" onClose={() => setRm(null)} onConfirm={() => setF({ ...f, photos: f.photos.filter((_, j) => j !== rm) })}><p>It is removed from the room when you press Save changes.</p></Confirm>}
+        {place !== null && f.photos[place] && <PhotoPlacement src={f.photos[place]} name={`${f.name} photo ${place + 1}`} value={f.focus?.[place]} onClose={() => setPlace(null)} onSave={(v) => setF({ ...f, focus: f.photos.map((_, k) => (k === place ? v : f.focus?.[k] ?? null)) })} />}
+        {rm !== null && <Confirm title="Delete this photo?" danger confirmLabel="Delete photo" onClose={() => setRm(null)} onConfirm={() => setF({ ...f, photos: f.photos.filter((_, j) => j !== rm), focus: f.photos.map((_, k) => f.focus?.[k] ?? null).filter((_, j) => j !== rm) })}><p>It is removed from the room when you press Save changes.</p></Confirm>}
       </aside>
     </div>
   )

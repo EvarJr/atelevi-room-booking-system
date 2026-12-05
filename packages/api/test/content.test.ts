@@ -87,6 +87,17 @@ describe('room details', () => {
   it('refuses a room that does not exist', async () => {
     expect((await call('PUT', '/api/admin/rooms', { rooms: [{ ...room, id: 'ghost' }] })).status).toBe(400)
   })
+  it('keeps how each photo is placed, clamped, in the same order as the photos', async () => {
+    const photos = ['/assets/a.jpg', '/assets/b.jpg']
+    const put = (focus: unknown) => call('PUT', '/api/admin/rooms', { rooms: [{ ...room, photos, focus }] })
+    expect((await put([{ x: 20, y: 80.256, z: 2 }, null])).status).toBe(200)
+    const got = (await (await call('GET', '/api/site', undefined, '')).json() as any).rooms[0]
+    expect(got.focus).toEqual([{ x: 20, y: 80.26, z: 2 }, null])
+    expect((await put([{ x: 500, y: -4, z: 9 }, null])).status).toBe(200)
+    expect(((await (await call('GET', '/api/site', undefined, '')).json() as any).rooms[0].focus)[0]).toEqual({ x: 100, y: 0, z: 3 })
+    expect((await put([{ x: 'a', y: 1 }])).status).toBe(400)
+    expect((await put([{ x: 1, y: 1, bad: 1 }])).status).toBe(400)
+  })
 })
 
 describe('prices', () => {

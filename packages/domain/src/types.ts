@@ -38,9 +38,13 @@ export type QuoteOk = {
 }
 export type Quote = QuoteOk | QuoteFail
 
+/** How one photo sits inside a card: the point that stays in view (percent from the left and top) and an optional zoom. */
+export interface PhotoFocus { x: number; y: number; z?: number }
 export interface RoomInfo {
   id: string; name: string; tagline: string; floor: string; floorNote: string; description: string
   amenities: string[]; photos: string[]; visible: boolean; bed: string; size: string
+  /** Same order as photos; null or missing means centred. Staff set this per photo. */
+  focus?: (PhotoFocus | null)[]
 }
 
 export type InquiryStatus = 'New' | 'Replied' | 'Positive inquiry' | 'Booked' | 'Lost' | 'Cancelled'

@@ -198,6 +198,13 @@ with sync_playwright() as p:
     urls = pg.eval_on_selector_all('.detail-drawer .photo-tile img, .detail-drawer img', 'els => els.map(e => e.getAttribute("src")).filter(s => s && s.startsWith("/api/img/"))')
     sizes = [len(urllib.request.urlopen(B + u).read()) for u in urls[-7:]]
     check('every stored picture is small (the big one was shrunk)', len(sizes) == 7 and max(sizes) < 400_000, str(sizes))
+    # photo placement: choose what stays in view in the room cards
+    pg.locator('.detail-drawer button[aria-label="Adjust placement"]').nth(n0).click(); pg.wait_for_selector('.placement__stage')
+    bx = pg.locator('.placement__stage').bounding_box()
+    pg.mouse.click(bx['x'] + bx['width'] * 0.2, bx['y'] + bx['height'] * 0.3); pg.wait_for_timeout(200)
+    check('the preview follows the chosen point', '20%' in (pg.locator('.placement__box img').first.get_attribute('style') or ''), pg.locator('.placement__box img').first.get_attribute('style') or '')
+    pg.get_by_role('button', name='Save placement').click(); pg.wait_for_timeout(300)
+    check('the photo tile shows the new placement', '20%' in (pg.locator('.detail-drawer .photo-tile').nth(n0).locator('img').get_attribute('style') or ''))
     pg.get_by_role('button', name='Cancel').first.click(); pg.wait_for_timeout(300)
 
     # delete a room: refused while an open inquiry includes it, allowed once nothing does

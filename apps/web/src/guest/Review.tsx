@@ -100,7 +100,7 @@ export function ReviewPage() {
                 const parts = [`${r.adults} adult${r.adults > 1 ? 's' : ''}`]
                 if (r.extra) parts.push(`${r.extra} extra person${r.extra > 1 ? 's' : ''}`)
                 if (r.kids?.length) parts.push(`${r.kids.length} kid${r.kids.length > 1 ? 's' : ''} (age ${r.kids.join(', ')})`)
-                return <div className="chosen-room" key={r.roomId}><Photo src={info.photos[0]} alt="" /><div><strong>{info.name}</strong><span>{parts.join(', ')}</span><small>{info.floorNote}</small></div></div>
+                return <div className="chosen-room" key={r.roomId}><Photo src={info.photos[0]} focus={info.focus?.[0]} zoom={false} alt="" /><div><strong>{info.name}</strong><span>{parts.join(', ')}</span><small>{info.floorNote}</small></div></div>
               })}
             </section>
             <section className="panel">
