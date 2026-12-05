@@ -160,7 +160,7 @@ export function ResultsPage() {
               {!check.ok && check.reason === 'room-unavailable' && <Notice tone="danger" title="A room is no longer free">Remove it or change dates.</Notice>}
               <div className="tray-total"><span>Total for {nights} night{nights > 1 ? 's' : ''}</span><strong>{check.ok ? peso(check.quote.total) : '—'}</strong></div>
               {check.ok && check.quote.discount > 0 && <small className="tray-save">Includes {check.quote.promoName}: you save {peso(check.quote.discount)}</small>}
-              <Button disabled={!check.ok} onClick={() => go('/review')}>Review and send <ArrowRight size={18} /></Button>
+              <Button className="cta-twitch" disabled={!check.ok} onClick={() => go('/review')}>Review and send <ArrowRight size={18} /></Button>
             </>
           )}
         </aside>

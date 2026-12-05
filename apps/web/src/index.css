@@ -988,10 +988,10 @@ body { background-color: #f6f4ec; }
 @media (max-width: 780px) { .dash-grid--even { grid-template-columns: 1fr; } }
 
 /* a little less zoomed on tablets and computers: every size is in rem, so this scales the whole page together */
-html { font-size: 100%; }
+html { font-size: 88%; }
 body { font-size: 1rem; }
-@media (min-width: 768px) { html { font-size: 90%; } }
-@media (min-width: 1700px) { html { font-size: 95%; } }
+@media (min-width: 768px) { html { font-size: 84%; } }
+@media (min-width: 1700px) { html { font-size: 90%; } }
 
 /* select-room cards: more air between them, and a shadow that lifts them off the page */
 .room-list { gap: 26px; }
@@ -1082,3 +1082,8 @@ body { font-size: 1rem; }
 .label-rooms__head { font-size: .72rem; font-weight: 800; color: var(--ink-500, #6b7280); }
 .label-rooms__row small { display: block; color: var(--ink-500, #6b7280); font-size: .7rem; }
 @media (max-width: 640px) { .label-rooms__head { display: none; } .label-rooms__row { grid-template-columns: 1fr; padding-bottom: 8px; border-bottom: 1px solid var(--line); } }
+
+/* phones: a quick twitch every few seconds on the button that moves the guest forward, so it is easy to notice */
+@keyframes cta-twitch { 0%, 70%, 100% { transform: none; } 73% { transform: translateX(-5px) rotate(-1.2deg); } 76% { transform: translateX(5px) rotate(1.2deg); } 79% { transform: translateX(-4px) rotate(-.8deg); } 82% { transform: translateX(4px) rotate(.8deg); } 85% { transform: translateX(-2px); } 88% { transform: none; } }
+@media (max-width: 780px) { .cta-twitch:not(:disabled) { animation: cta-twitch 3.4s ease-in-out infinite, cta-glow 2.4s ease-in-out infinite; } }
+@media (prefers-reduced-motion: reduce) { .cta-twitch { animation: none !important; } }

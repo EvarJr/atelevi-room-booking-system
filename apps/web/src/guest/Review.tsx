@@ -138,7 +138,7 @@ export function ReviewPage() {
                 <Button variant="secondary" onClick={sendByHand}>Copy details and open chat</Button>
               </Notice>
             )}
-            <Button disabled={busy} onClick={() => send(q.total)}><MessageCircle size={19} /> {busy ? 'Sending…' : 'Send inquiry on Messenger'}</Button>
+            <Button className="cta-twitch" disabled={busy} onClick={() => send(q.total)}><MessageCircle size={19} /> {busy ? 'Sending…' : 'Send inquiry on Messenger'}</Button>
             <small className="center-note">Nothing is charged. Your message will be ready to send.</small>
           </aside>
         </div>
