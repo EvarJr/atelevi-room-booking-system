@@ -276,3 +276,9 @@ export function closuresBody(b: unknown) {
   if (new Set(list.map((c) => c.id)).size !== list.length) throw new BadRequest('closures', 'a closed period is listed twice')
   return list
 }
+
+/** Staff-only notes about a room: a short label and a category. Never sent to guests. */
+export function roomMetaBody(b: unknown) {
+  const o = obj(b, 'body'); only(o, ['label', 'category'])
+  return { label: text(o.label, 'label', 40, true) ?? '', category: text(o.category, 'category', 30, true) ?? '' }
+}

@@ -1060,3 +1060,9 @@ body { font-size: 1rem; }
 .closed-row label { display: grid; gap: 4px; font-size: .78rem; color: var(--ink-600); }
 .closed-row input[type=date], .closed-row input:not([type]) { font: inherit; padding: 8px 10px; border: 1px solid var(--line, #d5dae0); border-radius: 8px; }
 @media (max-width: 760px) { .closed-row { grid-template-columns: 1fr 1fr; } .closed-note { grid-column: 1 / -1; } }
+
+/* rooms list: find and group rooms (staff only) */
+.room-filter { display: grid; gap: 10px; padding: 0 0 14px; }
+.room-filter input[type=search] { width: 100%; max-width: 420px; }
+.rooms-table .gt-group { display: flex; justify-content: space-between; align-items: baseline; gap: 12px; grid-column: 1 / -1; padding: 10px 14px; background: var(--sand-50, #f6f3ec); border-top: 1px solid var(--line); border-bottom: 1px solid var(--line); font-size: .8rem; }
+.rooms-table .gt-group span { color: var(--ink-500, #6b7280); font-size: .74rem; }

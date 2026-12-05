@@ -417,3 +417,17 @@ describe('adding several identical rooms by their spreadsheet names', () => {
     expect((await call('POST', '/api/admin/rooms/twin/duplicate', { asUnit: true, sheetNames: ['  ', ''] })).status).toBe(400)
   })
 })
+
+describe('staff-only room labels and categories', () => {
+  it('stores a label and category per room, never shows them to guests, and drops them with the room', async () => {
+    expect((await call('PUT', '/api/admin/room-meta/twin', { label: 'Ground floor, left', category: 'Private' })).status).toBe(200)
+    const got = await (await call('GET', '/api/admin/room-meta')).json() as any
+    expect(got.meta.twin).toEqual({ label: 'Ground floor, left', category: 'Private' })
+    for (const url of ['/api/site', '/api/rooms', '/api/prices']) expect(await (await call('GET', url, undefined, '')).text()).not.toContain('Ground floor, left')
+    expect((await call('PUT', '/api/admin/room-meta/nope-room', { label: 'x', category: '' })).status).toBe(404)
+    expect((await call('PUT', '/api/admin/room-meta/twin', { label: 'x'.repeat(41), category: '' })).status).toBe(400)
+    expect((await call('PUT', '/api/admin/room-meta/twin', { label: '', category: '' })).status).toBe(200)
+    expect((await (await call('GET', '/api/admin/room-meta')).json() as any).meta.twin).toBeUndefined()
+  })
+})
+

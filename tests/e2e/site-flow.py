@@ -243,6 +243,12 @@ with sync_playwright() as p:
     fam = [r for r in get('/api/prices')['settings']['rooms'] if r['id'] == 'family'][0]
     check('the copies joined the group instead of becoming new originals', len(fam.get('units', [])) == 3, str(fam.get('units')))
     check('only one Family Room listing is still priced', sum(1 for r in get('/api/prices')['settings']['rooms'] if r['id'].startswith('family')) == 1)
+    # staff-only label and category: shown in the Rooms list, grouped, never to guests
+    nav('Rooms'); pg.wait_for_selector('.gt-row'); pg.locator('.gt-row:has-text("Family Room")').first.get_by_role('button', name='Edit').click()
+    pg.get_by_label('Admin label').fill('Top floor, left'); pg.get_by_label('Category').fill('Family'); pg.get_by_role('button', name='Save changes').click(); pg.wait_for_timeout(1500)
+    nav('Rooms'); pg.wait_for_selector('.gt-group')
+    check('rooms are grouped by category with the admin label shown', pg.locator('.gt-group:has-text("Family")').count() == 1 and pg.locator('.gt-row:has-text("Top floor, left")').count() >= 1)
+    check('guests never receive the admin label', 'Top floor, left' not in json.dumps(get('/api/site')) + json.dumps(get('/api/rooms')))
     # closed dates: close February to March 2027 for guests with a switch
     nav('Rooms'); pg.wait_for_selector('text=Closed dates'); pg.get_by_role('button', name='Close dates').click(); pg.wait_for_timeout(300)
     row = pg.locator('.closed-row').last

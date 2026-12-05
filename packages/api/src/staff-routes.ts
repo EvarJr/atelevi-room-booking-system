@@ -1,7 +1,7 @@
 // Everything staff do: sign in, change their own details, look at inquiries, and (super admins) manage people.
 import type { Closure } from './closures'
 import { ProfileTaken, type Profile } from './repository'
-import { BadRequest, googleBody, imageBody, inquiryListQuery, loginBody, maintenanceBody, meBody, passwordBody, personCreateBody, newRoomBody, closuresBody, unitsBody, roomContentBody, selectionBody, settingsBody, sheetBody, siteBody, personPatchBody, resendBody, verifyBody } from './validate'
+import { BadRequest, googleBody, imageBody, inquiryListQuery, loginBody, maintenanceBody, meBody, passwordBody, personCreateBody, newRoomBody, closuresBody, roomMetaBody, unitsBody, roomContentBody, selectionBody, settingsBody, sheetBody, siteBody, personPatchBody, resendBody, verifyBody } from './validate'
 import { clearCookie, CODE_MINUTES, CODE_TRIES, codeHash, LOCK_MINUTES, LOCK_TRIES, maskEmail, newCode, passwordProblem, randomToken, safeEqual, sessionCookie, SESSION_HOURS, sha256 } from './staff'
 import { AvailabilityService } from '@atelevi/domain/availability'
 import { PricingService } from '@atelevi/domain/pricing'
@@ -407,9 +407,25 @@ export function staffRoutes(deps: Deps, now: () => number) {
         const cfg = await repo.setting<Partial<SheetConfig>>('sheet', {})
         if (cfg.names && id in cfg.names) { const { [id]: _gone, ...rest } = cfg.names; await repo.putSetting('sheet', { ...DEFAULT_SHEET, ...cfg, names: rest }, self.id) }
         await repo.putSetting('room_content', (await repo.setting<Record<string, unknown>[]>('room_content', [])).filter((c) => c.id !== id), self.id)
+        const meta = await repo.setting<Record<string, unknown>>('room_meta', {})
+        if (id in meta) { const { [id]: _m, ...rest } = meta; await repo.putSetting('room_meta', rest, self.id) }
         const permanent = await repo.deleteRoom(id)
         await repo.audit(self.id, 'rooms.delete', room.name, { id, permanent })
         return json({ ok: true, permanent })
+      }
+
+      // ---------- staff-only room labels and categories (never sent to guests) ----------
+      if (path === '/api/admin/room-meta' && req.method === 'GET') return json({ meta: await repo.setting<Record<string, { label: string; category: string }>>('room_meta', {}) })
+      const rmeta = path.match(/^\/api\/admin\/room-meta\/([a-z0-9-]{2,40})$/)
+      if (rmeta && req.method === 'PUT') {
+        const id = rmeta[1], b = roomMetaBody(await body(req))
+        const room = (await repo.roomNames()).find((r) => r.id === id)
+        if (!room) return json404()
+        const meta = await repo.setting<Record<string, { label: string; category: string }>>('room_meta', {})
+        const { [id]: _old, ...others } = meta
+        await repo.putSetting('room_meta', b.label || b.category ? { ...others, [id]: b } : others, self.id)
+        await repo.audit(self.id, 'rooms.meta', room.name, { id, ...b })
+        return json({ ok: true })
       }
 
       // ---------- closed dates: switch a stretch of the calendar off for guests ----------

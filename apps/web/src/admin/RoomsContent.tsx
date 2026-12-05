@@ -1,10 +1,11 @@
-import { useEffect, useRef, useState } from 'react'
+import { Fragment, useEffect, useRef, useState } from 'react'
 import { ArrowLeft, ArrowRight, Eye, ImagePlus, Star, Trash2, X } from 'lucide-react'
 import { app, LIVE, setHotel, updateRoom } from '../state'
 import { addIdenticalRooms, addRoom, deleteRoom, duplicateRoom, setUnits, uploadPicture } from '../lib/siteSync'
 import { ApiError, staffApi } from '../lib/staffApi'
 import { ClosedDatesCard } from './ClosedDates'
 import { loadSheetNames, sheetNames, withSheet } from '../lib/sheetNames'
+import { loadRoomMeta, roomMeta, saveRoomMeta } from '../lib/roomMeta'
 import { dropDraft, hasDraft, readDraft, useDraft, writeDraft } from '../lib/drafts'
 import { RoomSheetLink, SheetAlert, SheetCard } from './SheetCard'
 import type { RoomInfo } from '@atelevi/domain/types'
@@ -104,7 +105,17 @@ export function RoomsAdmin() {
   const [editing, setEditing] = useState<string | null>(() => { const id = readDraft<string>('rooms:editing'); return id && hasDraft(`room:${id}`) ? id : null })
   const [adding, setAdding] = useState(() => hasDraft('add-room'))
   const sheet = sheetNames.use()
-  useEffect(() => { if (LIVE) void loadSheetNames() }, [])
+  const meta = roomMeta.use()
+  useEffect(() => { if (LIVE) void loadSheetNames(); void loadRoomMeta() }, [])
+  const [cat, setCat] = useState('all'), [q, setQ] = useState('')
+  const catOf = (rid: string) => (meta[rid]?.category ?? (() => { const l = st.published.rooms.find((x) => x.units?.includes(rid)); return l ? meta[l.id]?.category : '' })() ?? '') || ''
+  const cats = [...new Set(st.rooms.map((r) => catOf(r.id)).filter(Boolean))].sort((a, b) => a.localeCompare(b))
+  const match = (r: RoomInfo) => {
+    if (cat !== 'all' && catOf(r.id) !== (cat === 'none' ? '' : cat)) return false
+    const t = q.trim().toLowerCase()
+    return !t || [r.name, meta[r.id]?.label, sheet[r.id], catOf(r.id)].some((x) => x?.toLowerCase().includes(t))
+  }
+  const groups = [...cats, ''].map((c) => ({ c, rooms: st.rooms.filter((r) => catOf(r.id) === c && match(r)) })).filter((g) => g.rooms.length)
   const [copying, setCopying] = useState<string | null>(null)
   const [deleting, setDeleting] = useState<string | null>(null)
   const gone = st.rooms.find((x) => x.id === deleting)
@@ -116,14 +127,25 @@ export function RoomsAdmin() {
       </Confirm>}
       {LIVE && <SheetAlert />}
       <Card title="Rooms" sub="What guests see about each room. Prices and capacity are set in Pricing." className="table-card" action={<Button onClick={() => setAdding(true)}>Add room</Button>}>
+        {(cats.length > 0 || st.rooms.length > 8) && (
+          <div className="room-filter">
+            <input type="search" value={q} onChange={(e) => setQ(e.target.value)} placeholder="Find a room, label or spreadsheet name" aria-label="Find a room" />
+            {cats.length > 0 && <div className="chip-filters" role="group" aria-label="Category">
+              {[['all', 'All'], ...cats.map((c) => [c, c]), ['none', 'No category']].map(([k, label]) => <button type="button" key={k} className={cat === k ? 'active' : ''} aria-pressed={cat === k} onClick={() => setCat(k)}>{label}</button>)}
+            </div>}
+          </div>
+        )}
         <div className="grid-table rooms-table"><div className="gt-head"><span>Room</span><span>Sleeps</span><span>Extra</span><span>Photos</span><span>Visible</span><span /></div>
-          {st.rooms.map((r) => {
+          {groups.length === 0 && <p className="muted-note">No rooms match.</p>}
+          {groups.map((g) => <Fragment key={g.c || 'none'}>
+            {(cats.length > 0) && <div className="gt-group"><strong>{g.c || 'No category'}</strong><span>{g.rooms.length} room{g.rooms.length === 1 ? '' : 's'} · {g.rooms.filter((x) => x.visible).length} shown</span></div>}
+            {g.rooms.map((r) => {
             const lead = st.published.rooms.find((x) => x.units?.includes(r.id))
             if (lead) { // an identical room: guests see its listing instead
               const leadName = st.rooms.find((x) => x.id === lead.id)?.name ?? lead.id
               return (
                 <div className="gt-row" key={r.id}>
-                  <span className="room-cell"><Photo src={r.photos[0]} alt="" /><span><strong>{r.name}</strong><small>{[sheet[r.id] && `Sheet: ${sheet[r.id]}`, `Same as ${leadName}`].filter(Boolean).join(' · ')}</small></span></span>
+                  <span className="room-cell"><Photo src={r.photos[0]} alt="" /><span><strong>{r.name}</strong><small>{[meta[r.id]?.label, sheet[r.id] && `Sheet: ${sheet[r.id]}`, `Same as ${leadName}`].filter(Boolean).join(' · ')}</small></span></span>
                   <span>{lead.capacity}</span><span>Priced as {leadName}</span><span>-</span>
                   <span className="muted-note">Shown as {leadName}</span>
                   <span className="row-actions"><Button variant="secondary" onClick={() => setEditing(lead.id)}>Open {leadName}</Button><Button variant="danger" onClick={() => setDeleting(r.id)}>Delete</Button></span>
@@ -133,13 +155,14 @@ export function RoomsAdmin() {
             const p = st.published.rooms.find((x) => x.id === r.id) ?? { capacity: 0, maxExtra: 0, extraFee: 0 }
             return (
               <div className="gt-row" key={r.id}>
-                <span className="room-cell"><Photo src={r.photos[0]} alt="" /><span><strong>{r.name}</strong><small>{[sheet[r.id] && `Sheet: ${sheet[r.id]}`, r.floorNote].filter(Boolean).join(' · ')}</small></span></span>
+                <span className="room-cell"><Photo src={r.photos[0]} alt="" /><span><strong>{r.name}</strong><small>{[meta[r.id]?.label, sheet[r.id] && `Sheet: ${sheet[r.id]}`, r.floorNote].filter(Boolean).join(' · ')}</small></span></span>
                 <span>{p.capacity}</span><span>{p.maxExtra ? `up to ${p.maxExtra} at ${peso(p.extraFee)}` : 'None'}</span><span>{r.photos.length}</span>
                 <Switch checked={r.visible} label={r.visible ? 'Shown' : 'Hidden'} onChange={(v) => { updateRoom(r.id, { visible: v }, v ? 'Shown to guests' : 'Hidden from guests') }} />
                 <span className="row-actions"><Button variant="secondary" onClick={() => setEditing(r.id)}>Edit</Button><Button variant="ghost" title={`Copy ${r.name}`} onClick={() => setCopying(r.id)}>Copy</Button></span>
               </div>
             )
           })}
+          </Fragment>)}
         </div>
       </Card>
       {LIVE && <SheetCard />}
@@ -255,11 +278,14 @@ function RoomEditor({ id, onClose, onCopied }: { id: string; onClose: () => void
   const room = st.rooms.find((r) => r.id === id)!
   const price = st.published.rooms.find((r) => r.id === id)!
   const [f, setF] = useDraft<RoomInfo>(`room:${id}`, { ...room, amenities: [...room.amenities], photos: [...room.photos] })
+  const allMeta = roomMeta.use()
+  const [m, setM] = useDraft(`room:${id}:meta`, { label: allMeta[id]?.label ?? '', category: allMeta[id]?.category ?? '' })
+  const knownCats = [...new Set(Object.values(allMeta).map((x) => x.category).filter(Boolean))]
   const [amen, setAmen] = useDraft(`room:${id}:amen`, room.amenities.join(', '), { quiet: true })
   const [rm, setRm] = useState<number | null>(null)
   const [busy, setBusy] = useState(false), [askDelete, setAskDelete] = useState(false), [askCopy, setAskCopy] = useState(false), [photoMsg, setPhotoMsg] = useState(''), [progress, setProgress] = useState('')
   const file = useRef<HTMLInputElement>(null)
-  const dirty = JSON.stringify({ ...f, amenities: amen }) !== JSON.stringify({ ...room, amenities: room.amenities.join(', ') })
+  const dirty = JSON.stringify({ ...f, amenities: amen }) !== JSON.stringify({ ...room, amenities: room.amenities.join(', ') }) || m.label !== (allMeta[id]?.label ?? '') || m.category !== (allMeta[id]?.category ?? '')
   const move = (i: number, d: number) => { const p = [...f.photos]; const j = i + d; if (j < 0 || j >= p.length) return; [p[i], p[j]] = [p[j], p[i]]; setF({ ...f, photos: p }) }
   const add = async (list: FileList | null) => {
     const files = [...(list ?? [])]   // copied first: the input is emptied right after the click handler
@@ -277,12 +303,21 @@ function RoomEditor({ id, onClose, onCopied }: { id: string; onClose: () => void
   }
   const save = () => {
     updateRoom(id, { name: f.name.trim() || room.name, tagline: f.tagline, floorNote: f.floorNote, description: f.description, bed: f.bed, size: f.size, amenities: amen.split(',').map((s) => s.trim()).filter(Boolean), photos: f.photos }, 'Details and photos')
-    dropDraft(`room:${id}`, `room:${id}:amen`); toast('Room saved. Guests see it now.'); onClose()
+    if (m.label !== (allMeta[id]?.label ?? '') || m.category !== (allMeta[id]?.category ?? '')) saveRoomMeta(id, m).catch(() => toast('The label and category could not be saved. Try again.'))
+    dropDraft(`room:${id}`, `room:${id}:amen`, `room:${id}:meta`); toast('Room saved. Guests see it now.'); onClose()
   }
   return (
     <div className="detail-backdrop" onClick={onClose}>
       <aside className="detail-drawer wide-drawer" onClick={(e) => e.stopPropagation()} role="dialog" aria-label={`Edit ${room.name}`}>
         <div className="drawer-head"><div><span className="eyebrow">Room editor</span><h2>{room.name}</h2></div><button className="icon-button" aria-label="Close" onClick={onClose}><X /></button></div>
+        <section>
+          <h3>For staff only</h3>
+          <p className="muted-note">Guests never see these. They help you tell rooms apart and keep them organised in the Rooms list.</p>
+          <div className="edit-grid two">
+            <Field label="Admin label" hint="For example: Ground floor, left side"><input value={m.label} maxLength={40} onChange={(e) => setM({ ...m, label: e.target.value })} /></Field>
+            <Field label="Category" hint="For example: Dorm, Private, Family"><input list="room-categories" value={m.category} maxLength={30} onChange={(e) => setM({ ...m, category: e.target.value })} /><datalist id="room-categories">{knownCats.map((c) => <option key={c} value={c} />)}</datalist></Field>
+          </div>
+        </section>
         <section>
           <h3>Basic info</h3>
           <Field label="Room name"><input value={f.name} onChange={(e) => setF({ ...f, name: e.target.value })} /></Field>
@@ -324,7 +359,7 @@ function RoomEditor({ id, onClose, onCopied }: { id: string; onClose: () => void
           <h3>Copy this room</h3>
           <p className="muted-note">Makes a new hidden room with the same details, photos and prices, so you only change what is different. Give it its own name in the spreadsheet link afterwards.</p>
           <Button variant="secondary" disabled={dirty} title={dirty ? 'Save your changes first, so the copy includes them' : undefined} onClick={() => setAskCopy(true)}>Copy room</Button>
-          {askCopy && <CopyChoice id={id} onClose={() => setAskCopy(false)} onDone={(nid) => { setAskCopy(false); dropDraft(`room:${id}`, `room:${id}:amen`); onClose(); if (nid) onCopied?.(nid) }} />}
+          {askCopy && <CopyChoice id={id} onClose={() => setAskCopy(false)} onDone={(nid) => { setAskCopy(false); dropDraft(`room:${id}`, `room:${id}:amen`, `room:${id}:meta`); onClose(); if (nid) onCopied?.(nid) }} />}
         </section>
         <section className="danger-zone">
           <h3>Delete this room</h3>
@@ -332,10 +367,10 @@ function RoomEditor({ id, onClose, onCopied }: { id: string; onClose: () => void
           <p className="muted-note">Removes {room.name} from the guest site, Pricing and the spreadsheet link. Old inquiries keep their record. To only take it off the site for now, switch it to Hidden instead.</p>
           <Button variant="danger" onClick={() => setAskDelete(true)} disabled={st.rooms.length <= 1} title={st.rooms.length <= 1 ? 'Add another room first' : undefined}>Delete room</Button>
         </section>
-        {askDelete && <Confirm title={`Delete ${room.name}?`} danger confirmLabel="Delete room" onClose={() => setAskDelete(false)} onConfirm={() => { deleteRoom(id).then((gone) => { dropDraft(`room:${id}`, `room:${id}:amen`); toast(gone ? 'Room deleted for good' : 'Room deleted. Its old inquiries keep the name, so it stays archived in the database'); onClose() }).catch((e) => toast(e instanceof ApiError ? e.text : 'Could not delete the room. Nothing was lost; try again.')) }}>
+        {askDelete && <Confirm title={`Delete ${room.name}?`} danger confirmLabel="Delete room" onClose={() => setAskDelete(false)} onConfirm={() => { deleteRoom(id).then((gone) => { dropDraft(`room:${id}`, `room:${id}:amen`, `room:${id}:meta`); toast(gone ? 'Room deleted for good' : 'Room deleted. Its old inquiries keep the name, so it stays archived in the database'); onClose() }).catch((e) => toast(e instanceof ApiError ? e.text : 'Could not delete the room. Nothing was lost; try again.')) }}>
           <p>{room.name} will disappear from the guest site, Pricing and the spreadsheet link. This cannot be undone.</p>
         </Confirm>}
-        <div className="drawer-foot-bar"><Button variant="ghost" onClick={() => { dropDraft(`room:${id}`, `room:${id}:amen`); onClose() }}>Cancel</Button><Button disabled={!dirty} onClick={save}>Save changes</Button></div>
+        <div className="drawer-foot-bar"><Button variant="ghost" onClick={() => { dropDraft(`room:${id}`, `room:${id}:amen`, `room:${id}:meta`); onClose() }}>Cancel</Button><Button disabled={!dirty} onClick={save}>Save changes</Button></div>
         {rm !== null && <Confirm title="Delete this photo?" danger confirmLabel="Delete photo" onClose={() => setRm(null)} onConfirm={() => setF({ ...f, photos: f.photos.filter((_, j) => j !== rm) })}><p>It is removed from the room when you press Save changes.</p></Confirm>}
       </aside>
     </div>

@@ -118,3 +118,7 @@ In **Rooms**, under the spreadsheet card, the **Closed dates** card closes stret
 2. Switch it to **Closed to guests**. Switch it off to open the dates again; it stays in the list for next time.
 
 Guests see every room as unavailable on those nights and cannot choose them, and they can still check out the morning after the last night. Bookings that are already confirmed stay as they are, and staff can still add a stay by hand. Guests may see a change within a minute. Only super admins can change closed dates.
+
+## Labels and categories (staff only)
+
+Open a room and fill in **For staff only**: an **Admin label** (for example "Ground floor, left side") and a **Category** (for example Dorm, Private, Family). Guests never see either. In **Rooms**, rooms are then grouped by category with a count of how many are shown, you can filter by category, and a search box finds a room by name, label, category or spreadsheet name. Identical rooms sit in their own category if you give them one, otherwise in their main room's.
