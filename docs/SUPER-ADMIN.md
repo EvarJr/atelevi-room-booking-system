@@ -151,3 +151,6 @@ Every dashboard page and pop-up fits a phone (checked from 320 px wide): rooms, 
 Open an inquiry and fill **Guest Messenger name** (the name on the guest's Messenger profile), then press **Save name**. Admins and super admins can do this. It shows under the reference in the Inquiries list, and you can search by it. Guests never see it, and it is not part of the Messenger message.
 
 This needs the new database step once: run `supabase/migrations/0008_messenger_name.sql` in the Supabase SQL editor.
+
+### Backup sheet
+Every night at 3 AM a readable copy of your inquiries, rooms, prices and change log is written to a private Google Sheet. Super admins can press **Back up now** on the Maintenance page. Setup and what is copied: `docs/BACKUP.md`.

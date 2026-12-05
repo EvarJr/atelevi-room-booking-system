@@ -9,6 +9,7 @@ import { closureNights, type Closure } from './closures'
 import { BadRequest, dateParam, inquiryBody, quoteBody, statusBody } from './validate'
 import type { Identity } from './identity'
 import type { Mailer } from './mailer'
+import type { BackupTarget } from './backup'
 import { err, json } from './http'
 import { staffRoutes } from './staff-routes'
 
@@ -23,6 +24,7 @@ export interface Deps {
   mailer?: Mailer     // sends the sign-in codes
   fetcher?: typeof fetch // outgoing requests (the staff sheet); tests pass a fake
   googleStart?: (origin: string) => string // where to send a super admin to sign in with Google
+  backup?: BackupTarget // the backup sheet's script (see docs/BACKUP.md); unset means backups are off
 }
 
 const CODE_CHARS = 'ABCDEFGHJKMNPQRSTUVWXYZ23456789' // no 0, O, 1, I, L

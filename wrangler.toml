@@ -11,6 +11,7 @@ run_worker_first = ["/api/*"]
 
 # Secrets are NOT stored here. Set them in the Cloudflare dashboard (Worker > Settings > Variables and Secrets):
 #   SUPABASE_URL, SUPABASE_SERVICE_KEY, TURNSTILE_SECRET
+# Optional: MAIL_SCRIPT_URL, MAIL_SCRIPT_SECRET (sign-in codes), BACKUP_SCRIPT_URL, BACKUP_SCRIPT_SECRET (nightly backup sheet)
 
 # Check the staff availability sheet every minute (free plan allows this).
 [triggers]

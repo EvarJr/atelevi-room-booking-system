@@ -1,5 +1,6 @@
-import { useMemo, useState } from 'react'
+import { useEffect, useMemo, useState } from 'react'
 import { Download, Eye, KeyRound, MessageCircle, Plus, RefreshCw, ShieldCheck, Wrench } from 'lucide-react'
+import { ApiError, staffApi, type BackupStatus } from '../lib/staffApi'
 import { addAdmin, app, markRead, resetDemo, setMaintenance, syncNow, toggleAdmin, signOut } from '../state'
 import { timeAgo } from '@atelevi/domain/dates'
 import { Button, Modal, Notice, Switch, go, statusClass, toast } from '../ui'
@@ -157,3 +158,25 @@ export function NotificationsPage() {
   )
 }
 export { statusClass }
+
+/** A readable copy of the data in a private spreadsheet, made every night at 3 AM and on demand. */
+export function BackupCard() {
+  const [state, setState] = useState<{ configured: boolean; status: BackupStatus | null } | null>(null), [busy, setBusy] = useState(false), [error, setError] = useState('')
+  useEffect(() => { staffApi.backup().then(setState).catch(() => setError('Could not check the backup. Try again in a moment.')) }, [])
+  const run = async () => {
+    setBusy(true); setError('')
+    try { const r = await staffApi.runBackup(); setState(r); toast(r.status.ok ? 'Backup done' : 'The backup did not finish. See the message under the button.') }
+    catch (e) { setError(e instanceof ApiError ? e.text : 'Could not run the backup. Try again.') }
+    finally { setBusy(false) }
+  }
+  const s = state?.status
+  return (
+    <Card title="Backup sheet" sub="A readable copy of your inquiries, rooms, prices and change log in a private Google Sheet, every night at 3 AM." action={state?.configured ? <Button variant="secondary" onClick={() => void run()} disabled={busy}><Download size={15} /> {busy ? 'Backing up…' : 'Back up now'}</Button> : undefined}>
+      {error && <Notice tone="danger" title={error} />}
+      {state && !state.configured && <Notice tone="info" title="The backup sheet is not connected yet">Follow the steps in docs/BACKUP.md (about 10 minutes), then come back and press Back up now.</Notice>}
+      {state?.configured && !s && <p className="muted-note">Connected. No backup has run yet. Press Back up now, or wait for 3 AM.</p>}
+      {s && <p className={s.ok ? 'muted-note' : ''}>{s.ok ? `Last backup ${timeAgo(s.at)}: ${s.tabs.length} tabs, ${s.tabs.find((t) => t.name === 'Inquiries')?.rows ?? 0} inquiries.` : <Notice tone="danger" title={`The last backup (${timeAgo(s.at)}) did not finish`}>{s.error}</Notice>}</p>}
+      <p className="muted-note">Only super admins see this. The sheet holds guest requests and Messenger names, so share it with the owners only. It is a copy to read, not something the site restores from.</p>
+    </Card>
+  )
+}

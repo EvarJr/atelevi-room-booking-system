@@ -1,15 +1,17 @@
 // Cloudflare Worker entry. Only /api/* runs this code; every other request is served straight from the built site
 // (see wrangler.toml). All the logic lives in @atelevi/api.
-import { createHandler, memoryLimiter, scriptMailer, sessionAuth, SupabaseRepository, supabaseIdentity, syncSheet, turnstileVerifier } from '@atelevi/api'
+import { backupIfDue, createHandler, memoryLimiter, scriptMailer, sessionAuth, SupabaseRepository, supabaseIdentity, syncSheet, turnstileVerifier } from '@atelevi/api'
 import { todayIso } from '@atelevi/domain/dates'
 
 interface Env {
   SUPABASE_URL: string; SUPABASE_SERVICE_KEY: string; TURNSTILE_SECRET?: string
   MAIL_SCRIPT_URL?: string; MAIL_SCRIPT_SECRET?: string // the Gmail sender for staff sign-in codes (see docs/STAFF-SIGN-IN.md)
+  BACKUP_SCRIPT_URL?: string; BACKUP_SCRIPT_SECRET?: string // the private backup spreadsheet (see docs/BACKUP.md)
 }
 
 // One limiter per worker instance. Cloudflare's own rate-limiting rules are the stronger, shared layer.
 const allow = memoryLimiter(60, 60_000)
+const backupTarget = (env: Env) => (env.BACKUP_SCRIPT_URL && env.BACKUP_SCRIPT_SECRET ? { url: env.BACKUP_SCRIPT_URL, secret: env.BACKUP_SCRIPT_SECRET } : undefined)
 
 export default {
   async fetch(request: Request, env: Env): Promise<Response> {
@@ -21,6 +23,7 @@ export default {
       identity: supabaseIdentity(env.SUPABASE_URL, env.SUPABASE_SERVICE_KEY),
       mailer: env.MAIL_SCRIPT_URL && env.MAIL_SCRIPT_SECRET ? scriptMailer(env.MAIL_SCRIPT_URL, env.MAIL_SCRIPT_SECRET) : undefined, // no mailer, no email code
       allow,
+      backup: backupTarget(env), // no backup sheet connected, no backups
       // "Continue with Google": send the person to Supabase, which sends them back to /auth/callback with a token
       googleStart: (origin) => `${env.SUPABASE_URL.trim().replace(/\/+$/, '')}/auth/v1/authorize?provider=google&redirect_to=${encodeURIComponent(origin + '/auth/callback')}`,
     })
@@ -31,5 +34,7 @@ export default {
   async scheduled(_event: unknown, env: Env, ctx: { waitUntil(p: Promise<unknown>): void }): Promise<void> {
     const repo = new SupabaseRepository(env.SUPABASE_URL, env.SUPABASE_SERVICE_KEY)
     ctx.waitUntil(syncSheet(repo, fetch, Date.now(), todayIso()).catch((e) => console.error('sheet sync', e instanceof Error ? e.message : e)))
+    // once a night (03:00 Philippine time): a readable copy of the data into the private backup sheet
+    ctx.waitUntil(backupIfDue(repo, backupTarget(env), Date.now()).catch((e) => console.error('backup', e instanceof Error ? e.message : e)))
   },
 }

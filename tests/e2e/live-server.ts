@@ -30,7 +30,8 @@ const handle = createHandler({
   repo, now: () => Date.now(), allow: () => true,
   turnstile: async (t) => botOk && t !== 'bad',
   auth: sessionAuth(repo), identity, mailer,
-  fetcher: (async () => new Response('Room,Check-in,Check-out,Notes\nTwin Room,2027-04-01,2027-04-05,x\nGarden,2027-04-02,2027-04-03,\nPenthouse,2027-04-02,2027-04-03,\nCabana,2027-04-10,2027-04-11,\n@covered,2027-03-01,2027-04-30\n@covered,2027-06-01,2027-07-01')) as unknown as typeof fetch, // the staff sheet
+  backup: { url: 'https://script.google.com/macros/s/TEST/exec', secret: 'test-backup-secret' },
+  fetcher: (async (_u: unknown, init?: RequestInit) => init?.method === 'POST' ? new Response(JSON.stringify({ ok: true, rows: 1 })) : new Response('Room,Check-in,Check-out,Notes\nTwin Room,2027-04-01,2027-04-05,x\nGarden,2027-04-02,2027-04-03,\nPenthouse,2027-04-02,2027-04-03,\nCabana,2027-04-10,2027-04-11,\n@covered,2027-03-01,2027-04-30\n@covered,2027-06-01,2027-07-01')) as unknown as typeof fetch, // the staff sheet
   googleStart: (origin) => `${origin}/__test/google`,
 })
 const MIME: Record<string, string> = { '.html': 'text/html', '.js': 'text/javascript', '.css': 'text/css', '.svg': 'image/svg+xml' }

@@ -8,6 +8,7 @@ import { PricingService } from '@atelevi/domain/pricing'
 import type { BookedMap, Settings } from '@atelevi/domain/types'
 import { toDay, todayIso } from '@atelevi/domain/dates'
 import { DEFAULT_SHEET, syncSheet, type SheetConfig, type SheetStatus } from './sheet'
+import { runBackup, type BackupStatus } from './backup'
 import { err, json } from './http'
 import type { Deps, Staff } from './handler'
 
@@ -469,6 +470,16 @@ export function staffRoutes(deps: Deps, now: () => number) {
         const id = crypto.randomUUID()
         await repo.putImage({ id, ...b }, self.id)
         return json({ url: `/api/img/${id}` }, 201)
+      }
+      // backup copy in a private spreadsheet: status, and "Back up now"
+      if (path === '/api/admin/backup' && req.method === 'GET') return json({ configured: !!deps.backup, status: await repo.setting<BackupStatus | null>('backup_status', null) })
+      if (path === '/api/admin/backup/run' && req.method === 'POST') {
+        if (!deps.backup) return err(409, 'not-configured', { message: 'The backup sheet is not connected yet. Follow docs/BACKUP.md, then try again.' })
+        const last = await repo.setting<BackupStatus | null>('backup_status', null)
+        if (last && now() - last.at < 20_000) return err(429, 'slow-down', { message: 'A backup just ran. Wait a moment.' })
+        const status = await runBackup(repo, deps.backup, now(), deps.fetcher)
+        await repo.audit(self.id, 'backup.run', status.ok ? 'ok' : 'failed', { tabs: status.tabs.length })
+        return json({ configured: true, status })
       }
       if (path === '/api/admin/maintenance' && req.method === 'GET') return json(await repo.setting('maintenance', { on: false, message: '' }))
       if (path === '/api/admin/maintenance' && req.method === 'PUT') {
