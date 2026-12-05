@@ -8,7 +8,7 @@ import type { RoomInfo, Settings } from '@atelevi/domain/types'
 
 const MESSENGER = /^[A-Za-z0-9.\-_]{3,80}$/
 export const hotelPayload = (h: Hotel): SitePayload => ({
-  hotel: { name: h.name, tagline: h.tagline, address: h.address, bannerOn: h.bannerOn, bannerText: h.bannerText, logo: h.logo, heroImage: h.heroImage, blocks: h.blocks },
+  hotel: { name: h.name, tagline: h.tagline, address: h.address, bannerOn: h.bannerOn, bannerText: h.bannerText, logo: h.logo, heroImage: h.heroImage, blocks: h.blocks, highlights: h.highlights },
   contact: { messenger: MESSENGER.test(h.messengerPage) ? h.messengerPage : '', whatsapp: h.whatsapp.replace(/\D/g, ''), map: h.map },
 })
 

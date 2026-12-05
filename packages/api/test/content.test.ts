@@ -44,6 +44,22 @@ describe('who may change the site', () => {
   })
 })
 
+describe('home page highlights', () => {
+  const hl = [{ icon: 'wind', title: 'Cool rooms', text: 'with air-con' }, { icon: 'pin', title: 'Station 2', text: '' }]
+  it('saves them and shows them to guests', async () => {
+    expect((await call('PUT', '/api/admin/site', { ...site, hotel: { ...site.hotel, highlights: hl } })).status).toBe(200)
+    const g = await (await call('GET', '/api/site', undefined, '')).json() as any
+    expect(g.hotel.highlights).toEqual(hl)
+  })
+  it('refuses unknown icons, empty titles and more than four', async () => {
+    const put = (highlights: unknown) => call('PUT', '/api/admin/site', { ...site, hotel: { ...site.hotel, highlights } })
+    expect((await put([{ icon: 'skull', title: 'x', text: '' }])).status).toBe(400)
+    expect((await put([{ icon: 'wind', title: '', text: '' }])).status).toBe(400)
+    expect((await put(Array(5).fill(hl[0]))).status).toBe(400)
+    expect((await put([{ icon: 'wind', title: 'x'.repeat(41), text: '' }])).status).toBe(400)
+  })
+})
+
 describe('hotel details, contact and map', () => {
   it('saves them and shows them to guests, with the contact sanitised', async () => {
     expect((await call('PUT', '/api/admin/site', site)).status).toBe(200)

@@ -123,6 +123,7 @@ export function inquiryListQuery(q: URLSearchParams) {
 
 // ---------- content a super admin edits ----------
 import type { Settings } from '@atelevi/domain/types'
+import { HIGHLIGHT_ICONS, HIGHLIGHT_MAX } from '@atelevi/domain/highlights'
 const bool = (v: unknown, field: string) => { if (typeof v !== 'boolean') throw new BadRequest(field, 'expected true or false'); return v }
 const arr = (v: unknown, field: string, max: number) => { if (!Array.isArray(v) || v.length > max) throw new BadRequest(field, `expected a list of up to ${max}`); return v as unknown[] }
 /** Pictures are ours only: an uploaded one, one shipped with the site, or the sample photos from Unsplash. Never a link to any other website. */
@@ -135,9 +136,14 @@ const num = (v: unknown, field: string, min: number, max: number) => { if (typeo
 
 export function siteBody(b: unknown) {
   const o = obj(b, 'body'); only(o, ['hotel', 'contact'])
-  const h = obj(o.hotel, 'hotel'); only(h, ['name', 'tagline', 'address', 'bannerOn', 'bannerText', 'logo', 'heroImage', 'blocks'])
+  const h = obj(o.hotel, 'hotel'); only(h, ['name', 'tagline', 'address', 'bannerOn', 'bannerText', 'logo', 'heroImage', 'blocks', 'highlights'])
   const blocks = obj(h.blocks ?? {}, 'blocks'); const bl: Record<string, boolean> = {}
   for (const [k, v] of Object.entries(blocks)) { if (!/^[a-z]{2,20}$/.test(k)) throw new BadRequest('blocks', 'unknown section'); bl[k] = bool(v, `blocks.${k}`) }
+  const highlights = h.highlights === undefined ? undefined : arr(h.highlights, 'highlights', HIGHLIGHT_MAX).map((x, i) => {
+    const e = obj(x, `highlights[${i}]`); only(e, ['icon', 'title', 'text'])
+    if (typeof e.icon !== 'string' || !(HIGHLIGHT_ICONS as readonly string[]).includes(e.icon)) throw new BadRequest(`highlights[${i}].icon`, 'pick an icon from the list')
+    return { icon: e.icon, title: text(e.title, `highlights[${i}].title`, 40)!, text: text(e.text, `highlights[${i}].text`, 60, true) ?? '' }
+  })
   const c = obj(o.contact, 'contact'); only(c, ['messenger', 'whatsapp', 'map'])
   const m = obj(c.map, 'map'); only(m, ['show', 'lat', 'lng'])
   const messenger = text(c.messenger, 'messenger', 80, true) ?? ''
@@ -145,7 +151,7 @@ export function siteBody(b: unknown) {
   const whatsapp = (text(c.whatsapp, 'whatsapp', 30, true) ?? '').replace(/[\s+\-()]/g, '')
   if (whatsapp && !/^\d{8,15}$/.test(whatsapp)) throw new BadRequest('whatsapp', 'expected digits with the country code')
   return {
-    hotel: { name: text(h.name, 'name', 80)!, tagline: text(h.tagline, 'tagline', 300, true) ?? '', address: text(h.address, 'address', 200, true) ?? '', bannerOn: bool(h.bannerOn, 'bannerOn'), bannerText: text(h.bannerText, 'bannerText', 200, true) ?? '', logo: picture(h.logo, 'logo'), heroImage: picture(h.heroImage, 'heroImage'), blocks: bl },
+    hotel: { name: text(h.name, 'name', 80)!, tagline: text(h.tagline, 'tagline', 300, true) ?? '', address: text(h.address, 'address', 200, true) ?? '', bannerOn: bool(h.bannerOn, 'bannerOn'), bannerText: text(h.bannerText, 'bannerText', 200, true) ?? '', logo: picture(h.logo, 'logo'), heroImage: picture(h.heroImage, 'heroImage'), blocks: bl, ...(highlights ? { highlights } : {}) },
     contact: { messenger, whatsapp, map: { show: bool(m.show, 'map.show'), lat: num(m.lat, 'map.lat', -90, 90), lng: num(m.lng, 'map.lng', -180, 180) } },
   }
 }

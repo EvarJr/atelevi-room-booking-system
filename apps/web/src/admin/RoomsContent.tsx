@@ -1,5 +1,5 @@
 import { Fragment, useEffect, useRef, useState } from 'react'
-import { ArrowLeft, ArrowRight, Crop, Eye, GripVertical, ImagePlus, Star, Trash2, X } from 'lucide-react'
+import { ArrowDown, ArrowLeft, ArrowRight, ArrowUp, Crop, Eye, GripVertical, ImagePlus, Star, Trash2, X } from 'lucide-react'
 import { app, LIVE, moveRoom, setHotel, updateRoom } from '../state'
 import { addIdenticalRooms, addRoom, deleteRoom, duplicateRoom, setUnits, uploadPicture } from '../lib/siteSync'
 import { ApiError, staffApi } from '../lib/staffApi'
@@ -14,6 +14,8 @@ import { buildMessage, isPlaceholderPage } from '../guest/message'
 import { Card, Confirm, Field } from './kit'
 import { LocationPicker } from '../guest/LocationPicker'
 import { parsePlace } from '../guest/map'
+import { DEFAULT_HIGHLIGHTS, HIGHLIGHT_MAX, type Highlight } from '@atelevi/domain/highlights'
+import { HIGHLIGHT_ICON, iconOf } from '../lib/highlightIcons'
 
 /** Open any picture the browser itself understands (JPEG, PNG, WebP, GIF, BMP, SVG, AVIF; HEIC only where the browser reads it). */
 function loadImage(blob: Blob): Promise<HTMLImageElement> {
@@ -502,6 +504,43 @@ function BrandCard() {
   )
 }
 
+function HighlightsCard() {
+  const st = app.use(), saved = st.hotel.highlights
+  const [rows, setRows] = useDraft<Highlight[]>('content:highlights', saved)
+  const dirty = JSON.stringify(rows) !== JSON.stringify(saved)
+  const bad = rows.some((r) => !r.title.trim())
+  const set = (i: number, patch: Partial<Highlight>) => setRows(rows.map((r, j) => (j === i ? { ...r, ...patch } : r)))
+  const move = (i: number, d: number) => { const j = i + d; if (j < 0 || j >= rows.length) return; const n = [...rows]; [n[i], n[j]] = [n[j], n[i]]; setRows(n) }
+  return (
+    <Card title="Home page highlights" sub="The short points under the search box. Pick an icon, then write a bold line and a small line.">
+      <div className="hl-edit">
+        {rows.map((r, i) => { const Icon = iconOf(r.icon); return (
+          <div className="hl-row" key={i}>
+            <span className="hl-row__icon" aria-hidden="true"><Icon size={20} /></span>
+            <select aria-label={`Icon for highlight ${i + 1}`} value={r.icon} onChange={(e) => set(i, { icon: e.target.value as Highlight['icon'] })}>{Object.entries(HIGHLIGHT_ICON).map(([k, v]) => <option key={k} value={k}>{v.label}</option>)}</select>
+            <input aria-label={`Bold line ${i + 1}`} placeholder="Bold line, like 7-minute walk" maxLength={40} value={r.title} onChange={(e) => set(i, { title: e.target.value })} />
+            <input aria-label={`Small line ${i + 1}`} placeholder="Small line, like to White Beach" maxLength={60} value={r.text} onChange={(e) => set(i, { text: e.target.value })} />
+            <span className="hl-row__tools">
+              <button type="button" className="icon-btn" aria-label="Move up" disabled={i === 0} onClick={() => move(i, -1)}><ArrowUp size={16} /></button>
+              <button type="button" className="icon-btn" aria-label="Move down" disabled={i === rows.length - 1} onClick={() => move(i, 1)}><ArrowDown size={16} /></button>
+              <button type="button" className="icon-btn" aria-label={`Remove highlight ${i + 1}`} onClick={() => setRows(rows.filter((_, j) => j !== i))}><Trash2 size={16} /></button>
+            </span>
+          </div>
+        ) })}
+      </div>
+      {!rows.length && <p className="muted-note">No highlights. Guests see no strip under the search box.</p>}
+      {bad && <Notice tone="warning" title="Every highlight needs a bold line">Write one, or remove the empty row.</Notice>}
+      <div className="promo-row">
+        <Button variant="secondary" disabled={rows.length >= HIGHLIGHT_MAX} onClick={() => setRows([...rows, { icon: 'star', title: '', text: '' }])}>Add a highlight</Button>
+        <Button disabled={!dirty || bad} onClick={() => { setHotel({ highlights: rows.map((r) => ({ ...r, title: r.title.trim(), text: r.text.trim() })) }, 'Home page highlights'); toast('Saved. Guests see it now.') }}>Save highlights</Button>
+        {dirty && <Button variant="ghost" onClick={() => setRows(saved)}>Undo</Button>}
+        <Button variant="ghost" onClick={() => setRows(DEFAULT_HIGHLIGHTS.map((x) => ({ ...x })))}>Use the standard four</Button>
+      </div>
+      <p className="muted-note">Up to {HIGHLIGHT_MAX}. Keep each one short so it fits on a phone.</p>
+    </Card>
+  )
+}
+
 function MapCard() {
   const st = app.use(), m = st.hotel.map
   const [pos, setPos] = useDraft('map:pos', { lat: m.lat, lng: m.lng })
@@ -559,6 +598,7 @@ export function ContentAdmin() {
           <Button disabled={!dirty} onClick={() => { setHotel({ name: f.name, tagline: f.tagline, address: f.address, messengerPage: f.messengerPage, whatsapp: f.whatsapp.replace(/\D/g, '') }, 'Hotel details'); setHotel({ bannerText: f.bannerText }, 'Offer banner'); toast('Saved. Guests see it now.') }}>Save changes</Button>
         </Card>
         <BrandCard />
+        <HighlightsCard />
         <MapCard />
         <Card title="Offer banner" sub="The strip at the top of the home page">
           <Switch checked={h.bannerOn} onChange={(v) => setHotel({ bannerOn: v }, v ? 'Offer banner on' : 'Offer banner off')} label={h.bannerOn ? 'Shown on the home page' : 'Hidden'} />

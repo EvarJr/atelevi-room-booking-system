@@ -1,5 +1,6 @@
 import { useEffect, useState } from 'react'
-import { ArrowRight, ChevronDown, MapPin, MessageCircle, Palmtree, Sparkles, Waves } from 'lucide-react'
+import { ArrowRight, ChevronDown, Palmtree } from 'lucide-react'
+import { iconOf } from '../lib/highlightIcons'
 import { app, visibleRooms } from '../state'
 import { Button, Photo, go, peso } from '../ui'
 import { SearchPanel } from './SearchPanel'
@@ -29,12 +30,9 @@ export function HomePage() {
       <main>
         <div className="band band--lead">
         <div className="container search-wrap"><SearchPanel /></div>
-        <section className="highlights container" aria-label="Hotel highlights">
-          <div><span><Waves /></span><p><strong>7-minute walk</strong> to White Beach</p></div>
-          <div><span><Sparkles /></span><p><strong>Fresh, cool rooms</strong> with air-conditioning</p></div>
-          <div><span><MapPin /></span><p><strong>Easy to find</strong> near Station 2</p></div>
-          <div><span><MessageCircle /></span><p><strong>Real local help</strong> on Messenger</p></div>
-        </section>
+        {st.hotel.highlights.length > 0 && <section className="highlights container" aria-label="Hotel highlights" style={{ ["--n" as string]: Math.min(4, st.hotel.highlights.length) }}>
+          {st.hotel.highlights.map((x, i) => { const Icon = iconOf(x.icon); return <div key={i}><span><Icon /></span><p><strong>{x.title}</strong> {x.text}</p></div> })}
+        </section>}
         </div>
         <section className="band band--white"><div className="section container">
           <div className="section-heading">

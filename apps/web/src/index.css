@@ -117,7 +117,7 @@
 .guest-popover > .button { width: 100%; }
 .age-field { display: flex; justify-content: space-between; padding: 12px 0; font-size: .8rem; }
 .age-field select { border: 1px solid var(--line); border-radius: 8px; padding: 5px 12px; background: var(--white); }
-.highlights { display: grid; grid-template-columns: repeat(4, 1fr); padding-top: 42px; padding-bottom: 42px; gap: 18px; }
+.highlights { display: grid; grid-template-columns: repeat(var(--n, 4), 1fr); padding-top: 42px; padding-bottom: 42px; gap: 18px; }
 .highlights > div { display: flex; gap: 12px; align-items: center; }
 .highlights > div > span { width: 42px; height: 42px; flex: 0 0 auto; border-radius: 50%; background: var(--ocean-50); color: var(--ocean-700); display: grid; place-items: center; }
 .highlights svg { width: 20px; }
@@ -1374,3 +1374,17 @@ body:has(.gt-row--drag) { cursor: grabbing; user-select: none; }
 .messenger-name-row .button { flex: none; }
 .messenger-name { color: var(--ocean-700); font-weight: 700; }
 @media (max-width: 420px) { .messenger-name-row { flex-wrap: wrap; } .messenger-name-row .button { width: 100%; } }
+
+/* Home page highlights editor (super admin, Content) */
+.hl-edit { display: grid; gap: 10px; }
+.hl-row { display: grid; grid-template-columns: 40px minmax(0, 150px) minmax(0, 1fr) minmax(0, 1fr) auto; gap: 8px; align-items: center; }
+.hl-row__icon { width: 40px; height: 40px; border-radius: 50%; display: grid; place-items: center; background: var(--ocean-50); color: var(--ocean-700); }
+.hl-row__tools { display: flex; gap: 2px; }
+@media (max-width: 760px) {
+  .hl-row { grid-template-columns: 40px minmax(0, 1fr) auto; padding: 10px; border: 1px solid var(--line, #e5e0d6); border-radius: 12px; }
+  .hl-row input { grid-column: 1 / -1; }
+  .hl-row select { min-width: 0; }
+}
+.hl-row__tools .icon-btn { display: grid; place-items: center; width: 34px; height: 34px; border: 0; background: transparent; color: var(--ink-600); border-radius: 8px; cursor: pointer; }
+.hl-row__tools .icon-btn:hover:not(:disabled), .hl-row__tools .icon-btn:focus-visible { background: #e8f2f4; color: var(--ocean-700); }
+.hl-row__tools .icon-btn:disabled { opacity: .35; cursor: default; }
