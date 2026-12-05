@@ -26,7 +26,13 @@ describe('identical units behind one listing', () => {
     expect(av.roomStatus('L', 10, 12).status).toBe('available') // only L is taken: U1 and U2 are free
     expect(av.roomStatus('L', 13, 14).status).toBe('booked')   // L, U1 and U2 all taken on night 13
     expect(av.roomStatus('L', 12, 15).status).toBe('partial')
-    expect(av.roomStatus('L', 12, 15).free).toEqual([[12, 13], [14, 15]])
+    expect(av.roomStatus('L', 12, 15).free).toEqual([[14, 15]]) // one real room's longest free run
+  })
+  it('is not free when every night has a free room but no single room is free for the whole stay', () => {
+    const av = new AvailabilityService(rooms, { L: [[10, 11]], U1: [[12, 13]], U2: [[11, 12], [13, 14]] })
+    expect(av.roomStatus('L', 10, 14).status).not.toBe('available')
+    expect(av.roomStatus('L', 10, 14).free.length).toBeGreaterThan(0)
+    expect(av.roomStatus('L', 10, 12).status).toBe('available') // U1 is free on nights 10 and 11
   })
   it('books the first unit that is free for the whole stay', () => {
     const av = new AvailabilityService(rooms, { L: [[10, 14]], U1: [[12, 16]] })

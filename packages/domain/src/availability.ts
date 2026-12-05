@@ -59,8 +59,22 @@ export class AvailabilityService {
     return out
   }
 
+  /** A card with identical rooms is free only when one real room is free for the whole stay (a guest stays in one room). Otherwise it shows the real room with the longest free run. */
   roomStatus(roomId: string, checkIn: number, checkOut: number): RoomStatus {
-    const ranges = (this.booked[roomId] || []).slice().sort((a, b) => a[0] - b[0])
+    const lead = this.rooms.find((x) => x.id === roomId)
+    if (!lead?.units?.length) return this.statusOf(this.booked[roomId] || [], checkIn, checkOut)
+    let best: RoomStatus = { status: 'booked', free: [] }, bestRun = 0
+    for (const id of [lead.id, ...lead.units]) {
+      const st = this.statusOf(this.raw[id] || [], checkIn, checkOut)
+      if (st.status === 'available') return st
+      const run = Math.max(0, ...st.free.map(([a, b]) => b - a))
+      if (run > bestRun) { best = st; bestRun = run }
+    }
+    return best
+  }
+
+  private statusOf(booked: Range[], checkIn: number, checkOut: number): RoomStatus {
+    const ranges = booked.slice().sort((a, b) => a[0] - b[0])
     const free: [number, number][] = []
     let cursor = checkIn
     for (const [s, e] of ranges) {
