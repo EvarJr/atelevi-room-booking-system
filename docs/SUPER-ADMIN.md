@@ -131,4 +131,4 @@ In a room's **Photos**, press the crop button on a photo to choose which part st
 
 ## What guests see when they book
 
-After **Search rooms** a short loading screen with three dots in the logo colours shows while the rooms are checked. On the results page a picked room is highlighted with a **Selected** badge, its own guest numbers (adults and extra persons) and an **Add another room** button. In **Book room**, guests can add more rooms, set how many adults and extra persons sleep in each, and **Continue** goes straight to Review and send.
+After **Search rooms** a short loading screen with three dots in the logo colours shows while the rooms are checked. In **Book room**, guests can add more rooms, set how many adults and extra persons sleep in each, and **Continue** goes straight to Review and send.

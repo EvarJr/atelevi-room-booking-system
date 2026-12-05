@@ -31,12 +31,10 @@ with sync_playwright() as p:
     check('the loader goes away on the results', pg.locator('.loading-overlay').count() == 0)
     check('results page opened', pg.url.endswith('/results'))
 
-    # --- a picked room is highlighted, has its own guest numbers and an add-another button
+    # --- a picked room on the results page is left as it was
     pg.locator('.room-card').first.get_by_role('button', name='Select room').click(); pg.wait_for_timeout(400)
     sel = pg.locator('.room-card--selected').first
-    check('the picked card is highlighted with a Selected badge', sel.count() == 1 and sel.locator('.sel-badge').count() == 1)
-    check('the picked card has guest steppers', sel.locator('.card-guests .mini-stepper').count() >= 1)
-    check('the picked card offers Add another room', sel.get_by_role('button', name='Add another room').count() == 1)
+    check('the picked card stays as before (no extra guest block or add button)', sel.count() == 1 and sel.locator('.card-guests').count() == 0 and sel.get_by_role('button', name='Add another room').count() == 0)
 
     # --- Book room: a single room that holds one adult, so the guest adds a second room and sets who sleeps where
     pg.goto(B + '/#/rooms'); pg.wait_for_selector('.room-tile')

@@ -2,7 +2,7 @@ import { useMemo, useState } from 'react'
 import { ArrowLeft, ArrowRight, BedDouble, Check, ChevronUp, CircleHelp, Clock3, Minus, Plus, Sparkles, Users } from 'lucide-react'
 import { app, availability, checkSelection, nightsOf, patchSearch, pricing, search, suggestSplit, toggleRoom, visibleRooms } from '../state'
 import { fmtRange, fromDay, toDay } from '@atelevi/domain/dates'
-import { Button, Notice, Photo, go, peso, toast } from '../ui'
+import { Button, Notice, Photo, go, peso } from '../ui'
 import { SearchPanel, guestsText } from './SearchPanel'
 import { RoomDetail } from './RoomDetail'
 
@@ -13,7 +13,6 @@ export function ResultsPage() {
   const [lowFloor, setLowFloor] = useState(false)
   const [sort, setSort] = useState<'recommended' | 'price'>('recommended')
   const [tray, setTray] = useState(false)
-  const [flash, setFlash] = useState<string | null>(null)
 
   const av = useMemo(() => availability(st), [st])
   const pr = useMemo(() => pricing(st), [st])
@@ -55,13 +54,6 @@ export function ResultsPage() {
 
   const useDates = (a: number, b: number) => patchSearch({ checkIn: fromDay(a), checkOut: fromDay(b), selected: [], split: {} })
   const hasDates = !!s.checkIn && !!s.checkOut
-  // jump to the next free room that is not picked yet, so adding another room takes one tap
-  const addAnother = () => {
-    const next = shown.find((c) => !s.selected.includes(c.info.id) && c.status.status === 'available' && !(!c.solo.ok && c.solo.reason === 'min-stay'))
-    if (!next) { toast('No other free rooms for these dates'); return }
-    document.getElementById(`room-${next.info.id}`)?.scrollIntoView({ behavior: 'smooth', block: 'center' })
-    setFlash(next.info.id); window.setTimeout(() => setFlash(null), 1800)
-  }
 
   return (
     <main className="results-page">
@@ -100,8 +92,8 @@ export function ResultsPage() {
             const minStay = !solo.ok && solo.reason === 'min-stay' ? Number(solo.detail) : 0
             const muted = unavailable || minStay > 0
             return (
-              <article key={info.id} id={`room-${info.id}`} className={`room-card ${muted ? 'room-card--muted' : ''} ${isSel ? 'room-card--selected' : ''} ${flash === info.id ? 'room-card--flash' : ''}`}>
-                <div className="room-photo room-photo--click" onClick={() => setDetail(info.id)}><Photo src={info.photos[0]} focus={info.focus?.[0]} alt={`${info.name} room`} />{info.photos.length > 1 && <span>1 / {info.photos.length}</span>}{isSel && <em className="sel-badge"><Check size={14} /> Selected</em>}{solo.ok && solo.promoName && !unavailable && <b>{solo.promoName}</b>}</div>
+              <article key={info.id} className={`room-card ${muted ? 'room-card--muted' : ''} ${isSel ? 'room-card--selected' : ''}`}>
+                <div className="room-photo room-photo--click" onClick={() => setDetail(info.id)}><Photo src={info.photos[0]} focus={info.focus?.[0]} alt={`${info.name} room`} />{info.photos.length > 1 && <span>1 / {info.photos.length}</span>}{solo.ok && solo.promoName && !unavailable && <b>{solo.promoName}</b>}</div>
                 <div className="room-info">
                   <div>
                     <button className="room-title room-title--click" onClick={() => setDetail(info.id)} aria-label={`See details of ${info.name}`}><h3>{info.name}</h3>{info.floorNote && <span>{info.floorNote}</span>}</button>
@@ -118,16 +110,6 @@ export function ResultsPage() {
                   {!unavailable && !minStay && fitsAlone && s.adults > room.capacity && <Notice tone="info" title="Capacity exceeded: extra persons added" icon={<Users />}>{s.adults - room.capacity} extra person{s.adults - room.capacity > 1 ? 's' : ''} at +{peso(room.extraFee)} per person per night is already in the price.</Notice>}
                   {!unavailable && !minStay && fitsAlone && s.adults < Math.min(...Object.keys(room.rates).map(Number)) && <Notice tone="info" title={`Priced for ${Math.min(...Object.keys(room.rates).map(Number))} guests`} icon={<Users />}>This room has a minimum price for {Math.min(...Object.keys(room.rates).map(Number))} guests, so it costs the same for fewer.</Notice>}
                   {!unavailable && !minStay && !fitsAlone && <Notice tone="info" title={!kidsFit && s.adults <= maxHere ? `This room takes up to ${room.maxKids} kid${room.maxKids === 1 ? '' : 's'}` : `This room fits up to ${maxHere} adults`} icon={<Users />}>Combine it with another room for your whole group.</Notice>}
-                  {isSel && (() => { const sp = s.split[info.id] ?? { adults: 1, extra: 0 }; return (
-                    <div className="card-guests">
-                      <strong>Guests in this room</strong>
-                      <div className="card-guests__row">
-                        <span className="mini-stepper"><span>Adults</span><button aria-label={`Fewer adults in ${info.name}`} disabled={sp.adults <= 1} onClick={() => setSplit(info.id, { adults: sp.adults - 1 })}><Minus size={14} /></button><b>{sp.adults}</b><button aria-label={`More adults in ${info.name}`} disabled={sp.adults >= room.capacity} onClick={() => setSplit(info.id, { adults: sp.adults + 1 })}><Plus size={14} /></button></span>
-                        {room.maxExtra > 0 && <span className="mini-stepper"><span>Extra persons</span><button aria-label={`Fewer extra persons in ${info.name}`} disabled={sp.extra <= 0} onClick={() => setSplit(info.id, { extra: sp.extra - 1 })}><Minus size={14} /></button><b>{sp.extra}</b><button aria-label={`More extra persons in ${info.name}`} disabled={sp.extra >= room.maxExtra} onClick={() => setSplit(info.id, { extra: sp.extra + 1 })}><Plus size={14} /></button></span>}
-                      </div>
-                      {placed !== s.adults && <small className="card-guests__need">{placed} of {s.adults} adults placed. {placed < s.adults ? 'Add another room or extra persons.' : 'Remove adults or a room.'}</small>}
-                    </div>
-                  ) })()}
                   <div className="room-price">
                     <div>
                       {solo.ok ? <>
@@ -140,7 +122,7 @@ export function ResultsPage() {
                       <Button variant="ghost" onClick={() => setDetail(info.id)}>Details</Button>
                       {status.status === 'partial'
                         ? <Button variant="secondary" onClick={() => useDates(status.free[0][0], status.free[0][1])}>Use these dates</Button>
-                        : <>{isSel && <Button variant="ghost" onClick={addAnother}><Plus size={17} /> Add another room</Button>}<Button variant={isSel ? 'secondary' : 'primary'} disabled={unavailable || minStay > 0} onClick={() => toggleRoom(info.id)}>{isSel ? <><Check size={18} /> Selected</> : 'Select room'}</Button></>}
+                        : <Button variant={isSel ? 'secondary' : 'primary'} disabled={unavailable || minStay > 0} onClick={() => toggleRoom(info.id)}>{isSel ? <><Check size={18} /> Selected</> : 'Select room'}</Button>}
                     </div>
                   </div>
                 </div>
