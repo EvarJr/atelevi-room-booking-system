@@ -17,3 +17,8 @@ export async function saveRoomMeta(id: string, m: RoomMeta): Promise<void> {
     return clean.label || clean.category ? { ...rest, [id]: clean } : rest
   })
 }
+
+/** What staff call a room: its admin label when it has one, otherwise the guest-facing name. */
+export const staffName = (name: string, m?: RoomMeta) => m?.label?.trim() || name
+/** The same with the guest-facing name beside it, for lists where two rooms could look alike. */
+export const staffNameFull = (name: string, m?: RoomMeta) => (m?.label?.trim() ? `${m.label.trim()} · ${name}` : name)

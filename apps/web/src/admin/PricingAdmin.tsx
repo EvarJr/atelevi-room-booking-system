@@ -1,4 +1,4 @@
-import { useMemo, useState } from 'react'
+import { Fragment, useEffect, useMemo, useState } from 'react'
 import { Plus, RotateCcw, Trash2 } from 'lucide-react'
 import { publishLive, restoreLive } from '../lib/siteSync'
 import { app, LIVE, discardDraft, editDraft, hasDraftChanges, publishDraft, restoreVersion, search } from '../state'
@@ -7,6 +7,7 @@ import { PricingService } from '@atelevi/domain/pricing'
 import type { QuoteRequest, RoomSelection, Settings } from '@atelevi/domain/types'
 import { Button, Modal, Notice, Switch, peso, toast } from '../ui'
 import { Card, Confirm, Field } from './kit'
+import { loadRoomMeta, roomMeta, staffName, staffNameFull } from '../lib/roomMeta'
 
 const TABS = ['Rate cards', 'Extra persons', 'Kids', 'Seasons', 'Promos', 'Minimum stay', 'Charges', 'Versions', 'Test a price'] as const
 type Tab = (typeof TABS)[number]
@@ -70,7 +71,14 @@ export function PricingAdmin() {
   const [publish, setPublish] = useState(false)
   const [note, setNote] = useState('')
   const [restore, setRestore] = useState<number | null>(null)
-  const roomName = (id: string) => st.rooms.find((r) => r.id === id)?.name ?? id
+  const meta = roomMeta.use()
+  useEffect(() => { void loadRoomMeta() }, [])
+  // the admin label is what staff call a room here; rooms are grouped by their category
+  const roomName = (id: string) => staffName(st.rooms.find((r) => r.id === id)?.name ?? id, meta[id])
+  const roomFull = (id: string) => staffNameFull(st.rooms.find((r) => r.id === id)?.name ?? id, meta[id])
+  const catOf = (id: string) => meta[id]?.category?.trim() || ''
+  const cats = [...new Set(st.draft.rooms.map((r) => catOf(r.id)).filter(Boolean))].sort((a, b) => a.localeCompare(b))
+  const roomOptions = (list: Settings['rooms']) => (cats.length ? [...cats, ''].map((c) => ({ c, rs: list.filter((r) => catOf(r.id) === c) })).filter((g) => g.rs.length).map((g) => g.c ? <optgroup key={g.c} label={g.c}>{g.rs.map((r) => <option key={r.id} value={r.id}>{roomFull(r.id)}</option>)}</optgroup> : <optgroup key="none" label="No category">{g.rs.map((r) => <option key={r.id} value={r.id}>{roomFull(r.id)}</option>)}</optgroup>) : list.map((r) => <option key={r.id} value={r.id}>{roomFull(r.id)}</option>))
   const d = st.draft
   const dirty = hasDraftChanges(st)
   const errors = useMemo(() => validate(d, roomName), [d, st.rooms])
@@ -86,7 +94,7 @@ export function PricingAdmin() {
 
       {tab === 'Rate cards' && (
         <div className="dash-grid pricing-grid">
-          <Card title={`${roomName(room.id)} rates`} sub="Nightly price by number of guests" action={<select aria-label="Room" value={room.id} onChange={(e) => setRoomId(e.target.value)}>{d.rooms.map((r) => <option key={r.id} value={r.id}>{roomName(r.id)}</option>)}</select>}>
+          <Card title={`${roomName(room.id)} rates`} sub="Nightly price by number of guests" action={<select aria-label="Room" value={room.id} onChange={(e) => setRoomId(e.target.value)}>{roomOptions(d.rooms)}</select>}>
             <Field label="Prices start from" hint={lowestRate(room.rates) > 1 ? `Fewer than ${lowestRate(room.rates)} guests pay the ${lowestRate(room.rates)}-guest price.` : 'Every guest count has its own price. Raise this to set a minimum number of guests.'}>
               <select aria-label="Fewest guests priced" value={lowestRate(room.rates)} onChange={(e) => setRoom((r) => {
                 const to = +e.target.value, from = lowestRate(r.rates)
@@ -104,7 +112,7 @@ export function PricingAdmin() {
               <Button variant="secondary" onClick={() => setRoom((r) => { r.capacity += 1; r.rates[r.capacity] = (r.rates[r.capacity - 1] ?? 1500) + 300 })}><Plus size={16} /> Add a guest row</Button>
               <Button variant="ghost" disabled={room.capacity <= lowestRate(room.rates)} onClick={() => setRoom((r) => { delete r.rates[r.capacity]; r.capacity -= 1 })}>Remove last row</Button>
             </div>
-            <Field label="Copy these rates to another room"><select defaultValue="" onChange={(e) => { const to = e.target.value; if (!to) return; editDraft((x) => { const t = x.rooms.find((r) => r.id === to)!; t.rates = { ...room.rates }; t.capacity = room.capacity }); toast('Rates copied to the draft'); e.currentTarget.value = '' }}><option value="">Choose a room…</option>{d.rooms.filter((r) => r.id !== room.id).map((r) => <option key={r.id} value={r.id}>{roomName(r.id)}</option>)}</select></Field>
+            <Field label="Copy these rates to another room"><select defaultValue="" onChange={(e) => { const to = e.target.value; if (!to) return; editDraft((x) => { const t = x.rooms.find((r) => r.id === to)!; t.rates = { ...room.rates }; t.capacity = room.capacity }); toast('Rates copied to the draft'); e.currentTarget.value = '' }}><option value="">Choose a room…</option>{roomOptions(d.rooms.filter((r) => r.id !== room.id))}</select></Field>
           </Card>
           <QuotePreview roomId={room.id} draft={d} />
         </div>
@@ -113,12 +121,15 @@ export function PricingAdmin() {
       {tab === 'Extra persons' && (
         <Card title="Extra persons and kids" sub="An extra person is an adult beyond the room capacity. Each one has a fee per night. Kids never count as adults, but a room can only take so many.">
           <div className="grid-table"><div className="gt-head"><span>Room</span><span>Capacity</span><span>Most extra persons</span><span>Fee per person per night</span><span>Most kids</span></div>
-            {d.rooms.map((r) => (
-              <div className="gt-row" key={r.id}><span>{roomName(r.id)}</span><span>{r.capacity}</span>
+            {[...cats, ''].map((c) => ({ c, rs: d.rooms.filter((r) => catOf(r.id) === c) })).filter((g) => g.rs.length).map((g) => <Fragment key={g.c || 'none'}>
+              {cats.length > 0 && <div className="gt-group"><strong>{g.c || 'No category'}</strong><span>{g.rs.length} room{g.rs.length === 1 ? '' : 's'}</span></div>}
+              {g.rs.map((r) => (
+              <div className="gt-row" key={r.id}><span>{meta[r.id]?.label && <span className="room-label">{meta[r.id]!.label}</span>}{st.rooms.find((x) => x.id === r.id)?.name ?? r.id}</span><span>{r.capacity}</span>
                 <input type="number" min={0} max={10} aria-label={`Most extra persons in ${roomName(r.id)}`} value={r.maxExtra} onChange={(e) => editDraft((x) => { x.rooms.find((y) => y.id === r.id)!.maxExtra = Math.max(0, num(e.target.value)) })} />
                 <div className="money"><b>₱</b><input inputMode="numeric" aria-label={`Extra person fee in ${roomName(r.id)}`} value={r.extraFee} onChange={(e) => editDraft((x) => { x.rooms.find((y) => y.id === r.id)!.extraFee = num(e.target.value) })} /></div>
                 <input type="number" min={0} max={10} placeholder="No limit" aria-label={`Most kids in ${roomName(r.id)}`} value={r.maxKids ?? ''} onChange={(e) => editDraft((x) => { const y = x.rooms.find((z) => z.id === r.id)!; if (e.target.value === '') delete y.maxKids; else y.maxKids = Math.max(0, Math.min(10, num(e.target.value))) })} /></div>
             ))}
+            </Fragment>)}
           </div>
         </Card>
       )}
@@ -207,7 +218,7 @@ export function PricingAdmin() {
           <div className="grid-table stay"><div className="gt-head"><span>Applies to</span><span>Check-in from</span><span>Check-in until</span><span>Nights</span><span /></div>
             {d.stayRules.map((r, i) => (
               <div className="gt-row" key={i}>
-                <select aria-label="Applies to" value={r.scope} onChange={(e) => editDraft((x) => { x.stayRules[i].scope = e.target.value })}><option value="all">All rooms</option>{d.rooms.map((x) => <option key={x.id} value={x.id}>{roomName(x.id)}</option>)}</select>
+                <select aria-label="Applies to" value={r.scope} onChange={(e) => editDraft((x) => { x.stayRules[i].scope = e.target.value })}><option value="all">All rooms</option>{roomOptions(d.rooms)}</select>
                 <input type="date" aria-label="From" value={r.from ?? ''} onChange={(e) => editDraft((x) => { x.stayRules[i].from = e.target.value || undefined })} />
                 <input type="date" aria-label="Until" value={r.to ?? ''} onChange={(e) => editDraft((x) => { x.stayRules[i].to = e.target.value || undefined })} />
                 <input type="number" min={1} aria-label="Nights" value={r.nights} onChange={(e) => editDraft((x) => { x.stayRules[i].nights = Math.max(1, num(e.target.value)) })} />
@@ -226,7 +237,7 @@ export function PricingAdmin() {
         </Card>
       )}
 
-      {tab === 'Test a price' && <TestPrice draft={d} published={st.published} roomName={roomName} />}
+      {tab === 'Test a price' && <TestPrice draft={d} published={st.published} roomName={roomName} roomOptions={roomOptions} />}
 
       {(dirty || errors.length > 0) && (
         <div className="save-bar save-bar--fixed" role="region" aria-label="Unpublished price changes">
@@ -277,7 +288,7 @@ function QuotePreview({ roomId, draft }: { roomId: string; draft: Settings }) {
   )
 }
 
-function TestPrice({ draft, published, roomName }: { draft: Settings; published: Settings; roomName: (id: string) => string }) {
+function TestPrice({ draft, published, roomName, roomOptions }: { draft: Settings; published: Settings; roomName: (id: string) => string; roomOptions: (list: Settings['rooms']) => React.ReactNode }) {
   const s = search.get()
   const [checkIn, setIn] = useState(s.checkIn), [checkOut, setOut] = useState(s.checkOut)
   const [rows, setRows] = useState<{ roomId: string; adults: number; extra: number; kids: string }[]>([{ roomId: 'twin', adults: 2, extra: 1, kids: '8' }])
@@ -295,7 +306,7 @@ function TestPrice({ draft, published, roomName }: { draft: Settings; published:
         </div>
         {rows.map((r, i) => (
           <div className="edit-grid test-row" key={i}>
-            <Field label="Room"><select value={r.roomId} onChange={(e) => setRows(rows.map((x, j) => j === i ? { ...x, roomId: e.target.value } : x))}>{draft.rooms.map((x) => <option key={x.id} value={x.id}>{roomName(x.id)}</option>)}</select></Field>
+            <Field label="Room"><select value={r.roomId} onChange={(e) => setRows(rows.map((x, j) => j === i ? { ...x, roomId: e.target.value } : x))}>{roomOptions(draft.rooms)}</select></Field>
             <Field label="Adults"><input type="number" min={1} value={r.adults} onChange={(e) => setRows(rows.map((x, j) => j === i ? { ...x, adults: Number(e.target.value) } : x))} /></Field>
             <Field label="Extra persons"><input type="number" min={0} value={r.extra} onChange={(e) => setRows(rows.map((x, j) => j === i ? { ...x, extra: Number(e.target.value) } : x))} /></Field>
             <Field label="Kid ages" hint="e.g. 4, 8"><input value={r.kids} onChange={(e) => setRows(rows.map((x, j) => j === i ? { ...x, kids: e.target.value } : x))} /></Field>

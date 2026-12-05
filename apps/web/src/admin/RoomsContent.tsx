@@ -70,7 +70,7 @@ const keep = (dataUrl: string) => LIVE ? uploadPicture(dataUrl) : Promise.resolv
 
 /** Pick the rooms that are set up exactly like this one (B1, B2, B3...). Guests then see one room, and a booking goes to whichever is free. */
 function IdenticalRooms({ id }: { id: string }) {
-  const st = app.use()
+  const st = app.use(), meta = roomMeta.use()
   const lead = st.published.rooms.find((r) => r.id === id)
   const mine = lead?.units ?? []
   const claimed = new Set(st.published.rooms.filter((r) => r.id !== id).flatMap((r) => r.units ?? []))
@@ -89,7 +89,7 @@ function IdenticalRooms({ id }: { id: string }) {
         {others.map((r) => (
           <label key={r.id} className={`option ${pick.includes(r.id) ? 'option--on' : ''}`}>
             <input type="checkbox" checked={pick.includes(r.id)} onChange={() => setPick((x) => (x.includes(r.id) ? x.filter((y) => y !== r.id) : [...x, r.id]))} />
-            <span className="option__open"><strong>{r.name}</strong>{sheet[r.id] && <small>Sheet: {sheet[r.id]}</small>}</span>
+            <span className="option__open"><strong>{meta[r.id]?.label && <span className="room-label">{meta[r.id]!.label}</span>}{r.name}</strong>{sheet[r.id] && <small>Sheet: {sheet[r.id]}</small>}</span>
           </label>
         ))}
       </div>
@@ -145,7 +145,7 @@ export function RoomsAdmin() {
               const leadName = st.rooms.find((x) => x.id === lead.id)?.name ?? lead.id
               return (
                 <div className="gt-row" key={r.id}>
-                  <span className="room-cell"><Photo src={r.photos[0]} alt="" /><span><strong>{r.name}</strong><small>{[meta[r.id]?.label, sheet[r.id] && `Sheet: ${sheet[r.id]}`, `Same as ${leadName}`].filter(Boolean).join(' · ')}</small></span></span>
+                  <span className="room-cell"><Photo src={r.photos[0]} alt="" /><span><strong>{meta[r.id]?.label && <span className="room-label">{meta[r.id]!.label}</span>}{r.name}</strong><small>{[sheet[r.id] && `Sheet: ${sheet[r.id]}`, `Same as ${leadName}`].filter(Boolean).join(' · ')}</small></span></span>
                   <span>{lead.capacity}</span><span>Priced as {leadName}</span><span>-</span>
                   <span className="muted-note">Shown as {leadName}</span>
                   <span className="row-actions"><Button variant="secondary" onClick={() => setEditing(lead.id)}>Open {leadName}</Button><Button variant="danger" onClick={() => setDeleting(r.id)}>Delete</Button></span>
@@ -155,7 +155,7 @@ export function RoomsAdmin() {
             const p = st.published.rooms.find((x) => x.id === r.id) ?? { capacity: 0, maxExtra: 0, extraFee: 0 }
             return (
               <div className="gt-row" key={r.id}>
-                <span className="room-cell"><Photo src={r.photos[0]} alt="" /><span><strong>{r.name}</strong><small>{[meta[r.id]?.label, sheet[r.id] && `Sheet: ${sheet[r.id]}`, r.floorNote].filter(Boolean).join(' · ')}</small></span></span>
+                <span className="room-cell"><Photo src={r.photos[0]} alt="" /><span><strong>{meta[r.id]?.label && <span className="room-label">{meta[r.id]!.label}</span>}{r.name}</strong><small>{[sheet[r.id] && `Sheet: ${sheet[r.id]}`, r.floorNote].filter(Boolean).join(' · ')}</small></span></span>
                 <span>{p.capacity}</span><span>{p.maxExtra ? `up to ${p.maxExtra} at ${peso(p.extraFee)}` : 'None'}</span><span>{r.photos.length}</span>
                 <Switch checked={r.visible} label={r.visible ? 'Shown' : 'Hidden'} onChange={(v) => { updateRoom(r.id, { visible: v }, v ? 'Shown to guests' : 'Hidden from guests') }} />
                 <span className="row-actions"><Button variant="secondary" onClick={() => setEditing(r.id)}>Edit</Button><Button variant="ghost" title={`Copy ${r.name}`} onClick={() => setCopying(r.id)}>Copy</Button></span>

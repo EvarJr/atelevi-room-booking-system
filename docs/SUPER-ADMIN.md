@@ -122,3 +122,5 @@ Guests see every room as unavailable on those nights and cannot choose them, and
 ## Labels and categories (staff only)
 
 Open a room and fill in **For staff only**: an **Admin label** (for example "Ground floor, left side") and a **Category** (for example Dorm, Private, Family). Guests never see either. In **Rooms**, rooms are then grouped by category with a count of how many are shown, you can filter by category, and a search box finds a room by name, label, category or spreadsheet name. Identical rooms sit in their own category if you give them one, otherwise in their main room's.
+
+The admin label is also how rooms are named in **Pricing**: the room pickers, the extra persons table and the price test show the label first and the guest name beside it, grouped by category. In the Rooms list the label is the highlighted tag in front of the room's name.

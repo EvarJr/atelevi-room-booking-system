@@ -1064,5 +1064,7 @@ body { font-size: 1rem; }
 /* rooms list: find and group rooms (staff only) */
 .room-filter { display: grid; gap: 10px; padding: 0 0 14px; }
 .room-filter input[type=search] { width: 100%; max-width: 420px; }
-.rooms-table .gt-group { display: flex; justify-content: space-between; align-items: baseline; gap: 12px; grid-column: 1 / -1; padding: 10px 14px; background: var(--sand-50, #f6f3ec); border-top: 1px solid var(--line); border-bottom: 1px solid var(--line); font-size: .8rem; }
-.rooms-table .gt-group span { color: var(--ink-500, #6b7280); font-size: .74rem; }
+.grid-table .gt-group { display: flex; justify-content: space-between; align-items: baseline; gap: 12px; grid-column: 1 / -1; padding: 10px 14px; background: var(--sand-50, #f6f3ec); border-top: 1px solid var(--line); border-bottom: 1px solid var(--line); font-size: .8rem; }
+.grid-table .gt-group span { color: var(--ink-500, #6b7280); font-size: .74rem; }
+
+.room-label { display: inline-block; margin-right: 8px; padding: 1px 9px; border-radius: var(--pill); background: var(--ocean-600); color: var(--white); font-size: .72rem; font-weight: 800; letter-spacing: .01em; vertical-align: 1px; }

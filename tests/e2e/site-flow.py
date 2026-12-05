@@ -249,6 +249,10 @@ with sync_playwright() as p:
     nav('Rooms'); pg.wait_for_selector('.gt-group')
     check('rooms are grouped by category with the admin label shown', pg.locator('.gt-group:has-text("Family")').count() == 1 and pg.locator('.gt-row:has-text("Top floor, left")').count() >= 1)
     check('guests never receive the admin label', 'Top floor, left' not in json.dumps(get('/api/site')) + json.dumps(get('/api/rooms')))
+    check('the label is highlighted in the room list', pg.locator('.gt-row .room-label:has-text("Top floor, left")').count() >= 1)
+    nav('Pricing'); pg.wait_for_selector('select[aria-label="Room"]')
+    opts = pg.locator('select[aria-label="Room"] option').all_inner_texts()
+    check('pricing names rooms by their admin label and groups them by category', any(o.startswith('Top floor, left') for o in opts) and pg.locator('select[aria-label="Room"] optgroup[label="Family"]').count() == 1, str(opts))
     # closed dates: close February to March 2027 for guests with a switch
     nav('Rooms'); pg.wait_for_selector('text=Closed dates'); pg.get_by_role('button', name='Close dates').click(); pg.wait_for_timeout(300)
     row = pg.locator('.closed-row').last
