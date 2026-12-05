@@ -140,3 +140,6 @@ Guests see one card for a room and its identical rooms. When more than one of th
 In **Rooms**, drag the handle at the left of a room (or focus it and press the up and down arrow keys) to change the order. Guests see the rooms in that order on the Rooms page, in search results and on the home page, and the first 3 shown rooms are the **favourites on the home page** (marked "On home page"). Dragging works inside a category when rooms are grouped.
 
 To tag a room, open **Edit** and fill **Badge** (for example Popular choice, Best value, Family favourite, or your own words up to 24 characters). Guests see it on the room photo and in the room pop-up. Leave it empty for no badge. The home page no longer adds "Popular choice" by itself.
+
+### Changing a guest's room (staff)
+In an inquiry, **Edit selection** now has a room list on each room. It shows only the real rooms that are free for the dates in the editor (names only, with how many they sleep), including the identical rooms by their own name. Picking one swaps the room and keeps the guests, trimmed to what the new room takes. **Add a room** lists the same free rooms. If a room is taken on the new dates, it is flagged so it can be changed before saving.

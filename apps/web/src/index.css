@@ -1299,3 +1299,8 @@ body:has(.gt-row--drag) { cursor: grabbing; user-select: none; }
 .popular-card { position: relative; }
 .room-badge { font-style: normal; }
 .detail-tag .badge-chip { margin: 0 8px 0 0; }
+
+/* staff: change a guest's room to one that is free for the dates */
+.sel-pick { max-width: 100%; min-width: 0; flex: 1; padding: 8px 10px; border: 1px solid var(--line, #d8e0e3); border-radius: var(--radius-sm); background: #fff; font-weight: 700; }
+.sel-room-top { display: flex; gap: 10px; align-items: center; justify-content: space-between; }
+.sel-taken { margin: 4px 0 0; color: #a02828; font-size: .8rem; font-weight: 700; }
