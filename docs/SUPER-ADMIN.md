@@ -128,3 +128,7 @@ The admin label is also how rooms are named in **Pricing**: the room pickers, th
 ## Photo placement
 
 In a room's **Photos**, press the crop button on a photo to choose which part stays in view in the room cards. Click or drag on the picture to set the point, optionally zoom in, and check the card and thumbnail previews. **Save placement**, then **Save changes** on the room. The first photo (the cover) is the one the cards use. The full photo is always shown whole when a guest opens the room.
+
+## What guests see when they book
+
+After **Search rooms** a short loading screen with three dots in the logo colours shows while the rooms are checked. On the results page a picked room is highlighted with a **Selected** badge, its own guest numbers (adults and extra persons) and an **Add another room** button. In **Book room**, guests can add more rooms, set how many adults and extra persons sleep in each, and **Continue** goes straight to Review and send.

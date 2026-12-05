@@ -45,7 +45,7 @@ with sync_playwright() as p:
     pg.locator('.search-panel__heading h2').click(); pg.wait_for_timeout(300)   # click away from the guests box
     check('guests box closes on click-away and keeps the change', pg.locator('.guest-popover').count() == 0 and '3 adults' in pg.inner_text('.search-grid'))
     check('tip moves to step 3', 'Step 3 of 3' in pg.inner_text('.search-panel') and pg.locator('.button--guide').count() == 1)
-    pg.get_by_role('button', name='Search rooms').click(); pg.wait_for_timeout(500)
+    pg.get_by_role('button', name='Search rooms').click(); pg.wait_for_selector('.room-list article', timeout=6000); pg.wait_for_timeout(300)
     check('results page', pg.url.endswith('#/results'))
     cards = pg.locator('.room-list .room-card, .room-list article')
     check('rooms listed', cards.count() > 0, str(cards.count()))

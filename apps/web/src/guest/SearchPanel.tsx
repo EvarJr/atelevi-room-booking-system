@@ -2,7 +2,7 @@ import { useEffect, useRef, useState } from 'react'
 import { CalendarDays, ChevronDown, CircleHelp, Search, ShieldCheck, Sparkles, Users, X } from 'lucide-react'
 import { patchSearch, search } from '../state'
 import { fmtRange, nightsBetween } from '@atelevi/domain/dates'
-import { Button, Counter, go } from '../ui'
+import { Button, Counter, go, withLoading } from '../ui'
 import { DatePicker } from './DatePicker'
 
 export const guestsText = (adults: number, kids: number[]) => `${adults} adult${adults > 1 ? 's' : ''}${kids.length ? `, ${kids.length} kid${kids.length > 1 ? 's' : ''}` : ''}`
@@ -95,8 +95,11 @@ export function SearchPanel({ compact = false, onDone, hideSubmit = false, roomI
   const setKids = (n: number) => patchSearch({ kids: n > s.kids.length ? [...s.kids, ...Array(n - s.kids.length).fill(8)] : s.kids.slice(0, n), ...reset })
   const submit = () => {
     if (!s.checkIn || !s.checkOut) { setError('Choose your check-in and check-out dates first.'); setDateOpen(true); return }
-    setError(''); onDone?.(); go('/results')
-    if (location.hash.replace(/^#/, '').split('?')[0] === '/results') window.setTimeout(scrollToResults, 40) // already on the results: no page change happens, so move there ourselves
+    setError(''); onDone?.()
+    withLoading('Checking rooms for your dates', () => {
+      go('/results')
+      if (location.hash.replace(/^#/, '').split('?')[0] === '/results') window.setTimeout(scrollToResults, 40) // already on the results: no page change happens, so move there ourselves
+    })
   }
   return (
     <div ref={panel} id={compact ? undefined : 'find-your-room'} className={`search-panel ${compact ? 'search-panel--compact' : ''}`}>

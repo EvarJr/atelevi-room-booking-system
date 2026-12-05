@@ -4,7 +4,7 @@ import { liveStatus, loadLive } from './live'
 import { messengerLink } from './guest/message'
 import { Button } from './ui'
 import { centerInView, scrollToResults } from './guest/SearchPanel'
-import { Toaster, go, usePath } from './ui'
+import { LoadingOverlay, Toaster, go, usePath } from './ui'
 import { GuestShell } from './guest/Shell'
 import { HomePage } from './guest/Home'
 import { ResultsPage } from './guest/Results'
@@ -95,6 +95,7 @@ export default function App() {
         </div>
       )}
       <Toaster />
+      <LoadingOverlay />
     </div>
   )
 }

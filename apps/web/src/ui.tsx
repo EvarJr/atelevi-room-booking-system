@@ -19,6 +19,27 @@ export const go = (path: string) => {
 // ---------- toast ----------
 const toastStore = createStore<{ msg: string; id: number } | null>(null)
 export const toast = (msg: string) => { const id = Date.now(); toastStore.set({ msg, id }); setTimeout(() => { if (toastStore.get()?.id === id) toastStore.set(null) }, 2200) }
+// ---------- loading moment between a search and its results ----------
+const loadingStore = createStore<string | null>(null)
+/** Shows the three-dot loader for a moment, then runs the step. Used after a search so the change of page never feels abrupt. */
+export function withLoading(message: string, then: () => void, ms = 850) {
+  loadingStore.set(message)
+  window.setTimeout(() => { then(); window.setTimeout(() => loadingStore.set(null), 160) }, ms)
+}
+export function LoadingOverlay() {
+  const m = loadingStore.use()
+  if (!m) return null
+  return (
+    <div className="loading-overlay" role="status" aria-live="polite">
+      <div className="loading-overlay__box">
+        <img src="/assets/atelevi-logo.png" alt="" width="64" height="64" />
+        <div className="dots" aria-hidden="true"><i /><i /><i /></div>
+        <p>{m}</p>
+      </div>
+    </div>
+  )
+}
+
 export function Toaster() {
   const t = toastStore.use()
   return t ? <div className="toast" role="status"><Check size={16} /> {t.msg}</div> : null

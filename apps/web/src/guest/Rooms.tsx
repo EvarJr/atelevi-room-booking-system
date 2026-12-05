@@ -1,6 +1,6 @@
 import { useMemo, useState } from 'react'
-import { BedDouble, Check, Users } from 'lucide-react'
-import { app, availability, chooseRooms, patchSearch, planRoom, search, visibleRooms } from '../state'
+import { BedDouble, Check, Minus, Plus, Users } from 'lucide-react'
+import { app, availability, checkSelection, patchSearch, planRoom, search, suggestSplit, visibleRooms, type Search } from '../state'
 import { fmtRange, fromDay, toDay } from '@atelevi/domain/dates'
 import { Button, Modal, Notice, Photo, go, peso } from '../ui'
 import { SearchPanel, guestsText } from './SearchPanel'
@@ -51,13 +51,26 @@ function BookRoom({ roomId, onClose }: { roomId: string; onClose: () => void }) 
   const info = st.rooms.find((r) => r.id === roomId)!
   const plan = useMemo(() => planRoom(st, s, roomId), [st, s, roomId])
   const [extra, setExtra] = useState<string[]>([])
+  const [adding, setAdding] = useState(false)
+  const [manual, setManual] = useState<Search['split'] | null>(null)
   const [peek, setPeek] = useState<string | null>(null)
+  const all = [roomId, ...extra]
+  // who sleeps where: our suggestion until the guest changes a number
+  const split = useMemo(() => manual ?? suggestSplit(st, s.adults, all), [manual, st, s.adults, all.join()])
+  const check = checkSelection(st, { ...s, selected: all, split })
+  const placed = all.reduce((n, id) => n + (split[id]?.adults ?? 0) + (split[id]?.extra ?? 0), 0)
+  const others = useMemo(() => {
+    const av = availability(st)
+    return visibleRooms(st).filter((r) => r.id !== roomId && av.roomStatus(r.id, toDay(s.checkIn), toDay(s.checkOut)).status === 'available')
+      .map((r) => { const x = st.published.rooms.find((p) => p.id === r.id)!; return { id: r.id, name: r.name, sleeps: x.capacity + x.maxExtra } })
+  }, [st, s.checkIn, s.checkOut, roomId])
+  const setPer = (id: string, patch: Partial<{ adults: number; extra: number }>) => setManual({ ...split, [id]: { ...split[id], ...patch } })
   const nights = s.checkIn && s.checkOut ? (toDay(s.checkOut) - toDay(s.checkIn)) : 0
   const useDates = (a: number, b: number) => patchSearch({ checkIn: fromDay(a), checkOut: fromDay(b), selected: [], split: {} })
-  const placement = plan.kind === 'needs-more' ? availability(st).suggestPlacement(s.adults, [roomId, ...extra]) : null
-  const proceed = (ids: string[]) => { chooseRooms(ids); onClose(); go('/results') }
+  // Continue goes straight to Review and send with these rooms and this split of guests
+  const proceed = () => { patchSearch({ selected: all, split }); onClose(); go('/review') }
 
-  const toggleExtra = (id: string) => setExtra((x) => (x.includes(id) ? x.filter((y) => y !== id) : [...x, id]))
+  const toggleExtra = (id: string) => { setExtra((x) => (x.includes(id) ? x.filter((y) => y !== id) : [...x, id])); setManual(null) }
   // looking at a room's details replaces the sheet for a moment; closing the details brings the sheet back as it was
   if (peek) return <RoomDetail roomId={peek} selected={extra.includes(peek)} onSelect={peek !== roomId ? () => toggleExtra(peek) : undefined} onClose={() => setPeek(null)} />
   return (
@@ -78,30 +91,47 @@ function BookRoom({ roomId, onClose }: { roomId: string; onClose: () => void }) 
           </Notice>
         )}
         {plan.kind === 'min-stay' && <Notice tone="warning" title={`This room needs at least ${plan.nights} nights on these dates`}>Make your stay longer using the dates box above.</Notice>}
-        {plan.kind === 'fits' && (
+        {(plan.kind === 'fits' || plan.kind === 'needs-more') && (
           <>
-            <Notice tone="success" title={`${info.name} is free for ${fmtRange(s.checkIn, s.checkOut)}`}>
-              {plan.here > st.published.rooms.find((r) => r.id === roomId)!.capacity ? 'Extra persons are already in the price.' : 'It fits your group.'}
-            </Notice>
-            <div className="book-total"><span>Total · {nights} night{nights > 1 ? 's' : ''}</span><strong>{peso(plan.quote.total)}</strong></div>
-            <div className="modal__foot"><Button variant="ghost" onClick={onClose}>Close</Button><Button onClick={() => proceed([roomId])}><Check size={18} /> Continue with this room</Button></div>
-          </>
-        )}
-        {plan.kind === 'needs-more' && (
-          <>
-            <Notice tone="warning" title={`${info.name} holds up to ${plan.here} of your ${s.adults} adults`}>Add another free room for the rest. Pick one or more below.</Notice>
-            {plan.options.length === 0 ? <p className="empty-row">No other rooms are free on these dates. Try other dates.</p> : (
-              <div className="option-list">
-                {plan.options.map((o) => (
-                  <div key={o.id} className={`option ${extra.includes(o.id) ? 'option--on' : ''}`}>
-                    <input type="checkbox" aria-label={`Add ${o.name}`} checked={extra.includes(o.id)} onChange={() => toggleExtra(o.id)} />
-                    <button type="button" className="option__open" onClick={() => setPeek(o.id)} aria-label={`See details of ${o.name}`}><strong>{o.name}</strong><small>Up to {o.sleeps} adults · tap to see photos and details</small></button>
+            {plan.kind === 'fits'
+              ? <Notice tone="success" title={`${info.name} is free for ${fmtRange(s.checkIn, s.checkOut)}`}>{plan.here > st.published.rooms.find((r) => r.id === roomId)!.capacity ? 'Extra persons are already in the price.' : 'It fits your group.'}</Notice>
+              : <Notice tone="warning" title={`${info.name} holds up to ${plan.here} of your ${s.adults} adults`}>Add another free room for the rest. Pick one or more below.</Notice>}
+
+            <div className="book-rooms" aria-label="Rooms in this booking">
+              {all.map((id) => {
+                const room = st.published.rooms.find((r) => r.id === id)!, sp = split[id] ?? { adults: 1, extra: 0 }, name = st.rooms.find((r) => r.id === id)?.name ?? id
+                return (
+                  <div className="book-room-row" key={id}>
+                    <span className="book-room-row__name"><Check size={16} /> <strong>{name}</strong>{id !== roomId && <button type="button" className="link-small" onClick={() => toggleExtra(id)}>Remove</button>}</span>
+                    {all.length > 1 && (
+                      <span className="book-room-row__guests">
+                        <span className="mini-stepper"><span>Adults</span><button type="button" aria-label={`Fewer adults in ${name}`} disabled={sp.adults <= 1} onClick={() => setPer(id, { adults: sp.adults - 1 })}><Minus size={14} /></button><b>{sp.adults}</b><button type="button" aria-label={`More adults in ${name}`} disabled={sp.adults >= room.capacity} onClick={() => setPer(id, { adults: sp.adults + 1 })}><Plus size={14} /></button></span>
+                        {room.maxExtra > 0 && <span className="mini-stepper"><span>Extra</span><button type="button" aria-label={`Fewer extra persons in ${name}`} disabled={sp.extra <= 0} onClick={() => setPer(id, { extra: sp.extra - 1 })}><Minus size={14} /></button><b>{sp.extra}</b><button type="button" aria-label={`More extra persons in ${name}`} disabled={sp.extra >= room.maxExtra} onClick={() => setPer(id, { extra: sp.extra + 1 })}><Plus size={14} /></button></span>}
+                      </span>
+                    )}
                   </div>
-                ))}
-              </div>
-            )}
-            {placement && !placement.ok && extra.length > 0 && <p className="field-error">{placement.reason === 'short' ? `${placement.short} adult${(placement.short ?? 0) > 1 ? 's' : ''} still without a room. Add another room.` : 'Too many rooms for this many adults.'}</p>}
-            <div className="modal__foot"><Button variant="ghost" onClick={onClose}>Close</Button><Button disabled={!placement?.ok} onClick={() => proceed([roomId, ...extra])}>Continue with {1 + extra.length} room{extra.length ? 's' : ''}</Button></div>
+                )
+              })}
+              {s.kids.length > 0 && all.length > 1 && <p className="muted-note">{s.kids.length} kid{s.kids.length > 1 ? 's' : ''} stay{s.kids.length > 1 ? '' : 's'} with the room that has the most adults.</p>}
+            </div>
+
+            {(adding || plan.kind === 'needs-more') ? (
+              others.length === 0 ? <p className="empty-row">No other rooms are free on these dates. Try other dates.</p> : (
+                <div className="option-list">
+                  {others.map((o) => (
+                    <div key={o.id} className={`option ${extra.includes(o.id) ? 'option--on' : ''}`}>
+                      <input type="checkbox" aria-label={`Add ${o.name}`} checked={extra.includes(o.id)} onChange={() => toggleExtra(o.id)} />
+                      <button type="button" className="option__open" onClick={() => setPeek(o.id)} aria-label={`See details of ${o.name}`}><strong>{o.name}</strong><small>Up to {o.sleeps} adults · tap to see photos and details</small></button>
+                    </div>
+                  ))}
+                </div>
+              )
+            ) : others.length > 0 && <Button variant="secondary" onClick={() => setAdding(true)}><Plus size={17} /> Add another room</Button>}
+
+            {check.ok
+              ? <div className="book-total"><span>Total · {nights} night{nights > 1 ? 's' : ''}{all.length > 1 ? ` · ${all.length} rooms` : ''}</span><strong>{peso(check.quote.total)}</strong></div>
+              : <p className="field-error">{check.reason === 'guest-mismatch' ? (placed < s.adults ? `${s.adults - placed} adult${s.adults - placed > 1 ? 's' : ''} still without a room. Add another room or extra persons.` : `${placed - s.adults} too many adults placed. Remove some from a room.`) : check.reason === 'kids-limit' ? 'One of these rooms takes fewer kids than you added. Add another room.' : check.reason === 'min-stay' ? 'These dates are shorter than the minimum stay.' : 'These rooms cannot be booked together for these dates.'}</p>}
+            <div className="modal__foot"><Button variant="ghost" onClick={onClose}>Close</Button><Button disabled={!check.ok} onClick={proceed}><Check size={18} /> Continue with {all.length === 1 ? 'this room' : `${all.length} rooms`}</Button></div>
           </>
         )}
       </div>
