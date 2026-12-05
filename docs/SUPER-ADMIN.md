@@ -109,3 +109,12 @@ You do not need a separate listing for each identical room. Create each real roo
 - A booking goes to the first one that is free for the whole stay. Staff see which one (for example B3) in the inquiry.
 - The identical rooms have no price of their own and stay hidden. Their sheet dates still close each one separately.
 - To split them again, untick them. They become normal rooms with the same prices, still hidden until you show them.
+
+## Closing dates (for example February to March)
+
+In **Rooms**, under the spreadsheet card, the **Closed dates** card closes stretches of the calendar to new bookings, for all rooms.
+
+1. Press **Close dates**, then set the **first night** and the **last night** (for February to March: 1 February to 31 March) and press **Save changes**.
+2. Switch it to **Closed to guests**. Switch it off to open the dates again; it stays in the list for next time.
+
+Guests see every room as unavailable on those nights and cannot choose them, and they can still check out the morning after the last night. Bookings that are already confirmed stay as they are, and staff can still add a stay by hand. Guests may see a change within a minute. Only super admins can change closed dates.

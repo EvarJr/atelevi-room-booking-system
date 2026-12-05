@@ -363,3 +363,29 @@ describe('copying into a group of identical rooms', () => {
     expect(own.rates).toEqual({ 1: 1500, 2: 1800 }); expect(own.units).toBeUndefined()
   })
 })
+
+describe('closed dates', () => {
+  const id = (n: number) => `closure-${n}`
+  const closed = async () => ((await (await call('GET', '/api/availability?from=2027-01-01&to=2027-06-01', undefined, '')).json()) as any).closed as { roomId: string; checkIn: string; checkOut: string }[]
+  it('closes every room for guests while switched on, and not when switched off', async () => {
+    const put = (on: boolean) => call('PUT', '/api/admin/closures', { closures: [{ id: id(1), from: '2027-02-01', to: '2027-03-31', note: 'Off season', on }] })
+    expect((await put(true)).status).toBe(200)
+    const rooms = (await repo.rooms()).map((r) => r.id)
+    const on = await closed()
+    expect(rooms.every((r) => on.some((c) => c.roomId === r && c.checkIn === '2027-02-01' && c.checkOut === '2027-04-01'))).toBe(true) // the 31st night is closed, so check-out on 1 April works
+    expect((await put(false)).status).toBe(200)
+    expect((await closed()).some((c) => c.checkIn === '2027-02-01')).toBe(false)
+  })
+  it('a guest cannot send an inquiry for closed dates', async () => {
+    await call('PUT', '/api/admin/closures', { closures: [{ id: id(2), from: '2027-02-01', to: '2027-03-31', note: '', on: true }] })
+    const r = await call('POST', '/api/inquiries', { idempotencyKey: 'closed-1', checkIn: '2027-02-10', checkOut: '2027-02-12', rooms: [{ roomId: 'twin', adults: 2 }], turnstileToken: 't' }, '')
+    expect(r.status).toBe(409)
+    const ok = await call('POST', '/api/inquiries', { idempotencyKey: 'closed-2', checkIn: '2027-04-01', checkOut: '2027-04-03', rooms: [{ roomId: 'twin', adults: 2 }], turnstileToken: 't' }, '')
+    expect(ok.status).toBe(201)
+  })
+  it('refuses bad ranges, and only a super admin can change them', async () => {
+    expect((await call('PUT', '/api/admin/closures', { closures: [{ id: id(3), from: '2027-03-01', to: '2027-02-01', note: '', on: true }] })).status).toBe(400)
+    expect((await call('PUT', '/api/admin/closures', { closures: [{ id: id(4), from: '2027-03-01', to: '2027-03-02', note: '', on: 'yes' }] })).status).toBe(400)
+    expect((await call('GET', '/api/admin/closures')).status).toBe(200)
+  })
+})

@@ -1053,3 +1053,10 @@ body { font-size: 1rem; }
 
 .option--choice { display: grid; gap: 4px; text-align: left; width: 100%; cursor: pointer; font: inherit; }
 .option--choice small { color: var(--ink-600); }
+
+.closed-list { display: grid; gap: 10px; margin: 10px 0 14px; }
+.closed-row { display: grid; grid-template-columns: auto auto auto 1fr auto; gap: 12px; align-items: end; padding: 12px 14px; border: 1px solid var(--line, #e2e6ea); border-radius: 12px; }
+.closed-row--on { background: rgba(190, 70, 60, .06); border-color: rgba(190, 70, 60, .35); }
+.closed-row label { display: grid; gap: 4px; font-size: .78rem; color: var(--ink-600); }
+.closed-row input[type=date], .closed-row input:not([type]) { font: inherit; padding: 8px 10px; border: 1px solid var(--line, #d5dae0); border-radius: 8px; }
+@media (max-width: 760px) { .closed-row { grid-template-columns: 1fr 1fr; } .closed-note { grid-column: 1 / -1; } }

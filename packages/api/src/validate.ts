@@ -261,3 +261,18 @@ export function settingsBody(b: unknown, roomIds: string[]): { settings: Setting
   })
   return { settings: { version: 0, rooms, seasons, kidRules, stayRules, promos, ...(charges ? { charges } : {}) } as unknown as Settings, note: text(o.note, 'note', 200, true) ?? '' }
 }
+
+export function closuresBody(b: unknown) {
+  const o = obj(b, 'body'); only(o, ['closures'])
+  const list = arr(o.closures, 'closures', 60).map((x, i) => {
+    const c = obj(x, `closures[${i}]`); only(c, ['id', 'from', 'to', 'note', 'on'])
+    const id = text(c.id, 'id', 40)!; if (!/^[a-z0-9-]{4,40}$/.test(id)) throw new BadRequest(`closures[${i}].id`, 'invalid')
+    const from = date(c.from, `closures[${i}].from`), to = date(c.to, `closures[${i}].to`)
+    if (to < from) throw new BadRequest(`closures[${i}].to`, 'the last night cannot be before the first')
+    if ((Date.parse(to) - Date.parse(from)) / 86_400_000 > 800) throw new BadRequest(`closures[${i}].to`, 'too long')
+    if (typeof c.on !== 'boolean') throw new BadRequest(`closures[${i}].on`, 'expected true or false')
+    return { id, from, to, note: text(c.note, `closures[${i}].note`, 80, true) ?? '', on: c.on }
+  })
+  if (new Set(list.map((c) => c.id)).size !== list.length) throw new BadRequest('closures', 'a closed period is listed twice')
+  return list
+}

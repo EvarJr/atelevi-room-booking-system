@@ -1,6 +1,7 @@
 // Everything staff do: sign in, change their own details, look at inquiries, and (super admins) manage people.
+import type { Closure } from './closures'
 import { ProfileTaken, type Profile } from './repository'
-import { BadRequest, googleBody, imageBody, inquiryListQuery, loginBody, maintenanceBody, meBody, passwordBody, personCreateBody, newRoomBody, unitsBody, roomContentBody, selectionBody, settingsBody, sheetBody, siteBody, personPatchBody, resendBody, verifyBody } from './validate'
+import { BadRequest, googleBody, imageBody, inquiryListQuery, loginBody, maintenanceBody, meBody, passwordBody, personCreateBody, newRoomBody, closuresBody, unitsBody, roomContentBody, selectionBody, settingsBody, sheetBody, siteBody, personPatchBody, resendBody, verifyBody } from './validate'
 import { clearCookie, CODE_MINUTES, CODE_TRIES, codeHash, LOCK_MINUTES, LOCK_TRIES, maskEmail, newCode, passwordProblem, randomToken, safeEqual, sessionCookie, SESSION_HOURS, sha256 } from './staff'
 import { AvailabilityService } from '@atelevi/domain/availability'
 import { PricingService } from '@atelevi/domain/pricing'
@@ -396,6 +397,15 @@ export function staffRoutes(deps: Deps, now: () => number) {
         await repo.putSetting('room_content', (await repo.setting<Record<string, unknown>[]>('room_content', [])).filter((c) => c.id !== id), self.id)
         await repo.deleteRoom(id)
         await repo.audit(self.id, 'rooms.delete', room.name, { id })
+        return json({ ok: true })
+      }
+
+      // ---------- closed dates: switch a stretch of the calendar off for guests ----------
+      if (path === '/api/admin/closures' && req.method === 'GET') return json({ closures: await repo.setting<Closure[]>('closures', []) })
+      if (path === '/api/admin/closures' && req.method === 'PUT') {
+        const list = closuresBody(await body(req))
+        await repo.putSetting('closures', list, self.id)
+        await repo.audit(self.id, 'closures.edit', 'Closed dates', { on: list.filter((c) => c.on).map((c) => `${c.from}..${c.to}`) })
         return json({ ok: true })
       }
 

@@ -242,6 +242,24 @@ with sync_playwright() as p:
     fam = [r for r in get('/api/prices')['settings']['rooms'] if r['id'] == 'family'][0]
     check('the copy joined the group instead of becoming a new original', len(fam.get('units', [])) == 2, str(fam.get('units')))
     check('only one Family Room listing is still priced', sum(1 for r in get('/api/prices')['settings']['rooms'] if r['id'].startswith('family')) == 1)
+    # closed dates: close February to March 2027 for guests with a switch
+    nav('Rooms'); pg.wait_for_selector('text=Closed dates'); pg.get_by_role('button', name='Close dates').click(); pg.wait_for_timeout(300)
+    row = pg.locator('.closed-row').last
+    row.locator('input[type=date]').nth(0).fill('2027-02-01'); row.locator('input[type=date]').nth(1).fill('2027-03-31'); row.locator('input:not([type])').fill('Off season')
+    pg.get_by_role('button', name='Save changes').click(); pg.wait_for_timeout(800)
+    row.locator('.switch').click(); pg.wait_for_timeout(1000)
+    cl = get('/api/availability?from=2027-02-01&to=2027-04-30')['closed']
+    check('every room is closed Feb 1 to Mar 31 for guests', len({c['roomId'] for c in cl if c['checkIn'] == '2027-02-01' and c['checkOut'] == '2027-04-01'}) >= 4, str(cl)[:300])
+    g.route('**/api/availability*', lambda r: r.continue_(headers={**r.request.headers, 'cache-control': 'no-cache'}))  # the public answer is cached for a minute
+    g.goto(B + '/'); g.wait_for_selector('text=Search rooms'); g.get_by_role('button', name='Check-in to check-out').click(); g.wait_for_selector('.calendar-popover'); g.wait_for_timeout(500)
+    for _ in range(40):
+        if g.locator('.dp-title:has-text("February 2027")').count(): break
+        g.get_by_role('button', name='Next month').click(); g.wait_for_timeout(80)
+    check('guests cannot pick a closed day', g.locator('.calendar-grid button[aria-label^="2027-02-10"]').first.is_disabled() and g.locator('.calendar-grid button[aria-label^="2027-02-28"]').first.is_disabled())
+    g.keyboard.press('Escape')
+    check('the closed dates are summarised for staff', 'Closed to new bookings' in pg.inner_text('.dash-content'))
+    row.locator('.switch').click(); pg.wait_for_timeout(1000)
+    check('switching it off opens the dates again', not any(c['checkIn'] == '2027-02-01' for c in get('/api/availability?from=2027-02-01&to=2027-04-30')['closed']))
     check('no page errors', not errs, str(errs))
     br.close()
 

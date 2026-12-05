@@ -3,6 +3,7 @@ import { ArrowLeft, ArrowRight, Eye, ImagePlus, Star, Trash2, X } from 'lucide-r
 import { app, LIVE, setHotel, updateRoom } from '../state'
 import { addRoom, deleteRoom, duplicateRoom, setUnits, uploadPicture } from '../lib/siteSync'
 import { ApiError } from '../lib/staffApi'
+import { ClosedDatesCard } from './ClosedDates'
 import { loadSheetNames, sheetNames, withSheet } from '../lib/sheetNames'
 import { dropDraft, hasDraft, readDraft, useDraft, writeDraft } from '../lib/drafts'
 import { RoomSheetLink, SheetAlert, SheetCard } from './SheetCard'
@@ -137,6 +138,7 @@ export function RoomsAdmin() {
         </div>
       </Card>
       {LIVE && <SheetCard />}
+      {LIVE && <ClosedDatesCard />}
       {copying && <CopyChoice id={copying} onClose={() => setCopying(null)} onDone={(nid) => { setCopying(null); if (nid) setEditing(nid) }} />}
       {adding && <AddRoom onClose={() => setAdding(false)} onAdded={(id) => { setAdding(false); setEditing(id) }} />}
       {editing && st.rooms.some((r) => r.id === editing) && st.published.rooms.some((r) => r.id === editing) && <RoomEditor key={editing} id={editing} onClose={() => setEditing(null)} onCopied={setEditing} />}

@@ -62,6 +62,8 @@ export const staffApi = {
   setUnits: (id: string, units: string[]) => call<{ ok: true }>('PUT', `/api/admin/rooms/${id}/units`, { units }),
   duplicateRoom: (id: string, asUnit = false) => call<{ id: string; room: import('@atelevi/domain/types').RoomInfo }>('POST', `/api/admin/rooms/${id}/duplicate`, asUnit ? { asUnit: true } : undefined),
   deleteRoom: (id: string) => call<{ ok: true }>('DELETE', `/api/admin/rooms/${id}`),
+  closures: () => call<{ closures: Closure[] }>('GET', '/api/admin/closures'),
+  saveClosures: (closures: Closure[]) => call<{ ok: true }>('PUT', '/api/admin/closures', { closures }),
   sheet: () => call<{ config: SheetConfig; status: SheetStatus | null }>('GET', '/api/admin/sheet'),
   saveSheet: (c: SheetConfig) => call<{ ok: true }>('PUT', '/api/admin/sheet', c),
   syncSheet: () => call<{ status: SheetStatus | null }>('POST', '/api/admin/sheet/sync', {}),
@@ -75,3 +77,6 @@ export const staffApi = {
   log: () => call<{ log: LogRow[] }>('GET', '/api/admin/log'),
   editPerson: (id: string, patch: { displayName?: string; username?: string; email?: string; active?: boolean; newPassword?: string }) => call<{ person: Person }>('PATCH', `/api/admin/people/${id}`, patch),
 }
+
+/** A stretch of nights the guest house is not taking bookings for. from and to are the first and last night that is closed. */
+export interface Closure { id: string; from: string; to: string; note: string; on: boolean }

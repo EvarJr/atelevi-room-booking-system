@@ -4,7 +4,8 @@ import { AvailabilityService } from '@atelevi/domain/availability'
 import { addDays, toDay, todayIso } from '@atelevi/domain/dates'
 import { PricingService } from '@atelevi/domain/pricing'
 import type { BookedMap } from '@atelevi/domain/types'
-import { RefCodeTaken, RoomAlreadyBooked, type Repository } from './repository'
+import { RefCodeTaken, RoomAlreadyBooked, type ClosedNight, type Repository } from './repository'
+import { closureNights, type Closure } from './closures'
 import { BadRequest, dateParam, inquiryBody, quoteBody, statusBody } from './validate'
 import type { Identity } from './identity'
 import type { Mailer } from './mailer'
@@ -35,9 +36,17 @@ export function createHandler(deps: Deps) {
   const { repo } = deps
   const staffHandler = staffRoutes(deps, now)
 
+  /** What guests see as closed: bookings, the staff spreadsheet, and any closed dates the super admin has switched on. */
+  async function guestClosedNights(from: string, to: string): Promise<ClosedNight[]> {
+    const nights = await repo.closedNights(from, to)
+    const closures = await repo.setting<Closure[]>('closures', [])
+    if (!closures.some((c) => c.on)) return nights
+    return [...nights, ...closureNights(closures, (await repo.rooms()).map((r) => r.id), from, to)]
+  }
+
   async function bookedMap(from: string, to: string): Promise<BookedMap> {
     const map: BookedMap = {}
-    for (const b of await repo.closedNights(from, to)) (map[b.roomId] ??= []).push([toDay(b.checkIn), toDay(b.checkOut)])
+    for (const b of await guestClosedNights(from, to)) (map[b.roomId] ??= []).push([toDay(b.checkIn), toDay(b.checkOut)])
     return map
   }
 
@@ -124,7 +133,7 @@ export function createHandler(deps: Deps) {
         const from = dateParam(url.searchParams.get('from'), 'from'), to = dateParam(url.searchParams.get('to'), 'to')
         if (to <= from || toDay(to) - toDay(from) > 400) throw new BadRequest('to', 'range must be between 1 and 400 days')
         // only room and dates: never who booked, never the inquiry
-        const closed = (await repo.closedNights(from, to)).map((b) => ({ roomId: b.roomId, checkIn: b.checkIn, checkOut: b.checkOut }))
+        const closed = (await guestClosedNights(from, to)).map((b) => ({ roomId: b.roomId, checkIn: b.checkIn, checkOut: b.checkOut }))
         return json({ closed }, 200, 'public, max-age=60')
       }
 
