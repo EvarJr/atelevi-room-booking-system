@@ -1204,3 +1204,26 @@ body { font-size: 1rem; }
 .faq details[open] { background: #fff; box-shadow: 0 6px 18px rgba(13,60,75,.06); }
 .faq > h2 { margin-bottom: 18px; }
 @media (max-width: 780px) { .band .section { padding-top: 34px; padding-bottom: 38px; } }
+
+/* explore the hotel: compact sizes to match the rest of the guest site */
+.explore-hero { padding: 36px 0 30px; }
+.explore-hero h1 { font-size: clamp(1.7rem, 3.2vw, 2.3rem); max-width: 620px; margin: 6px 0; }
+.explore-hero p { font-size: .92rem; margin-bottom: 14px; }
+.explore-body { padding: 28px 0 48px; gap: 26px; }
+.explore-body h2 { font-size: 1.2rem; margin-bottom: 8px; }
+.explore-body p { font-size: .88rem; line-height: 1.6; }
+.explore-body .amenity-grid { grid-template-columns: repeat(auto-fill, minmax(150px, 1fr)); gap: 8px; }
+.explore-body .amenity-grid > span, .explore-body .chip-row > span { padding: 8px 11px; font-size: .76rem; }
+.explore-body .location-map iframe { height: 240px !important; }
+.explore-body .popular-grid { grid-template-columns: repeat(auto-fill, minmax(190px, 1fr)); gap: 12px; }
+.explore-body .popular-card img, .explore-body .popular-card .photo-fallback { height: 120px; }
+.explore-body .popular-card > div { padding: 10px 12px; }
+.explore-body .popular-card h3 { font-size: .92rem; margin: 0 0 2px; }
+.explore-body .popular-card p { font-size: .76rem; margin: 0; }
+.explore-body .plain-list { font-size: .88rem; line-height: 1.6; margin: 0; }
+@media (min-width: 900px) {
+  .explore-body { grid-template-columns: repeat(2, minmax(0, 1fr)); column-gap: 40px; }
+  .explore-body > section:nth-child(n) { min-width: 0; }
+  .explore-body > section:has(.amenity-grid), .explore-body > section:has(.location-map), .explore-body > section:has(.map-card), .explore-body > section:has(.popular-grid) { grid-column: 1 / -1; }
+}
+@media (max-width: 780px) { .explore-hero { padding: 26px 0 22px; } .explore-body .popular-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); overflow: visible; } .explore-body .popular-card img, .explore-body .popular-card .photo-fallback { height: 100px; } }
