@@ -61,7 +61,7 @@ export const staffApi = {
   addRoom: (b: { name: string; capacity: number; maxExtra: number; extraFee: number; rate: number; sheetName: string }) => call<{ id: string }>('POST', '/api/admin/rooms', b),
   setUnits: (id: string, units: string[]) => call<{ ok: true }>('PUT', `/api/admin/rooms/${id}/units`, { units }),
   duplicateRoom: (id: string, asUnit = false, sheetNames?: string[]) => call<{ id: string; room: import('@atelevi/domain/types').RoomInfo; ids: string[]; rooms: import('@atelevi/domain/types').RoomInfo[] }>('POST', `/api/admin/rooms/${id}/duplicate`, asUnit ? { asUnit: true, ...(sheetNames?.length ? { sheetNames } : {}) } : undefined),
-  deleteRoom: (id: string) => call<{ ok: true }>('DELETE', `/api/admin/rooms/${id}`),
+  deleteRoom: (id: string) => call<{ ok: true; permanent?: boolean }>('DELETE', `/api/admin/rooms/${id}`),
   closures: () => call<{ closures: Closure[] }>('GET', '/api/admin/closures'),
   saveClosures: (closures: Closure[]) => call<{ ok: true }>('PUT', '/api/admin/closures', { closures }),
   sheet: () => call<{ config: SheetConfig; status: SheetStatus | null }>('GET', '/api/admin/sheet'),

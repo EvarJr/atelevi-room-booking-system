@@ -111,7 +111,7 @@ export function RoomsAdmin() {
   useEffect(() => { if (editing) writeDraft('rooms:editing', editing); else dropDraft('rooms:editing') }, [editing])
   return (
     <>
-      {gone && <Confirm title={`Delete ${gone.name}?`} danger confirmLabel="Delete room" onClose={() => setDeleting(null)} onConfirm={() => { const n = gone.name; deleteRoom(gone.id).then(() => toast(`${n} deleted`)).catch((e) => toast(e instanceof ApiError ? e.text : 'Could not delete the room. Nothing was lost; try again.')).finally(() => setDeleting(null)) }}>
+      {gone && <Confirm title={`Delete ${gone.name}?`} danger confirmLabel="Delete room" onClose={() => setDeleting(null)} onConfirm={() => { const n = gone.name; deleteRoom(gone.id).then((perm) => toast(perm ? `${n} deleted for good` : `${n} deleted. Its old inquiries keep the name, so it stays archived in the database`)).catch((e) => toast(e instanceof ApiError ? e.text : 'Could not delete the room. Nothing was lost; try again.')).finally(() => setDeleting(null)) }}>
         <p>{gone.name} is removed from its group of identical rooms and from the spreadsheet link. Old inquiries keep their record. This cannot be undone.</p>
       </Confirm>}
       {LIVE && <SheetAlert />}
@@ -314,7 +314,7 @@ function RoomEditor({ id, onClose, onCopied }: { id: string; onClose: () => void
           <p className="muted-note">Removes {room.name} from the guest site, Pricing and the spreadsheet link. Old inquiries keep their record. To only take it off the site for now, switch it to Hidden instead.</p>
           <Button variant="danger" onClick={() => setAskDelete(true)} disabled={st.rooms.length <= 1} title={st.rooms.length <= 1 ? 'Add another room first' : undefined}>Delete room</Button>
         </section>
-        {askDelete && <Confirm title={`Delete ${room.name}?`} danger confirmLabel="Delete room" onClose={() => setAskDelete(false)} onConfirm={() => { deleteRoom(id).then(() => { dropDraft(`room:${id}`, `room:${id}:amen`); toast('Room deleted'); onClose() }).catch((e) => toast(e instanceof ApiError ? e.text : 'Could not delete the room. Nothing was lost; try again.')) }}>
+        {askDelete && <Confirm title={`Delete ${room.name}?`} danger confirmLabel="Delete room" onClose={() => setAskDelete(false)} onConfirm={() => { deleteRoom(id).then((gone) => { dropDraft(`room:${id}`, `room:${id}:amen`); toast(gone ? 'Room deleted for good' : 'Room deleted. Its old inquiries keep the name, so it stays archived in the database'); onClose() }).catch((e) => toast(e instanceof ApiError ? e.text : 'Could not delete the room. Nothing was lost; try again.')) }}>
           <p>{room.name} will disappear from the guest site, Pricing and the spreadsheet link. This cannot be undone.</p>
         </Confirm>}
         <div className="drawer-foot-bar"><Button variant="ghost" onClick={() => { dropDraft(`room:${id}`, `room:${id}:amen`); onClose() }}>Cancel</Button><Button disabled={!dirty} onClick={save}>Save changes</Button></div>

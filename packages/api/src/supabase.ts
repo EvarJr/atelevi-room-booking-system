@@ -79,7 +79,20 @@ export class SupabaseRepository implements Repository {
     return rows.length
   }
   async deleteRoom(id: string) {
-    await this.req(`rooms?id=eq.${encodeURIComponent(id)}`, { method: 'PATCH', headers: { prefer: 'return=minimal' }, body: JSON.stringify({ deleted_at: new Date().toISOString(), visible: false, sheet_key: null }) })
+    const q = encodeURIComponent(id), del = { method: 'DELETE', headers: { prefer: 'return=minimal' } }
+    try {
+      // everything that belongs to the room alone goes first; sheet and closed-date blocks come back with the next sync anyway
+      await this.req(`room_photos?room_id=eq.${q}`, del)
+      await this.req(`room_pick_daily?room_id=eq.${q}`, del)
+      await this.req(`availability_blocks?room_id=eq.${q}&source=neq.inquiry`, del)
+      await this.req(`rooms?id=eq.${q}`, del)
+      return true
+    } catch (e) {
+      if ((e as { pgCode?: string }).pgCode !== '23503') throw e
+      // an inquiry (old or open) still points at this room: keep the row, archived and hidden, so that inquiry still shows its room
+      await this.req(`rooms?id=eq.${q}`, { method: 'PATCH', headers: { prefer: 'return=minimal' }, body: JSON.stringify({ deleted_at: new Date().toISOString(), visible: false, sheet_key: null }) })
+      return false
+    }
   }
   async addRoom(r: { id: string; name: string; capacity: number; maxExtra: number }) {
     const last = await this.req('rooms?select=sort_order&order=sort_order.desc&limit=1') as { sort_order: number }[]

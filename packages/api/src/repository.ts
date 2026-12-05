@@ -49,8 +49,8 @@ export interface Repository {
   replaceSheetBlocks(blocks: { roomId: string; checkIn: string; checkOut: string }[]): Promise<number>
   /** How many open inquiries (new, replied, positive or booked, not yet past) include this room. */
   roomInUse(id: string, today: string): Promise<number>
-  /** Removes a room from the site for good. The row stays, so old inquiries still point at it. */
-  deleteRoom(id: string): Promise<void>
+  /** Removes a room for good. Returns false when old inquiries still point at it: the row then stays, archived and hidden, so their history keeps its room. */
+  deleteRoom(id: string): Promise<boolean>
   /** Stores a new room (sorted last). Prices and guest-facing details are saved separately. */
   addRoom(room: { id: string; name: string; capacity: number; maxExtra: number }): Promise<void>
   setting<T>(key: string, fallback: T): Promise<T>

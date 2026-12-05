@@ -407,9 +407,9 @@ export function staffRoutes(deps: Deps, now: () => number) {
         const cfg = await repo.setting<Partial<SheetConfig>>('sheet', {})
         if (cfg.names && id in cfg.names) { const { [id]: _gone, ...rest } = cfg.names; await repo.putSetting('sheet', { ...DEFAULT_SHEET, ...cfg, names: rest }, self.id) }
         await repo.putSetting('room_content', (await repo.setting<Record<string, unknown>[]>('room_content', [])).filter((c) => c.id !== id), self.id)
-        await repo.deleteRoom(id)
-        await repo.audit(self.id, 'rooms.delete', room.name, { id })
-        return json({ ok: true })
+        const permanent = await repo.deleteRoom(id)
+        await repo.audit(self.id, 'rooms.delete', room.name, { id, permanent })
+        return json({ ok: true, permanent })
       }
 
       // ---------- closed dates: switch a stretch of the calendar off for guests ----------
