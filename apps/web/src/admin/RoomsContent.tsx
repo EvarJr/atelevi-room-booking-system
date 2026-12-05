@@ -2,7 +2,7 @@ import { useEffect, useRef, useState } from 'react'
 import { ArrowLeft, ArrowRight, Eye, ImagePlus, Star, Trash2, X } from 'lucide-react'
 import { app, LIVE, setHotel, updateRoom } from '../state'
 import { addIdenticalRooms, addRoom, deleteRoom, duplicateRoom, setUnits, uploadPicture } from '../lib/siteSync'
-import { ApiError } from '../lib/staffApi'
+import { ApiError, staffApi } from '../lib/staffApi'
 import { ClosedDatesCard } from './ClosedDates'
 import { loadSheetNames, sheetNames, withSheet } from '../lib/sheetNames'
 import { dropDraft, hasDraft, readDraft, useDraft, writeDraft } from '../lib/drafts'
@@ -184,7 +184,12 @@ function AddIdentical({ id, onClose }: { id: string; onClose: () => void }) {
   const st = app.use()
   const room = st.rooms.find((r) => r.id === id)
   const [text, setText] = useDraft(`identical:${id}`, ''), [busy, setBusy] = useState(false), [error, setError] = useState('')
-  const labels = [...new Set(text.split(/[\n,;]+/).map((x) => x.trim()).filter(Boolean))]
+  const sheet = sheetNames.use()
+  const [open, setOpen] = useState<string[] | null>(null), [picked, setPicked] = useState<string[]>([])
+  // rooms the spreadsheet lists that no room card is linked to yet
+  useEffect(() => { if (LIVE) staffApi.sheet().then((r) => { const used = new Set(Object.values(sheet).map((x) => x.toLowerCase())); setOpen((r.status?.sheetRooms ?? []).filter((x) => !x.roomId && !used.has(x.name.toLowerCase())).map((x) => x.name)) }).catch(() => setOpen([])) }, [])
+  const typed = text.split(/[\n,;]+/).map((x) => x.trim()).filter(Boolean)
+  const labels = [...new Set([...picked, ...typed])]
   const go = async () => {
     if (!labels.length || busy) return
     setBusy(true); setError('')
@@ -194,7 +199,20 @@ function AddIdentical({ id, onClose }: { id: string; onClose: () => void }) {
   return (
     <Modal title={`Add identical rooms to ${room?.name ?? 'this room'}`} onClose={busy ? () => undefined : onClose}>
       <form className="form-grid" onSubmit={(e) => { e.preventDefault(); void go() }}>
-        <Field label="Names in your spreadsheet" hint="One per line, or separated by commas. For example: B2, B3, B4. Each one is a real room set up exactly like this one."><textarea rows={4} value={text} autoFocus onChange={(e) => setText(e.target.value)} placeholder={'B2\nB3\nB4'} /></Field>
+        {open && open.length > 0 && (
+          <div>
+            <strong className="field-label">Rooms in your spreadsheet with no room card yet</strong>
+            <div className="option-list">
+              {open.map((n) => (
+                <label key={n} className={`option ${picked.includes(n) ? 'option--on' : ''}`}>
+                  <input type="checkbox" checked={picked.includes(n)} onChange={() => setPicked((x) => (x.includes(n) ? x.filter((y) => y !== n) : [...x, n]))} />
+                  <span className="option__open"><strong>{n}</strong></span>
+                </label>
+              ))}
+            </div>
+          </div>
+        )}
+        <Field label={open && open.length > 0 ? 'Other names in your spreadsheet' : 'Names in your spreadsheet'} hint="One per line, or separated by commas. For example: B2, B3, B4. Each one is a real room set up exactly like this one."><textarea rows={4} value={text} autoFocus onChange={(e) => setText(e.target.value)} placeholder={'B2\nB3\nB4'} /></Field>
         <p className="muted-note">Guests see one room, which stays open while any of them is free. The new rooms share this room's photos and prices and stay hidden on their own. Bookings from the spreadsheet are matched by these names.</p>
         {error && <Notice tone="danger" title={error} />}
         <div className="sel-actions"><Button type="submit" disabled={!labels.length || busy}>{busy ? 'Adding…' : labels.length > 1 ? `Add ${labels.length} rooms` : 'Add room'}</Button><Button variant="ghost" onClick={onClose} disabled={busy}>Cancel</Button></div>
