@@ -105,9 +105,14 @@ export function RoomsAdmin() {
   const sheet = sheetNames.use()
   useEffect(() => { if (LIVE) void loadSheetNames() }, [])
   const [copying, setCopying] = useState<string | null>(null)
+  const [deleting, setDeleting] = useState<string | null>(null)
+  const gone = st.rooms.find((x) => x.id === deleting)
   useEffect(() => { if (editing) writeDraft('rooms:editing', editing); else dropDraft('rooms:editing') }, [editing])
   return (
     <>
+      {gone && <Confirm title={`Delete ${gone.name}?`} danger confirmLabel="Delete room" onClose={() => setDeleting(null)} onConfirm={() => { const n = gone.name; deleteRoom(gone.id).then(() => toast(`${n} deleted`)).catch((e) => toast(e instanceof ApiError ? e.text : 'Could not delete the room. Nothing was lost; try again.')).finally(() => setDeleting(null)) }}>
+        <p>{gone.name} is removed from its group of identical rooms and from the spreadsheet link. Old inquiries keep their record. This cannot be undone.</p>
+      </Confirm>}
       {LIVE && <SheetAlert />}
       <Card title="Rooms" sub="What guests see about each room. Prices and capacity are set in Pricing." className="table-card" action={<Button onClick={() => setAdding(true)}>Add room</Button>}>
         <div className="grid-table rooms-table"><div className="gt-head"><span>Room</span><span>Sleeps</span><span>Extra</span><span>Photos</span><span>Visible</span><span /></div>
@@ -120,7 +125,7 @@ export function RoomsAdmin() {
                   <span className="room-cell"><Photo src={r.photos[0]} alt="" /><span><strong>{r.name}</strong><small>{[sheet[r.id] && `Sheet: ${sheet[r.id]}`, `Same as ${leadName}`].filter(Boolean).join(' · ')}</small></span></span>
                   <span>{lead.capacity}</span><span>Priced as {leadName}</span><span>-</span>
                   <span className="muted-note">Shown as {leadName}</span>
-                  <span className="row-actions"><Button variant="secondary" onClick={() => setEditing(lead.id)}>Open {leadName}</Button></span>
+                  <span className="row-actions"><Button variant="secondary" onClick={() => setEditing(lead.id)}>Open {leadName}</Button><Button variant="danger" onClick={() => setDeleting(r.id)}>Delete</Button></span>
                 </div>
               )
             }
@@ -279,6 +284,7 @@ function RoomEditor({ id, onClose, onCopied }: { id: string; onClose: () => void
         </section>
         <section className="danger-zone">
           <h3>Delete this room</h3>
+          {(st.published.rooms.find((x) => x.id === id)?.units?.length ?? 0) > 0 && <Notice tone="warning" title={`${room.name} still has identical rooms. Delete those from the Rooms list first, or untick them under Identical rooms, then delete this room.`} />}
           <p className="muted-note">Removes {room.name} from the guest site, Pricing and the spreadsheet link. Old inquiries keep their record. To only take it off the site for now, switch it to Hidden instead.</p>
           <Button variant="danger" onClick={() => setAskDelete(true)} disabled={st.rooms.length <= 1} title={st.rooms.length <= 1 ? 'Add another room first' : undefined}>Delete room</Button>
         </section>

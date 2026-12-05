@@ -296,7 +296,7 @@ footer .brand__mark { background: var(--white); color: var(--ocean-700); }
 .next-steps span { display: flex; align-items: center; gap: 9px; color: var(--ink-600); }
 .next-steps b { width: 23px; height: 23px; display: grid; place-items: center; background: var(--ocean-50); color: var(--ocean-700); border-radius: 50%; }
 .text-button { border: 0; background: transparent; color: var(--ocean-700); text-decoration: underline; font-weight: 700; font-size: .75rem; }
-.toast { position: fixed; bottom: 24px; left: 50%; transform: translateX(-50%); padding: 12px 18px; background: var(--ink-900); color: var(--white); border-radius: var(--pill); display: flex; align-items: center; gap: 7px; font-size: .8rem; box-shadow: var(--shadow-lg); }
+.toast { z-index: 300; position: fixed; bottom: 24px; left: 50%; transform: translateX(-50%); padding: 12px 18px; background: var(--ink-900); color: var(--white); border-radius: var(--pill); display: flex; align-items: center; gap: 7px; font-size: .8rem; box-shadow: var(--shadow-lg); }
 .dashboard { min-height: 100vh; background: #f5f7f7; display: grid; grid-template-columns: 210px minmax(0, 1fr); }
 .sidebar { height: 100vh; position: sticky; top: 0; background: var(--ink-900); color: var(--white); padding: 18px 14px; display: flex; flex-direction: column; }
 .sidebar .brand { padding: 2px 8px 24px; }
