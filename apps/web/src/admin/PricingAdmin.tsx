@@ -129,10 +129,10 @@ export function PricingAdmin() {
             {[...cats, ''].map((c) => ({ c, rs: d.rooms.filter((r) => catOf(r.id) === c) })).filter((g) => g.rs.length).map((g) => <Fragment key={g.c || 'none'}>
               {cats.length > 0 && <div className="gt-group"><strong>{g.c || 'No category'}</strong><span>{g.rs.length} room{g.rs.length === 1 ? '' : 's'}</span></div>}
               {g.rs.map((r) => (
-              <div className="gt-row" key={r.id}><span>{meta[r.id]?.label && <span className="room-label">{meta[r.id]!.label}</span>}{st.rooms.find((x) => x.id === r.id)?.name ?? r.id}</span><span>{r.capacity}</span>
-                <input type="number" min={0} max={10} aria-label={`Most extra persons in ${roomName(r.id)}`} value={r.maxExtra} onChange={(e) => editDraft((x) => { x.rooms.find((y) => y.id === r.id)!.maxExtra = Math.max(0, num(e.target.value)) })} />
-                <div className="money"><b>₱</b><input inputMode="numeric" aria-label={`Extra person fee in ${roomName(r.id)}`} value={r.extraFee} onChange={(e) => editDraft((x) => { x.rooms.find((y) => y.id === r.id)!.extraFee = num(e.target.value) })} /></div>
-                <input type="number" min={0} max={10} placeholder="No limit" aria-label={`Most kids in ${roomName(r.id)}`} value={r.maxKids ?? ''} onChange={(e) => editDraft((x) => { const y = x.rooms.find((z) => z.id === r.id)!; if (e.target.value === '') delete y.maxKids; else y.maxKids = Math.max(0, Math.min(10, num(e.target.value))) })} /></div>
+              <div className="gt-row" key={r.id}><span className="gt-name">{meta[r.id]?.label && <span className="room-label">{meta[r.id]!.label}</span>}{st.rooms.find((x) => x.id === r.id)?.name ?? r.id}</span><span className="gt-cell"><span className="gt-cell__label">Capacity</span>{r.capacity}</span>
+                <label className="gt-cell"><span className="gt-cell__label">Most extra persons</span><input type="number" min={0} max={10} aria-label={`Most extra persons in ${roomName(r.id)}`} value={r.maxExtra} onChange={(e) => editDraft((x) => { x.rooms.find((y) => y.id === r.id)!.maxExtra = Math.max(0, num(e.target.value)) })} /></label>
+                <label className="gt-cell"><span className="gt-cell__label">Fee per person per night</span><div className="money"><b>₱</b><input inputMode="numeric" aria-label={`Extra person fee in ${roomName(r.id)}`} value={r.extraFee} onChange={(e) => editDraft((x) => { x.rooms.find((y) => y.id === r.id)!.extraFee = num(e.target.value) })} /></div></label>
+                <label className="gt-cell"><span className="gt-cell__label">Most kids</span><input type="number" min={0} max={10} placeholder="No limit" aria-label={`Most kids in ${roomName(r.id)}`} value={r.maxKids ?? ''} onChange={(e) => editDraft((x) => { const y = x.rooms.find((z) => z.id === r.id)!; if (e.target.value === '') delete y.maxKids; else y.maxKids = Math.max(0, Math.min(10, num(e.target.value))) })} /></label></div>
             ))}
             </Fragment>)}
           </div>
@@ -144,10 +144,10 @@ export function PricingAdmin() {
           <div className="grid-table kids"><div className="gt-head"><span>Age from</span><span>Age to</span><span>Rule</span><span>Amount</span><span /></div>
             {d.kidRules.map((r, i) => (
               <div className="gt-row" key={i}>
-                <input type="number" min={0} max={17} aria-label="Age from" value={r.from} onChange={(e) => editDraft((x) => { x.kidRules[i].from = num(e.target.value) })} />
-                <input type="number" min={0} max={17} aria-label="Age to" value={r.to} onChange={(e) => editDraft((x) => { x.kidRules[i].to = num(e.target.value) })} />
-                <select aria-label="Rule" value={r.type} onChange={(e) => editDraft((x) => { x.kidRules[i].type = e.target.value as 'free'; if (e.target.value === 'free') delete x.kidRules[i].value })}><option value="free">Stays free</option><option value="fixed">Fixed amount per night</option><option value="percent">Percent of the 1-guest rate</option></select>
-                {r.type === 'free' ? <span className="muted-note">No charge</span> : <div className="money"><b>{r.type === 'fixed' ? '₱' : '%'}</b><input inputMode="numeric" aria-label="Amount" value={r.value ?? 0} onChange={(e) => editDraft((x) => { x.kidRules[i].value = num(e.target.value) })} /></div>}
+                <label className="gt-cell"><span className="gt-cell__label">Age from</span><input type="number" min={0} max={17} aria-label="Age from" value={r.from} onChange={(e) => editDraft((x) => { x.kidRules[i].from = num(e.target.value) })} /></label>
+                <label className="gt-cell"><span className="gt-cell__label">Age to</span><input type="number" min={0} max={17} aria-label="Age to" value={r.to} onChange={(e) => editDraft((x) => { x.kidRules[i].to = num(e.target.value) })} /></label>
+                <label className="gt-cell"><span className="gt-cell__label">Rule</span><select aria-label="Rule" value={r.type} onChange={(e) => editDraft((x) => { x.kidRules[i].type = e.target.value as 'free'; if (e.target.value === 'free') delete x.kidRules[i].value })}><option value="free">Stays free</option><option value="fixed">Fixed amount per night</option><option value="percent">Percent of the 1-guest rate</option></select></label>
+                {r.type === 'free' ? <span className="muted-note">No charge</span> : <label className="gt-cell"><span className="gt-cell__label">Amount</span><div className="money"><b>{r.type === 'fixed' ? '₱' : '%'}</b><input inputMode="numeric" aria-label="Amount" value={r.value ?? 0} onChange={(e) => editDraft((x) => { x.kidRules[i].value = num(e.target.value) })} /></div></label>}
                 <button className="icon-button" aria-label="Remove rule" onClick={() => editDraft((x) => { x.kidRules.splice(i, 1) })}><Trash2 size={17} /></button>
               </div>
             ))}
@@ -223,10 +223,10 @@ export function PricingAdmin() {
           <div className="grid-table stay"><div className="gt-head"><span>Applies to</span><span>Check-in from</span><span>Check-in until</span><span>Nights</span><span /></div>
             {d.stayRules.map((r, i) => (
               <div className="gt-row" key={i}>
-                <select aria-label="Applies to" value={r.scope} onChange={(e) => editDraft((x) => { x.stayRules[i].scope = e.target.value })}><option value="all">All rooms</option>{roomOptions(d.rooms)}</select>
-                <input type="date" aria-label="From" value={r.from ?? ''} onChange={(e) => editDraft((x) => { x.stayRules[i].from = e.target.value || undefined })} />
-                <input type="date" aria-label="Until" value={r.to ?? ''} onChange={(e) => editDraft((x) => { x.stayRules[i].to = e.target.value || undefined })} />
-                <input type="number" min={1} aria-label="Nights" value={r.nights} onChange={(e) => editDraft((x) => { x.stayRules[i].nights = Math.max(1, num(e.target.value)) })} />
+                <label className="gt-cell"><span className="gt-cell__label">Applies to</span><select aria-label="Applies to" value={r.scope} onChange={(e) => editDraft((x) => { x.stayRules[i].scope = e.target.value })}><option value="all">All rooms</option>{roomOptions(d.rooms)}</select></label>
+                <label className="gt-cell"><span className="gt-cell__label">Check-in from</span><input type="date" aria-label="From" value={r.from ?? ''} onChange={(e) => editDraft((x) => { x.stayRules[i].from = e.target.value || undefined })} /></label>
+                <label className="gt-cell"><span className="gt-cell__label">Check-in until</span><input type="date" aria-label="Until" value={r.to ?? ''} onChange={(e) => editDraft((x) => { x.stayRules[i].to = e.target.value || undefined })} /></label>
+                <label className="gt-cell"><span className="gt-cell__label">Nights</span><input type="number" min={1} aria-label="Nights" value={r.nights} onChange={(e) => editDraft((x) => { x.stayRules[i].nights = Math.max(1, num(e.target.value)) })} /></label>
                 <button className="icon-button" aria-label="Remove rule" onClick={() => editDraft((x) => { x.stayRules.splice(i, 1) })}><Trash2 size={17} /></button>
               </div>
             ))}

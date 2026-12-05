@@ -176,7 +176,7 @@ export function RoomsAdmin() {
             if (lead) { // an identical room: guests see its listing instead
               const leadName = st.rooms.find((x) => x.id === lead.id)?.name ?? lead.id
               return (
-                <div className="gt-row" key={r.id}>
+                <div className="gt-row gt-row--unit" key={r.id}>
                   <span className="room-cell"><Photo src={r.photos[0]} alt="" /><span><strong>{meta[r.id]?.label && <span className="room-label">{meta[r.id]!.label}</span>}{r.name}</strong><small>{[sheet[r.id] && `Sheet: ${sheet[r.id]}`, `Same as ${leadName}`].filter(Boolean).join(' · ')}</small></span></span>
                   <span>{lead.capacity}</span><span>Priced as {leadName}</span><span>-</span>
                   <span className="muted-note">Shown as {leadName}</span>

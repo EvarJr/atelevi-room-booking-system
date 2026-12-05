@@ -1280,7 +1280,7 @@ body { font-size: 1rem; }
 .same-room b { color: #5a3d00; }
 
 /* room order (drag) and badges */
-.order-hint { display: flex; gap: 4px; align-items: center; margin: 0 0 8px; }
+.order-hint { margin: 0 0 8px; } .order-hint svg { vertical-align: -3px; }
 .drag-handle { display: grid; place-items: center; width: 28px; height: 36px; margin-right: 2px; border: 0; background: transparent; color: var(--ink-500, #7a8790); cursor: grab; touch-action: none; border-radius: 8px; flex: none; }
 .drag-handle:hover, .drag-handle:focus-visible { background: #e8f2f4; color: var(--ocean-700); }
 .gt-row--drag { opacity: .45; }
@@ -1304,3 +1304,66 @@ body:has(.gt-row--drag) { cursor: grabbing; user-select: none; }
 .sel-pick { max-width: 100%; min-width: 0; flex: 1; padding: 8px 10px; border: 1px solid var(--line, #d8e0e3); border-radius: var(--radius-sm); background: #fff; font-weight: 700; }
 .sel-room-top { display: flex; gap: 10px; align-items: center; justify-content: space-between; }
 .sel-taken { margin: 4px 0 0; color: #a02828; font-size: .8rem; font-weight: 700; }
+
+/* phones: nothing in a staff window may be wider than the window */
+.inq-head, .sel-editor, .sel-edit, .sel-room, .sel-room-top, .sel-head, .sel-actions, .sel-price { min-width: 0; max-width: 100%; }
+.sel-editor, .sel-edit, .sel-room, .sel-head { grid-template-columns: minmax(0, 1fr); }
+.sel-dates-edit { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+.sel-dates-edit > *, .sel-dates-edit input, .sel-pick, .sel-edit select, .sel-edit input:not([type=number]) { min-width: 0; max-width: 100%; }
+.sel-dates-edit input { width: 100%; font-size: .9rem; padding-inline: 10px; }
+.sel-pick { text-overflow: ellipsis; }
+.sel-room-top .sel-remove { flex: none; }
+@media (max-width: 420px) { .sel-dates-edit { grid-template-columns: minmax(0, 1fr); } .sel-actions { flex-wrap: wrap; } }
+
+/* staff dashboard on a phone or small screen */
+@media (max-width: 780px) {
+  .dash-content { padding-bottom: 150px; }
+  .card-title { flex-wrap: wrap; gap: 10px 12px; }
+  .card-title > div:first-child { flex: 1 1 180px; min-width: 0; }
+  .card-title > .row-actions, .card-title > button { margin: 0; flex-wrap: wrap; }
+  .card-title > .row-actions { width: 100%; }
+  .pricing-tabs { flex-wrap: wrap; overflow: visible; gap: 0 2px; }
+  .pricing-tabs button { padding: 9px 11px; font-size: .74rem; }
+  /* rooms list: each room is a card, not a squeezed table row */
+  .rooms-table .gt-row { display: flex; flex-wrap: wrap; align-items: center; gap: 8px 16px; padding: 14px; }
+  .rooms-table .room-cell { flex: 1 1 100%; min-width: 0; }
+  .rooms-table .room-cell > span:last-child { min-width: 0; }
+  .rooms-table .gt-row > :nth-child(2)::before { content: 'Sleeps '; color: var(--ink-600); }
+  .rooms-table .gt-row > :nth-child(3)::before { content: 'Extra: '; color: var(--ink-600); }
+  .rooms-table .gt-row > :nth-child(4)::before { content: 'Photos '; color: var(--ink-600); }
+  .rooms-table .gt-row--unit > :nth-child(2)::before, .rooms-table .gt-row--unit > :nth-child(3)::before { content: none; }
+  .rooms-table .gt-row--unit > :nth-child(4) { display: none; }
+  .rooms-table .gt-row > .row-actions { margin-left: auto; flex-wrap: wrap; justify-content: flex-end; }
+  .rooms-table .gt-row .home-chip, .rooms-table .gt-row .badge-chip { margin: 4px 6px 0 0; }
+  .rooms-table .gt-row strong { display: flex; flex-wrap: wrap; align-items: center; gap: 2px 0; }
+  .rooms-table .gt-group { padding: 10px 14px; }
+  .sheet-name, .room-check-list li { min-width: 0; }
+}
+
+@media (max-width: 780px) {
+  .sheet-name { grid-template-columns: minmax(0, 1fr); gap: 4px; }
+  .brand-edit__logo { max-width: 100%; overflow: hidden; }
+  .audit-table .gt-row { grid-template-columns: minmax(0, 1fr) auto; gap: 2px 10px; padding: 12px 14px; }
+  .audit-table .gt-row > :nth-child(3) { grid-column: 1; grid-row: 1; }
+  .audit-table .gt-row > :nth-child(1) { grid-column: 2; grid-row: 1; text-align: right; color: var(--ink-600); font-size: .72rem; }
+  .audit-table .gt-row > :nth-child(2), .audit-table .gt-row > :nth-child(4), .audit-table .gt-row > :nth-child(5) { grid-column: 1 / -1; min-width: 0; overflow-wrap: anywhere; }
+  .audit-table .gt-row > :nth-child(5):empty { display: none; }
+  .admins-table .gt-row { display: flex; flex-wrap: wrap; align-items: center; gap: 6px 12px; padding: 14px; }
+  .admins-table .gt-row > :first-child { flex: 1 1 100%; }
+  .admins-table .gt-row > .row-btns { margin-left: auto; }
+}
+.brand-edit { grid-template-columns: minmax(0, 1fr); }
+.brand-edit > * { min-width: 0; }
+.promo-row { flex-wrap: wrap; }
+
+/* editable table cells carry their own label, shown on a phone where the header row is hidden */
+.gt-cell { display: grid; gap: 4px; min-width: 0; }
+.gt-cell input, .gt-cell select, .gt-cell .money { width: 100%; min-width: 0; }
+.gt-cell__label { display: none; font-size: .68rem; font-weight: 700; color: var(--ink-600); }
+@media (max-width: 780px) {
+  .gt-cell__label { display: block; }
+  .gt-row > .gt-name { grid-column: 1 / -1; font-weight: 800; font-size: .9rem; }
+  .kids .gt-row, .stay .gt-row { align-items: end; gap: 10px; }
+  .gt-row > .icon-button { justify-self: end; }
+}
+@media (max-width: 520px) { .sel-room-top { flex-wrap: wrap; } .sel-pick { flex: 1 1 100%; } .sel-room-top .sel-remove { margin-left: auto; } }

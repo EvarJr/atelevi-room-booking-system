@@ -143,3 +143,6 @@ To tag a room, open **Edit** and fill **Badge** (for example Popular choice, Bes
 
 ### Changing a guest's room (staff)
 In an inquiry, **Edit selection** now has a room list on each room. It shows only the real rooms that are free for the dates in the editor (names only, with how many they sleep), including the identical rooms by their own name. Picking one swaps the room and keeps the guests, trimmed to what the new room takes. **Add a room** lists the same free rooms. If a room is taken on the new dates, it is flagged so it can be changed before saving.
+
+### Phones and small screens
+Every dashboard page and pop-up fits a phone (checked from 320 px wide): rooms, people, change log and the price tables show as cards with a label on each field, pop-up windows never run wider than the screen, and the bottom menu no longer covers the end of a page.
