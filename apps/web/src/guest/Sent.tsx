@@ -38,6 +38,7 @@ export function SentPage() {
         <div className="reference"><span><small>Your reference</small><strong>{q.code}</strong></span><button onClick={() => copy('Reference')}><Copy /> Copy</button></div>
         <div className="message-preview"><div><strong>Message preview</strong><button onClick={() => copy('Message')}><Copy /> Copy message</button></div><pre>{message}</pre></div>
         <Button onClick={openMessenger}><MessageCircle /> Open Messenger</Button>
+        {hasMessenger && <p className="sent-help">On an iPhone, Messenger may first show a “Get the Messenger app” page. Tap <b>Open In Messenger</b>, then paste your message and send. It is already copied.</p>}
         {hasWhatsapp && <Button variant="secondary" onClick={openWhatsapp}><Phone /> Open WhatsApp</Button>}
         {tip && <p className="sent-tip" role="status">{LIVE ? 'Our Messenger link is not set up yet. Your message is copied: open Messenger, find our page and paste it.' : 'Demo: set your Facebook page name in Content settings and this button opens your Messenger chat. Your message is already copied.'}</p>}
         <div className="other-app">
