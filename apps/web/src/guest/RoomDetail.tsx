@@ -1,4 +1,4 @@
-import { useState } from 'react'
+import { useRef, useState } from 'react'
 import { BedDouble, Check, ChevronLeft, ChevronRight, Ruler, Users } from 'lucide-react'
 import { app, bookedMap } from '../state'
 import { fmtRange, fromDay, todayIso, toDay } from '@atelevi/domain/dates'
@@ -8,18 +8,29 @@ export function RoomDetail({ roomId, selected = false, onSelect, onBook, onClose
   const st = app.use()
   const info = st.rooms.find((r) => r.id === roomId)!
   const price = st.published.rooms.find((r) => r.id === roomId)!
-  const [i, setI] = useState(0)
+  const [i, setI] = useState(0), touch = useRef<number | null>(null)
   const today = toDay(todayIso())
   const booked = (bookedMap(st)[roomId] || []).filter(([, e]) => e > today).sort((a, b) => a[0] - b[0]).slice(0, 6)
   const photos = info.photos.length ? info.photos : ['']
+  const go = (d: number) => setI((x) => (x + d + photos.length) % photos.length)
   return (
     <Modal title={info.name} onClose={onClose} wide glass>
-      <div className="gallery">
-        <Photo src={photos[i]} alt={`${info.name}, photo ${i + 1}`} />
+      <div className="gallery" tabIndex={photos.length > 1 ? 0 : undefined} aria-roledescription="carousel" aria-label={`${info.name} photos`}
+        onKeyDown={(e) => { if (photos.length < 2) return; if (e.key === 'ArrowRight') go(1); if (e.key === 'ArrowLeft') go(-1) }}
+        onTouchStart={(e) => { touch.current = e.touches[0].clientX }}
+        onTouchEnd={(e) => { if (touch.current == null || photos.length < 2) return; const dx = e.changedTouches[0].clientX - touch.current; touch.current = null; if (Math.abs(dx) > 40) go(dx < 0 ? 1 : -1) }}>
+        <div className="gallery__track" style={{ transform: `translateX(-${i * 100}%)` }}>
+          {photos.map((p, n) => (
+            <div className="gallery__slide" key={n} aria-hidden={n !== i}>
+              {p && <img className="gallery__bg" src={p} alt="" aria-hidden loading="lazy" />}
+              <Photo src={p} alt={`${info.name}, photo ${n + 1}`} className="gallery__img" />
+            </div>
+          ))}
+        </div>
         {photos.length > 1 && (
           <>
-            <button className="gallery__nav gallery__nav--prev" aria-label="Previous photo" onClick={() => setI((i + photos.length - 1) % photos.length)}><ChevronLeft /></button>
-            <button className="gallery__nav gallery__nav--next" aria-label="Next photo" onClick={() => setI((i + 1) % photos.length)}><ChevronRight /></button>
+            <button className="gallery__nav gallery__nav--prev" aria-label="Previous photo" onClick={() => go(-1)}><ChevronLeft /></button>
+            <button className="gallery__nav gallery__nav--next" aria-label="Next photo" onClick={() => go(1)}><ChevronRight /></button>
             <span className="gallery__count">{i + 1} / {photos.length}</span>
           </>
         )}
