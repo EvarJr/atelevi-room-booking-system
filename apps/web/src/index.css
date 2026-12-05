@@ -1238,3 +1238,17 @@ body { font-size: 1rem; }
 .modal .calendar-popover { position: relative; left: auto; top: auto; transform: none; width: 100%; max-height: none; overflow: visible; box-shadow: none; animation: none; }
 @media (max-width: 780px) { .calendar-popover { left: 50%; width: min(420px, calc(100vw - 24px)); bottom: auto; top: 50%; right: auto; border-radius: 20px; padding-bottom: 20px; } .modal .calendar-popover { left: auto; width: 100%; } }
 @media (prefers-reduced-motion: reduce) { .calendar-popover { animation: none; } }
+
+/* prices sit at the same place in every card: pinned to the bottom of the details, directly above the buttons */
+.room-tile__open { grid-template-rows: auto minmax(0, 1fr); height: 100%; text-align: left; }
+.room-tile { grid-template-rows: minmax(0, 1fr) auto; }
+.room-tile__body { display: flex; flex-direction: column; align-items: stretch; height: 100%; }
+.room-tile__body p { display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; min-height: 2.8em; line-height: 1.4; }
+.room-tile__body .room-meta { flex-wrap: wrap; gap: 4px 12px; min-height: 2.6em; align-content: flex-start; }
+.room-tile__body .room-tile__price { margin-top: auto; padding-top: 8px; }
+.room-info { justify-content: flex-start; }
+.room-info > .room-price { margin-top: auto; }
+.room-info > div:first-child { margin-bottom: 8px; }
+.popular-card--link, .popular-card { display: flex; flex-direction: column; }
+.popular-card > div { flex: 1; display: flex; flex-direction: column; }
+.popular-card > div > strong { margin-top: auto; padding-top: 8px; }

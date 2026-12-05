@@ -28,7 +28,7 @@ export function RoomsPage() {
               <button className="room-tile__open" onClick={() => setDetail(r.id)} aria-label={`See details of ${r.name}`}>
                 <div className="room-photo"><Photo src={r.photos[0]} focus={r.focus?.[0]} alt={`${r.name} room`} />{r.photos.length > 1 && <span>1 / {r.photos.length}</span>}</div>
                 <div className="room-tile__body">
-                  <div className="room-title"><h3>{r.name}</h3><span>{r.floorNote}</span></div>
+                  <div className="room-title"><h3>{r.name}</h3>{r.floorNote && <span>{r.floorNote}</span>}</div>
                   <p>{r.tagline}</p>
                   <div className="room-meta"><span><Users size={16} /> Sleeps {p.capacity}</span><span><BedDouble size={16} /> {r.bed}</span></div>
                   <strong className="room-tile__price">From {peso(from(r.id))} <small>/ night</small></strong>
