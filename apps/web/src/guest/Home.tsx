@@ -27,6 +27,7 @@ export function HomePage() {
         </div>
       </section>
       <main>
+        <div className="band band--lead">
         <div className="container search-wrap"><SearchPanel /></div>
         <section className="highlights container" aria-label="Hotel highlights">
           <div><span><Waves /></span><p><strong>7-minute walk</strong> to White Beach</p></div>
@@ -34,7 +35,8 @@ export function HomePage() {
           <div><span><MapPin /></span><p><strong>Easy to find</strong> near Station 2</p></div>
           <div><span><MessageCircle /></span><p><strong>Real local help</strong> on Messenger</p></div>
         </section>
-        <section className="section container">
+        </div>
+        <section className="band band--white"><div className="section container">
           <div className="section-heading">
             <div><span className="eyebrow">Guest favorites</span><h2>Room to unwind</h2><p>Simple comforts after a full island day.</p></div>
             <Button variant="ghost" onClick={() => go('/rooms')}>See all rooms <ArrowRight size={17} /></Button>
@@ -51,9 +53,9 @@ export function HomePage() {
               </article>
             ))}
           </div>
-        </section>
-        {st.hotel.map.show && <section className="section container"><div className="section-heading"><div><span className="eyebrow">Find us</span><h2>Where we are</h2><p>{st.hotel.address}</p></div></div><LocationMap lat={st.hotel.map.lat} lng={st.hotel.map.lng} address={st.hotel.address} height={300} /></section>}
-        <section className="sand-section">
+        </div></section>
+        {st.hotel.map.show && <section className="band band--sea"><div className="section container"><div className="section-heading"><div><span className="eyebrow">Find us</span><h2>Where we are</h2><p>{st.hotel.address}</p></div></div><LocationMap lat={st.hotel.map.lat} lng={st.hotel.map.lng} address={st.hotel.address} height={300} /></div></section>}
+        <section className="band band--sand sand-section">
           <div className="container how-grid">
             <div><span className="eyebrow">Easy from hello to check-in</span><h2>Three steps. No checkout screen.</h2><p>Pick what works, send a ready-made message, and chat with a real person.</p></div>
             <ol>
@@ -63,7 +65,7 @@ export function HomePage() {
             </ol>
           </div>
         </section>
-        <section className="section container faq">
+        <section className="band band--white"><div className="section container faq">
           <span className="eyebrow">Good to know</span><h2>Before you pack</h2>
           {[
             ['Do I pay online?', 'No. Send an inquiry and our staff will confirm everything with you on Messenger.'],
@@ -71,7 +73,7 @@ export function HomePage() {
             ['Can a large group book several rooms?', 'Yes. Select as many rooms as you need and we will suggest how to split your guests. You can change the split.'],
             ['Are the prices final?', 'The total you see is calculated from our current rates. Staff confirm it when they reply.'],
           ].map(([q, a], i) => <details key={q} open={i === 0}><summary>{q}<ChevronDown /></summary><p>{a}</p></details>)}
-        </section>
+        </div></section>
       </main>
       <div className={`mobile-sticky ${searchSeen ? 'mobile-sticky--hidden' : ''}`}><Button className="cta-wiggle" onClick={() => window.dispatchEvent(new Event('atelevi:search'))}>Check availability</Button></div>
     </>

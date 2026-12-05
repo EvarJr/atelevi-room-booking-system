@@ -7,10 +7,10 @@ export function LocationMap({ lat, lng, address, height = 320 }: { lat: number; 
     <div className="location-map">
       <iframe title="Map of the guest house" src={mapEmbedUrl(lat, lng)} loading="lazy" referrerPolicy="no-referrer" style={{ height }} />
       <div className="location-map__bar">
-        <span><MapPin size={16} /> {address || 'Our location'}</span>
+        <span className="location-map__where"><MapPin size={18} /><span><strong>Find us here</strong><small>{address || 'Our location'}</small></span></span>
         <span className="location-map__links">
+          <a className="button" href={mapDirectionsUrl(lat, lng)} target="_blank" rel="noreferrer"><Navigation size={15} /> Get directions</a>
           <a href={mapOpenUrl(lat, lng)} target="_blank" rel="noreferrer">Open in Google Maps</a>
-          <a className="button button--secondary" href={mapDirectionsUrl(lat, lng)} target="_blank" rel="noreferrer"><Navigation size={15} /> Get directions</a>
         </span>
       </div>
     </div>
