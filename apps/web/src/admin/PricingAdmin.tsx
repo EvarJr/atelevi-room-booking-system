@@ -7,6 +7,7 @@ import { PricingService } from '@atelevi/domain/pricing'
 import type { QuoteRequest, RoomSelection, Settings } from '@atelevi/domain/types'
 import { Button, Modal, Notice, Switch, peso, toast } from '../ui'
 import { Card, Confirm, Field } from './kit'
+import { loadSheetNames, sheetNames } from '../lib/sheetNames'
 import { loadRoomMeta, roomMeta, staffName, staffNameFull } from '../lib/roomMeta'
 
 const TABS = ['Rate cards', 'Extra persons', 'Kids', 'Seasons', 'Promos', 'Minimum stay', 'Charges', 'Versions', 'Test a price'] as const
@@ -72,10 +73,14 @@ export function PricingAdmin() {
   const [note, setNote] = useState('')
   const [restore, setRestore] = useState<number | null>(null)
   const meta = roomMeta.use()
-  useEffect(() => { void loadRoomMeta() }, [])
+  useEffect(() => { void loadRoomMeta(); if (LIVE) void loadSheetNames() }, [])
   // the admin label is what staff call a room here; rooms are grouped by their category
-  const roomName = (id: string) => staffName(st.rooms.find((r) => r.id === id)?.name ?? id, meta[id])
-  const roomFull = (id: string) => staffNameFull(st.rooms.find((r) => r.id === id)?.name ?? id, meta[id])
+  const roomName = (id: string) => staffName(st.rooms.find((r) => r.id === id)?.name ?? id, meta[id]) + (!meta[id]?.label && st.rooms.filter((r) => r.name === st.rooms.find((x) => x.id === id)?.name).length > 1 && sheetNames.get()[id] ? ` · ${sheetNames.get()[id]}` : '')
+  const sheet = sheetNames.use()
+  const nameOf = (id: string) => st.rooms.find((r) => r.id === id)?.name ?? id
+  const dupe = (id: string) => !meta[id]?.label && st.rooms.filter((r) => r.name === nameOf(id)).length > 1
+  // rooms sharing a name and no label are told apart by their spreadsheet name
+  const roomFull = (id: string) => staffNameFull(nameOf(id), meta[id]) + (dupe(id) && sheet[id] ? ` · ${sheet[id]}` : '')
   const catOf = (id: string) => meta[id]?.category?.trim() || ''
   const cats = [...new Set(st.draft.rooms.map((r) => catOf(r.id)).filter(Boolean))].sort((a, b) => a.localeCompare(b))
   const roomOptions = (list: Settings['rooms']) => (cats.length ? [...cats, ''].map((c) => ({ c, rs: list.filter((r) => catOf(r.id) === c) })).filter((g) => g.rs.length).map((g) => g.c ? <optgroup key={g.c} label={g.c}>{g.rs.map((r) => <option key={r.id} value={r.id}>{roomFull(r.id)}</option>)}</optgroup> : <optgroup key="none" label="No category">{g.rs.map((r) => <option key={r.id} value={r.id}>{roomFull(r.id)}</option>)}</optgroup>) : list.map((r) => <option key={r.id} value={r.id}>{roomFull(r.id)}</option>))

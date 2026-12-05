@@ -118,6 +118,7 @@ export function RoomsAdmin() {
   const groups = [...cats, ''].map((c) => ({ c, rooms: st.rooms.filter((r) => catOf(r.id) === c && match(r)) })).filter((g) => g.rooms.length)
   const [copying, setCopying] = useState<string | null>(null)
   const [deleting, setDeleting] = useState<string | null>(null)
+  const [labelling, setLabelling] = useState(() => hasDraft('label-rooms'))
   const gone = st.rooms.find((x) => x.id === deleting)
   useEffect(() => { if (editing) writeDraft('rooms:editing', editing); else dropDraft('rooms:editing') }, [editing])
   return (
@@ -126,7 +127,7 @@ export function RoomsAdmin() {
         <p>{gone.name} is removed from its group of identical rooms and from the spreadsheet link. Old inquiries keep their record. This cannot be undone.</p>
       </Confirm>}
       {LIVE && <SheetAlert />}
-      <Card title="Rooms" sub="What guests see about each room. Prices and capacity are set in Pricing." className="table-card" action={<Button onClick={() => setAdding(true)}>Add room</Button>}>
+      <Card title="Rooms" sub="What guests see about each room. Prices and capacity are set in Pricing." className="table-card" action={<span className="row-actions"><Button variant="secondary" onClick={() => setLabelling(true)}>Label rooms</Button><Button onClick={() => setAdding(true)}>Add room</Button></span>}>
         {(cats.length > 0 || st.rooms.length > 8) && (
           <div className="room-filter">
             <input type="search" value={q} onChange={(e) => setQ(e.target.value)} placeholder="Find a room, label or spreadsheet name" aria-label="Find a room" />
@@ -168,6 +169,7 @@ export function RoomsAdmin() {
       {LIVE && <SheetCard />}
       {LIVE && <ClosedDatesCard />}
       {copying && <CopyChoice id={copying} onClose={() => setCopying(null)} onDone={(nid) => { setCopying(null); if (nid) setEditing(nid) }} />}
+      {labelling && <LabelRooms onClose={() => setLabelling(false)} />}
       {adding && <AddRoom onClose={() => setAdding(false)} onAdded={(id) => { setAdding(false); setEditing(id) }} />}
       {editing && st.rooms.some((r) => r.id === editing) && st.published.rooms.some((r) => r.id === editing) && <RoomEditor key={editing} id={editing} onClose={() => setEditing(null)} onCopied={setEditing} />}
     </>
@@ -240,6 +242,38 @@ function AddIdentical({ id, onClose }: { id: string; onClose: () => void }) {
         {error && <Notice tone="danger" title={error} />}
         <div className="sel-actions"><Button type="submit" disabled={!labels.length || busy}>{busy ? 'Adding…' : labels.length > 1 ? `Add ${labels.length} rooms` : 'Add room'}</Button><Button variant="ghost" onClick={onClose} disabled={busy}>Cancel</Button></div>
       </form>
+    </Modal>
+  )
+}
+
+/** Label and categorise every room in one place. */
+function LabelRooms({ onClose }: { onClose: () => void }) {
+  const st = app.use(), meta = roomMeta.use(), sheet = sheetNames.use()
+  const [v, setV] = useDraft<Record<string, { label: string; category: string }>>('label-rooms', Object.fromEntries(st.rooms.map((r) => [r.id, { label: meta[r.id]?.label ?? '', category: meta[r.id]?.category ?? '' }])))
+  const [busy, setBusy] = useState(false)
+  const cur = (id: string) => v[id] ?? { label: '', category: '' }
+  const changed = st.rooms.filter((r) => cur(r.id).label.trim() !== (meta[r.id]?.label ?? '') || cur(r.id).category.trim() !== (meta[r.id]?.category ?? ''))
+  const cats = [...new Set([...Object.values(meta).map((x) => x.category), ...Object.values(v).map((x) => x.category.trim())].filter(Boolean))]
+  const save = async () => {
+    setBusy(true)
+    try { for (const r of changed) await saveRoomMeta(r.id, cur(r.id)); dropDraft('label-rooms'); toast(`${changed.length} room${changed.length === 1 ? '' : 's'} updated`); onClose() }
+    catch { setBusy(false); toast('Some labels could not be saved. Try again.') }
+  }
+  return (
+    <Modal title="Label and group rooms" onClose={busy ? () => undefined : onClose}>
+      <p className="muted-note">Staff only. The label is how a room is named in Pricing and highlighted in this list. The category groups rooms together. Guests never see either.</p>
+      <datalist id="label-categories">{cats.map((c) => <option key={c} value={c} />)}</datalist>
+      <div className="label-rooms">
+        <div className="label-rooms__head"><span>Room</span><span>Admin label</span><span>Category</span></div>
+        {st.rooms.map((r) => (
+          <div className="label-rooms__row" key={r.id}>
+            <span><strong>{r.name}</strong>{sheet[r.id] && <small>Sheet: {sheet[r.id]}</small>}</span>
+            <input aria-label={`Admin label for ${r.name}${sheet[r.id] ? ` (${sheet[r.id]})` : ''}`} value={cur(r.id).label} maxLength={40} onChange={(e) => setV({ ...v, [r.id]: { ...cur(r.id), label: e.target.value } })} />
+            <input aria-label={`Category for ${r.name}${sheet[r.id] ? ` (${sheet[r.id]})` : ''}`} list="label-categories" value={cur(r.id).category} maxLength={30} onChange={(e) => setV({ ...v, [r.id]: { ...cur(r.id), category: e.target.value } })} />
+          </div>
+        ))}
+      </div>
+      <div className="sel-actions"><Button disabled={!changed.length || busy} onClick={() => void save()}>{busy ? 'Saving…' : changed.length ? `Save ${changed.length} change${changed.length === 1 ? '' : 's'}` : 'Save'}</Button><Button variant="ghost" onClick={() => { dropDraft('label-rooms'); onClose() }} disabled={busy}>Cancel</Button></div>
     </Modal>
   )
 }

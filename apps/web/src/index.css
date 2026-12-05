@@ -1068,3 +1068,9 @@ body { font-size: 1rem; }
 .grid-table .gt-group span { color: var(--ink-500, #6b7280); font-size: .74rem; }
 
 .room-label { display: inline-block; margin-right: 8px; padding: 1px 9px; border-radius: var(--pill); background: var(--ocean-600); color: var(--white); font-size: .72rem; font-weight: 800; letter-spacing: .01em; vertical-align: 1px; }
+
+.label-rooms { display: grid; gap: 6px; margin: 12px 0 16px; max-height: 55vh; overflow-y: auto; }
+.label-rooms__head, .label-rooms__row { display: grid; grid-template-columns: 1.3fr 1fr 1fr; gap: 8px; align-items: center; }
+.label-rooms__head { font-size: .72rem; font-weight: 800; color: var(--ink-500, #6b7280); }
+.label-rooms__row small { display: block; color: var(--ink-500, #6b7280); font-size: .7rem; }
+@media (max-width: 640px) { .label-rooms__head { display: none; } .label-rooms__row { grid-template-columns: 1fr; padding-bottom: 8px; border-bottom: 1px solid var(--line); } }
