@@ -132,3 +132,6 @@ In a room's **Photos**, press the crop button on a photo to choose which part st
 ## What guests see when they book
 
 After **Search rooms** a short loading screen with three dots in the logo colours shows while the rooms are checked. In **Book room**, guests can add more rooms, set how many adults and extra persons sleep in each, and **Continue** goes straight to Review and send.
+
+### Identical rooms on the guest side
+Guests see one card for a room and its identical rooms. When more than one of them is free for the guest's dates, the card says how many are free, and once the room is picked a **Rooms** counter lets the guest add one more of the same room (up to the number free). Each room gets its own guests, and the booking is saved against different real rooms, never the same one twice.

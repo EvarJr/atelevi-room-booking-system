@@ -200,7 +200,8 @@ export function staffRoutes(deps: Deps, now: () => number) {
       const avail = new AvailabilityService(settings.rooms, booked)
       const taken = b.rooms.filter((r) => avail.roomStatus(r.roomId, toDay(b.checkIn), toDay(b.checkOut)).status !== 'available').map((r) => r.roomId)
       if (taken.length) return err(409, 'unavailable', { rooms: taken, message: 'One of those rooms is already taken for these nights.' })
-      const placed = b.rooms.map((r) => ({ ...r, roomId: avail.pickUnit(r.roomId, toDay(b.checkIn), toDay(b.checkOut)) })) // a listing with identical units books one that is free
+      const real = avail.placeAll(b.rooms.map((r) => r.roomId), toDay(b.checkIn), toDay(b.checkOut)); if (!real) return err(409, 'unavailable', { rooms: b.rooms.map((r) => r.roomId) })
+      const placed = b.rooms.map((r, i) => ({ ...r, roomId: real[i] })) // identical rooms book real rooms that are free, never the same one twice
       const result = await repo.updateSelection(sel[1], { checkIn: b.checkIn, checkOut: b.checkOut, rooms: placed, adults: b.rooms.reduce((n, r) => n + r.adults + (r.extra ?? 0), 0), kids: b.rooms.flatMap((r) => r.kids ?? []), quote, priceVersion: version }, self.id, b.note || 'Selection changed')
       if (result === 'booked') return err(409, 'booked', { message: 'This inquiry was just booked. Move it back to Replied first.' })
       if (!result) return json404()

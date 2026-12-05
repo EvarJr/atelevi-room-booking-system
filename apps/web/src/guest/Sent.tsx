@@ -1,6 +1,6 @@
 import { useState } from 'react'
 import { Check, Copy, MessageCircle, Phone } from 'lucide-react'
-import { app, LIVE, search } from '../state'
+import { app, guestRoomName, LIVE, search } from '../state'
 import { Button, go, toast } from '../ui'
 import { buildMessage, isPlaceholderPage, messengerLink, whatsappLink } from './message'
 
@@ -16,7 +16,7 @@ export function SentPage() {
   const q = s.sent ?? st.inquiries.find((i) => i.code === s.lastCode)
   const [tip, setTip] = useState(false)
   if (!q) return <main className="sent-page"><div className="sent-card"><h1>Nothing to send yet</h1><p>Pick your dates and rooms first.</p><Button onClick={() => go('/')}>Start a search</Button></div></main>
-  const message = buildMessage(q, st.rooms, st.hotel.name)
+  const message = buildMessage(q, st.rooms.map((r) => ({ ...r, name: guestRoomName(st, r.id) })), st.hotel.name)
   const hasMessenger = !isPlaceholderPage(st.hotel.messengerPage)
   const hasWhatsapp = st.hotel.whatsapp !== ''
   const copy = async (what: string) => toast((await copyText(message)) ? `${what} copied` : 'Could not copy. Select the text and copy it.')

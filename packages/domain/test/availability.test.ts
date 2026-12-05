@@ -34,4 +34,13 @@ describe('identical units behind one listing', () => {
     expect(av.pickUnit('L', 12, 15)).toBe('U2')
     expect(av.pickUnit('M', 12, 15)).toBe('M')
   })
+  it('lists the free rooms behind one card and never places two guests in the same real room', () => {
+    const av = new AvailabilityService(rooms, { L: [[10, 14]], U1: [[12, 16]] })
+    expect(av.freeUnits('L', 12, 15)).toEqual(['U2'])
+    expect(av.freeUnits('U2', 10, 12)).toEqual(['U1', 'U2'])
+    expect(av.leadOf('U2')).toBe('L')
+    expect(av.placeAll(['L', 'U1'], 10, 12)).toEqual(['U1', 'U2'])
+    expect(av.placeAll(['L', 'L'], 12, 15)).toBeNull()
+    expect(av.placeAll(['L', 'U2'], 14, 15)).toEqual(['L', 'U2'])
+  })
 })

@@ -42,6 +42,11 @@ createServer(async (req, res) => {
   if (url.pathname === '/__test/contact') { repo.settings['contact'] = url.searchParams.get('on') === '1' ? { messenger: 'atelevi.guesthouse', whatsapp: '+63 917 123 4567' } : {}; res.end('ok'); return }
   if (url.pathname === '/__test/google') { res.writeHead(302, { location: '/auth/callback#access_token=g-mara' }); res.end(); return }
   if (url.pathname === '/__test/lastmail') { res.setHeader('content-type', 'application/json'); res.end(JSON.stringify(mails[mails.length - 1] ?? null)); return }
+  if (url.pathname === '/__test/identical') { // give a room two identical rooms (no price of their own)
+    const lead = repo.prices.settings.rooms.find((r) => r.id === url.searchParams.get('lead'))!, base = repo.roomList.find((r) => r.id === lead.id)!
+    for (const id of ['unit-b', 'unit-c']) repo.roomList.push({ ...base, id, name: base.name + ' ' + id })
+    lead.units = ['unit-b', 'unit-c']; res.end('ok'); return
+  }
   if (url.pathname === '/__test/seed-inquiry') {
     const r = await handle(new Request('http://x/api/inquiries', { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ idempotencyKey: 'seed-' + Date.now(), checkIn: '2027-03-10', checkOut: '2027-03-12', rooms: [{ roomId: rooms[1].id, adults: 1 }], turnstileToken: 'ok', request: 'Late arrival please' }) }))
     res.setHeader('content-type', 'application/json'); res.end(await r.text()); return

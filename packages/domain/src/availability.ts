@@ -34,14 +34,29 @@ export class AvailabilityService {
   }
   private booked: BookedMap
 
-  /** The real room that takes a booking for this stay: the listing itself or, if it has identical units, the first one that is free all the way through. */
-  pickUnit(roomId: string, checkIn: number, checkOut: number): string {
-    const room = this.rooms.find((x) => x.id === roomId)
-    for (const id of [roomId, ...(room?.units ?? [])]) {
-      const taken = (this.raw[id] || []).some(([s, e]) => s < checkOut && checkIn < e)
-      if (!taken) return id
+  /** The listing a room belongs to: itself, or the room it is an identical unit of. */
+  leadOf(roomId: string): string { return this.rooms.find((x) => x.id === roomId)?.id ?? this.rooms.find((x) => x.units?.includes(roomId))?.id ?? roomId }
+  /** The listing and its identical units: the real rooms behind one card. */
+  group(roomId: string): string[] { const lead = this.rooms.find((x) => x.id === this.leadOf(roomId)); return [lead?.id ?? roomId, ...(lead?.units ?? [])] }
+  /** Real rooms of this card that are free all the way through the stay. */
+  freeUnits(roomId: string, checkIn: number, checkOut: number): string[] {
+    return this.group(roomId).filter((id) => !(this.raw[id] || []).some(([s, e]) => s < checkOut && checkIn < e))
+  }
+  /** The real room that takes a booking for this stay: the room itself if it is free, else the first free identical one not in `used`. */
+  pickUnit(roomId: string, checkIn: number, checkOut: number, used: Set<string> = new Set()): string {
+    const free = this.freeUnits(roomId, checkIn, checkOut).filter((id) => !used.has(id))
+    return free.includes(roomId) ? roomId : free[0] ?? roomId
+  }
+  /** One real room per selected entry, never the same twice. Null when a card has fewer free rooms than the guest asked for. */
+  placeAll(roomIds: string[], checkIn: number, checkOut: number): string[] | null {
+    const used = new Set<string>(), out: string[] = []
+    for (const id of roomIds) {
+      const free = this.freeUnits(id, checkIn, checkOut).filter((x) => !used.has(x))
+      if (free.length === 0) return null
+      const pick = free.includes(id) ? id : free[0]
+      used.add(pick); out.push(pick)
     }
-    return roomId
+    return out
   }
 
   roomStatus(roomId: string, checkIn: number, checkOut: number): RoomStatus {
@@ -68,8 +83,8 @@ export class AvailabilityService {
 
   // Can this group be placed in the rooms that are free for the whole stay? (adults beyond capacity are extra persons)
   groupFits(adults: number, availableRoomIds: string[], kids = 0): boolean {
-    const cap = availableRoomIds.reduce((n, id) => { const r = this.rooms.find((x) => x.id === id)!; return n + r.capacity + r.maxExtra }, 0)
-    const kidCap = availableRoomIds.reduce((n, id) => n + (this.rooms.find((x) => x.id === id)!.maxKids ?? Infinity), 0)
+    const cap = availableRoomIds.reduce((n, id) => { const r = this.rooms.find((x) => x.id === this.leadOf(id))!; return n + r.capacity + r.maxExtra }, 0)
+    const kidCap = availableRoomIds.reduce((n, id) => n + (this.rooms.find((x) => x.id === this.leadOf(id))!.maxKids ?? Infinity), 0)
     return availableRoomIds.length > 0 && cap >= adults && kidCap >= kids
   }
 
@@ -85,7 +100,7 @@ export class AvailabilityService {
 
   // Suggested split. Every chosen room gets at least 1 adult, then rooms fill to capacity in order, then extra persons.
   suggestPlacement(adults: number, roomIds: string[]): { ok: true; split: { roomId: string; adults: number; extra: number }[] } | { ok: false; reason: 'too-many-rooms' | 'short'; short?: number } {
-    const rs = roomIds.map((id) => this.rooms.find((x) => x.id === id)!)
+    const rs = roomIds.map((id) => this.rooms.find((x) => x.id === this.leadOf(id))!)
     if (rs.length === 0) return { ok: false, reason: 'short', short: adults }
     if (adults < rs.length) return { ok: false, reason: 'too-many-rooms' }
     const out = rs.map(() => ({ adults: 1, extra: 0 }))

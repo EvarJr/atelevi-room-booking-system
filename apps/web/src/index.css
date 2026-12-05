@@ -1274,3 +1274,7 @@ body { font-size: 1rem; }
 .book-room-row__name { display: flex; gap: 8px; align-items: center; color: var(--ocean-700); }
 .book-room-row__name .link-small { margin-left: 6px; }
 .book-room-row__guests { display: flex; gap: 14px; flex-wrap: wrap; }
+
+/* identical rooms: one card, with a counter once the room is picked */
+.same-room { display: flex; flex-wrap: wrap; gap: 6px 14px; align-items: center; justify-content: space-between; padding: 8px 12px; border-radius: var(--radius-sm); background: #fff6df; border: 1px solid rgba(245,168,0,.45); font-size: .8rem; color: #6b4a00; }
+.same-room b { color: #5a3d00; }

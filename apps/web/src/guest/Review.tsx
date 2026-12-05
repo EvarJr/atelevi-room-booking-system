@@ -1,6 +1,6 @@
 import { useState } from 'react'
 import { ArrowLeft, ArrowRight, Check, Clock3, MessageCircle, ShieldCheck, Sparkles } from 'lucide-react'
-import { app, checkSelection, nightsOf, patchSearch, pricing, search, sendInquiry, type Check as CheckResult } from '../state'
+import { app, checkSelection, guestRoomName, leadRoom, nightsOf, patchSearch, pricing, search, sendInquiry, type Check as CheckResult } from '../state'
 import { fmtRange, fmtWeekday } from '@atelevi/domain/dates'
 import type { QuoteOk } from '@atelevi/domain/types'
 import { Button, Modal, Notice, Photo, go, peso, toast } from '../ui'
@@ -31,7 +31,7 @@ export function ReviewPage() {
   const [busy, setBusy] = useState(false)
   const [trap, setTrap] = useState('')
   const [modal, setModal] = useState<null | { kind: 'price' | 'room'; was?: number; now?: number }>(null)
-  const roomName = (id: string) => st.rooms.find((r) => r.id === id)?.name ?? id
+  const roomName = (id: string) => guestRoomName(st, id)
 
   if (!check.ok) {
     const why = check.reason === 'min-stay' ? 'Your dates are shorter than the minimum stay for these rooms.' : check.reason === 'kids-limit' ? 'One of your rooms takes fewer kids than you added. Choose another room too, or fewer kids per room.' : check.reason === 'guest-mismatch' ? 'The guests per room do not add up to your group yet.' : check.reason === 'room-unavailable' ? 'One of your rooms is no longer free for these dates.' : 'You have not picked any rooms yet.'
@@ -57,7 +57,7 @@ export function ReviewPage() {
 
   // when the security check cannot load, the main button still works: it copies the details and opens the chat
   const sendByHand = () => {
-    const text = buildMessage({ code: '', createdAt: Date.now(), checkIn: s.checkIn, checkOut: s.checkOut, rooms: check.selection, adults: s.adults, kids: s.kids, promoCode: s.promo || undefined, quote: q, priceVersion: q.settingsVersion, status: 'New', request: s.note.trim(), firstName: s.firstName.trim(), internalNote: '', history: [] }, st.rooms, st.hotel.name)
+    const text = buildMessage({ code: '', createdAt: Date.now(), checkIn: s.checkIn, checkOut: s.checkOut, rooms: check.selection, adults: s.adults, kids: s.kids, promoCode: s.promo || undefined, quote: q, priceVersion: q.settingsVersion, status: 'New', request: s.note.trim(), firstName: s.firstName.trim(), internalNote: '', history: [] }, st.rooms.map((r) => ({ ...r, name: guestRoomName(st, r.id) })), st.hotel.name)
     void copyText(text).then((ok) => toast(ok ? 'Details copied. Paste them in our chat and send.' : 'Could not copy. Select the details and copy them.'))
     if (!isPlaceholderPage(st.hotel.messengerPage)) window.open(messengerLink(st.hotel.messengerPage), '_blank', 'noopener')
     else if (st.hotel.whatsapp) window.open(whatsappLink(st.hotel.whatsapp, text), '_blank', 'noopener')
@@ -96,7 +96,7 @@ export function ReviewPage() {
               </div>
               <p className="stay-sub">{nights} night{nights > 1 ? 's' : ''} · {guestsText(s.adults, s.kids)}</p>
               {check.selection.map((r) => {
-                const info = st.rooms.find((x) => x.id === r.roomId)!
+                const info = st.rooms.find((x) => x.id === leadRoom(st, r.roomId)?.id) ?? st.rooms.find((x) => x.id === r.roomId)!
                 const parts = [`${r.adults} adult${r.adults > 1 ? 's' : ''}`]
                 if (r.extra) parts.push(`${r.extra} extra person${r.extra > 1 ? 's' : ''}`)
                 if (r.kids?.length) parts.push(`${r.kids.length} kid${r.kids.length > 1 ? 's' : ''} (age ${r.kids.join(', ')})`)

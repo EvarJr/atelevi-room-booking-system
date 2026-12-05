@@ -95,12 +95,38 @@ export const availability = (st: AppState) => new AvailabilityService(st.publish
 export const pricing = (st: AppState) => new PricingService(st.published)
 export const visibleRooms = (st: AppState) => st.rooms.filter((r) => r.visible && st.published.rooms.some((p) => p.id === r.id)) // identical units have no price entry of their own and never show on their own
 
+/** Price entry of a room: an identical room is priced as the listing it belongs to. */
+export const leadRoom = (st: AppState, id: string) => st.published.rooms.find((r) => r.id === id) ?? st.published.rooms.find((r) => r.units?.includes(id))
+/** Name guests see for a real room: identical rooms show as the listing. */
+export const guestRoomName = (st: AppState, id: string) => st.rooms.find((r) => r.id === leadRoom(st, id)?.id)?.name ?? st.rooms.find((r) => r.id === id)?.name ?? id
+/** Rooms of one card (the room and its identical rooms) that are free for the guest's dates, and how many of them are picked. */
+export function sameRoom(st: AppState, s: Pick<Search, 'checkIn' | 'checkOut' | 'selected'>, roomId: string) {
+  const av = availability(st), lead = av.leadOf(roomId)
+  const free = s.checkIn && s.checkOut ? av.freeUnits(lead, toDay(s.checkIn), toDay(s.checkOut)) : []
+  const picked = s.selected.filter((id) => av.leadOf(id) === lead)
+  return { lead, free: free.length, picked }
+}
+/** Add one more of the same room, or remove one. */
+export function changeSameRoom(roomId: string, delta: 1 | -1) {
+  const st = app.get(), s = search.get(), av = availability(st), lead = av.leadOf(roomId)
+  const picked = s.selected.filter((id) => av.leadOf(id) === lead)
+  let selected = s.selected
+  if (delta === 1) {
+    const next = av.freeUnits(lead, toDay(s.checkIn), toDay(s.checkOut)).find((id) => !picked.includes(id)); if (!next) return
+    selected = [...s.selected, next]
+  } else {
+    const drop = picked[picked.length - 1]; if (!drop || picked.length < 2) return
+    selected = s.selected.filter((id) => id !== drop)
+  }
+  patchSearch({ selected, split: suggestSplit(st, s.adults, selected) })
+}
+
 /** Split chosen rooms into per-room guests. Kids stay with the room that has the most adults, and move on to the next
  *  room when a room's kid limit is reached. */
 export function buildSelection(st: AppState, s: Search): RoomSelection[] {
   const sel = s.selected.filter((id) => s.split[id])
   const order = sel.slice().sort((a, b) => s.split[b].adults - s.split[a].adults)
-  const shared = splitKids(s.kids, order.map((id) => ({ id, maxKids: st.published.rooms.find((r) => r.id === id)?.maxKids })))
+  const shared = splitKids(s.kids, order.map((id) => ({ id, maxKids: leadRoom(st, id)?.maxKids })))
   // when the rooms cannot take every kid, keep them all with the first room so the price check says why
   return sel.map((id) => ({ roomId: id, adults: s.split[id].adults, extra: s.split[id].extra, kids: shared ? shared[id] : id === order[0] ? s.kids : [] }))
 }
@@ -112,9 +138,7 @@ export function checkSelection(st: AppState, s: Search): Check {
   const placed = selection.reduce((n, r) => n + r.adults + (r.extra || 0), 0)
   if (placed !== s.adults) return { ok: false, reason: 'guest-mismatch' }
   const av = availability(st)
-  for (const r of selection) {
-    if (av.roomStatus(r.roomId, toDay(s.checkIn), toDay(s.checkOut)).status !== 'available') return { ok: false, reason: 'room-unavailable' }
-  }
+  if (!av.placeAll(selection.map((r) => r.roomId), toDay(s.checkIn), toDay(s.checkOut))) return { ok: false, reason: 'room-unavailable' }
   const quote = pricing(st).quote({ checkIn: s.checkIn, checkOut: s.checkOut, rooms: selection, promoCode: s.promo || undefined })
   if (!quote.ok) return { ok: false, reason: quote.reason, quote }
   return { ok: true, quote, selection }
@@ -146,18 +170,21 @@ export const chooseRooms = (ids: string[]) => patchSearch({ selected: ids, split
 
 export const toggleRoom = (roomId: string) => {
   const st = app.get(), s = search.get()
-  const selected = s.selected.includes(roomId) ? s.selected.filter((x) => x !== roomId) : [...s.selected, roomId]
+  const lead = availability(st).leadOf(roomId), av = availability(st)
+  const on = s.selected.some((x) => av.leadOf(x) === lead)
+  const selected = on ? s.selected.filter((x) => av.leadOf(x) !== lead) : [...s.selected, roomId]
   patchSearch({ selected, split: suggestSplit(st, s.adults, selected) })
 }
+/** Remove exactly this picked room (one of several identical rooms keeps the others). */
+export const removeRoom = (id: string) => { const st = app.get(), s = search.get(); const selected = s.selected.filter((x) => x !== id); patchSearch({ selected, split: suggestSplit(st, s.adults, selected) }) }
 export function suggestSplit(st: AppState, adults: number, selected: string[]): Search['split'] {
   const r = availability(st).suggestPlacement(adults, selected)
   if (r.ok) return Object.fromEntries(r.split.map((x) => [x.roomId, { adults: x.adults, extra: x.extra }]))
   // not enough room: fill as far as possible so the guest can see what is missing
-  const rooms = st.published.rooms
   let left = adults
   const out: Search['split'] = {}
-  for (const id of selected) { const room = rooms.find((x) => x.id === id)!; const a = Math.max(1, Math.min(room.capacity, left)); out[id] = { adults: a, extra: 0 }; left -= a }
-  for (const id of selected) { const room = rooms.find((x) => x.id === id)!; const e = Math.max(0, Math.min(room.maxExtra, left)); out[id].extra = e; left -= e }
+  for (const id of selected) { const room = leadRoom(st, id)!; const a = Math.max(1, Math.min(room.capacity, left)); out[id] = { adults: a, extra: 0 }; left -= a }
+  for (const id of selected) { const room = leadRoom(st, id)!; const e = Math.max(0, Math.min(room.maxExtra, left)); out[id].extra = e; left -= e }
   return out
 }
 

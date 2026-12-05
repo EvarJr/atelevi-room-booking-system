@@ -1,6 +1,6 @@
 import { useMemo, useState } from 'react'
 import { ArrowLeft, ArrowRight, BedDouble, Check, ChevronUp, CircleHelp, Clock3, Minus, Plus, Sparkles, Users } from 'lucide-react'
-import { app, availability, checkSelection, nightsOf, patchSearch, pricing, search, suggestSplit, toggleRoom, visibleRooms } from '../state'
+import { app, availability, changeSameRoom, checkSelection, guestRoomName, leadRoom, nightsOf, patchSearch, pricing, removeRoom, sameRoom, search, suggestSplit, toggleRoom, visibleRooms } from '../state'
 import { fmtRange, fromDay, toDay } from '@atelevi/domain/dates'
 import { Button, Notice, Photo, go, peso } from '../ui'
 import { SearchPanel, guestsText } from './SearchPanel'
@@ -43,14 +43,14 @@ export function ResultsPage() {
     .filter((c) => (lowFloor ? /ground|lower/i.test(c.info.floorNote) : true))
     .sort((a, b) => (sort === 'price' ? (a.solo.ok ? a.solo.total : 1e9) - (b.solo.ok ? b.solo.total : 1e9) : 0))
     // the rooms you picked stay at the top, in the order they were already in
-    .sort((a, b) => Number(s.selected.includes(b.info.id)) - Number(s.selected.includes(a.info.id)))
+    .sort((a, b) => Number(sameRoom(st, s, b.info.id).picked.length > 0) - Number(sameRoom(st, s, a.info.id).picked.length > 0))
 
   const check = checkSelection(st, s)
   const selCount = s.selected.length
   const placed = s.selected.reduce((n, id) => n + (s.split[id]?.adults ?? 0) + (s.split[id]?.extra ?? 0), 0)
   const setSplit = (id: string, patch: Partial<{ adults: number; extra: number }>) => patchSearch({ split: { ...s.split, [id]: { ...s.split[id], ...patch } } })
   const biggest = s.selected.slice().sort((a, b) => (s.split[b]?.adults ?? 0) - (s.split[a]?.adults ?? 0))[0]
-  const roomName = (id: string) => st.rooms.find((r) => r.id === id)?.name ?? id
+  const roomName = (id: string) => guestRoomName(st, id)
 
   const useDates = (a: number, b: number) => patchSearch({ checkIn: fromDay(a), checkOut: fromDay(b), selected: [], split: {} })
   const hasDates = !!s.checkIn && !!s.checkOut
@@ -87,7 +87,7 @@ export function ResultsPage() {
             <div className="empty-state"><CircleHelp /><h3>No rooms match these filters</h3><p>Try switching off “Available only”, other dates, or message us on Messenger.</p><Button variant="secondary" onClick={() => { setOnlyFree(false); setLowFloor(false) }}>Show every room</Button></div>
           )}
           {shown.map(({ info, room, status, maxHere, fitsAlone, kidsFit, here, solo }) => {
-            const isSel = s.selected.includes(info.id)
+            const same = sameRoom(st, s, info.id), isSel = same.picked.length > 0
             const unavailable = status.status !== 'available'
             const minStay = !solo.ok && solo.reason === 'min-stay' ? Number(solo.detail) : 0
             const muted = unavailable || minStay > 0
@@ -100,6 +100,12 @@ export function ResultsPage() {
                     <p>{info.tagline}</p>
                     <div className="room-meta"><span><Users size={16} /> Sleeps {room.capacity}</span>{room.maxExtra > 0 && <span><BedDouble size={16} /> Up to {room.maxExtra} extra</span>}</div>
                   </div>
+                  {!muted && same.free > 1 && (
+                    <div className="same-room">
+                      <span><b>{same.free} rooms like this</b> are free for your dates</span>
+                      {isSel && <span className="mini-stepper"><span>Rooms</span><button aria-label={`Fewer ${info.name} rooms`} disabled={same.picked.length <= 1} onClick={() => changeSameRoom(info.id, -1)}><Minus size={14} /></button><b>{same.picked.length}</b><button aria-label={`Add one more ${info.name}`} disabled={same.picked.length >= same.free} onClick={() => changeSameRoom(info.id, 1)}><Plus size={14} /></button></span>}
+                    </div>
+                  )}
                   {status.status === 'booked' && <Notice tone="danger" title="Not available for these dates" icon={<Clock3 />}>Try other dates or another room.</Notice>}
                   {status.status === 'partial' && (
                     <Notice tone="warning" title="Partly booked" icon={<Clock3 />}>
@@ -113,7 +119,7 @@ export function ResultsPage() {
                   <div className="room-price">
                     <div>
                       {solo.ok ? <>
-                        <small>{fitsAlone ? `Total · ${nights} night${nights > 1 ? 's' : ''}` : `Total for ${here} guest${here > 1 ? 's' : ''} · ${nights} night${nights > 1 ? 's' : ''}`}</small>
+                        <small>{fitsAlone ? `${same.picked.length > 1 ? 'Each room' : 'Total'} · ${nights} night${nights > 1 ? 's' : ''}` : `Total for ${here} guest${here > 1 ? 's' : ''} · ${nights} night${nights > 1 ? 's' : ''}`}</small>
                         <strong>{peso(solo.total)}</strong>
                         <span>{peso(Math.round(solo.total / nights))} average per night{solo.discount > 0 ? `, after ${peso(solo.discount)} off` : ''}</span>
                       </> : <><small>Price</small><strong>—</strong><span>{minStay ? 'Choose a longer stay' : 'Not available'}</span></>}
@@ -143,10 +149,10 @@ export function ResultsPage() {
               
               <div className="tray-detail">
                 {s.selected.map((id) => {
-                  const room = st.published.rooms.find((r) => r.id === id)!, sp = s.split[id] ?? { adults: 1, extra: 0 }
+                  const room = leadRoom(st, id)!, sp = s.split[id] ?? { adults: 1, extra: 0 }
                   return (
                     <div className="tray-room-block" key={id}>
-                      <div className="tray-room"><span><Check /><button className="link-small" onClick={() => setDetail(id)}>{roomName(id)}</button></span><button className="link-small" onClick={() => toggleRoom(id)}>Remove</button></div>
+                      <div className="tray-room"><span><Check /><button className="link-small" onClick={() => setDetail(id)}>{roomName(id)}</button></span><button className="link-small" onClick={() => removeRoom(id)}>Remove</button></div>
                       <div className="mini-stepper"><span>Adults</span><button aria-label={`Fewer adults in ${roomName(id)}`} disabled={sp.adults <= 1} onClick={() => setSplit(id, { adults: sp.adults - 1 })}><Minus size={14} /></button><b>{sp.adults}</b><button aria-label={`More adults in ${roomName(id)}`} disabled={sp.adults >= room.capacity} onClick={() => setSplit(id, { adults: sp.adults + 1 })}><Plus size={14} /></button></div>
                       {room.maxExtra > 0 && <div className="mini-stepper"><span>Extra persons</span><button aria-label={`Fewer extra persons in ${roomName(id)}`} disabled={sp.extra <= 0} onClick={() => setSplit(id, { extra: sp.extra - 1 })}><Minus size={14} /></button><b>{sp.extra}</b><button aria-label={`More extra persons in ${roomName(id)}`} disabled={sp.extra >= room.maxExtra} onClick={() => setSplit(id, { extra: sp.extra + 1 })}><Plus size={14} /></button></div>}
                     </div>
@@ -165,7 +171,7 @@ export function ResultsPage() {
           )}
         </aside>
       </div>
-      {detail && <RoomDetail roomId={detail} selected={s.selected.includes(detail)} onSelect={() => toggleRoom(detail)} onClose={() => setDetail(null)} />}
+      {detail && <RoomDetail roomId={detail} selected={sameRoom(st, s, detail).picked.length > 0} onSelect={() => toggleRoom(detail)} onClose={() => setDetail(null)} />}
     </main>
   )
 }
