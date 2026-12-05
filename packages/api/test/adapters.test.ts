@@ -88,3 +88,15 @@ describe('SupabaseRepository empty replies', () => {
     expect(calls).toHaveLength(2)
   })
 })
+
+describe('inquiries before the Messenger-name column exists', () => {
+  const row = { id: 'i1', ref_code: 'BQ-AAAA', status: 'new', check_in: '2027-01-01', check_out: '2027-01-02', adults: 1, kids: [], total_pesos: 1, quote: {}, request_text: null, promo_code: null, created_at: '2027-01-01T00:00:00Z', selection: [{ roomId: 'a', adults: 1 }], inquiry_rooms: [] }
+  it('still loads the list and the detail, without the name', async () => {
+    const { f, calls } = fake((url) => (url.includes('messenger_name') ? reply({ code: '42703', message: 'column inquiries.messenger_name does not exist' }, 400) : reply([row])))
+    const repo = new SupabaseRepository('https://x.supabase.co', 'key', f)
+    const list = await repo.listInquiries({ limit: 10, search: 'maria' })
+    expect(list).toHaveLength(1); expect(list[0].messengerName).toBeNull()
+    expect(calls.length).toBe(2)                         // one try with the column, then without
+    await repo.inquiryView('i1'); expect(calls.at(-1)!.url).not.toContain('messenger_name') // remembered: no more failing calls
+  })
+})

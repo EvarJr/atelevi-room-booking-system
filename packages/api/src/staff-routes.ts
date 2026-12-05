@@ -189,7 +189,8 @@ export function staffRoutes(deps: Deps, now: () => number) {
     const mn = path.match(/^\/api\/staff\/inquiries\/([0-9a-f-]{36})\/messenger-name$/)
     if (mn && req.method === 'PUT') {
       const { name } = messengerNameBody(await body(req))
-      return (await repo.setMessengerName(mn[1], name, self.id)) ? json({ ok: true, messengerName: name }) : json404()
+      try { return (await repo.setMessengerName(mn[1], name, self.id)) ? json({ ok: true, messengerName: name }) : json404() }
+      catch (e) { if ((e as { pgCode?: string }).pgCode === '42703') return err(409, 'needs-migration', { message: 'Run the database step 0008_messenger_name.sql in Supabase first, then try again.' }); throw e }
     }
 
     // staff change what the guest picked, after talking with them: dates, rooms, adults, extra persons, kids

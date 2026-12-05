@@ -19,7 +19,7 @@ const taken = (e: unknown): never => {
 }
 const INQ = 'id,ref_code,status,check_in,check_out,adults,kids,total_pesos,quote,request_text,promo_code,created_at,selection,messenger_name,inquiry_rooms(room_id,adults)'
 interface InqRow { id: string; ref_code: string; status: string; check_in: string; check_out: string; adults: number; kids: number[]; total_pesos: number; quote: InquiryView['quote']; request_text: string | null; promo_code: string | null; created_at: string; selection: import('@atelevi/domain/types').RoomSelection[] | null; messenger_name: string | null; inquiry_rooms: { room_id: string; adults: number }[] }
-const toView = (r: InqRow): InquiryView => ({ id: r.id, refCode: r.ref_code, status: API_STATUS[r.status], checkIn: r.check_in, checkOut: r.check_out, adults: r.adults, kids: r.kids, rooms: r.inquiry_rooms.map((x) => ({ roomId: x.room_id, adults: x.adults })), total: r.total_pesos, request: r.request_text, createdAt: Date.parse(r.created_at), promoCode: r.promo_code, quote: r.quote, messengerName: r.messenger_name, selection: r.selection ?? selectionFromQuote(r.inquiry_rooms.map((x) => ({ roomId: x.room_id, adults: x.adults })), r.quote, r.kids) })
+const toView = (r: InqRow): InquiryView => ({ id: r.id, refCode: r.ref_code, status: API_STATUS[r.status], checkIn: r.check_in, checkOut: r.check_out, adults: r.adults, kids: r.kids, rooms: r.inquiry_rooms.map((x) => ({ roomId: x.room_id, adults: x.adults })), total: r.total_pesos, request: r.request_text, createdAt: Date.parse(r.created_at), promoCode: r.promo_code, quote: r.quote, messengerName: r.messenger_name ?? null, selection: r.selection ?? selectionFromQuote(r.inquiry_rooms.map((x) => ({ roomId: x.room_id, adults: x.adults })), r.quote, r.kids) })
 const DB_STATUS: Record<InquiryStatus, string> = { New: 'new', Replied: 'replied', 'Positive inquiry': 'positive', Booked: 'booked', Lost: 'lost', Cancelled: 'cancelled' }
 const API_STATUS = Object.fromEntries(Object.entries(DB_STATUS).map(([k, v]) => [v, k])) as Record<string, InquiryStatus>
 
@@ -248,16 +248,25 @@ export class SupabaseRepository implements Repository {
     return true
   }
   // ---- inquiries as staff see them
+  /** Until migration 0008 is run the column is missing; inquiries still load, just without the Messenger name. */
+  private nameCol = true
+  private async withName<T>(run: (cols: string, named: boolean) => Promise<T>): Promise<T> {
+    if (!this.nameCol) return run(INQ.replace('messenger_name,', ''), false)
+    try { return await run(INQ, true) }
+    catch (e) { if ((e as { pgCode?: string }).pgCode !== '42703' && !/messenger_name/.test(String((e as Error).message))) throw e; this.nameCol = false; return run(INQ.replace('messenger_name,', ''), false) }
+  }
   async listInquiries(q: InquiryQuery) {
-    const f = [`select=${INQ}`, 'order=created_at.desc', `limit=${q.limit}`]
+    return this.withName(async (cols, named) => {
+    const f = [`select=${cols}`, 'order=created_at.desc', `limit=${q.limit}`]
     if (q.status) f.push(`status=eq.${DB_STATUS[q.status]}`)
     if (q.before) f.push(`created_at=lt.${encodeURIComponent(new Date(q.before).toISOString())}`)
     const code = (q.search ?? '').replace(/[^\p{L}\p{N} \-.']/gu, '').trim()
-    if (code) f.push(`or=(ref_code.ilike.*${encodeURIComponent(code)}*,messenger_name.ilike.*${encodeURIComponent(code)}*)`)
+    if (code) f.push(named ? `or=(ref_code.ilike.*${encodeURIComponent(code)}*,messenger_name.ilike.*${encodeURIComponent(code)}*)` : `ref_code=ilike.*${encodeURIComponent(code)}*`)
     return ((await this.req(`inquiries?${f.join('&')}`)) as InqRow[]).map(toView)
+    })
   }
   async inquiryView(id: string) {
-    const r = (await this.req(`inquiries?select=${INQ}&id=eq.${encodeURIComponent(id)}&limit=1`) as InqRow[])[0]
+    const r = (await this.withName((cols) => this.req(`inquiries?select=${cols}&id=eq.${encodeURIComponent(id)}&limit=1`) as Promise<InqRow[]>))[0]
     if (!r) return null
     const ev = await this.req(`inquiry_events?select=from_status,to_status,note,at,profiles(display_name)&inquiry_id=eq.${encodeURIComponent(id)}&order=at.asc`) as { from_status: string | null; to_status: string; note: string | null; at: string; profiles: { display_name: string } | null }[]
     const events: InquiryEvent[] = ev.map((e) => ({ from: e.from_status ? API_STATUS[e.from_status] : null, to: API_STATUS[e.to_status], note: e.note, at: Date.parse(e.at), by: e.profiles?.display_name ?? null }))
