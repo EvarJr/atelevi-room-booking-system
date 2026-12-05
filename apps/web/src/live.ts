@@ -4,6 +4,7 @@ import { addDays, todayIso, toDay } from '@atelevi/domain/dates'
 import type { BookedMap, RoomInfo } from '@atelevi/domain/types'
 import { getClosed, getContact, getSite, getPrices, getRooms, MaintenanceError, type ApiRoom } from './lib/api'
 import { app, LIVE } from './state'
+import { withExploreDefaults } from '@atelevi/domain/explore'
 import { seedRooms } from './data/seed'
 
 export type LiveStatus = { phase: 'loading' } | { phase: 'ready' } | { phase: 'maintenance'; message: string | null } | { phase: 'error' }
@@ -39,7 +40,7 @@ export async function loadLive() {
     // what a super admin wrote about the hotel and its rooms; a failure here must never block booking either
     getSite().then((c) => app.set((st) => ({
       ...st,
-      hotel: c.hotel ? { ...st.hotel, ...c.hotel, blocks: { ...st.hotel.blocks, ...c.hotel.blocks } } : st.hotel,
+      hotel: c.hotel ? { ...st.hotel, ...c.hotel, explore: withExploreDefaults(c.hotel.explore), blocks: { ...st.hotel.blocks, ...c.hotel.blocks } } : st.hotel,
       // the saved order (set by dragging in Rooms) is the order guests see; rooms never saved yet keep their place after the saved ones
       rooms: st.rooms.map((r) => { const e = c.rooms.find((x) => x.id === r.id); return e ? { ...r, ...e, id: r.id } : r })
         .map((r, i) => ({ r, k: c.rooms.findIndex((x) => x.id === r.id), i })).sort((a, b) => (a.k < 0 ? 1e6 + a.i : a.k) - (b.k < 0 ? 1e6 + b.i : b.k)).map((x) => x.r),

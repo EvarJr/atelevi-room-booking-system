@@ -5,6 +5,7 @@ import { AvailabilityService, overlaps, splitKids } from '@atelevi/domain/availa
 import { PricingService } from '@atelevi/domain/pricing'
 import { postInquiry } from './lib/api'
 import { DEFAULT_HIGHLIGHTS, type Highlight } from '@atelevi/domain/highlights'
+import { DEFAULT_EXPLORE, type Explore } from '@atelevi/domain/explore'
 import type { Admin, AuditEntry, BookedMap, Inquiry, InquiryStatus, PriceVersion, Quote, QuoteOk, RoomInfo, RoomSelection, Settings } from '@atelevi/domain/types'
 
 /** Live = real server data. Set VITE_DEMO=1 at build time for the clickable sample version. */
@@ -12,7 +13,7 @@ export const LIVE = import.meta.env.VITE_DEMO !== '1'
 const PAGE = (import.meta.env.VITE_MESSENGER_PAGE as string | undefined) || 'YOUR.FACEBOOK.PAGE'
 const WHATSAPP = ((import.meta.env.VITE_WHATSAPP_NUMBER as string | undefined) || '').replace(/\D/g, '')
 
-export interface Hotel { name: string; tagline: string; messengerPage: string; whatsapp: string; bannerOn: boolean; bannerText: string; logo: string; heroImage: string; highlights: Highlight[]; address: string; map: MapPin; blocks: Record<string, boolean> }
+export interface Hotel { name: string; tagline: string; messengerPage: string; whatsapp: string; bannerOn: boolean; bannerText: string; logo: string; heroImage: string; highlights: Highlight[]; explore: Explore; address: string; map: MapPin; blocks: Record<string, boolean> }
 export interface MapPin { show: boolean; lat: number; lng: number }
 export interface Session { role: 'admin' | 'super'; name: string; username: string }
 export interface AppState {
@@ -35,7 +36,7 @@ export interface AppState {
 const fresh = (): AppState => {
   const s = seedSettings()
   return {
-    hotel: { name: LIVE ? 'Atelevi Guest House' : 'Boracay Rooms', tagline: 'Comfortable rooms, honest prices, and friendly local help, a short walk from White Beach.', messengerPage: LIVE ? PAGE : 'YOUR.FACEBOOK.PAGE', whatsapp: LIVE ? WHATSAPP : '', bannerOn: !LIVE, logo: '/assets/atelevi-logo.png', heroImage: '', highlights: DEFAULT_HIGHLIGHTS.map((x) => ({ ...x })), bannerText: 'Save 10% on stays from November to March', address: 'Station 2, Boracay Island, Malay, Aklan', map: { show: !LIVE, lat: 11.9615, lng: 121.9243 }, blocks: { story: true, amenities: true, location: true, dining: true, activities: true, tips: true, rules: true } },
+    hotel: { name: LIVE ? 'Atelevi Guest House' : 'Boracay Rooms', tagline: 'Comfortable rooms, honest prices, and friendly local help, a short walk from White Beach.', messengerPage: LIVE ? PAGE : 'YOUR.FACEBOOK.PAGE', whatsapp: LIVE ? WHATSAPP : '', bannerOn: !LIVE, logo: '/assets/atelevi-logo.png', heroImage: '', highlights: DEFAULT_HIGHLIGHTS.map((x) => ({ ...x })), explore: structuredClone(DEFAULT_EXPLORE), bannerText: 'Save 10% on stays from November to March', address: 'Station 2, Boracay Island, Malay, Aklan', map: { show: !LIVE, lat: 11.9615, lng: 121.9243 }, blocks: { story: true, amenities: true, location: true, dining: true, activities: true, tips: true, rules: true } },
     rooms: seedRooms(),
     published: s,
     draft: JSON.parse(JSON.stringify(s)),

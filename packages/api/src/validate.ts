@@ -124,6 +124,7 @@ export function inquiryListQuery(q: URLSearchParams) {
 // ---------- content a super admin edits ----------
 import type { Settings } from '@atelevi/domain/types'
 import { HIGHLIGHT_ICONS, HIGHLIGHT_MAX } from '@atelevi/domain/highlights'
+import { EXPLORE_LIMITS as L } from '@atelevi/domain/explore'
 const bool = (v: unknown, field: string) => { if (typeof v !== 'boolean') throw new BadRequest(field, 'expected true or false'); return v }
 const arr = (v: unknown, field: string, max: number) => { if (!Array.isArray(v) || v.length > max) throw new BadRequest(field, `expected a list of up to ${max}`); return v as unknown[] }
 /** Pictures are ours only: an uploaded one, one shipped with the site, or the sample photos from Unsplash. Never a link to any other website. */
@@ -134,9 +135,29 @@ const picture = (v: unknown, field: string) => {
 }
 const num = (v: unknown, field: string, min: number, max: number) => { if (typeof v !== 'number' || !Number.isFinite(v) || v < min || v > max) throw new BadRequest(field, `expected a number from ${min} to ${max}`); return v }
 
+function exploreBody(v: unknown) {
+  const e = obj(v, 'explore'); only(e, ['heroEyebrow', 'heroTitle', 'heroText', 'heroButton', 'story', 'amenities', 'location', 'dining', 'activities', 'tips', 'rules'])
+  const items = (x: unknown, f: string) => arr(x, f, L.items).map((s, i) => text(s, `${f}[${i}]`, L.item)!)
+  const chips = (x: unknown, f: string) => arr(x, f, L.chips).map((c, i) => { const o = obj(c, `${f}[${i}]`); only(o, ['icon', 'text']); if (typeof o.icon !== 'string' || !(HIGHLIGHT_ICONS as readonly string[]).includes(o.icon)) throw new BadRequest(`${f}[${i}].icon`, 'pick an icon from the list'); return { icon: o.icon, text: text(o.text, `${f}[${i}].text`, L.chip)! } })
+  const sec = <K extends string>(x: unknown, f: string, keys: K[]) => { const o = obj(x, f); only(o, ['title', ...keys]); return o }
+  const story = sec(e.story, 'story', ['text']), am = sec(e.amenities, 'amenities', ['items']), lo = sec(e.location, 'location', ['chips']), di = sec(e.dining, 'dining', ['text', 'chips'])
+  const ac = sec(e.activities, 'activities', ['items']), ti = sec(e.tips, 'tips', ['items']), ru = sec(e.rules, 'rules', ['items'])
+  const title = (o: Record<string, unknown>, f: string) => text(o.title, `${f}.title`, L.title)!
+  return {
+    heroEyebrow: text(e.heroEyebrow, 'heroEyebrow', L.title, true) ?? '', heroTitle: text(e.heroTitle, 'heroTitle', 120)!, heroText: text(e.heroText, 'heroText', 200, true) ?? '', heroButton: text(e.heroButton, 'heroButton', 40)!,
+    story: { title: title(story, 'story'), text: text(story.text, 'story.text', L.text, true) ?? '' },
+    amenities: { title: title(am, 'amenities'), items: items(am.items, 'amenities.items') },
+    location: { title: title(lo, 'location'), chips: chips(lo.chips, 'location.chips') },
+    dining: { title: title(di, 'dining'), text: text(di.text, 'dining.text', L.text, true) ?? '', chips: chips(di.chips, 'dining.chips') },
+    activities: { title: title(ac, 'activities'), items: items(ac.items, 'activities.items') },
+    tips: { title: title(ti, 'tips'), items: items(ti.items, 'tips.items') },
+    rules: { title: title(ru, 'rules'), items: items(ru.items, 'rules.items') },
+  }
+}
+
 export function siteBody(b: unknown) {
   const o = obj(b, 'body'); only(o, ['hotel', 'contact'])
-  const h = obj(o.hotel, 'hotel'); only(h, ['name', 'tagline', 'address', 'bannerOn', 'bannerText', 'logo', 'heroImage', 'blocks', 'highlights'])
+  const h = obj(o.hotel, 'hotel'); only(h, ['name', 'tagline', 'address', 'bannerOn', 'bannerText', 'logo', 'heroImage', 'blocks', 'highlights', 'explore'])
   const blocks = obj(h.blocks ?? {}, 'blocks'); const bl: Record<string, boolean> = {}
   for (const [k, v] of Object.entries(blocks)) { if (!/^[a-z]{2,20}$/.test(k)) throw new BadRequest('blocks', 'unknown section'); bl[k] = bool(v, `blocks.${k}`) }
   const highlights = h.highlights === undefined ? undefined : arr(h.highlights, 'highlights', HIGHLIGHT_MAX).map((x, i) => {
@@ -151,7 +172,7 @@ export function siteBody(b: unknown) {
   const whatsapp = (text(c.whatsapp, 'whatsapp', 30, true) ?? '').replace(/[\s+\-()]/g, '')
   if (whatsapp && !/^\d{8,15}$/.test(whatsapp)) throw new BadRequest('whatsapp', 'expected digits with the country code')
   return {
-    hotel: { name: text(h.name, 'name', 80)!, tagline: text(h.tagline, 'tagline', 300, true) ?? '', address: text(h.address, 'address', 200, true) ?? '', bannerOn: bool(h.bannerOn, 'bannerOn'), bannerText: text(h.bannerText, 'bannerText', 200, true) ?? '', logo: picture(h.logo, 'logo'), heroImage: picture(h.heroImage, 'heroImage'), blocks: bl, ...(highlights ? { highlights } : {}) },
+    hotel: { name: text(h.name, 'name', 80)!, tagline: text(h.tagline, 'tagline', 300, true) ?? '', address: text(h.address, 'address', 200, true) ?? '', bannerOn: bool(h.bannerOn, 'bannerOn'), bannerText: text(h.bannerText, 'bannerText', 200, true) ?? '', logo: picture(h.logo, 'logo'), heroImage: picture(h.heroImage, 'heroImage'), blocks: bl, ...(highlights ? { highlights } : {}), ...(h.explore !== undefined ? { explore: exploreBody(h.explore) } : {}) },
     contact: { messenger, whatsapp, map: { show: bool(m.show, 'map.show'), lat: num(m.lat, 'map.lat', -90, 90), lng: num(m.lng, 'map.lng', -180, 180) } },
   }
 }

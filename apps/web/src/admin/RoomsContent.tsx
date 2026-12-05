@@ -16,6 +16,7 @@ import { LocationPicker } from '../guest/LocationPicker'
 import { parsePlace } from '../guest/map'
 import { DEFAULT_HIGHLIGHTS, HIGHLIGHT_MAX, type Highlight } from '@atelevi/domain/highlights'
 import { HIGHLIGHT_ICON, iconOf } from '../lib/highlightIcons'
+import { ExploreEditor } from './ExploreEditor'
 
 /** Open any picture the browser itself understands (JPEG, PNG, WebP, GIF, BMP, SVG, AVIF; HEIC only where the browser reads it). */
 function loadImage(blob: Blob): Promise<HTMLImageElement> {
@@ -604,9 +605,10 @@ export function ContentAdmin() {
           <Switch checked={h.bannerOn} onChange={(v) => setHotel({ bannerOn: v }, v ? 'Offer banner on' : 'Offer banner off')} label={h.bannerOn ? 'Shown on the home page' : 'Hidden'} />
           <Field label="Banner text"><input value={f.bannerText} onChange={(e) => setF({ ...f, bannerText: e.target.value })} /></Field>
         </Card>
-        <Card title="Explore the hotel" sub="Choose which sections guests see">
+        <Card title="Explore the hotel: sections" sub="Choose which sections guests see. Edit the words in the card below.">
           <div className="switch-col">{BLOCKS.map(([k, label]) => <Switch key={k} checked={h.blocks[k] !== false} onChange={(v) => setHotel({ blocks: { ...h.blocks, [k]: v } }, `${label} ${v ? 'shown' : 'hidden'}`)} label={label} />)}</div>
         </Card>
+        <ExploreEditor />
       </div>
       <aside className="dash-card quote-preview">
         <span className="eyebrow">Live preview</span><h3>The Messenger message</h3>

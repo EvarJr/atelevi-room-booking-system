@@ -1,24 +1,27 @@
-import { ChevronDown, Clock3, Compass, MapPin, MessageCircle, Sparkles, Star, Utensils, Waves } from 'lucide-react'
+import { ChevronDown, MapPin, MessageCircle, Sparkles, Star, Waves } from 'lucide-react'
+import type { Chip } from '@atelevi/domain/explore'
+import { iconOf } from '../lib/highlightIcons'
 import { app, LIVE } from '../state'
 import { Button, Photo, go } from '../ui'
 import { isPlaceholderPage, messengerLink } from './message'
 import { LocationMap } from './LocationMap'
 
 export function ExplorePage() {
-  const st = app.use(), b = st.hotel.blocks
+  const st = app.use(), b = st.hotel.blocks, x = st.hotel.explore
   const gallery = st.rooms.filter((r) => r.visible)
+  const chips = (list: Chip[]) => list.length > 0 && <div className="chip-row">{list.map((c, i) => { const Icon = iconOf(c.icon); return <span key={i}><Icon size={15} /> {c.text}</span> })}</div>
   return (
     <main className="explore">
-      <section className="explore-hero"><div className="container"><span className="eyebrow">What to look forward to</span><h1>Slow mornings, short walks to the sand.</h1><p>Everything you need to know about staying with us.</p><Button onClick={() => go('/')}>Check available rooms</Button></div></section>
+      <section className="explore-hero"><div className="container">{x.heroEyebrow && <span className="eyebrow">{x.heroEyebrow}</span>}<h1>{x.heroTitle}</h1>{x.heroText && <p>{x.heroText}</p>}<Button onClick={() => go('/')}>{x.heroButton}</Button></div></section>
       <div className="container explore-body">
-        {b.story && <section><h2>Our story</h2><p>A family-run stay a few minutes from White Beach. We keep things simple: clean rooms, cool air, hot showers and people who answer your messages. <em>(Sample text. Your team edits this in Content.)</em></p></section>}
-        {b.amenities && <section><h2>In every room</h2><div className="amenity-grid">{['Air-conditioning', 'Hot shower', 'Wi-Fi', 'Daily cleaning', 'Luggage storage', 'Free drinking water'].map((a) => <span key={a}><Sparkles size={16} /> {a}</span>)}</div></section>}
-        {b.location && <section><h2>Where we are</h2>{st.hotel.map.show ? <LocationMap lat={st.hotel.map.lat} lng={st.hotel.map.lng} address={st.hotel.address} /> : <div className="map-card"><MapPin /><div><strong>{st.hotel.address}</strong></div></div>}<div className="chip-row"><span><Waves size={15} /> 7 min to the beach</span><span><Compass size={15} /> 10 min to D’Mall</span><span><Clock3 size={15} /> 25 min from Caticlan jetty</span></div></section>}
-        {b.dining && <section><h2>Eat nearby</h2><p>Breakfast spots, grilled seafood and late-night noodles are all within a short walk. Ask us for our favourites. <em>(Sample text.)</em></p><div className="chip-row"><span><Utensils size={15} /> Breakfast 5 min</span><span><Utensils size={15} /> Seafood 8 min</span></div></section>}
-        {b.activities && <section><h2>Things to do</h2><div className="amenity-grid">{['Island hopping', 'Sunset sailing', 'Snorkelling', 'Paddle boarding', 'Puka Shell beach', 'Sunset at White Beach'].map((a) => <span key={a}><Star size={16} /> {a}</span>)}</div></section>}
+        {b.story && <section><h2>{x.story.title}</h2>{x.story.text && <p className="keep-lines">{x.story.text}</p>}</section>}
+        {b.amenities && x.amenities.items.length > 0 && <section><h2>{x.amenities.title}</h2><div className="amenity-grid">{x.amenities.items.map((a, i) => <span key={i}><Sparkles size={16} /> {a}</span>)}</div></section>}
+        {b.location && <section><h2>{x.location.title}</h2>{st.hotel.map.show ? <LocationMap lat={st.hotel.map.lat} lng={st.hotel.map.lng} address={st.hotel.address} /> : <div className="map-card"><MapPin /><div><strong>{st.hotel.address}</strong></div></div>}{chips(x.location.chips)}</section>}
+        {b.dining && <section><h2>{x.dining.title}</h2>{x.dining.text && <p className="keep-lines">{x.dining.text}</p>}{chips(x.dining.chips)}</section>}
+        {b.activities && x.activities.items.length > 0 && <section><h2>{x.activities.title}</h2><div className="amenity-grid">{x.activities.items.map((a, i) => <span key={i}><Star size={16} /> {a}</span>)}</div></section>}
         <section><h2>Our rooms</h2><div className="popular-grid">{gallery.map((r) => <article className="popular-card" key={r.id}><Photo src={r.photos[0]} focus={r.focus?.[0]} alt={r.name} /><div><h3>{r.name}</h3><p>{r.tagline}</p></div></article>)}</div></section>
-        {b.tips && <section><h2>Good to know</h2><ul className="plain-list"><li>Check-in from 2:00 PM, check-out before 11:00 AM.</li><li>The ferry from Caticlan runs through the day; message us your arrival time.</li><li>Pack light: some paths are sandy.</li></ul></section>}
-        {b.rules && <section><h2>House rules</h2><ul className="plain-list"><li>Quiet hours from 10:00 PM.</li><li>No smoking inside rooms.</li><li>Visitors are welcome in the lobby only.</li></ul></section>}
+        {b.tips && x.tips.items.length > 0 && <section><h2>{x.tips.title}</h2><ul className="plain-list">{x.tips.items.map((t, i) => <li key={i}>{t}</li>)}</ul></section>}
+        {b.rules && x.rules.items.length > 0 && <section><h2>{x.rules.title}</h2><ul className="plain-list">{x.rules.items.map((t, i) => <li key={i}>{t}</li>)}</ul></section>}
       </div>
     </main>
   )

@@ -1,5 +1,5 @@
 /** The four short selling points under the search box on the home page. Staff pick the icon from this fixed list, so no outside picture or code is ever saved. */
-export const HIGHLIGHT_ICONS = ['waves', 'sparkles', 'pin', 'chat', 'wind', 'wifi', 'sun', 'bed', 'coffee', 'utensils', 'car', 'heart', 'shield', 'clock', 'palm', 'star'] as const
+export const HIGHLIGHT_ICONS = ['waves', 'sparkles', 'pin', 'chat', 'wind', 'wifi', 'sun', 'bed', 'coffee', 'utensils', 'car', 'heart', 'shield', 'clock', 'palm', 'star', 'compass'] as const
 export type HighlightIcon = (typeof HIGHLIGHT_ICONS)[number]
 export interface Highlight { icon: HighlightIcon; title: string; text: string }
 export const HIGHLIGHT_MAX = 4

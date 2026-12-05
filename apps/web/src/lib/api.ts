@@ -46,5 +46,5 @@ export async function postInquiry(body: InquiryRequest): Promise<InquiryReply> {
   return { ok: false, error: 'server' }
 }
 
-export interface SiteContent { hotel: { name: string; tagline: string; address: string; bannerOn: boolean; bannerText: string; logo: string; heroImage: string; blocks: Record<string, boolean>; highlights?: import('@atelevi/domain/highlights').Highlight[] } | null; rooms: import('@atelevi/domain/types').RoomInfo[] }
+export interface SiteContent { hotel: { name: string; tagline: string; address: string; bannerOn: boolean; bannerText: string; logo: string; heroImage: string; blocks: Record<string, boolean>; highlights?: import('@atelevi/domain/highlights').Highlight[]; explore?: Partial<import('@atelevi/domain/explore').Explore> } | null; rooms: import('@atelevi/domain/types').RoomInfo[] }
 export const getSite = () => read<SiteContent>('/api/site')

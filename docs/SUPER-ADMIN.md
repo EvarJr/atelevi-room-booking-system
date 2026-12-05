@@ -114,6 +114,10 @@ You do not need a separate listing for each identical room. Open the room guests
 
 The four short points under the search box (for example "7-minute walk to White Beach") are edited in **Content**, in the card **Home page highlights**. Each one has an icon (pick from the list), a bold line and a small line. You can move them up or down, remove one, add up to four, or press **Use the standard four** to go back to the originals. Press **Save highlights** and guests see the change straight away. With none left, the strip is hidden.
 
+## Editing the Explore the hotel page
+
+In **Content**, the card **Explore the hotel: the words** holds everything written on that guest page: the top title and button, Our story, the room features, the distances under the map, Eat nearby, Things to do, Good to know and House rules. Change any text, add, remove or move rows (up to 20 lines, 8 short lines), pick an icon for the short lines, then press **Save the page**. Guests see it at once. **Use the standard text** puts the original wording back. To hide a whole section, use the switches in the card above it. The map and address are in the Map and Hotel details cards.
+
 ## Closing dates (for example February to March)
 
 In **Rooms**, under the spreadsheet card, the **Closed dates** card closes stretches of the calendar to new bookings, for all rooms.

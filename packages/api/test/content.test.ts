@@ -60,6 +60,22 @@ describe('home page highlights', () => {
   })
 })
 
+describe('Explore the hotel words', () => {
+  const ex = { heroEyebrow: '', heroTitle: 'Hello', heroText: '', heroButton: 'Book', story: { title: 'Story', text: 'Line one\nLine two' }, amenities: { title: 'Rooms', items: ['Wi-Fi'] }, location: { title: 'Where', chips: [{ icon: 'compass', text: '5 min' }] }, dining: { title: 'Eat', text: '', chips: [] }, activities: { title: 'Do', items: [] }, tips: { title: 'Tips', items: ['A', 'B'] }, rules: { title: 'Rules', items: ['No smoking'] } }
+  const put = (explore: unknown) => call('PUT', '/api/admin/site', { ...site, hotel: { ...site.hotel, explore } })
+  it('saves it and shows it to guests', async () => {
+    expect((await put(ex)).status).toBe(200)
+    expect(((await (await call('GET', '/api/site', undefined, '')).json() as any).hotel.explore)).toEqual(ex)
+  })
+  it('refuses a missing title, unknown icon, unknown field and too many rows', async () => {
+    expect((await put({ ...ex, heroTitle: '' })).status).toBe(400)
+    expect((await put({ ...ex, location: { title: 'x', chips: [{ icon: 'skull', text: 'a' }] } })).status).toBe(400)
+    expect((await put({ ...ex, extra: 1 })).status).toBe(400)
+    expect((await put({ ...ex, tips: { title: 'x', items: Array(21).fill('a') } })).status).toBe(400)
+    expect((await put({ ...ex, story: { title: 'x', text: 'a'.repeat(801) } })).status).toBe(400)
+  })
+})
+
 describe('hotel details, contact and map', () => {
   it('saves them and shows them to guests, with the contact sanitised', async () => {
     expect((await call('PUT', '/api/admin/site', site)).status).toBe(200)
