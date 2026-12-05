@@ -1140,3 +1140,33 @@ body { font-size: 1rem; }
   .room-tile__open { grid-template-rows: 190px auto; }
   .room-tile__open .room-photo { height: 190px; }
 }
+
+/* smaller room cards */
+@media (min-width: 781px) {
+  .rooms-grid { grid-template-columns: repeat(auto-fill, minmax(200px, 1fr)); gap: 14px; }
+  .room-tile__open { grid-template-rows: 132px auto; }
+  .room-tile__open .room-photo { height: 132px; }
+  .room-tile__body { padding: 9px 11px 2px; gap: 3px; }
+  .room-tile__body p { font-size: .8rem; }
+  .room-tile .room-title h3 { font-size: .94rem; }
+  .room-tile__actions { padding: 6px 11px 11px; }
+  .room-tile__actions .button { min-height: 32px; padding: 0 12px; font-size: .74rem; }
+  .popular-card img, .popular-card .photo-fallback { height: 140px; }
+  .popular-card > div { padding: 11px 12px; }
+  .room-card { grid-template-columns: 160px minmax(0, 1fr); }
+  .room-photo { min-height: 150px; }
+  .room-info { padding: 10px 12px; }
+}
+@media (max-width: 780px) {
+  .rooms-grid { gap: 14px; padding-bottom: 48px; }
+  .room-tile { border-radius: 14px; box-shadow: 0 6px 18px rgba(13,19,33,.1); }
+  .room-tile__open { grid-template-rows: 140px auto; }
+  .room-tile__open .room-photo { height: 140px; }
+  .room-tile__body { padding: 11px 13px 4px; gap: 4px; }
+  .room-tile .room-title h3 { font-size: 1.05rem; }
+  .room-tile__actions { padding: 8px 13px 12px; margin-top: 4px; }
+  .room-tile__actions .button { min-height: 36px; padding: 0 14px; font-size: .8rem; }
+  .popular-card img, .popular-card .photo-fallback { height: 130px; }
+  .room-photo { min-height: 140px; }
+  .room-info { padding: 12px; }
+}
