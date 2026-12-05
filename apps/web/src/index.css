@@ -1252,3 +1252,5 @@ body { font-size: 1rem; }
 .popular-card--link, .popular-card { display: flex; flex-direction: column; }
 .popular-card > div { flex: 1; display: flex; flex-direction: column; }
 .popular-card > div > strong { margin-top: auto; padding-top: 8px; }
+
+.placement__stage { justify-self: start; align-self: start; width: fit-content; }

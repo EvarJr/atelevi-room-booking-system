@@ -95,6 +95,8 @@ describe('room details', () => {
     expect(got.focus).toEqual([{ x: 20, y: 80.26, z: 2 }, null])
     expect((await put([{ x: 500, y: -4, z: 9 }, null])).status).toBe(200)
     expect(((await (await call('GET', '/api/site', undefined, '')).json() as any).rooms[0].focus)[0]).toEqual({ x: 100, y: 0, z: 3 })
+    expect((await put([{ x: 10, y: 10, z: 0.1 }, null])).status).toBe(200)
+    expect(((await (await call('GET', '/api/site', undefined, '')).json() as any).rooms[0].focus)[0]).toEqual({ x: 10, y: 10, z: 0.4 })
     expect((await put([{ x: 'a', y: 1 }])).status).toBe(400)
     expect((await put([{ x: 1, y: 1, bad: 1 }])).status).toBe(400)
   })

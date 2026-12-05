@@ -58,7 +58,9 @@ export function Photo({ src, alt, className = '', focus, zoom = true }: { src?: 
   const [bad, setBad] = useState(false)
   useEffect(() => setBad(false), [src])
   if (!src || bad) return <div className={`photo-fallback ${className}`} role="img" aria-label={alt}><Waves size={28} /><span>{alt}</span></div>
-  const style = focus ? { objectPosition: `${focus.x}% ${focus.y}%`, ...(zoom && focus.z && focus.z > 1 ? { transform: `scale(${focus.z})`, transformOrigin: `${focus.x}% ${focus.y}%` } : {}) } : undefined
+  // zoom 1 fills the frame; above 1 moves in closer; below 1 shows the whole photo, smaller, with the frame colour around it
+  const out = zoom && !!focus?.z && focus.z < 1
+  const style = focus ? { objectPosition: `${focus.x}% ${focus.y}%`, ...(out ? { objectFit: 'contain' as const, background: 'var(--sand-100)' } : {}), ...(zoom && focus.z && focus.z !== 1 ? { transform: `scale(${focus.z})`, transformOrigin: `${focus.x}% ${focus.y}%` } : {}) } : undefined
   return <img className={className} src={src} alt={alt} style={style} loading="lazy" onError={() => setBad(true)} />
 }
 

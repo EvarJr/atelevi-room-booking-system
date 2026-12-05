@@ -203,6 +203,12 @@ with sync_playwright() as p:
     bx = pg.locator('.placement__stage').bounding_box()
     pg.mouse.click(bx['x'] + bx['width'] * 0.2, bx['y'] + bx['height'] * 0.3); pg.wait_for_timeout(200)
     check('the preview follows the chosen point', '20%' in (pg.locator('.placement__box img').first.get_attribute('style') or ''), pg.locator('.placement__box img').first.get_attribute('style') or '')
+    sw = pg.locator('.placement__stage').bounding_box()['width']; iw = pg.locator('.placement__stage img').bounding_box()['width']
+    check('the click area is exactly the photo', abs(sw - iw) < 2, f'{sw} vs {iw}')
+    pg.locator('.placement input[type=range]').fill('0.6'); pg.wait_for_timeout(200)
+    zs = pg.locator('.placement__box img').first.get_attribute('style') or ''
+    check('zooming out below 1x shows the whole photo smaller', 'contain' in zs and 'scale(0.6)' in zs, zs)
+    pg.locator('.placement input[type=range]').fill('1'); pg.wait_for_timeout(100)
     pg.get_by_role('button', name='Save placement').click(); pg.wait_for_timeout(300)
     check('the photo tile shows the new placement', '20%' in (pg.locator('.detail-drawer .photo-tile').nth(n0).locator('img').get_attribute('style') or ''))
     pg.get_by_role('button', name='Cancel').first.click(); pg.wait_for_timeout(300)

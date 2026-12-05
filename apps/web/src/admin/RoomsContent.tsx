@@ -326,11 +326,11 @@ function PhotoPlacement({ src, name, value, onSave, onClose }: { src: string; na
         <div className="placement__prev">
           <figure>{box('16 / 10')}<figcaption>Room card</figcaption></figure>
           <figure>{box('1 / 1', 96)}<figcaption>Small thumbnail</figcaption></figure>
-          <Field label={`Zoom: ${(v.z ?? 1).toFixed(1)}×`} hint="1× shows as much of the photo as fits."><input type="range" min={1} max={3} step={0.1} value={v.z ?? 1} onChange={(e) => setV({ ...v, z: Number(e.target.value) })} /></Field>
+          <Field label={`Zoom: ${(v.z ?? 1).toFixed(1)}×`} hint="1× fills the card. Higher moves in closer. Below 1× shows the whole photo, smaller, with space around it."><input type="range" min={0.4} max={3} step={0.1} value={v.z ?? 1} onChange={(e) => setV({ ...v, z: Number(e.target.value) })} /></Field>
         </div>
       </div>
       <div className="sel-actions">
-        <Button onClick={() => { onSave(v.x === 50 && v.y === 50 && (v.z ?? 1) === 1 ? null : { x: v.x, y: v.y, ...((v.z ?? 1) > 1 ? { z: v.z } : {}) }); onClose() }}>Save placement</Button>
+        <Button onClick={() => { onSave(v.x === 50 && v.y === 50 && (v.z ?? 1) === 1 ? null : { x: v.x, y: v.y, ...((v.z ?? 1) !== 1 ? { z: v.z } : {}) }); onClose() }}>Save placement</Button>
         <Button variant="ghost" onClick={() => setV({ x: 50, y: 50, z: 1 })}>Reset to centre</Button>
         <Button variant="ghost" onClick={onClose}>Cancel</Button>
       </div>
@@ -404,7 +404,7 @@ function RoomEditor({ id, onClose, onCopied }: { id: string; onClose: () => void
           <div className="photo-grid">
             {f.photos.map((p, i) => (
               <div className="photo-tile" key={i}>
-                <Photo src={p} focus={f.focus?.[i]} zoom={false} alt={`${f.name}, photo ${i + 1}`} />
+                <Photo src={p} focus={f.focus?.[i]} alt={`${f.name}, photo ${i + 1}`} />
                 {i === 0 && <span className="cover-tag"><Star size={12} /> Cover</span>}
                 <div className="photo-actions">
                   <button aria-label="Adjust placement" title="Adjust how this photo is cropped in the cards" onClick={() => setPlace(i)}><Crop size={15} /></button>
