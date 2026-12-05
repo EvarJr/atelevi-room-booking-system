@@ -1227,3 +1227,14 @@ body { font-size: 1rem; }
   .explore-body > section:has(.amenity-grid), .explore-body > section:has(.location-map), .explore-body > section:has(.map-card), .explore-body > section:has(.popular-grid) { grid-column: 1 / -1; }
 }
 @media (max-width: 780px) { .explore-hero { padding: 26px 0 22px; } .explore-body .popular-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); overflow: visible; } .explore-body .popular-card img, .explore-body .popular-card .photo-fallback { height: 100px; } }
+
+/* calendar: "some rooms booked" is a faint tint so the guest's own dates stay the strongest thing on screen */
+.calendar-grid .partial, .legend-partial { background: rgba(240, 190, 90, .16); }
+.calendar-grid button.partial:not(.selected):not(.range) { color: var(--ink-600); }
+
+/* every calendar opens in the middle of the screen, over a dimmed page */
+.calendar-popover { position: fixed; left: 50%; top: 50%; right: auto; bottom: auto; transform: translate(-50%, -50%); width: min(760px, calc(100vw - 24px)); max-height: min(88vh, 720px); overflow-y: auto; border-radius: 20px; box-shadow: 0 0 0 100vmax rgba(13, 19, 33, .42), 0 24px 60px rgba(13, 19, 33, .3); z-index: 90; animation: cal-in .22s cubic-bezier(.2, .9, .25, 1); }
+@keyframes cal-in { from { opacity: 0; transform: translate(-50%, calc(-50% + 14px)) scale(.97); } }
+.modal .calendar-popover { position: relative; left: auto; top: auto; transform: none; width: 100%; max-height: none; overflow: visible; box-shadow: none; animation: none; }
+@media (max-width: 780px) { .calendar-popover { left: 50%; width: min(420px, calc(100vw - 24px)); bottom: auto; top: 50%; right: auto; border-radius: 20px; padding-bottom: 20px; } .modal .calendar-popover { left: auto; width: 100%; } }
+@media (prefers-reduced-motion: reduce) { .calendar-popover { animation: none; } }
