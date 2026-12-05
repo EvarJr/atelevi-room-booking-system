@@ -31,7 +31,7 @@ with sync_playwright() as p:
     nav('Content'); pg.wait_for_selector('text=Hotel details')
     name = pg.locator('label:has-text("Hotel name") input'); name.fill('Atelevi Guest House Boracay')
     pg.locator('label:has-text("Home page line") textarea').fill('Sleep close to the beach.')
-    pg.locator('label:has-text("Facebook page name") input').fill('atelevi.gh')
+    pg.locator('label:has-text("Facebook page link") input').fill('atelevi.gh')
     pg.get_by_role('button', name='Save changes').first.click(); pg.wait_for_timeout(1500)
     site = get('/api/site'); check('hotel name saved on the server', (site['hotel'] or {}).get('name') == 'Atelevi Guest House Boracay', str(site))
     check('messenger page saved for guests', get('/api/contact')['messenger'] == 'atelevi.gh')

@@ -118,6 +118,10 @@ The four short points under the search box (for example "7-minute walk to White 
 
 In **Content**, the card **Explore the hotel: the words** holds everything written on that guest page: the top title and button, Our story, the room features, the distances under the map, Eat nearby, Things to do, Good to know and House rules. Change any text, add, remove or move rows (up to 20 lines, 8 short lines), pick an icon for the short lines, then press **Save the page**. Guests see it at once. **Use the standard text** puts the original wording back. To hide a whole section, use the switches in the card above it. The map and address are in the Map and Hotel details cards.
 
+## Facebook page link (the Messenger button)
+
+In **Content**, **Hotel details**, paste your Facebook page address into **Facebook page link**: open your page in a browser and copy the address. A link like `https://www.facebook.com/yourpage`, an `m.me` link or just the page name all work. The site keeps the page name and shows the exact address guests will be sent to (`https://m.me/yourpage`); tap it to check it opens your page's chat. Every Open Messenger button on the guest site, including the one after an inquiry with the reference code, uses it.
+
 ## Closing dates (for example February to March)
 
 In **Rooms**, under the spreadsheet card, the **Closed dates** card closes stretches of the calendar to new bookings, for all rooms.

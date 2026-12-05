@@ -10,13 +10,14 @@ import { dropDraft, hasDraft, readDraft, useDraft, writeDraft } from '../lib/dra
 import { RoomSheetLink, SheetAlert, SheetCard } from './SheetCard'
 import type { PhotoFocus, RoomInfo } from '@atelevi/domain/types'
 import { Brand, Button, Modal, Notice, Photo, Switch, go, peso, toast } from '../ui'
-import { buildMessage, isPlaceholderPage } from '../guest/message'
+import { buildMessage, isPlaceholderPage, messengerLink } from '../guest/message'
 import { Card, Confirm, Field } from './kit'
 import { LocationPicker } from '../guest/LocationPicker'
 import { parsePlace } from '../guest/map'
 import { DEFAULT_HIGHLIGHTS, HIGHLIGHT_MAX, type Highlight } from '@atelevi/domain/highlights'
 import { HIGHLIGHT_ICON, iconOf } from '../lib/highlightIcons'
 import { ExploreEditor } from './ExploreEditor'
+import { pageFromLink } from '@atelevi/domain/page'
 
 /** Open any picture the browser itself understands (JPEG, PNG, WebP, GIF, BMP, SVG, AVIF; HEIC only where the browser reads it). */
 function loadImage(blob: Blob): Promise<HTMLImageElement> {
@@ -584,6 +585,7 @@ export function ContentAdmin() {
   const h = st.hotel
   const [f, setF] = useDraft('content:hotel', { name: h.name, tagline: h.tagline, address: h.address, messengerPage: h.messengerPage, whatsapp: h.whatsapp, bannerText: h.bannerText })
   const dirty = JSON.stringify(f) !== JSON.stringify({ name: h.name, tagline: h.tagline, address: h.address, messengerPage: h.messengerPage, whatsapp: h.whatsapp, bannerText: h.bannerText })
+  const page = pageFromLink(f.messengerPage)
   const sample = st.inquiries[0]
   const BLOCKS: [string, string][] = [['story', 'Our story'], ['amenities', 'In every room'], ['location', 'Where we are'], ['dining', 'Eat nearby'], ['activities', 'Things to do'], ['tips', 'Good to know'], ['rules', 'House rules']]
   return (
@@ -593,10 +595,12 @@ export function ContentAdmin() {
           <Field label="Hotel name"><input value={f.name} onChange={(e) => setF({ ...f, name: e.target.value })} /></Field>
           <Field label="Home page line"><textarea value={f.tagline} onChange={(e) => setF({ ...f, tagline: e.target.value })} /></Field>
           <Field label="Address"><input value={f.address} onChange={(e) => setF({ ...f, address: e.target.value })} /></Field>
-          <Field label="Facebook page name for Messenger" hint="The part after facebook.com/ or m.me/"><input value={f.messengerPage} onChange={(e) => setF({ ...f, messengerPage: e.target.value.trim() })} /></Field>
+          <Field label="Facebook page link" hint="Open your Facebook page, copy the address from the browser, and paste it here. The Messenger buttons on the guest site open this page's chat."><input inputMode="url" placeholder="https://www.facebook.com/your.page" value={f.messengerPage} onChange={(e) => setF({ ...f, messengerPage: e.target.value.trim() })} /></Field>
+          {page === null && <Notice tone="warning" title="That is not a Facebook page link">Paste the address of your page, like https://www.facebook.com/atelevi, or just the page name. Links to posts, groups or other sites do not work.</Notice>}
+          {page && <p className="muted-note">Guests who tap Open Messenger go to <a href={messengerLink(page)} target="_blank" rel="noreferrer">{messengerLink(page)}</a>. Tap it to check it opens your page's chat.</p>}
           {isPlaceholderPage(f.messengerPage) && <Notice tone="warning" title="Messenger is not connected yet">Guests can copy their message, but “Open Messenger” has no page to open.</Notice>}
           <Field label="WhatsApp number (optional)" hint="With country code, for example 63917 123 4567. Guests get an “Open WhatsApp” button."><input inputMode="tel" value={f.whatsapp} onChange={(e) => setF({ ...f, whatsapp: e.target.value.replace(/[^\d+\s-]/g, '') })} placeholder="63917 123 4567" /></Field>
-          <Button disabled={!dirty} onClick={() => { setHotel({ name: f.name, tagline: f.tagline, address: f.address, messengerPage: f.messengerPage, whatsapp: f.whatsapp.replace(/\D/g, '') }, 'Hotel details'); setHotel({ bannerText: f.bannerText }, 'Offer banner'); toast('Saved. Guests see it now.') }}>Save changes</Button>
+          <Button disabled={!dirty || page === null} onClick={() => { setF({ ...f, messengerPage: page ?? '' }); setHotel({ name: f.name, tagline: f.tagline, address: f.address, messengerPage: page ?? '', whatsapp: f.whatsapp.replace(/\D/g, '') }, 'Hotel details'); setHotel({ bannerText: f.bannerText }, 'Offer banner'); toast('Saved. Guests see it now.') }}>Save changes</Button>
         </Card>
         <BrandCard />
         <HighlightsCard />
