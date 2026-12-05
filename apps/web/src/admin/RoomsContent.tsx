@@ -105,7 +105,6 @@ export function RoomsAdmin() {
   const sheet = sheetNames.use()
   useEffect(() => { if (LIVE) void loadSheetNames() }, [])
   const [copying, setCopying] = useState<string | null>(null)
-  const copyUnit = (id: string) => duplicateRoom(id, true).then(() => toast('Added as another identical room. Link it to its spreadsheet room in Room check.')).catch(() => toast('The room could not be copied. Try again.'))
   useEffect(() => { if (editing) writeDraft('rooms:editing', editing); else dropDraft('rooms:editing') }, [editing])
   return (
     <>
@@ -121,7 +120,7 @@ export function RoomsAdmin() {
                   <span className="room-cell"><Photo src={r.photos[0]} alt="" /><span><strong>{r.name}</strong><small>{[sheet[r.id] && `Sheet: ${sheet[r.id]}`, `Same as ${leadName}`].filter(Boolean).join(' · ')}</small></span></span>
                   <span>{lead.capacity}</span><span>Priced as {leadName}</span><span>-</span>
                   <span className="muted-note">Shown as {leadName}</span>
-                  <span className="row-actions"><Button variant="secondary" onClick={() => setEditing(lead.id)}>Open {leadName}</Button><Button variant="ghost" title={`Add another identical room like ${r.name}`} onClick={() => void copyUnit(r.id)}>Copy</Button></span>
+                  <span className="row-actions"><Button variant="secondary" onClick={() => setEditing(lead.id)}>Open {leadName}</Button></span>
                 </div>
               )
             }

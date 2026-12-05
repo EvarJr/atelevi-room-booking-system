@@ -319,6 +319,8 @@ export function staffRoutes(deps: Deps, now: () => number) {
         const asUnit = await req.json().then((j) => (j as { asUnit?: unknown })?.asUnit === true).catch(() => false)
         const all = await repo.roomNames(), src = all.find((r) => r.id === from)
         if (!src) return json404()
+        // an identical room is not copied itself: copy the main room, so there is only ever one original per group
+        if ((await repo.livePrices()).settings.rooms.some((r) => r.units?.includes(from))) return err(409, 'is-unit', { message: 'This room is one of another room\'s identical rooms. Copy the main room instead.' })
         const name = `${src.name} copy`.slice(0, 80)
         const base = name.toLowerCase().normalize('NFKD').replace(/[^a-z0-9]+/g, '-').replace(/^-+|-+$/g, '').slice(0, 34) || 'room'
         let id = base

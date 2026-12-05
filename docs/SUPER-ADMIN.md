@@ -95,7 +95,7 @@ What you type in a form (the room editor, Add room, Create the missing rooms, ho
 
 In **Rooms**, press **Copy** on a room (or **Copy room** inside its editor) and choose what you are making:
 
-- **Another identical room** joins the original's group (B1, B2...). Guests still see one room, and it has no prices of its own. Copying one of the identical rooms adds to the same group, never a second original.
+- **Another identical room** joins the original's group (B1, B2...). Guests still see one room, and it has no prices of its own. Only the main room can be copied. The identical rooms themselves have no Copy button, and a separate copy never takes the group along.
 - **A separate room** is the one described below.
 
 A separate copy has the same details, photos and prices, is **Hidden** from guests, and opens in the editor so you can change its name and whatever is different. It has no spreadsheet name yet: link it in the editor's Spreadsheet section (or Room check) before you switch it to Shown.
