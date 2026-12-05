@@ -149,7 +149,7 @@ export function siteBody(b: unknown) {
 export function roomContentBody(b: unknown) {
   const o = obj(b, 'body'); only(o, ['rooms'])
   return arr(o.rooms, 'rooms', 40).map((r, i) => {
-    const x = obj(r, `rooms[${i}]`); only(x, ['id', 'name', 'tagline', 'floor', 'floorNote', 'description', 'amenities', 'photos', 'focus', 'visible', 'bed', 'size'])
+    const x = obj(r, `rooms[${i}]`); only(x, ['id', 'name', 'tagline', 'floor', 'floorNote', 'description', 'amenities', 'photos', 'focus', 'visible', 'bed', 'size', 'badge'])
     const pics = arr(x.photos, 'photos', 20).map((p, j) => ({ p: picture(p, `photos[${j}]`), j })).filter((e) => e.p)
     const fx = x.focus === undefined ? [] : arr(x.focus, 'focus', 20)
     const pct = (v: unknown, f: string, lo: number, hi: number) => { if (typeof v !== 'number' || !Number.isFinite(v)) throw new BadRequest(f, 'expected a number'); return Math.round(Math.min(hi, Math.max(lo, v)) * 100) / 100 }
@@ -158,7 +158,7 @@ export function roomContentBody(b: unknown) {
       id: text(x.id, 'id', 40)!, name: text(x.name, 'name', 80)!, tagline: text(x.tagline, 'tagline', 160, true) ?? '', floor: text(x.floor, 'floor', 60, true) ?? '', floorNote: text(x.floorNote, 'floorNote', 120, true) ?? '',
       description: text(x.description, 'description', 1500, true) ?? '', bed: text(x.bed, 'bed', 80, true) ?? '', size: text(x.size, 'size', 40, true) ?? '', visible: bool(x.visible, 'visible'),
       amenities: arr(x.amenities, 'amenities', 40).map((a, j) => text(a, `amenities[${j}]`, 60)!),
-      photos: pics.map((e) => e.p), ...(focus.some(Boolean) ? { focus } : {}),
+      photos: pics.map((e) => e.p), ...(focus.some(Boolean) ? { focus } : {}), ...(text(x.badge, 'badge', 24, true)?.trim() ? { badge: text(x.badge, 'badge', 24, true)!.trim() } : {}),
     }
   })
 }

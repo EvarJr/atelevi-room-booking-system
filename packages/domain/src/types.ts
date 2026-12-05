@@ -43,6 +43,8 @@ export interface PhotoFocus { x: number; y: number; z?: number }
 export interface RoomInfo {
   id: string; name: string; tagline: string; floor: string; floorNote: string; description: string
   amenities: string[]; photos: string[]; visible: boolean; bed: string; size: string
+  /** Short tag guests see on the room, such as Popular choice. Empty means none. */
+  badge?: string
   /** Same order as photos; null or missing means centred. Staff set this per photo. */
   focus?: (PhotoFocus | null)[]
 }

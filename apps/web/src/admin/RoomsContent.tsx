@@ -1,6 +1,6 @@
 import { Fragment, useEffect, useRef, useState } from 'react'
-import { ArrowLeft, ArrowRight, Crop, Eye, ImagePlus, Star, Trash2, X } from 'lucide-react'
-import { app, LIVE, setHotel, updateRoom } from '../state'
+import { ArrowLeft, ArrowRight, Crop, Eye, GripVertical, ImagePlus, Star, Trash2, X } from 'lucide-react'
+import { app, LIVE, moveRoom, setHotel, updateRoom } from '../state'
 import { addIdenticalRooms, addRoom, deleteRoom, duplicateRoom, setUnits, uploadPicture } from '../lib/siteSync'
 import { ApiError, staffApi } from '../lib/staffApi'
 import { ClosedDatesCard } from './ClosedDates'
@@ -116,6 +116,36 @@ export function RoomsAdmin() {
     return !t || [r.name, meta[r.id]?.label, sheet[r.id], catOf(r.id)].some((x) => x?.toLowerCase().includes(t))
   }
   const groups = [...cats, ''].map((c) => ({ c, rooms: st.rooms.filter((r) => catOf(r.id) === c && match(r)) })).filter((g) => g.rooms.length)
+  // drag a row to change the order guests see (works with a mouse, a finger or the arrow keys on the handle)
+  const isUnit = (id: string) => st.published.rooms.some((x) => x.units?.includes(id))
+  const featured = new Set(st.rooms.filter((r) => r.visible && !isUnit(r.id) && st.published.rooms.some((p) => p.id === r.id)).slice(0, 3).map((r) => r.id))
+  const [drag, setDrag] = useState<{ id: string; over: string | null; below: boolean } | null>(null)
+  const canDrag = !q.trim()
+  const startDrag = (e: React.PointerEvent, id: string) => {
+    if (!canDrag) return
+    e.preventDefault()
+    const grp = catOf(id); let over: string | null = null, below = false
+    const move = (ev: PointerEvent) => {
+      const row = (document.elementFromPoint(ev.clientX, ev.clientY) as HTMLElement | null)?.closest<HTMLElement>('[data-room-id]')
+      if (row && row.dataset.roomId !== id && catOf(row.dataset.roomId!) === grp) { const b = row.getBoundingClientRect(); over = row.dataset.roomId!; below = ev.clientY > b.top + b.height / 2 } else over = null
+      setDrag({ id, over, below })
+    }
+    const up = () => {
+      window.removeEventListener('pointermove', move); window.removeEventListener('pointerup', up); window.removeEventListener('pointercancel', up)
+      if (over) { const list = app.get().rooms, at = list.findIndex((r) => r.id === over); moveRoom(id, below ? list.slice(at + 1).find((r) => r.id !== id)?.id ?? null : over) }
+      setDrag(null)
+    }
+    window.addEventListener('pointermove', move); window.addEventListener('pointerup', up); window.addEventListener('pointercancel', up)
+    setDrag({ id, over: null, below: false })
+  }
+  const keyMove = (e: React.KeyboardEvent, id: string) => {
+    if (e.key !== 'ArrowUp' && e.key !== 'ArrowDown') return
+    e.preventDefault()
+    const list = st.rooms.filter((r) => !isUnit(r.id) && catOf(r.id) === catOf(id)), i = list.findIndex((r) => r.id === id)
+    if (e.key === 'ArrowUp' && i > 0) moveRoom(id, list[i - 1].id)
+    if (e.key === 'ArrowDown' && i < list.length - 1) moveRoom(id, list[i + 2]?.id ?? (st.rooms[st.rooms.findIndex((r) => r.id === list[i + 1].id) + 1]?.id ?? null))
+    window.setTimeout(() => document.querySelector<HTMLElement>(`[data-room-id="${id}"] .drag-handle`)?.focus(), 0)
+  }
   const [copying, setCopying] = useState<string | null>(null)
   const [deleting, setDeleting] = useState<string | null>(null)
   const [labelling, setLabelling] = useState(() => hasDraft('label-rooms'))
@@ -136,6 +166,7 @@ export function RoomsAdmin() {
             </div>}
           </div>
         )}
+        <p className="muted-note order-hint">Drag <GripVertical size={14} /> to set the order guests see. The first 3 shown rooms are the favourites on the home page.</p>
         <div className="grid-table rooms-table"><div className="gt-head"><span>Room</span><span>Sleeps</span><span>Extra</span><span>Photos</span><span>Visible</span><span /></div>
           {groups.length === 0 && <p className="muted-note">No rooms match.</p>}
           {groups.map((g) => <Fragment key={g.c || 'none'}>
@@ -155,8 +186,8 @@ export function RoomsAdmin() {
             }
             const p = st.published.rooms.find((x) => x.id === r.id) ?? { capacity: 0, maxExtra: 0, extraFee: 0 }
             return (
-              <div className="gt-row" key={r.id}>
-                <span className="room-cell"><Photo src={r.photos[0]} alt="" /><span><strong>{meta[r.id]?.label && <span className="room-label">{meta[r.id]!.label}</span>}{r.name}</strong><small>{[sheet[r.id] && `Sheet: ${sheet[r.id]}`, r.floorNote].filter(Boolean).join(' · ')}</small></span></span>
+              <div className={`gt-row ${drag?.id === r.id ? 'gt-row--drag' : ''} ${drag?.over === r.id ? (drag.below ? 'gt-row--over-below' : 'gt-row--over') : ''}`} key={r.id} data-room-id={r.id}>
+                <span className="room-cell">{canDrag && <button type="button" className="drag-handle" aria-label={`Move ${r.name}. Drag, or use the up and down arrow keys`} onPointerDown={(e) => startDrag(e, r.id)} onKeyDown={(e) => keyMove(e, r.id)}><GripVertical size={18} /></button>}<Photo src={r.photos[0]} alt="" /><span><strong>{meta[r.id]?.label && <span className="room-label">{meta[r.id]!.label}</span>}{r.name}{featured.has(r.id) && <span className="home-chip">On home page</span>}{r.badge && <span className="badge-chip">{r.badge}</span>}</strong><small>{[sheet[r.id] && `Sheet: ${sheet[r.id]}`, r.floorNote].filter(Boolean).join(' · ')}</small></span></span>
                 <span>{p.capacity}</span><span>{p.maxExtra ? `up to ${p.maxExtra} at ${peso(p.extraFee)}` : 'None'}</span><span>{r.photos.length}</span>
                 <Switch checked={r.visible} label={r.visible ? 'Shown' : 'Hidden'} onChange={(v) => { updateRoom(r.id, { visible: v }, v ? 'Shown to guests' : 'Hidden from guests') }} />
                 <span className="row-actions"><Button variant="secondary" onClick={() => setEditing(r.id)}>Edit</Button><Button variant="ghost" title={`Copy ${r.name}`} onClick={() => setCopying(r.id)}>Copy</Button></span>
@@ -367,7 +398,7 @@ function RoomEditor({ id, onClose, onCopied }: { id: string; onClose: () => void
     else toast(urls.length === 1 ? 'Photo added' : `${urls.length} photos added`)
   }
   const save = () => {
-    updateRoom(id, { name: f.name.trim() || room.name, tagline: f.tagline, floorNote: f.floorNote, description: f.description, bed: f.bed, size: f.size, amenities: amen.split(',').map((s) => s.trim()).filter(Boolean), photos: f.photos, focus: f.focus }, 'Details and photos')
+    updateRoom(id, { name: f.name.trim() || room.name, tagline: f.tagline, floorNote: f.floorNote, badge: f.badge?.trim() || undefined, description: f.description, bed: f.bed, size: f.size, amenities: amen.split(',').map((s) => s.trim()).filter(Boolean), photos: f.photos, focus: f.focus }, 'Details and photos')
     if (m.label !== (allMeta[id]?.label ?? '') || m.category !== (allMeta[id]?.category ?? '')) saveRoomMeta(id, m).catch(() => toast('The label and category could not be saved. Try again.'))
     dropDraft(`room:${id}`, `room:${id}:amen`, `room:${id}:meta`); toast('Room saved. Guests see it now.'); onClose()
   }
@@ -387,6 +418,10 @@ function RoomEditor({ id, onClose, onCopied }: { id: string; onClose: () => void
           <h3>Basic info</h3>
           <Field label="Room name"><input value={f.name} onChange={(e) => setF({ ...f, name: e.target.value })} /></Field>
           <Field label="Short line under the name"><input value={f.tagline} onChange={(e) => setF({ ...f, tagline: e.target.value })} /></Field>
+          <Field label="Badge" hint="A small tag guests see on the room, like Popular choice. Leave empty for none.">
+            <div className="badge-pick"><input value={f.badge ?? ''} maxLength={24} placeholder="No badge" onChange={(e) => setF({ ...f, badge: e.target.value })} />
+              <span>{['Popular choice', 'Best value', 'Family favourite', 'New'].map((b) => <button type="button" key={b} className={f.badge === b ? 'active' : ''} onClick={() => setF({ ...f, badge: f.badge === b ? '' : b })}>{b}</button>)}</span></div>
+          </Field>
           <Field label="Floor note" hint="Shown to guests, e.g. “Lower floor, easy access”"><input value={f.floorNote} onChange={(e) => setF({ ...f, floorNote: e.target.value })} /></Field>
           <div className="edit-grid two"><Field label="Beds"><input value={f.bed} onChange={(e) => setF({ ...f, bed: e.target.value })} /></Field><Field label="Size"><input value={f.size} onChange={(e) => setF({ ...f, size: e.target.value })} /></Field></div>
           <Field label="Description"><textarea value={f.description} onChange={(e) => setF({ ...f, description: e.target.value })} /></Field>

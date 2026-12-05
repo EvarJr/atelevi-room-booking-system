@@ -1,5 +1,5 @@
 import { useEffect, useState } from 'react'
-import { ArrowRight, ChevronDown, MapPin, MessageCircle, Palmtree, Sparkles, Star, Waves } from 'lucide-react'
+import { ArrowRight, ChevronDown, MapPin, MessageCircle, Palmtree, Sparkles, Waves } from 'lucide-react'
 import { app, visibleRooms } from '../state'
 import { Button, Photo, go, peso } from '../ui'
 import { SearchPanel } from './SearchPanel'
@@ -45,8 +45,8 @@ export function HomePage() {
             {rooms.slice(0, 3).map((room) => (
               <article className="popular-card popular-card--link" key={room.id} role="link" tabIndex={0} aria-label={`${room.name}: see all rooms`} onClick={() => go('/rooms')} onKeyDown={(e) => { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); go('/rooms') } }}>
                 <Photo src={room.photos[0]} focus={room.focus?.[0]} alt={room.name} />
+                {room.badge && <span className="room-badge">{room.badge}</span>}
                 <div>
-                  <span className="rating"><Star size={14} fill="currentColor" /> Popular choice</span>
                   <h3>{room.name}</h3><p>{room.tagline}</p>
                   <strong>From {peso(from(room.id))} <small>/ night</small></strong>
                 </div>

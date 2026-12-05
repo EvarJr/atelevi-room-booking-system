@@ -37,7 +37,7 @@ export function RoomDetail({ roomId, selected = false, onSelect, onBook, onClose
       </div>
       <div className="detail-cols">
         <div>
-          {info.floorNote && <p className="detail-tag">{info.floorNote}</p>}
+          {(info.floorNote || info.badge) && <p className="detail-tag">{info.badge && <span className="badge-chip">{info.badge}</span>}{info.floorNote}</p>}
           <p>{info.description}</p>
           <div className="room-meta detail-meta">
             <span><BedDouble size={16} /> {info.bed}</span><span><Ruler size={16} /> {info.size}</span>

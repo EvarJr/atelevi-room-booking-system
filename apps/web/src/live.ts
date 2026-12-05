@@ -40,7 +40,9 @@ export async function loadLive() {
     getSite().then((c) => app.set((st) => ({
       ...st,
       hotel: c.hotel ? { ...st.hotel, ...c.hotel, blocks: { ...st.hotel.blocks, ...c.hotel.blocks } } : st.hotel,
-      rooms: st.rooms.map((r) => { const e = c.rooms.find((x) => x.id === r.id); return e ? { ...r, ...e, id: r.id } : r }),
+      // the saved order (set by dragging in Rooms) is the order guests see; rooms never saved yet keep their place after the saved ones
+      rooms: st.rooms.map((r) => { const e = c.rooms.find((x) => x.id === r.id); return e ? { ...r, ...e, id: r.id } : r })
+        .map((r, i) => ({ r, k: c.rooms.findIndex((x) => x.id === r.id), i })).sort((a, b) => (a.k < 0 ? 1e6 + a.i : a.k) - (b.k < 0 ? 1e6 + b.i : b.k)).map((x) => x.r),
     }))).catch(() => {})
   } catch (e) {
     if (e instanceof MaintenanceError) {

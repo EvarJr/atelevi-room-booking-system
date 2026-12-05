@@ -135,3 +135,8 @@ After **Search rooms** a short loading screen with three dots in the logo colour
 
 ### Identical rooms on the guest side
 Guests see one card for a room and its identical rooms. When more than one of them is free for the guest's dates, the card says how many are free, and once the room is picked a **Rooms** counter lets the guest add one more of the same room (up to the number free). Each room gets its own guests, and the booking is saved against different real rooms, never the same one twice.
+
+### Room order and badges
+In **Rooms**, drag the handle at the left of a room (or focus it and press the up and down arrow keys) to change the order. Guests see the rooms in that order on the Rooms page, in search results and on the home page, and the first 3 shown rooms are the **favourites on the home page** (marked "On home page"). Dragging works inside a category when rooms are grouped.
+
+To tag a room, open **Edit** and fill **Badge** (for example Popular choice, Best value, Family favourite, or your own words up to 24 characters). Guests see it on the room photo and in the room pop-up. Leave it empty for no badge. The home page no longer adds "Popular choice" by itself.

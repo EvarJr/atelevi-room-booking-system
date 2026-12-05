@@ -308,6 +308,17 @@ export function updateRoom(id: string, patch: Partial<RoomInfo>, what: string) {
   app.set((st) => ({ ...st, rooms: st.rooms.map((r) => r.id === id ? { ...r, ...patch } : r) }))
   log('Room edited', st0().rooms.find((r) => r.id === id)?.name ?? id, undefined, what)
 }
+/** Put a room right before another one (or last). The order here is the order guests see, and the first three shown rooms are the home page favourites. */
+export function moveRoom(id: string, beforeId: string | null) {
+  app.set((st) => {
+    const me = st.rooms.find((r) => r.id === id); if (!me || id === beforeId) return st
+    const rest = st.rooms.filter((r) => r.id !== id)
+    const at = beforeId ? rest.findIndex((r) => r.id === beforeId) : -1
+    const rooms = at < 0 ? [...rest, me] : [...rest.slice(0, at), me, ...rest.slice(at)]
+    return { ...st, rooms }
+  })
+  log('Room order', st0().rooms.find((r) => r.id === id)?.name ?? id, undefined, 'Moved')
+}
 const st0 = () => app.get()
 export const setHotel = (patch: Partial<Hotel>, what: string) => { app.set((st) => ({ ...st, hotel: { ...st.hotel, ...patch } })); log('Content changed', what) }
 export function setMaintenance(on: boolean, message?: string) {

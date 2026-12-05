@@ -100,6 +100,14 @@ describe('room details', () => {
     expect((await put([{ x: 'a', y: 1 }])).status).toBe(400)
     expect((await put([{ x: 1, y: 1, bad: 1 }])).status).toBe(400)
   })
+  it('keeps a badge, trimmed and short', async () => {
+    const site = async () => (await (await call('GET', '/api/site', undefined, '')).json() as any).rooms
+    expect((await call('PUT', '/api/admin/rooms', { rooms: [{ ...room, badge: ' Popular choice ' }] })).status).toBe(200)
+    expect((await site())[0].badge).toBe('Popular choice')
+    expect((await call('PUT', '/api/admin/rooms', { rooms: [{ ...room, badge: '   ' }] })).status).toBe(200)
+    expect((await site())[0].badge).toBeUndefined()
+    expect((await call('PUT', '/api/admin/rooms', { rooms: [{ ...room, badge: 'x'.repeat(25) }] })).status).toBe(400)
+  })
 })
 
 describe('prices', () => {
