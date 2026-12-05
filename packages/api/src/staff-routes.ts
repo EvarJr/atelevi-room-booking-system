@@ -1,7 +1,7 @@
 // Everything staff do: sign in, change their own details, look at inquiries, and (super admins) manage people.
 import type { Closure } from './closures'
 import { ProfileTaken, type Profile } from './repository'
-import { BadRequest, googleBody, imageBody, inquiryListQuery, loginBody, maintenanceBody, meBody, passwordBody, personCreateBody, newRoomBody, closuresBody, roomMetaBody, unitsBody, roomContentBody, selectionBody, settingsBody, sheetBody, siteBody, personPatchBody, resendBody, verifyBody } from './validate'
+import { BadRequest, googleBody, imageBody, inquiryListQuery, loginBody, maintenanceBody, meBody, passwordBody, personCreateBody, newRoomBody, closuresBody, roomMetaBody, unitsBody, roomContentBody, selectionBody, messengerNameBody, settingsBody, sheetBody, siteBody, personPatchBody, resendBody, verifyBody } from './validate'
 import { clearCookie, CODE_MINUTES, CODE_TRIES, codeHash, LOCK_MINUTES, LOCK_TRIES, maskEmail, newCode, passwordProblem, randomToken, safeEqual, sessionCookie, SESSION_HOURS, sha256 } from './staff'
 import { AvailabilityService } from '@atelevi/domain/availability'
 import { PricingService } from '@atelevi/domain/pricing'
@@ -184,6 +184,13 @@ export function staffRoutes(deps: Deps, now: () => number) {
     }
     const one = path.match(/^\/api\/staff\/inquiries\/([0-9a-f-]{36})$/)
     if (one && req.method === 'GET') { const v = await repo.inquiryView(one[1]); return v ? json(v) : json404() }
+
+    // staff note the guest's Messenger name to remember who it is (staff only, never sent to guests)
+    const mn = path.match(/^\/api\/staff\/inquiries\/([0-9a-f-]{36})\/messenger-name$/)
+    if (mn && req.method === 'PUT') {
+      const { name } = messengerNameBody(await body(req))
+      return (await repo.setMessengerName(mn[1], name, self.id)) ? json({ ok: true, messengerName: name }) : json404()
+    }
 
     // staff change what the guest picked, after talking with them: dates, rooms, adults, extra persons, kids
     const sel = path.match(/^\/api\/staff\/inquiries\/([0-9a-f-]{36})\/selection$/)

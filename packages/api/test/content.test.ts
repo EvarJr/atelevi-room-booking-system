@@ -194,6 +194,18 @@ describe("changing what a guest picked", () => {
     expect((await patch({ ...stay, rooms: [{ roomId: 'twin', adults: 1 }, { roomId: 'twin', adults: 1 }] })).status).toBe(400)
     expect((await (await call('GET', `/api/staff/inquiries/${id}`)).json() as any).inquiry.total).toBe(2 * 1800)
   })
+  it('keeps the guest\'s Messenger name for staff, finds it in search, and clears it', async () => {
+    const put = (name: unknown, c = cookie) => call('PUT', `/api/staff/inquiries/${id}/messenger-name`, { name }, c)
+    expect((await put('  Maria Santos ')).status).toBe(200)
+    expect((await (await call('GET', `/api/staff/inquiries/${id}`)).json() as any).inquiry.messengerName).toBe('Maria Santos')
+    const found = await (await call('GET', '/api/staff/inquiries?q=maria')).json() as any
+    expect(found.inquiries.map((x: any) => x.id)).toEqual([id])
+    expect((await put('x'.repeat(81))).status).toBe(400)
+    expect((await put('Maria', '')).status).toBe(401)
+    expect((await put('')).status).toBe(200)
+    expect((await (await call('GET', `/api/staff/inquiries/${id}`)).json() as any).inquiry.messengerName).toBeNull()
+    expect((await call('PUT', '/api/staff/inquiries/00000000-0000-0000-0000-000000000000/messenger-name', { name: 'a' })).status).toBe(404)
+  })
   it('will not change a booked inquiry, and needs a signed-in staff member', async () => {
     expect((await patch({ ...stay, rooms: [{ roomId: 'twin', adults: 1 }] }, '')).status).toBe(401)
     await repo.setStatus(id, 'Booked', 'x')

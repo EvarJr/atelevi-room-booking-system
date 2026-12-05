@@ -41,7 +41,7 @@ export function StaffInquiries() {
     <>
       <Card>
         <div className="filter-bar">
-          <label className="search-box"><Search size={16} /><input value={q} onChange={(e) => setQ(e.target.value)} placeholder="Find a reference, e.g. BQ-4F7K" aria-label="Search by reference code" /></label>
+          <label className="search-box"><Search size={16} /><input value={q} onChange={(e) => setQ(e.target.value)} placeholder="Find a reference or Messenger name" aria-label="Search by reference code or Messenger name" /></label>
           <div className="chip-filters" role="group" aria-label="Filter by status">
             <button className={status === '' ? 'active' : ''} aria-pressed={status === ''} onClick={() => setStatus('')}>All</button>
             {STATUSES.map((s) => <button key={s} className={status === s ? 'active' : ''} aria-pressed={status === s} onClick={() => setStatus(status === s ? '' : s)}>{s}</button>)}
@@ -54,7 +54,7 @@ export function StaffInquiries() {
         <div className="table-head"><span>Reference</span><span>Stay</span><span>Rooms</span><span>Total</span><span>Status</span><span>Received</span></div>
         {rows.map((i) => (
           <button className="table-row" key={i.id} onClick={() => setOpen(i.id)}>
-            <span><strong>{i.refCode}</strong></span>
+            <span><strong>{i.refCode}</strong>{i.messengerName && <small className="row-sub messenger-name">{i.messengerName}</small>}</span>
             <span>{fmtRange(i.checkIn, i.checkOut)}<small className="row-sub">{i.quote.nights} night{i.quote.nights > 1 ? 's' : ''}, {i.adults} adult{i.adults > 1 ? 's' : ''}{i.kids.length ? `, ${i.kids.length} kid${i.kids.length > 1 ? 's' : ''}` : ''}</small></span>
             <span>{i.rooms.map((r) => roomName(r.roomId)).join(', ')}</span>
             <span><strong>{peso(i.total)}</strong></span>
@@ -97,6 +97,7 @@ function InquiryDetail({ id, onClose, onChanged, roomName }: { id: string; onClo
       {!data ? (error ? <Notice tone="danger" title={error} /> : <p aria-busy="true">Loading…</p>) : (
         <div className="inq-detail">
           <div className="inq-head"><span className={statusClass(data.inquiry.status)}>{data.inquiry.status}</span><span>{fmtRange(data.inquiry.checkIn, data.inquiry.checkOut)} · {q!.nights} night{q!.nights > 1 ? 's' : ''}</span><span>Received {timeAgo(data.inquiry.createdAt)}</span></div>
+          <MessengerName inquiry={data.inquiry} onSaved={(n) => { setData({ ...data, inquiry: { ...data.inquiry, messengerName: n } }); onChanged() }} />
           <SelectionEditor inquiry={data.inquiry} locked={data.inquiry.status === 'Booked'} onSaved={() => { void refresh(); onChanged() }} />
           <div className="price-list">
             {data.inquiry.rooms.map((r) => { const g = group(r.roomId); return (
@@ -128,5 +129,27 @@ function InquiryDetail({ id, onClose, onChanged, roomName }: { id: string; onClo
         </div>
       )}
     </Modal>
+  )
+}
+
+/** Staff-only: who this guest is on Messenger, so the team remembers them. Never shown to guests. */
+function MessengerName({ inquiry, onSaved }: { inquiry: InquiryRow; onSaved: (name: string | null) => void }) {
+  const saved = inquiry.messengerName ?? ''
+  const [v, setV] = useState(saved), [busy, setBusy] = useState(false)
+  useEffect(() => setV(saved), [saved, inquiry.id])
+  const dirty = v.trim() !== saved
+  const save = async () => {
+    if (!dirty || busy) return
+    setBusy(true)
+    try { const r = await staffApi.setMessengerName(inquiry.id, v.trim()); toast(r.messengerName ? 'Guest name saved' : 'Guest name cleared'); onSaved(r.messengerName) }
+    catch (e) { toast(e instanceof ApiError ? e.text : 'Could not save the name. Try again.') }
+    finally { setBusy(false) }
+  }
+  return (
+    <form className="messenger-name-field" onSubmit={(e) => { e.preventDefault(); void save() }}>
+      <Field label="Guest Messenger name" hint="Only staff see this. Write the name on their Messenger profile so you remember who they are.">
+        <div className="messenger-name-row"><input value={v} maxLength={80} onChange={(e) => setV(e.target.value)} placeholder="For example: Maria Santos" /><Button type="submit" variant="secondary" disabled={!dirty || busy}>{busy ? 'Saving…' : 'Save name'}</Button></div>
+      </Field>
+    </form>
   )
 }

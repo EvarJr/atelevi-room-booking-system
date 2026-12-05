@@ -1,6 +1,6 @@
 import { useMemo, useState } from 'react'
 import { AlertTriangle, ChevronLeft, ChevronRight, MessageCircle, Search, X } from 'lucide-react'
-import { app, bookedMap, overlapsOf, saveInternalNote, setStatus } from '../state'
+import { app, bookedMap, overlapsOf, saveInternalNote, saveMessengerName, setStatus } from '../state'
 import { addDays, fmtRange, fmtShort, fromDay, timeAgo, todayIso, toDay } from '@atelevi/domain/dates'
 import type { Inquiry, InquiryStatus } from '@atelevi/domain/types'
 import { Button, Notice, peso, statusClass, toast, usePath } from '../ui'
@@ -19,7 +19,7 @@ export function Inquiries() {
   const [active, setActive] = useState<string | null>(initialQ && st.inquiries.some((i) => i.code === initialQ) ? initialQ : null)
   const rows = st.inquiries
     .filter((i) => tab === 'All' || i.status === tab)
-    .filter((i) => !q || i.code.includes(q.toUpperCase()))
+    .filter((i) => !q || i.code.includes(q.toUpperCase()) || (i.messengerName ?? '').toUpperCase().includes(q.toUpperCase()))
     .filter((i) => !onlyOverlap || overlapsOf(st, i).length > 0)
     .sort((a, b) => b.createdAt - a.createdAt)
   const count = (s: InquiryStatus) => st.inquiries.filter((i) => i.status === s).length
@@ -32,7 +32,7 @@ export function Inquiries() {
           {STATUSES.map((s) => <button role="tab" aria-selected={tab === s} key={s} className={tab === s ? 'active' : ''} onClick={() => setTab(s)}>{s} <b>{count(s)}</b></button>)}
         </div>
         <div>
-          <label className="search-mini"><Search size={15} /><input value={q} onChange={(e) => setQ(e.target.value)} placeholder="Reference" aria-label="Filter by reference" /></label>
+          <label className="search-mini"><Search size={15} /><input value={q} onChange={(e) => setQ(e.target.value)} placeholder="Reference or name" aria-label="Filter by reference or Messenger name" /></label>
           <button className={`chip-toggle ${onlyOverlap ? 'on' : ''}`} aria-pressed={onlyOverlap} onClick={() => setOnlyOverlap(!onlyOverlap)}><AlertTriangle size={14} /> Overlaps only</button>
         </div>
       </div>
@@ -43,7 +43,7 @@ export function Inquiries() {
           const ov = overlapsOf(st, i).length > 0 && i.status !== 'Booked' && i.status !== 'Lost'
           return (
             <button className="table-row" key={i.code} onClick={() => setActive(i.code)}>
-              <span><b>{i.code}</b>{ov && <em className="ov-flag" title="Overlaps another inquiry"><AlertTriangle size={13} /></em>}</span>
+              <span><b>{i.code}</b>{i.messengerName && <small className="row-sub messenger-name">{i.messengerName}</small>}{ov && <em className="ov-flag" title="Overlaps another inquiry"><AlertTriangle size={13} /></em>}</span>
               <span title={new Date(i.createdAt).toLocaleString()}>{timeAgo(i.createdAt)}</span>
               <span>{fmtRange(i.checkIn, i.checkOut)}</span>
               <span>{i.rooms.map((r) => roomName(r.roomId)).join(' + ')}</span>
@@ -64,13 +64,14 @@ function Detail({ code, onClose }: { code: string; onClose: () => void }) {
   const [status, setS] = useState<InquiryStatus>(i.status)
   const [note, setNote] = useState('')
   const [internal, setInternal] = useState(i.internalNote)
+  const [mname, setMname] = useState(i.messengerName ?? '')
   const [confirm, setConfirm] = useState(false)
   const ov = overlapsOf(st, i)
   const roomName = (id: string) => st.rooms.find((r) => r.id === id)?.name ?? id
   const changed = i.priceVersion !== st.published.version
   const save = () => {
     if (status === 'Booked' && i.status !== 'Booked' && !confirm) { setConfirm(true); return }
-    setStatus(i.code, status, note); saveInternalNote(i.code, internal); setNote(''); setConfirm(false); toast('Saved and written to the log')
+    setStatus(i.code, status, note); saveInternalNote(i.code, internal); saveMessengerName(i.code, mname); setNote(''); setConfirm(false); toast('Saved and written to the log')
   }
   return (
     <div className="detail-backdrop" onClick={onClose}>
@@ -84,6 +85,10 @@ function Detail({ code, onClose }: { code: string; onClose: () => void }) {
         <section><h3>Stay</h3><p>{fmtRange(i.checkIn, i.checkOut)}, {i.checkOut.slice(0, 4)} · {i.quote.nights} night{i.quote.nights > 1 ? 's' : ''}</p>
           {i.rooms.map((r) => <p key={r.roomId}><strong>{roomName(r.roomId)}</strong>: {r.adults} adult{r.adults > 1 ? 's' : ''}{r.extra ? `, ${r.extra} extra` : ''}{r.kids?.length ? `, ${r.kids.length} kid${r.kids.length > 1 ? 's' : ''} (age ${r.kids.join(', ')})` : ''}</p>)}
           {i.firstName && <p>First name: {i.firstName}</p>}
+        </section>
+        <section><h3>Guest Messenger name</h3>
+          <label className="input-label">Only staff see this<input value={mname} maxLength={80} onChange={(e) => setMname(e.target.value)} placeholder="For example: Maria Santos" /></label>
+          <small>Write the name on their Messenger profile so you remember who they are. Press Save changes below.</small>
         </section>
         <section><h3>Guest’s request</h3><p>{i.request || 'No request typed.'}</p></section>
         <section><h3>Quoted total</h3><strong className="drawer-price">{peso(i.quote.total)}</strong>

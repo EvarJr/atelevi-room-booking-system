@@ -280,6 +280,7 @@ export function setStatus(code: string, status: InquiryStatus, note: string) {
   app.set((x) => ({ ...x, inquiries: x.inquiries.map((i) => i.code === code ? { ...i, status, history: [...i.history, { at: Date.now(), by, text: `Status changed from ${q.status} to ${status}${note ? ': ' + note : ''}` }] } : i) }))
   log('Inquiry status', code, q.status, status)
 }
+export const saveMessengerName = (code: string, name: string) => app.set((x) => ({ ...x, inquiries: x.inquiries.map((i) => i.code === code ? { ...i, messengerName: name.trim() || undefined } : i) }))
 export const saveInternalNote = (code: string, text: string) => app.set((x) => ({ ...x, inquiries: x.inquiries.map((i) => i.code === code ? { ...i, internalNote: text } : i) }))
 export const overlapsOf = (st: AppState, q: Inquiry) => st.inquiries.filter((o) => o.code !== q.code && overlaps(q, o))
 

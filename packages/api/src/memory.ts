@@ -112,12 +112,18 @@ export class MemoryRepository implements Repository {
   async listAudit(limit: number) { return this.auditLog.slice(-limit).reverse().map((a, i) => ({ id: i, at: Date.now(), by: this.profiles.find((p) => p.id === a.actorId)?.displayName ?? null, action: a.action, target: a.target, detail: a.detail ?? null })) }
 
   private view(i: StoredInquiry): InquiryView {
-    return { id: i.id, refCode: i.refCode, status: i.status, checkIn: i.checkIn, checkOut: i.checkOut, adults: i.adults, kids: i.kids, rooms: i.rooms.map((r) => ({ roomId: r.roomId, adults: r.adults })), selection: i.rooms, total: i.quote.total, request: i.request ?? null, createdAt: i.createdAt, promoCode: i.promoCode ?? null, quote: i.quote }
+    return { id: i.id, refCode: i.refCode, status: i.status, checkIn: i.checkIn, checkOut: i.checkOut, adults: i.adults, kids: i.kids, rooms: i.rooms.map((r) => ({ roomId: r.roomId, adults: r.adults })), selection: i.rooms, total: i.quote.total, request: i.request ?? null, createdAt: i.createdAt, promoCode: i.promoCode ?? null, quote: i.quote, messengerName: i.messengerName ?? null }
+  }
+  async setMessengerName(id: string, name: string | null, actorId: string) {
+    const i = this.inquiries.find((x) => x.id === id); if (!i) return false
+    i.messengerName = name
+    this.auditLog.push({ actorId, action: 'inquiry.messenger-name', target: id, detail: { name } } as never)
+    return true
   }
   async listInquiries(q: InquiryQuery) {
     const s = q.search?.trim().toUpperCase()
     return this.inquiries
-      .filter((i) => (!q.status || i.status === q.status) && (!s || i.refCode.includes(s)) && (!q.before || i.createdAt < q.before))
+      .filter((i) => (!q.status || i.status === q.status) && (!s || i.refCode.includes(s) || (i.messengerName ?? '').toUpperCase().includes(s)) && (!q.before || i.createdAt < q.before))
       .sort((a, b) => b.createdAt - a.createdAt).slice(0, q.limit).map((i) => this.view(i))
   }
   async inquiryView(id: string) {

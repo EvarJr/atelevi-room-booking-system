@@ -1367,3 +1367,10 @@ body:has(.gt-row--drag) { cursor: grabbing; user-select: none; }
   .gt-row > .icon-button { justify-self: end; }
 }
 @media (max-width: 520px) { .sel-room-top { flex-wrap: wrap; } .sel-pick { flex: 1 1 100%; } .sel-room-top .sel-remove { margin-left: auto; } }
+
+/* staff: the guest's Messenger name */
+.messenger-name-row { display: flex; gap: 8px; align-items: stretch; }
+.messenger-name-row input { flex: 1; min-width: 0; }
+.messenger-name-row .button { flex: none; }
+.messenger-name { color: var(--ocean-700); font-weight: 700; }
+@media (max-width: 420px) { .messenger-name-row { flex-wrap: wrap; } .messenger-name-row .button { width: 100%; } }

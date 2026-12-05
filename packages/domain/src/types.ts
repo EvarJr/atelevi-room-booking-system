@@ -55,7 +55,7 @@ export interface Inquiry {
   code: string; createdAt: number; checkIn: string; checkOut: string
   rooms: RoomSelection[]; adults: number; kids: number[]; promoCode?: string
   quote: QuoteOk; priceVersion: number; status: InquiryStatus
-  request: string; firstName: string; internalNote: string; history: HistoryItem[]
+  request: string; firstName: string; internalNote: string; /** Staff only: the guest's Messenger name */ messengerName?: string; history: HistoryItem[]
 }
 
 export interface Admin { id: string; name: string; username: string; role: 'super' | 'admin'; active: boolean; lastSignIn: number | null }

@@ -16,6 +16,9 @@ with sync_playwright() as p:
     seeded = get('/__test/seed-inquiry')
     pg.goto(B + '/#/staff'); pg.get_by_role('link', name='Continue with Google').click(); pg.wait_for_selector('text=Sign out', timeout=8000)
     pg.get_by_text(seeded['refCode']).first.click(); pg.wait_for_selector('text=Guest selection')
+    # staff note the guest's Messenger name, it shows in the list and can be searched
+    pg.get_by_label('Guest Messenger name').fill('Maria Santos'); pg.get_by_role('button', name='Save name').click(); pg.wait_for_timeout(800)
+    check('the Messenger name is saved', get('/__test/inquiries')[0].get('messengerName') == 'Maria Santos', str(get('/__test/inquiries')[0].keys()))
     pg.get_by_role('button', name='Edit selection').click(); pg.wait_for_selector('.sel-pick')
     # the first seeded room is closed Jan 5 to 8: move the stay there, and it must not be offered
     taken = get('/api/rooms')['rooms'][0]['name']

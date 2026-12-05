@@ -10,7 +10,7 @@ export interface NewInquiry {
   adults: number; kids: number[]; rooms: RoomSelection[]; promoCode?: string
   request?: string; source?: string; quote: QuoteOk; priceVersion: number
 }
-export interface StoredInquiry extends NewInquiry { id: string; status: InquiryStatus; createdAt: number }
+export interface StoredInquiry extends NewInquiry { id: string; status: InquiryStatus; createdAt: number; messengerName?: string | null }
 
 // ---------- staff ----------
 export type Role = 'admin' | 'super'
@@ -29,6 +29,8 @@ export interface InquiryView {
   quote: QuoteOk
   /** what the guest picked, with extra persons and kids per room; rebuilt from the quote for older inquiries */
   selection: RoomSelection[]
+  /** The guest's Messenger name, written by staff to remember who this is. Staff only. */
+  messengerName: string | null
 }
 export interface InquiryEvent { from: InquiryStatus | null; to: InquiryStatus; note: string | null; at: number; by: string | null }
 export interface InquiryQuery { status?: InquiryStatus; search?: string; limit: number; before?: number }
@@ -93,6 +95,8 @@ export interface Repository {
   listAudit(limit: number): Promise<AuditRow[]>
 
   // inquiries as staff see them
+  /** Staff note: the guest's Messenger name (empty clears it). Returns false when the inquiry does not exist. */
+  setMessengerName(id: string, name: string | null, actorId: string): Promise<boolean>
   listInquiries(q: InquiryQuery): Promise<InquiryView[]>
   inquiryView(id: string): Promise<{ inquiry: InquiryView; events: InquiryEvent[] } | null>
 }

@@ -68,6 +68,10 @@ export function statusBody(b: unknown) {
   if (!STATUSES.includes(o.status as InquiryStatus)) throw new BadRequest('status', 'unknown status')
   return { status: o.status as InquiryStatus, note: text(o.note, 'note', 500, true) }
 }
+export function messengerNameBody(b: unknown) {
+  const o = obj(b, 'body'); only(o, ['name'])
+  return { name: (text(o.name, 'name', 80, true) ?? '').trim() || null }
+}
 export const dateParam = date
 
 // ---------- staff ----------
@@ -113,7 +117,7 @@ export function inquiryListQuery(q: URLSearchParams) {
   if (status && !STATUSES.includes(status as InquiryStatus)) throw new BadRequest('status', 'unknown status')
   const limit = q.get('limit') == null ? 50 : int(Number(q.get('limit')), 'limit', 1, 100)
   const before = q.get('before') == null ? undefined : int(Number(q.get('before')), 'before', 1, 9_999_999_999_999)
-  const search = (q.get('q') ?? '').slice(0, 20)
+  const search = (q.get('q') ?? '').slice(0, 40)
   return { status: (status as InquiryStatus | null) ?? undefined, limit, before, search: search || undefined }
 }
 
