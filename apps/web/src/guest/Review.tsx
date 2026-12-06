@@ -95,13 +95,22 @@ export function ReviewPage() {
                 <div><small>Check-out</small><strong>{fmtWeekday(s.checkOut)}</strong><span>Before 11:00 AM</span></div>
               </div>
               <p className="stay-sub">{nights} night{nights > 1 ? 's' : ''} · {guestsText(s.adults, s.kids)}</p>
-              {check.selection.map((r) => {
+              <div className="selection-head"><h3>Your selection</h3><span>{check.selection.length} room{check.selection.length > 1 ? 's' : ''} · {check.selection.reduce((n, r) => n + r.adults + (r.extra ?? 0), 0)} adult{check.selection.reduce((n, r) => n + r.adults + (r.extra ?? 0), 0) > 1 ? 's' : ''}{s.kids.length ? `, ${s.kids.length} kid${s.kids.length > 1 ? 's' : ''}` : ''}</span></div>
+              {check.selection.map((r, i) => {
                 const info = st.rooms.find((x) => x.id === leadRoom(st, r.roomId)?.id) ?? st.rooms.find((x) => x.id === r.roomId)!
+                const g = groupRoom(q, r.roomId)
                 const parts = [`${r.adults} adult${r.adults > 1 ? 's' : ''}`]
                 if (r.extra) parts.push(`${r.extra} extra person${r.extra > 1 ? 's' : ''}`)
                 if (r.kids?.length) parts.push(`${r.kids.length} kid${r.kids.length > 1 ? 's' : ''} (age ${r.kids.join(', ')})`)
-                return <div className="chosen-room" key={r.roomId}><Photo src={info.photos[0]} focus={info.focus?.[0]} zoom={false} alt="" /><div><strong>{info.name}</strong><span>{parts.join(', ')}</span><small>{info.floorNote}</small></div></div>
+                return (
+                  <div className="chosen-room" key={r.roomId}>
+                    <Photo src={info.photos[0]} focus={info.focus?.[0]} zoom={false} alt="" />
+                    <div className="chosen-room__info"><strong>{check.selection.length > 1 ? `${i + 1}. ` : ''}{info.name}</strong><span>{parts.join(', ')}</span><small>{info.floorNote}</small></div>
+                    <div className="chosen-room__price"><strong>{peso(g.roomTotal + g.kidTotal)}</strong><small>{nights} night{nights > 1 ? 's' : ''}</small></div>
+                  </div>
+                )
               })}
+              {(q.discount > 0 || q.charges.some((c) => c.mode === 'added')) && <p className="selection-note">Offers and extra charges are applied in your total on the right.</p>}
             </section>
             <section className="panel">
               <h2>Anything we should know?</h2>

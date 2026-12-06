@@ -1437,3 +1437,17 @@ body:has(.gt-row--drag) { cursor: grabbing; user-select: none; }
   .room-actions .button { min-height: 38px; }
   .group-banner { margin: 0; }
 }
+
+/* Review: the picked rooms, with who sleeps where and the price of each */
+.selection-head { display: flex; align-items: baseline; justify-content: space-between; gap: 10px; flex-wrap: wrap; margin-top: 18px; padding-top: 14px; border-top: 1px solid var(--line); }
+.selection-head h3 { margin: 0; font-size: 1rem; }
+.selection-head span { color: var(--ink-600); font-size: .8rem; }
+.chosen-room { display: grid; grid-template-columns: 64px minmax(0, 1fr) auto; gap: 12px; align-items: center; padding: 10px; margin-top: 10px; background: #faf8f0; border: 1px solid var(--line); border-radius: 12px; }
+.chosen-room__price { display: grid; justify-items: end; text-align: right; }
+.chosen-room__price strong { color: var(--ocean-700); font-size: 1.05rem; font-variant-numeric: tabular-nums; }
+.chosen-room__info strong { overflow-wrap: anywhere; }
+.selection-note { margin: 10px 0 0; color: var(--ink-600); font-size: .78rem; }
+@media (max-width: 480px) {
+  .chosen-room { grid-template-columns: 64px minmax(0, 1fr); }
+  .chosen-room__price { grid-column: 2; justify-items: start; text-align: left; grid-auto-flow: column; gap: 6px; align-items: baseline; justify-content: start; }
+}
