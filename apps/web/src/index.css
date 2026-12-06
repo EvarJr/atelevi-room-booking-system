@@ -1413,3 +1413,7 @@ body:has(.gt-row--drag) { cursor: grabbing; user-select: none; }
   .room-tile__actions { padding: 8px 14px 14px; margin-top: 2px; border-top: 1px solid var(--line); }
 }
 @media (min-width: 640px) and (max-width: 780px) { .rooms-grid { grid-template-columns: repeat(auto-fill, 300px); } }
+
+/* results: why a room is listed where it is */
+.fit-tag { display: inline-flex; align-items: center; gap: 5px; margin-bottom: 6px; padding: 3px 10px 3px 8px; border-radius: 999px; background: #e3f3ec; color: #14573f; font-size: .76rem; font-weight: 700; }
+.rest-price { display: block; margin-top: 2px; color: #14573f; font-weight: 700; }

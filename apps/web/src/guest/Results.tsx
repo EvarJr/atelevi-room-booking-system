@@ -38,12 +38,46 @@ export function ResultsPage() {
     return { info, room, status, maxHere, fitsAlone, kidsFit, here, solo }
   })
   const anyFitsAlone = cards.some((c) => c.status.status === 'available' && c.fitsAlone)
+  const nobody = (c: (typeof cards)[number]) => c.status.status !== 'available' || (!c.solo.ok && c.solo.reason === 'min-stay')
+  // guests the picked rooms cannot hold at their normal size: the rooms below are ordered to cover them
+  const pickedCap = cards.reduce((n, c) => n + c.room.capacity * sameRoom(st, s, c.info.id).picked.length, 0)
+  const remaining = s.selected.length ? Math.max(0, s.adults - pickedCap) : 0
+  const restCache = new Map<string, number>()
+  const restPrice = (c: (typeof cards)[number]) => {
+    let v = restCache.get(c.info.id)
+    if (v === undefined) {
+      const n = Math.max(1, Math.min(remaining, c.maxHere))
+      const q = pr.quote({ checkIn: s.checkIn, checkOut: s.checkOut, rooms: [{ roomId: c.info.id, adults: Math.min(n, c.room.capacity), extra: Math.max(0, n - c.room.capacity), kids: [] }], promoCode: s.promo || undefined })
+      v = q.ok ? q.total : 1e9; restCache.set(c.info.id, v)
+    }
+    return v
+  }
+  const total = (c: (typeof cards)[number]) => (c.solo.ok ? c.solo.total : 1e9)
+  // 0 holds everyone at normal size, 1 holds everyone with extra beds, 2 needs another room too
+  const fitRank = (c: (typeof cards)[number]) => (!c.kidsFit || c.maxHere < s.adults ? 2 : c.room.capacity >= s.adults ? 0 : 1)
+  const coversRest = (c: (typeof cards)[number]) => c.kidsFit && c.maxHere >= remaining
+  const picked = (c: (typeof cards)[number]) => sameRoom(st, s, c.info.id).picked.length > 0
+  const byFit = (a: (typeof cards)[number], b: (typeof cards)[number]) => {
+    const ra = fitRank(a), rb = fitRank(b)
+    if (ra !== rb) return ra - rb
+    if (ra === 0) return a.room.capacity - b.room.capacity || total(a) - total(b)           // the tightest fit first
+    if (ra === 1) return (s.adults - a.room.capacity) - (s.adults - b.room.capacity) || total(a) - total(b) // fewest extra beds first
+    return (b.maxHere - a.maxHere) || total(a) - total(b)                                    // fills the most guests first
+  }
+  const byRest = (a: (typeof cards)[number], b: (typeof cards)[number]) => {
+    if (remaining > 0 && coversRest(a) !== coversRest(b)) return coversRest(a) ? -1 : 1
+    return restPrice(a) - restPrice(b)
+  }
   const shown = cards
     .filter((c) => (onlyFree ? c.status.status === 'available' : true))
     .filter((c) => (lowFloor ? /ground|lower/i.test(c.info.floorNote) : true))
-    .sort((a, b) => (sort === 'price' ? (a.solo.ok ? a.solo.total : 1e9) - (b.solo.ok ? b.solo.total : 1e9) : 0))
-    // the rooms you picked stay at the top, in the order they were already in
-    .sort((a, b) => Number(sameRoom(st, s, b.info.id).picked.length > 0) - Number(sameRoom(st, s, a.info.id).picked.length > 0))
+    .sort((a, b) => {
+      if (nobody(a) !== nobody(b)) return nobody(a) ? 1 : -1 // rooms you cannot book go last
+      if (picked(a) !== picked(b)) return picked(a) ? -1 : 1 // the rooms you picked stay at the top
+      if (picked(a)) return 0
+      if (sort === 'price') return (remaining > 0 ? restPrice(a) - restPrice(b) : total(a) - total(b))
+      return s.selected.length ? byRest(a, b) : byFit(a, b)
+    })
 
   const check = checkSelection(st, s)
   const selCount = s.selected.length
@@ -83,19 +117,25 @@ export function ResultsPage() {
 
         <section className="room-list" aria-label="Rooms">
           {!anyFitsAlone && s.adults > 1 && <div className="group-banner"><Users /><div><strong>Your group needs more than one room.</strong><span>Select several rooms below. We will suggest how to split your guests, and you can change it.</span></div></div>}
+          {s.selected.length > 0 && remaining > 0 && <div className="group-banner"><Users /><div><strong>{remaining} more guest{remaining > 1 ? 's' : ''} still need{remaining > 1 ? '' : 's'} a room.</strong><span>Rooms that can hold them are listed first, cheapest first.</span></div></div>}
           {shown.length === 0 && (
             <div className="empty-state"><CircleHelp /><h3>No rooms match these filters</h3><p>Try switching off “Available only”, other dates, or message us on Messenger.</p><Button variant="secondary" onClick={() => { setOnlyFree(false); setLowFloor(false) }}>Show every room</Button></div>
           )}
-          {shown.map(({ info, room, status, maxHere, fitsAlone, kidsFit, here, solo }) => {
+          {shown.map(({ info, room, status, maxHere, fitsAlone, kidsFit, here, solo }, idx) => {
             const same = sameRoom(st, s, info.id), isSel = same.picked.length > 0
             const unavailable = status.status !== 'available'
             const minStay = !solo.ok && solo.reason === 'min-stay' ? Number(solo.detail) : 0
             const muted = unavailable || minStay > 0
+            const c = { info, room, status, maxHere, fitsAlone, kidsFit, here, solo }
+            const tag = muted || isSel ? '' : s.selected.length
+              ? (remaining > 0 && coversRest(c) ? `Fits your other ${remaining} guest${remaining > 1 ? 's' : ''}` : '')
+              : (fitRank(c) === 0 && s.adults > 0 ? (idx === 0 && sort === 'recommended' ? 'Best fit for your group' : `Fits all ${s.adults} guest${s.adults > 1 ? 's' : ''}`) : '')
             return (
               <article key={info.id} className={`room-card ${muted ? 'room-card--muted' : ''} ${isSel ? 'room-card--selected' : ''}`}>
                 <div className="room-photo room-photo--click" onClick={() => setDetail(info.id)}><Photo src={info.photos[0]} focus={info.focus?.[0]} alt={`${info.name} room`} />{info.photos.length > 1 && <span>1 / {info.photos.length}</span>}{info.badge && <em className="room-badge">{info.badge}</em>}{solo.ok && solo.promoName && !unavailable && <b>{solo.promoName}</b>}</div>
                 <div className="room-info">
                   <div>
+                    {tag && <span className="fit-tag"><Check size={13} /> {tag}</span>}
                     <button className="room-title room-title--click" onClick={() => setDetail(info.id)} aria-label={`See details of ${info.name}`}><h3>{info.name}</h3>{info.floorNote && <span>{info.floorNote}</span>}</button>
                     <p>{info.tagline}</p>
                     <div className="room-meta"><span><Users size={16} /> Sleeps {room.capacity}</span>{room.maxExtra > 0 && <span><BedDouble size={16} /> Up to {room.maxExtra} extra</span>}</div>
@@ -122,6 +162,7 @@ export function ResultsPage() {
                         <small>{fitsAlone ? `${same.picked.length > 1 ? 'Each room' : 'Total'} · ${nights} night${nights > 1 ? 's' : ''}` : `Total for ${here} guest${here > 1 ? 's' : ''} · ${nights} night${nights > 1 ? 's' : ''}`}</small>
                         <strong>{peso(solo.total)}</strong>
                         <span>{peso(Math.round(solo.total / nights))} average per night{solo.discount > 0 ? `, after ${peso(solo.discount)} off` : ''}</span>
+                        {tag.startsWith('Fits your other') && <span className="rest-price">{peso(restPrice(c))} for your other {remaining} guest{remaining > 1 ? 's' : ''}</span>}
                       </> : <><small>Price</small><strong>—</strong><span>{minStay ? 'Choose a longer stay' : 'Not available'}</span></>}
                     </div>
                     <div className="room-actions">
