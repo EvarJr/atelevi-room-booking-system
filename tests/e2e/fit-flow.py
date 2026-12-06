@@ -50,6 +50,8 @@ with sync_playwright() as p:
         t = pg.locator('.room-card').nth(i).locator('.room-price strong').first.inner_text().replace('₱', '').replace(',', '')
         prices.append(float(t) if t.replace('.', '').isdigit() else 0)
     check('those rooms go cheapest first', prices == sorted(prices), str(prices))
-    check('page ok', True)
+    twin = pg.locator('.room-card', has_text='Twin Room').first.inner_text()
+    check('the price shown is for the remaining guests', 'For your other 2 guests' in twin, twin)
+    check('every listed price counts only those guests', all('For your other' in pg.locator('.room-card').nth(i).inner_text() or 'Holds' in pg.locator('.room-card').nth(i).inner_text() or i == 0 for i in range(len(n))), '')
     br.close()
 print(f'{ok} passed, {bad} failed'); [print('FAIL', f) for f in fails]

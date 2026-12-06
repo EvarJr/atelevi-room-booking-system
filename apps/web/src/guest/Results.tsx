@@ -127,8 +127,9 @@ export function ResultsPage() {
             const minStay = !solo.ok && solo.reason === 'min-stay' ? Number(solo.detail) : 0
             const muted = unavailable || minStay > 0
             const c = { info, room, status, maxHere, fitsAlone, kidsFit, here, solo }
+            const forRest = !muted && !isSel && s.selected.length > 0 && remaining > 0 && kidsFit, restN = Math.max(1, Math.min(remaining, maxHere))
             const tag = muted || isSel ? '' : s.selected.length
-              ? (remaining > 0 && coversRest(c) ? `Fits your other ${remaining} guest${remaining > 1 ? 's' : ''}` : '')
+              ? (remaining > 0 && c.kidsFit ? (coversRest(c) ? `Fits your other ${remaining} guest${remaining > 1 ? 's' : ''}` : `Holds ${c.maxHere} of your other ${remaining}`) : '')
               : (fitRank(c) === 0 && s.adults > 0 ? (idx === 0 && sort === 'recommended' ? 'Best fit for your group' : `Fits all ${s.adults} guest${s.adults > 1 ? 's' : ''}`) : '')
             return (
               <article key={info.id} className={`room-card ${muted ? 'room-card--muted' : ''} ${isSel ? 'room-card--selected' : ''}`}>
@@ -158,12 +159,15 @@ export function ResultsPage() {
                   {!unavailable && !minStay && !fitsAlone && <Notice tone="info" title={!kidsFit && s.adults <= maxHere ? `This room takes up to ${room.maxKids} kid${room.maxKids === 1 ? '' : 's'}` : `This room fits up to ${maxHere} adults`} icon={<Users />}>Combine it with another room for your whole group.</Notice>}
                   <div className="room-price">
                     <div>
-                      {solo.ok ? <>
+                      {solo.ok ? (forRest ? <>
+                        <small>For your other {restN} guest{restN > 1 ? 's' : ''} · {nights} night{nights > 1 ? 's' : ''}</small>
+                        <strong>{peso(restPrice(c))}</strong>
+                        <span>{peso(Math.round(restPrice(c) / nights))} average per night{restN < remaining ? `, ${remaining - restN} more would need another room` : ''}</span>
+                      </> : <>
                         <small>{fitsAlone ? `${same.picked.length > 1 ? 'Each room' : 'Total'} · ${nights} night${nights > 1 ? 's' : ''}` : `Total for ${here} guest${here > 1 ? 's' : ''} · ${nights} night${nights > 1 ? 's' : ''}`}</small>
                         <strong>{peso(solo.total)}</strong>
                         <span>{peso(Math.round(solo.total / nights))} average per night{solo.discount > 0 ? `, after ${peso(solo.discount)} off` : ''}</span>
-                        {tag.startsWith('Fits your other') && <span className="rest-price">{peso(restPrice(c))} for your other {remaining} guest{remaining > 1 ? 's' : ''}</span>}
-                      </> : <><small>Price</small><strong>—</strong><span>{minStay ? 'Choose a longer stay' : 'Not available'}</span></>}
+                      </>) : <><small>Price</small><strong>—</strong><span>{minStay ? 'Choose a longer stay' : 'Not available'}</span></>}
                     </div>
                     <div className="room-actions">
                       <Button variant="ghost" onClick={() => setDetail(info.id)}>Details</Button>
