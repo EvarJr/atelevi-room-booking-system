@@ -49,6 +49,46 @@ beforeEach(async () => {
   await repo.createProfile({ username: 'mara', displayName: 'Mara Santos', email: 'mara@gmail.com', role: 'super', authUserId: null, mustChangePassword: false })
 })
 
+describe('an admin with no email', () => {
+  it('is created without an email, never shows a placeholder, and signs in with the password alone', async () => {
+    const sup = await signInSuper()
+    const { r, j } = await addAdmin(sup, { email: '' })
+    expect(r.status).toBe(201); expect(j.person.email).toBe('')
+    const list = await (await call('GET', '/api/admin/people', undefined, sup)).json() as any
+    expect(JSON.stringify(list)).not.toContain('staff.atelevi.com')
+    const login = await call('POST', '/api/staff/login', { username: 'joy', password: GOOD, turnstileToken: 'ok' })
+    expect(login.status).toBe(200)
+    expect(((await login.json()) as any).user.username).toBe('joy'); expect(login.headers.get('set-cookie')).toMatch(/^__Host-atelevi=/)
+    expect(mails.length).toBe(0)
+    const bad = await call('POST', '/api/staff/login', { username: 'joy', password: 'wrong-password-99', turnstileToken: 'ok' })
+    expect(bad.status).toBe(401)
+  })
+  it('lets two admins have no email at the same time', async () => {
+    const sup = await signInSuper()
+    expect((await addAdmin(sup, { email: undefined })).r.status).toBe(201)
+    expect((await addAdmin(sup, { username: 'ben', displayName: 'Ben', email: '' })).r.status).toBe(201)
+  })
+  it('can add an email later and remove it again; codes are asked only while there is one', async () => {
+    const sup = await signInSuper()
+    const { j } = await addAdmin(sup, { email: '' })
+    const id = j.person.id
+    expect((await call('PATCH', `/api/admin/people/${id}`, { email: 'joy@example.com' }, sup)).status).toBe(200)
+    const withMail = await call('POST', '/api/staff/login', { username: 'joy', password: GOOD, turnstileToken: 'ok' })
+    expect(((await withMail.json()) as any).challengeId).toBeTruthy(); expect(mails.length).toBe(1)
+    const cleared = await call('PATCH', `/api/admin/people/${id}`, { email: '' }, sup)
+    expect(cleared.status).toBe(200); expect(((await cleared.json()) as any).person.email).toBe('')
+    const again = await call('POST', '/api/staff/login', { username: 'joy', password: GOOD, turnstileToken: 'ok' })
+    expect(again.status).toBe(200); expect(((await again.json()) as any).challengeId).toBeUndefined()
+  })
+  it('still refuses a bad email and a super admin without one', async () => {
+    const sup = await signInSuper()
+    expect((await addAdmin(sup, { email: 'not-an-email' })).r.status).toBe(400)
+    const me = (await repo.listProfiles()).find((p) => p.role === 'super')!
+    expect((await call('PATCH', `/api/admin/people/${me.id}`, { email: '' }, sup)).status).toBe(400)
+    expect((await call('POST', '/api/admin/people', { kind: 'super', displayName: 'X', email: '' }, sup)).status).toBe(400)
+  })
+})
+
 describe('super admin sign-in with Google', () => {
   it('sends a person back to the sign-in page when Google sign-in is not wired', async () => {
     const r = await handle(new Request('https://site.test/api/staff/google-start'))

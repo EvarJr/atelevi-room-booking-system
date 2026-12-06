@@ -99,14 +99,14 @@ export function personCreateBody(b: unknown) {
   const o = obj(b, 'body'); only(o, ['kind', 'displayName', 'username', 'email', 'password'])
   if (o.kind === 'super') return { kind: 'super' as const, displayName: name(o.displayName), email: email(o.email) }
   if (o.kind !== 'admin') throw new BadRequest('kind', 'expected admin or super')
-  return { kind: 'admin' as const, displayName: name(o.displayName), username: username(o.username), email: email(o.email), password: pw(o.password, 'password') }
+  return { kind: 'admin' as const, displayName: name(o.displayName), username: username(o.username), email: o.email === undefined || o.email === null || o.email === '' ? null : email(o.email), password: pw(o.password, 'password') }
 }
 export function personPatchBody(b: unknown) {
   const o = obj(b, 'body'); only(o, ['displayName', 'username', 'email', 'active', 'newPassword'])
   const out: { displayName?: string; username?: string; email?: string; active?: boolean; newPassword?: string } = {}
   if (o.displayName !== undefined) out.displayName = name(o.displayName)
   if (o.username !== undefined) out.username = username(o.username)
-  if (o.email !== undefined) out.email = email(o.email)
+  if (o.email !== undefined) out.email = o.email === '' ? '' : email(o.email)
   if (o.active !== undefined) { if (typeof o.active !== 'boolean') throw new BadRequest('active', 'expected true or false'); out.active = o.active }
   if (o.newPassword !== undefined) out.newPassword = pw(o.newPassword, 'newPassword')
   if (!Object.keys(out).length) throw new BadRequest('body', 'nothing to change')

@@ -29,6 +29,11 @@ export function newCode() {
     if (n < 4_294_000_000) return String(n % 1_000_000).padStart(6, '0')
   }
 }
+/** An admin may have no email. Sign-in still needs one inside the login service, so we give them a private placeholder that is never shown and never mailed. */
+export const NO_EMAIL_DOMAIN = 'staff.atelevi.com'
+export const placeholderEmail = () => `u-${crypto.randomUUID().replace(/-/g, '').slice(0, 14)}@${NO_EMAIL_DOMAIN}`
+export const hasEmail = (email: string) => !email.endsWith(`@${NO_EMAIL_DOMAIN}`)
+export const shownEmail = (email: string) => (hasEmail(email) ? email : '')
 export const codeHash = (challengeId: string, code: string) => sha256(`${challengeId}:${code}`)
 export const maskEmail = (e: string) => { const [u, d] = e.split('@'); return `${u.slice(0, 1)}${'*'.repeat(Math.max(2, Math.min(6, u.length - 1)))}@${d}` }
 

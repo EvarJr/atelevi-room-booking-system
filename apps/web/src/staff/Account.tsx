@@ -47,7 +47,7 @@ export function AccountPage() {
           <form className="modal-stack" onSubmit={(e) => { e.preventDefault(); void save() }}>
             <Field label="Name shown to staff"><input value={name} onChange={(e) => setName(e.target.value)} maxLength={60} /></Field>
             {admin && <Field label="Username"><input value={username} onChange={(e) => setUsername(e.target.value.toLowerCase())} autoCapitalize="none" spellCheck={false} maxLength={32} /></Field>}
-            <Field label={admin ? 'Email for sign-in codes' : 'Google email'} hint="A super admin can change this for you."><input value={user.email} readOnly /></Field>
+            <Field label={admin ? 'Email for sign-in codes' : 'Google email'} hint="A super admin can change this for you."><input value={user.email} readOnly placeholder="None: username and password only" /></Field>
             {error && <p className="field-error" role="alert">{error}</p>}
             <Button type="submit" disabled={busy || !dirty || !name.trim()}>Save</Button>
           </form>

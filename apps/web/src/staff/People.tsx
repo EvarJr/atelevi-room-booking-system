@@ -29,7 +29,7 @@ export function StaffPeople() {
           {people.map((p) => (
             <button key={p.id} className={`person ${p.active ? '' : 'person--off'}`} onClick={() => setModal({ kind: 'edit', person: p })}>
               <span className="avatar">{p.name.split(' ').map((x) => x[0]).join('').slice(0, 2).toUpperCase()}</span>
-              <span className="person__main"><strong>{p.name}{p.id === me && ' (you)'}</strong><small>{p.role === 'super' ? 'Super admin' : 'Admin'} · {p.role === 'admin' ? `@${p.username} · ` : ''}{p.email}</small></span>
+              <span className="person__main"><strong>{p.name}{p.id === me && ' (you)'}</strong><small>{p.role === 'super' ? 'Super admin' : 'Admin'} · {p.role === 'admin' ? `@${p.username} · ` : ''}{p.email || 'no email'}</small></span>
               <span className="person__meta">{!p.active ? <span className="status status--lost">Turned off</span> : p.locked ? <span className="status status--cancelled">Locked</span> : p.mustChangePassword ? <span className="status status--replied">Not signed in yet</span> : <span className="status status--booked">Active</span>}<small>{p.lastSignIn ? `Last sign-in ${timeAgo(p.lastSignIn)}` : 'Never signed in'}</small></span>
             </button>
           ))}
@@ -52,7 +52,7 @@ function AddAdmin({ onClose, onDone }: { onClose: () => void; onDone: () => void
     try { await staffApi.addAdmin({ displayName: name.trim(), username: username.trim().toLowerCase(), email: email.trim(), password: pw }); setMade({ username: username.trim().toLowerCase(), password: pw, email: email.trim() }); onDone() }
     catch (e) { setError(e instanceof ApiError ? e.text : 'Could not add this admin.') } finally { setBusy(false) }
   }
-  const details = made && `Atelevi staff sign-in\nAddress: ${site}/#/login\nUsername: ${made.username}\nTemporary password: ${made.password}\nWe will email a 6-digit code to ${made.email} each time you sign in. You will choose your own password the first time.`
+  const details = made && `Atelevi staff sign-in\nAddress: ${site}/#/login\nUsername: ${made.username}\nTemporary password: ${made.password}\n${made.email ? `We will email a 6-digit code to ${made.email} each time you sign in.` : 'You sign in with your username and password.'} You will choose your own password the first time.`
   return (
     <Modal title={made ? 'Admin added' : 'Add an admin'} onClose={onClose}>
       {made ? (
@@ -65,10 +65,10 @@ function AddAdmin({ onClose, onDone }: { onClose: () => void; onDone: () => void
         <form className="modal-stack" onSubmit={(e) => { e.preventDefault(); void save() }}>
           <Field label="Name shown to staff"><input value={name} onChange={(e) => { setName(e.target.value); if (!username || username === slug(name)) setUsername(slug(e.target.value)) }} maxLength={60} autoFocus /></Field>
           <Field label="Username" hint="Letters, numbers, dots and dashes. Used to sign in."><input value={username} onChange={(e) => setUsername(e.target.value.toLowerCase())} autoCapitalize="none" spellCheck={false} maxLength={32} /></Field>
-          <Field label="Their email" hint="The 6-digit sign-in codes go here."><input type="email" value={email} onChange={(e) => setEmail(e.target.value)} autoCapitalize="none" /></Field>
+          <Field label="Their email (optional)" hint="With an email, sign-in also asks for a 6-digit code sent there. Leave it empty and a username and password are enough."><input type="email" value={email} onChange={(e) => setEmail(e.target.value)} autoCapitalize="none" /></Field>
           <Field label="Temporary password" hint="At least 10 characters. They change it at first sign-in."><span className="promo-row"><input value={pw} onChange={(e) => setPw(e.target.value)} spellCheck={false} /><Button variant="ghost" onClick={() => setPw(passphrase())}><KeyRound size={15} /> New</Button></span></Field>
           {error && <p className="field-error" role="alert">{error}</p>}
-          <div className="modal__foot"><Button variant="ghost" onClick={onClose}>Cancel</Button><Button type="submit" disabled={busy || !name.trim() || username.length < 3 || !email.includes('@') || pw.length < 10}>{busy ? 'Adding…' : 'Add admin'}</Button></div>
+          <div className="modal__foot"><Button variant="ghost" onClick={onClose}>Cancel</Button><Button type="submit" disabled={busy || !name.trim() || username.length < 3 || (email.trim() !== '' && !email.includes('@')) || pw.length < 10}>{busy ? 'Adding…' : 'Add admin'}</Button></div>
         </form>
       )}
     </Modal>
@@ -109,7 +109,7 @@ function EditPerson({ person, isMe, onClose, onDone }: { person: Person; isMe: b
       <div className="modal-stack">
         <Field label="Name"><input value={name} onChange={(e) => setName(e.target.value)} maxLength={60} /></Field>
         {admin && <Field label="Username"><input value={username} onChange={(e) => setUsername(e.target.value.toLowerCase())} autoCapitalize="none" spellCheck={false} maxLength={32} /></Field>}
-        <Field label={admin ? 'Email for sign-in codes' : 'Google email'} hint={admin ? undefined : 'Changing this means a different Google account must sign in.'}><input type="email" value={email} onChange={(e) => setEmail(e.target.value)} autoCapitalize="none" /></Field>
+        <Field label={admin ? 'Email for sign-in codes (optional)' : 'Google email'} hint={admin ? 'Empty means username and password only, with no code.' : 'Changing this means a different Google account must sign in.'}><input type="email" value={email} onChange={(e) => setEmail(e.target.value)} autoCapitalize="none" /></Field>
         {error && <p className="field-error" role="alert">{error}</p>}
         <div className="modal__foot"><Button variant="ghost" onClick={onClose}>Close</Button><Button disabled={busy || !dirty} onClick={() => void run({ ...(name.trim() !== person.name && { displayName: name.trim() }), ...(admin && username !== person.username && { username }), ...(email.trim().toLowerCase() !== person.email && { email: email.trim() }) }, 'Saved')}>Save changes</Button></div>
 

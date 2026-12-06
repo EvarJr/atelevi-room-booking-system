@@ -122,6 +122,10 @@ In **Content**, the card **Explore the hotel: the words** holds everything writt
 
 In **Content**, **Hotel details**, paste your Facebook page address into **Facebook page link**: open your page in a browser and copy the address. A link like `https://www.facebook.com/yourpage`, an `m.me` link or just the page name all work. The site keeps the page name and shows the exact address guests will be sent to (`https://m.me/yourpage`); tap it to check it opens your page's chat. Every Open Messenger button on the guest site, including the one after an inquiry with the reference code, uses it.
 
+## Admins without an email
+
+When you add an admin, the email is optional. With an email, sign-in asks for the password and then a 6-digit code sent there. With no email, the username and password are enough, so use a strong password and share it privately. You can add or remove an admin's email later from People, then Edit. Super admins always need the Google email they sign in with.
+
 ## Closing dates (for example February to March)
 
 In **Rooms**, under the spreadsheet card, the **Closed dates** card closes stretches of the calendar to new bookings, for all rooms.

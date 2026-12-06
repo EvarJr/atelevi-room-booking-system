@@ -2,7 +2,7 @@
 import type { Closure } from './closures'
 import { ProfileTaken, type Profile } from './repository'
 import { BadRequest, googleBody, imageBody, inquiryListQuery, loginBody, maintenanceBody, meBody, passwordBody, personCreateBody, newRoomBody, closuresBody, roomMetaBody, unitsBody, roomContentBody, selectionBody, messengerNameBody, settingsBody, sheetBody, siteBody, personPatchBody, resendBody, verifyBody } from './validate'
-import { clearCookie, CODE_MINUTES, CODE_TRIES, codeHash, LOCK_MINUTES, LOCK_TRIES, maskEmail, newCode, passwordProblem, randomToken, safeEqual, sessionCookie, SESSION_HOURS, sha256 } from './staff'
+import { clearCookie, CODE_MINUTES, CODE_TRIES, codeHash, hasEmail, LOCK_MINUTES, LOCK_TRIES, maskEmail, newCode, passwordProblem, placeholderEmail, randomToken, safeEqual, sessionCookie, SESSION_HOURS, sha256, shownEmail } from './staff'
 import { AvailabilityService } from '@atelevi/domain/availability'
 import { PricingService } from '@atelevi/domain/pricing'
 import type { BookedMap, Settings } from '@atelevi/domain/types'
@@ -12,8 +12,8 @@ import { runBackup, type BackupStatus } from './backup'
 import { err, json } from './http'
 import type { Deps, Staff } from './handler'
 
-const me = (p: Profile) => ({ id: p.id, name: p.displayName, username: p.username, email: p.email, role: p.role, mustChangePassword: p.mustChangePassword })
-const person = (p: Profile, now: number) => ({ id: p.id, name: p.displayName, username: p.username, email: p.email, role: p.role, active: p.active, mustChangePassword: p.mustChangePassword, lastSignIn: p.lastSignIn, locked: (p.lockedUntil ?? 0) > now, signIn: p.provider === 'google' ? 'Google' : 'Password and email code' })
+const me = (p: Profile) => ({ id: p.id, name: p.displayName, username: p.username, email: shownEmail(p.email), role: p.role, mustChangePassword: p.mustChangePassword })
+const person = (p: Profile, now: number) => ({ id: p.id, name: p.displayName, username: p.username, email: shownEmail(p.email), role: p.role, active: p.active, mustChangePassword: p.mustChangePassword, lastSignIn: p.lastSignIn, locked: (p.lockedUntil ?? 0) > now, signIn: p.provider === 'google' ? 'Google' : 'Password and email code' })
 const json404 = () => err(404, 'not-found')
 const body = async (req: Request) => req.json().catch(() => { throw new BadRequest('body', 'expected JSON') })
 
@@ -83,7 +83,7 @@ export function staffRoutes(deps: Deps, now: () => number) {
         return err(401, 'invalid-login', { message: 'That username and password do not match.' })
       }
       await repo.updateProfile(p.id, { failedAttempts: 0 })
-      if (!deps.mailer) return startSession(p, ip, ua, 'password') // email codes are switched off
+      if (!deps.mailer || !hasEmail(p.email)) return startSession(p, ip, ua, 'password') // email codes are switched off, or this admin has no email
       const challengeId = crypto.randomUUID()
       await repo.createChallenge({ id: challengeId, profileId: p.id, codeHash: '', attempts: 0, expiresAt: 0 })
       try { await sendCode(p, challengeId) } catch { await repo.deleteChallenge(challengeId); return err(502, 'email-failed', { message: 'We could not send the code. Try again in a minute.' }) }
@@ -236,14 +236,15 @@ export function staffRoutes(deps: Deps, now: () => number) {
         const bad = passwordProblem(b.password, b.username)
         if (bad) return err(400, 'weak-password', { message: bad })
         if (await repo.profileByUsername(b.username)) return err(409, 'username-taken', { message: 'That username is already used.' })
-        if (await repo.profileByEmail(b.email)) return err(409, 'email-taken', { message: 'That email is already registered.' })
+        const mail = b.email ?? placeholderEmail()
+        if (b.email && await repo.profileByEmail(b.email)) return err(409, 'email-taken', { message: 'That email is already registered.' })
         let authId: string
-        try { authId = await identity.createUser(b.email, b.password) } catch (e) {
+        try { authId = await identity.createUser(mail, b.password) } catch (e) {
           if ((e as { status?: number }).status === 422) return err(409, 'email-taken', { message: 'That email already has a sign-in account. Use a different email.' })
           throw e
         }
         try {
-          const p = await repo.createProfile({ username: b.username, displayName: b.displayName, email: b.email, role: 'admin', authUserId: authId, mustChangePassword: true })
+          const p = await repo.createProfile({ username: b.username, displayName: b.displayName, email: mail, role: 'admin', authUserId: authId, mustChangePassword: true })
           await repo.audit(self.id, 'people.add-admin', p.username)
           return json({ person: person(p, now()) }, 201)
         } catch (e) {
@@ -266,7 +267,10 @@ export function staffRoutes(deps: Deps, now: () => number) {
         if (b.displayName) patch.displayName = b.displayName
         if (b.username) patch.username = b.username
         if (b.active !== undefined) patch.active = b.active
-        if (b.email && b.email !== p.email) {
+        if (b.email === '') {
+          if (p.role !== 'admin') return err(400, 'bad-request', { message: 'A super admin needs the Google email they sign in with.' })
+          if (hasEmail(p.email)) { const mail = placeholderEmail(); if (p.authUserId) await identity.setEmail(p.authUserId, mail); patch.email = mail }
+        } else if (b.email && b.email !== p.email) {
           if (p.role === 'admin' && p.authUserId) await identity.setEmail(p.authUserId, b.email)
           patch.email = b.email
           if (p.role === 'super') patch.authUserId = null // a different Google account is a different identity
