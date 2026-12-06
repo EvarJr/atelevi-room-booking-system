@@ -1398,3 +1398,18 @@ body:has(.gt-row--drag) { cursor: grabbing; user-select: none; }
 .xp-row { display: grid; grid-template-columns: minmax(0, 150px) minmax(0, 1fr) auto; gap: 8px; align-items: center; }
 .xp-row > input:first-child { grid-column: span 2; }
 @media (max-width: 760px) { .xp-row { grid-template-columns: minmax(0, 1fr) auto; } .xp-row > select { grid-column: 1 / -1; } .xp-row > input, .xp-row > select + input { grid-column: 1 / 2; } }
+
+/* Our rooms on a phone: one standard card size, centred, with even spacing */
+@media (max-width: 780px) {
+  .rooms-grid { grid-template-columns: minmax(0, 330px); justify-content: center; gap: 16px; padding-bottom: 40px; }
+  .room-tile { border-radius: 16px; box-shadow: 0 4px 16px rgba(13,19,33,.10); }
+  .room-tile__open { grid-template-rows: auto minmax(0, 1fr); }
+  .room-tile__open .room-photo { height: auto; aspect-ratio: 3 / 2; }
+  .room-tile__body { padding: 12px 14px 6px; gap: 6px; }
+  .room-tile .room-title h3 { font-size: 1.08rem; }
+  .room-tile__body p { font-size: .86rem; min-height: 0; }
+  .room-tile__body .room-meta { min-height: 0; gap: 4px 12px; font-size: .8rem; }
+  .room-tile__body .room-tile__price { padding-top: 4px; font-size: 1rem; }
+  .room-tile__actions { padding: 8px 14px 14px; margin-top: 2px; border-top: 1px solid var(--line); }
+}
+@media (min-width: 640px) and (max-width: 780px) { .rooms-grid { grid-template-columns: repeat(auto-fill, 300px); } }
