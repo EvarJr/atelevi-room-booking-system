@@ -1417,3 +1417,23 @@ body:has(.gt-row--drag) { cursor: grabbing; user-select: none; }
 /* results: why a room is listed where it is */
 .fit-tag { display: inline-flex; align-items: center; gap: 5px; margin-bottom: 6px; padding: 3px 10px 3px 8px; border-radius: 999px; background: #e3f3ec; color: #14573f; font-size: .76rem; font-weight: 700; }
 .rest-price { display: block; margin-top: 2px; color: #14573f; font-weight: 700; }
+
+/* Results on a phone: the same standard card as Our rooms (330 px, centred, 3:2 photo, even spacing) */
+@media (max-width: 780px) {
+  .room-list { width: 100%; max-width: 330px; margin-inline: auto; gap: 16px; }
+  .room-card { grid-template-columns: minmax(0, 1fr); border-radius: 16px; box-shadow: 0 4px 16px rgba(13,19,33,.10); }
+  .room-card--selected { box-shadow: 0 0 0 2px rgba(16,104,128,.30), 0 6px 18px rgba(16,104,128,.18); }
+  .room-card .room-photo { min-height: 0; aspect-ratio: 3 / 2; height: auto; }
+  .room-info { padding: 12px 14px 14px; gap: 2px; }
+  .room-title h3 { font-size: 1.08rem; }
+  .room-info > div > p { margin: 4px 0 8px; font-size: .86rem; }
+  .room-meta { font-size: .8rem; gap: 4px 12px; flex-wrap: wrap; }
+  .room-info > .notice, .room-info .notice + .notice { margin-top: 8px; }
+  .same-room { margin-top: 8px; }
+  .room-price { margin-top: 10px; padding-top: 10px; gap: 8px; }
+  .room-price > div:first-child { text-align: left; }
+  .room-price strong { font-size: 1.25rem; }
+  .room-actions { justify-content: space-between; }
+  .room-actions .button { min-height: 38px; }
+  .group-banner { margin: 0; }
+}
