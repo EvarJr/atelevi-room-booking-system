@@ -51,11 +51,13 @@ export interface RoomInfo {
 
 export type InquiryStatus = 'New' | 'Replied' | 'Positive inquiry' | 'Booked' | 'Lost' | 'Cancelled'
 export interface HistoryItem { at: number; by: string; text: string }
+/** The optional Room booking form a guest fills on the review page. Staff only. */
+export interface Contact { name: string; phone: string; email: string }
 export interface Inquiry {
   code: string; createdAt: number; checkIn: string; checkOut: string
   rooms: RoomSelection[]; adults: number; kids: number[]; promoCode?: string
   quote: QuoteOk; priceVersion: number; status: InquiryStatus
-  request: string; firstName: string; internalNote: string; /** Staff only: the guest's Messenger name */ messengerName?: string; history: HistoryItem[]
+  request: string; firstName: string; contact?: Contact; internalNote: string; /** Staff only: the guest's Messenger name */ messengerName?: string; history: HistoryItem[]
 }
 
 export interface Admin { id: string; name: string; username: string; role: 'super' | 'admin'; active: boolean; lastSignIn: number | null }

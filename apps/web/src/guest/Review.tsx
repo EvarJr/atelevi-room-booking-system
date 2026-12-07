@@ -1,26 +1,13 @@
 import { useState } from 'react'
 import { ArrowLeft, ArrowRight, Check, Clock3, MessageCircle, ShieldCheck, Sparkles } from 'lucide-react'
-import { app, checkSelection, guestRoomName, leadRoom, nightsOf, patchSearch, pricing, search, sendInquiry, type Check as CheckResult } from '../state'
+import { app, checkSelection, contactOf, contactProblem, guestRoomName, leadRoom, nightsOf, patchSearch, pricing, search, sendInquiry, type Check as CheckResult } from '../state'
 import { fmtRange, fmtWeekday } from '@atelevi/domain/dates'
-import type { QuoteOk } from '@atelevi/domain/types'
 import { Button, Modal, Notice, Photo, go, peso, toast } from '../ui'
 import { turnstileEnabled, useTurnstile } from './Turnstile'
 import { buildMessage, messengerLink, whatsappLink, isPlaceholderPage } from './message'
 import { copyText } from './Sent'
 import { guestsText } from './SearchPanel'
-
-/** Group the engine's night-by-night lines into one readable line per room. */
-function groupRoom(q: QuoteOk, roomId: string) {
-  const mine = q.lines.filter((l) => l.roomId === roomId)
-  const nightly = mine.filter((l) => l.kind === 'room')
-  const segs: { amount: number; n: number; season?: string }[] = []
-  for (const l of nightly) {
-    const last = segs[segs.length - 1]
-    if (last && last.amount === l.amount && last.season === l.seasonName) last.n++
-    else segs.push({ amount: l.amount, n: 1, season: l.seasonName })
-  }
-  return { roomTotal: nightly.reduce((a, l) => a + l.amount, 0), kidTotal: mine.filter((l) => l.kind === 'kid').reduce((a, l) => a + l.amount, 0), segs, extra: nightly[0]?.extra ?? 0, adults: nightly[0]?.adults ?? 0 }
-}
+import { groupRoom } from '../lib/quotation'
 
 export function ReviewPage() {
   const st = app.use(), s = search.use()
@@ -32,6 +19,8 @@ export function ReviewPage() {
   const [trap, setTrap] = useState('')
   const [modal, setModal] = useState<null | { kind: 'price' | 'room'; was?: number; now?: number }>(null)
   const roomName = (id: string) => guestRoomName(st, id)
+  const formProblem = contactProblem(s)
+  const formBad = Boolean(formProblem.phone || formProblem.email)
 
   if (!check.ok) {
     const why = check.reason === 'min-stay' ? 'Your dates are shorter than the minimum stay for these rooms.' : check.reason === 'kids-limit' ? 'One of your rooms takes fewer kids than you added. Choose another room too, or fewer kids per room.' : check.reason === 'guest-mismatch' ? 'The guests per room do not add up to your group yet.' : check.reason === 'room-unavailable' ? 'One of your rooms is no longer free for these dates.' : 'You have not picked any rooms yet.'
@@ -57,13 +46,14 @@ export function ReviewPage() {
 
   // when the security check cannot load, the main button still works: it copies the details and opens the chat
   const sendByHand = () => {
-    const text = buildMessage({ code: '', createdAt: Date.now(), checkIn: s.checkIn, checkOut: s.checkOut, rooms: check.selection, adults: s.adults, kids: s.kids, promoCode: s.promo || undefined, quote: q, priceVersion: q.settingsVersion, status: 'New', request: s.note.trim(), firstName: s.firstName.trim(), internalNote: '', history: [] }, st.rooms.map((r) => ({ ...r, name: guestRoomName(st, r.id) })), st.hotel.name)
+    const text = buildMessage({ code: '', createdAt: Date.now(), checkIn: s.checkIn, checkOut: s.checkOut, rooms: check.selection, adults: s.adults, kids: s.kids, contact: contactOf(s), promoCode: s.promo || undefined, quote: q, priceVersion: q.settingsVersion, status: 'New', request: s.note.trim(), firstName: s.firstName.trim(), internalNote: '', history: [] }, st.rooms.map((r) => ({ ...r, name: guestRoomName(st, r.id) })), st.hotel.name)
     void copyText(text).then((ok) => toast(ok ? 'Details copied. Paste them in our chat and send.' : 'Could not copy. Select the details and copy them.'))
     if (!isPlaceholderPage(st.hotel.messengerPage)) window.open(messengerLink(st.hotel.messengerPage), '_blank', 'noopener')
     else if (st.hotel.whatsapp) window.open(whatsappLink(st.hotel.whatsapp, text), '_blank', 'noopener')
   }
   const send = async (shown: number) => {
     if (busy) return
+    if (formBad) { toast('Please check the phone number and email in the booking form.'); return }
     if (turnstileEnabled && !bot.token && bot.failed) { sendByHand(); return }
     if (turnstileEnabled && !bot.token) { toast('One moment, we are checking the page is safe to use.'); return }
     setBusy(true)
@@ -112,9 +102,21 @@ export function ReviewPage() {
               })}
               {(q.discount > 0 || q.charges.some((c) => c.mode === 'added')) && <p className="selection-note">Offers and extra charges are applied in your total on the right.</p>}
             </section>
+            <section className="panel booking-form">
+              <h2>Room booking form</h2>
+              <p className="muted-note">Optional. Fill it in and we can prepare your booking faster. Only our team sees it.</p>
+              <div className="bf-grid">
+                <label className="input-label bf-wide">Lead guest name<input value={s.contactName} onChange={(e) => patchSearch({ contactName: e.target.value.slice(0, 80) })} placeholder="Full name of the person booking" autoComplete="name" /></label>
+                <label className="input-label">CP# (mobile number)<input type="tel" inputMode="tel" value={s.contactPhone} onChange={(e) => patchSearch({ contactPhone: e.target.value.slice(0, 30) })} placeholder="0917 123 4567" autoComplete="tel" aria-invalid={Boolean(formProblem.phone)} />{formProblem.phone && <small className="field-error">{formProblem.phone}</small>}</label>
+                <label className="input-label">Email<input type="email" inputMode="email" value={s.contactEmail} onChange={(e) => patchSearch({ contactEmail: e.target.value.slice(0, 120) })} placeholder="you@example.com" autoComplete="email" aria-invalid={Boolean(formProblem.email)} />{formProblem.email && <small className="field-error">{formProblem.email}</small>}</label>
+                <div className="bf-fixed"><small>No. of pax</small><strong>{s.adults + s.kids.length}</strong><span>{guestsText(s.adults, s.kids)}</span></div>
+                <div className="bf-fixed"><small>No. of rooms</small><strong>{check.selection.length}</strong><span>from your selection</span></div>
+                <div className="bf-fixed"><small>Arrival date</small><strong>{fmtWeekday(s.checkIn)}</strong><span>After 2:00 PM</span></div>
+                <div className="bf-fixed"><small>Return date</small><strong>{fmtWeekday(s.checkOut)}</strong><span>Before 11:00 AM</span></div>
+              </div>
+            </section>
             <section className="panel">
               <h2>Anything we should know?</h2>
-              <label className="input-label">First name (optional)<input value={s.firstName} onChange={(e) => patchSearch({ firstName: e.target.value.slice(0, 40) })} placeholder="How should staff address you?" autoComplete="given-name" /></label>
               <label className="input-label">Special requests (optional)<textarea value={s.note} onChange={(e) => patchSearch({ note: e.target.value.slice(0, 300) })} placeholder="Arrival time, room preferences, or anything else. This goes into your Messenger message." /><small>{s.note.length}/300</small></label>
               <div className="promo-box">
                 <label className="input-label">Promo code<span className="promo-row"><input value={s.promo} onChange={(e) => { patchSearch({ promo: e.target.value.toUpperCase() }); setCodeMsg(null) }} placeholder="Try FBFAN" /><Button variant="secondary" onClick={applyCode}>Apply</Button></span></label>

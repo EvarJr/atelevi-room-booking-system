@@ -89,6 +89,15 @@ describe('SupabaseRepository empty replies', () => {
   })
 })
 
+describe('inquiries before the booking-form column exists', () => {
+  const row = { id: 'i1', ref_code: 'BQ-AAAA', status: 'new', check_in: '2027-01-01', check_out: '2027-01-02', adults: 1, kids: [], total_pesos: 1, quote: {}, request_text: null, promo_code: null, created_at: '2027-01-01T00:00:00Z', selection: [{ roomId: 'a', adults: 1 }], messenger_name: 'Maria', inquiry_rooms: [] }
+  it('still loads, keeps the Messenger name and has no contact', async () => {
+    const { f, calls } = fake((url) => (/contact/.test(url) ? reply({ code: '42703', message: 'column inquiries.contact does not exist' }, 400) : reply([row])))
+    const list = await new SupabaseRepository('https://x.supabase.co', 'key', f).listInquiries({ limit: 10 })
+    expect(list[0].messengerName).toBe('Maria'); expect(list[0].contact).toBeNull(); expect(calls.length).toBe(2)
+  })
+})
+
 describe('inquiries before the Messenger-name column exists', () => {
   const row = { id: 'i1', ref_code: 'BQ-AAAA', status: 'new', check_in: '2027-01-01', check_out: '2027-01-02', adults: 1, kids: [], total_pesos: 1, quote: {}, request_text: null, promo_code: null, created_at: '2027-01-01T00:00:00Z', selection: [{ roomId: 'a', adults: 1 }], inquiry_rooms: [] }
   it('still loads the list and the detail, without the name', async () => {

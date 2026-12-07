@@ -17,9 +17,9 @@ const taken = (e: unknown): never => {
   if (x.pgCode === '23505') throw new ProfileTaken(/username/.test(x.message ?? '') ? 'username' : 'email')
   throw e
 }
-const INQ = 'id,ref_code,status,check_in,check_out,adults,kids,total_pesos,quote,request_text,promo_code,created_at,selection,messenger_name,inquiry_rooms(room_id,adults)'
-interface InqRow { id: string; ref_code: string; status: string; check_in: string; check_out: string; adults: number; kids: number[]; total_pesos: number; quote: InquiryView['quote']; request_text: string | null; promo_code: string | null; created_at: string; selection: import('@atelevi/domain/types').RoomSelection[] | null; messenger_name: string | null; inquiry_rooms: { room_id: string; adults: number }[] }
-const toView = (r: InqRow): InquiryView => ({ id: r.id, refCode: r.ref_code, status: API_STATUS[r.status], checkIn: r.check_in, checkOut: r.check_out, adults: r.adults, kids: r.kids, rooms: r.inquiry_rooms.map((x) => ({ roomId: x.room_id, adults: x.adults })), total: r.total_pesos, request: r.request_text, createdAt: Date.parse(r.created_at), promoCode: r.promo_code, quote: r.quote, messengerName: r.messenger_name ?? null, selection: r.selection ?? selectionFromQuote(r.inquiry_rooms.map((x) => ({ roomId: x.room_id, adults: x.adults })), r.quote, r.kids) })
+const INQ = 'id,ref_code,status,check_in,check_out,adults,kids,total_pesos,quote,request_text,promo_code,created_at,selection,messenger_name,contact,inquiry_rooms(room_id,adults)'
+interface InqRow { id: string; ref_code: string; status: string; check_in: string; check_out: string; adults: number; kids: number[]; total_pesos: number; quote: InquiryView['quote']; request_text: string | null; promo_code: string | null; created_at: string; selection: import('@atelevi/domain/types').RoomSelection[] | null; messenger_name: string | null; contact?: import('@atelevi/domain/types').Contact | null; inquiry_rooms: { room_id: string; adults: number }[] }
+const toView = (r: InqRow): InquiryView => ({ id: r.id, refCode: r.ref_code, status: API_STATUS[r.status], checkIn: r.check_in, checkOut: r.check_out, adults: r.adults, kids: r.kids, rooms: r.inquiry_rooms.map((x) => ({ roomId: x.room_id, adults: x.adults })), total: r.total_pesos, request: r.request_text, createdAt: Date.parse(r.created_at), promoCode: r.promo_code, quote: r.quote, messengerName: r.messenger_name ?? null, contact: r.contact ?? null, selection: r.selection ?? selectionFromQuote(r.inquiry_rooms.map((x) => ({ roomId: x.room_id, adults: x.adults })), r.quote, r.kids) })
 const DB_STATUS: Record<InquiryStatus, string> = { New: 'new', Replied: 'replied', 'Positive inquiry': 'positive', Booked: 'booked', Lost: 'lost', Cancelled: 'cancelled' }
 const API_STATUS = Object.fromEntries(Object.entries(DB_STATUS).map(([k, v]) => [v, k])) as Record<string, InquiryStatus>
 
@@ -173,7 +173,7 @@ export class SupabaseRepository implements Repository {
       const id = await this.req('rpc/create_inquiry', { method: 'POST', body: JSON.stringify({ p: {
         ref_code: i.refCode, idempotency_key: i.idempotencyKey, check_in: i.checkIn, check_out: i.checkOut, adults: i.adults, kids: i.kids,
         promo_code: i.promoCode ?? '', request_text: i.request ?? '', price_version: i.priceVersion, total_pesos: i.quote.total, quote: i.quote, source: i.source ?? '',
-        rooms: i.rooms.map((r) => ({ room_id: r.roomId, adults: r.adults + (r.extra ?? 0) })), selection: i.rooms,
+        rooms: i.rooms.map((r) => ({ room_id: r.roomId, adults: r.adults + (r.extra ?? 0) })), selection: i.rooms, contact: i.contact ?? null,
       } }) }) as string
       return { ...i, id, status: 'New', createdAt: Date.now() }
     } catch (e) {
@@ -249,11 +249,19 @@ export class SupabaseRepository implements Repository {
   }
   // ---- inquiries as staff see them
   /** Until migration 0008 is run the column is missing; inquiries still load, just without the Messenger name. */
-  private nameCol = true
+  /** Columns added by later migrations. If one is missing, the list still works without it. */
+  private has = { messenger_name: true, contact: true }
+  private cols() { return INQ.replace(',messenger_name', this.has.messenger_name ? ',messenger_name' : '').replace(',contact', this.has.contact ? ',contact' : '') }
   private async withName<T>(run: (cols: string, named: boolean) => Promise<T>): Promise<T> {
-    if (!this.nameCol) return run(INQ.replace('messenger_name,', ''), false)
-    try { return await run(INQ, true) }
-    catch (e) { if ((e as { pgCode?: string }).pgCode !== '42703' && !/messenger_name/.test(String((e as Error).message))) throw e; this.nameCol = false; return run(INQ.replace('messenger_name,', ''), false) }
+    for (let tries = 0; ; tries++) {
+      try { return await run(this.cols(), this.has.messenger_name) }
+      catch (e) {
+        const msg = String((e as Error).message), code = (e as { pgCode?: string }).pgCode
+        const missing = (['contact', 'messenger_name'] as const).find((c) => this.has[c] && new RegExp(c).test(msg))
+        if (tries >= 2 || !missing || (code !== '42703' && !/column/i.test(msg))) throw e
+        this.has[missing] = false
+      }
+    }
   }
   async listInquiries(q: InquiryQuery) {
     return this.withName(async (cols, named) => {

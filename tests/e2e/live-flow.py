@@ -61,7 +61,7 @@ with sync_playwright() as p:
     pg.get_by_label('Special requests (optional)').click(); pg.wait_for_timeout(900)
     tb = pg.get_by_label('Special requests (optional)').bounding_box()
     check('focused text box is brought toward the middle', 80 < tb['y'] + tb['height'] / 2 < 640, str(tb))
-    pg.get_by_label('First name (optional)').fill('Ana')
+    pg.get_by_label('Lead guest name').fill('Ana Cruz')
     pg.get_by_label('Special requests (optional)').fill('Late arrival')
     pg.get_by_role('button', name='Send inquiry on Messenger').click(); pg.wait_for_timeout(800)
     check('goes to sent page', pg.url.endswith('#/sent'), pg.url)
@@ -70,7 +70,7 @@ with sync_playwright() as p:
     if saved:
         code = saved[0]['refCode']
         check('code shown to guest matches server', code in pg.inner_text('.reference'), code)
-        check('no guest name stored', 'Ana' not in json.dumps(saved))
+        check('guest name kept only in the contact block', saved[0].get('contact', {}).get('name') == 'Ana Cruz')
         check('request stored', saved[0].get('request') == 'Late arrival')
     sent = pg.inner_text('.sent-card')
     check('sent page offers WhatsApp too', 'Open WhatsApp' in sent and 'Messenger or WhatsApp' in sent)

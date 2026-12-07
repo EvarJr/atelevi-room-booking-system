@@ -5,7 +5,7 @@ export interface ApiRoom { id: string; name: string; floorNote: string | null; d
 export interface ApiClosed { roomId: string; checkIn: string; checkOut: string }
 export interface InquiryRequest {
   idempotencyKey: string; checkIn: string; checkOut: string; rooms: RoomSelection[]; promoCode?: string
-  request?: string; shownTotal: number; turnstileToken?: string; website?: string; source?: string
+  request?: string; contact?: { name: string; phone: string; email: string }; shownTotal: number; turnstileToken?: string; website?: string; source?: string
 }
 export type InquiryReply =
   | { ok: true; refCode: string; quote?: QuoteOk; replayed?: boolean }

@@ -60,7 +60,7 @@ export const resetDemo = () => { app.set(fresh()); search.set(freshSearch()) }
 export interface Search {
   checkIn: string; checkOut: string; adults: number; kids: number[]; promo: string
   selected: string[]; split: Record<string, { adults: number; extra: number }>
-  note: string; firstName: string; lastCode: string | null
+  note: string; firstName: string; /** the optional Room booking form */ contactName: string; contactPhone: string; contactEmail: string; lastCode: string | null
   /** One key per inquiry, so a double tap or a retry never creates two. */
   idem: string | null
   /** Search tips: has the guest looked at the guests box, and have they turned the tips off? */
@@ -72,7 +72,7 @@ export interface Search {
 const freshSearch = (): Search => ({
   checkIn: LIVE ? '' : '2026-12-18', checkOut: LIVE ? '' : '2026-12-21',
   adults: LIVE ? 2 : 3, kids: LIVE ? [] : [8], promo: '', selected: [], split: {},
-  note: '', firstName: '', lastCode: null, idem: null, sent: null, guestsSeen: !LIVE, tipsOff: false,
+  note: '', firstName: '', contactName: '', contactPhone: '', contactEmail: '', lastCode: null, idem: null, sent: null, guestsSeen: !LIVE, tipsOff: false,
 })
 export const search = createStore<Search>(freshSearch(), {
   key: 'atelevi-search-v1', storage: 'session',
@@ -234,8 +234,22 @@ function sendDemo(shownTotal: number): SendResult {
   const code = newCode(st)
   const inquiry = makeInquiry(code, s, c.quote, c.selection)
   app.set((x) => ({ ...x, inquiries: [inquiry, ...x.inquiries], counters: { ...x.counters, sent: x.counters.sent + 1 } }))
-  patchSearch({ lastCode: code, sent: inquiry })
+  patchSearch({ lastCode: code, sent: inquiry, contactName: '', contactPhone: '', contactEmail: '' })
   return { ok: true, inquiry }
+}
+
+/** The optional booking form, or nothing when the guest left it empty. */
+export function contactOf(s: Pick<Search, 'contactName' | 'contactPhone' | 'contactEmail'>) {
+  const c = { name: s.contactName.replace(/\s+/g, ' ').trim(), phone: s.contactPhone.trim(), email: s.contactEmail.trim().toLowerCase() }
+  return c.name || c.phone || c.email ? c : undefined
+}
+/** What is wrong with the booking form, if anything. The same rules the server uses. */
+export function contactProblem(s: Pick<Search, 'contactName' | 'contactPhone' | 'contactEmail'>): { phone?: string; email?: string } {
+  const out: { phone?: string; email?: string } = {}
+  const phone = s.contactPhone.trim(), mail = s.contactEmail.trim()
+  if (phone && !/^[0-9+()\-.\s]{5,30}$/.test(phone)) out.phone = 'Use numbers only, like 0917 123 4567.'
+  if (mail && !/^[^\s@]+@[^\s@]+\.[^\s@]{2,}$/.test(mail)) out.email = 'Check the email address.'
+  return out
 }
 
 function makeInquiry(code: string, s: Search, quote: QuoteOk, selection: RoomSelection[]): Inquiry {
@@ -243,7 +257,7 @@ function makeInquiry(code: string, s: Search, quote: QuoteOk, selection: RoomSel
   return {
     code, createdAt: now, checkIn: s.checkIn, checkOut: s.checkOut, rooms: selection, adults: s.adults, kids: s.kids,
     promoCode: s.promo || undefined, quote, priceVersion: quote.settingsVersion, status: 'New',
-    request: s.note.trim(), firstName: s.firstName.trim(), internalNote: '', history: [{ at: now, by: 'Guest', text: 'Inquiry sent from the booking page' }],
+    request: s.note.trim(), firstName: (s.contactName.trim().split(' ')[0] ?? '').slice(0, 40) || s.firstName.trim(), contact: contactOf(s), internalNote: '', history: [{ at: now, by: 'Guest', text: 'Inquiry sent from the booking page' }],
   }
 }
 
@@ -257,12 +271,12 @@ export async function sendInquiry(shownTotal: number, extras: SendExtras = {}): 
   if (!s.idem) patchSearch({ idem })
   const r = await postInquiry({
     idempotencyKey: idem, checkIn: s.checkIn, checkOut: s.checkOut, rooms: c.selection,
-    promoCode: s.promo || undefined, request: s.note.trim() || undefined, shownTotal,
+    promoCode: s.promo || undefined, request: s.note.trim() || undefined, contact: contactOf(s), shownTotal,
     turnstileToken: extras.turnstileToken, website: extras.website, source: 'booking-page',
   })
   if (r.ok) {
     const inquiry = makeInquiry(r.refCode, s, r.quote ?? c.quote, c.selection)
-    patchSearch({ lastCode: r.refCode, sent: inquiry, idem: null })
+    patchSearch({ lastCode: r.refCode, sent: inquiry, idem: null, contactName: '', contactPhone: '', contactEmail: '' })
     return { ok: true, inquiry }
   }
   if (r.error === 'price-changed') { patchSearch({ idem: null }); return { ok: false, reason: 'price-changed', quote: r.quote, shown: shownTotal } }

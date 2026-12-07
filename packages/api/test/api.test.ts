@@ -128,6 +128,22 @@ describe('sending an inquiry', () => {
   it('the hidden trap field looks like success but stores nothing', async () => {
     const r = await call('POST', '/api/inquiries', body({ website: 'http://spam' })); expect(r.status).toBe(200); expect(repo.inquiries).toHaveLength(0)
   })
+  it('keeps the optional booking form for staff, tidied, and drops it when empty', async () => {
+    const ok = await call('POST', '/api/inquiries', body({ contact: { name: '  Maria   Santos ', phone: '0917 123 4567', email: ' Maria@Example.com ' } }))
+    expect(ok.status).toBe(201)
+    expect(repo.inquiries[0].contact).toEqual({ name: 'Maria Santos', phone: '0917 123 4567', email: 'maria@example.com' })
+    const none = await call('POST', '/api/inquiries', body({ idempotencyKey: 'k-empty', contact: { name: ' ', phone: '', email: '' } }))
+    expect(none.status).toBe(201); expect(repo.inquiries[1].contact).toBeUndefined()
+    expect((await (await call('POST', '/api/inquiries', body({ idempotencyKey: 'k-part', contact: { phone: '09171234567' } }))).json()).refCode).toBeTruthy()
+    expect(repo.inquiries[2].contact).toEqual({ name: '', phone: '09171234567', email: '' })
+  })
+  it('refuses a bad email, a bad phone number and unknown booking form fields', async () => {
+    expect((await call('POST', '/api/inquiries', body({ contact: { email: 'not-an-email' } }))).status).toBe(400)
+    expect((await call('POST', '/api/inquiries', body({ contact: { phone: 'call me!' } }))).status).toBe(400)
+    expect((await call('POST', '/api/inquiries', body({ contact: { name: 'x'.repeat(81) } }))).status).toBe(400)
+    expect((await call('POST', '/api/inquiries', body({ contact: { name: 'A', passport: '1' } }))).status).toBe(400)
+    expect(repo.inquiries).toHaveLength(0)
+  })
   it('limits the request text to 200 characters', async () => expect((await call('POST', '/api/inquiries', body({ request: 'x'.repeat(201) }))).status).toBe(400))
   it('refuses a group that does not fit', async () => {
     const r = await call('POST', '/api/inquiries', body({ rooms: [{ roomId: 'twin', adults: 2, extra: 5 }] })); expect([400, 422]).toContain(r.status)

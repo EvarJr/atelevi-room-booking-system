@@ -1,5 +1,5 @@
-import { useCallback, useEffect, useRef, useState } from 'react'
-import { RefreshCw, Search } from 'lucide-react'
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
+import { Copy, RefreshCw, Search } from 'lucide-react'
 import type { InquiryStatus } from '@atelevi/domain/types'
 import { fmtRange, timeAgo } from '@atelevi/domain/dates'
 import { app } from '../state'
@@ -9,6 +9,8 @@ import { Card, Field } from '../admin/kit'
 import { dropDraft, hasDraft, readDraft, writeDraft } from '../lib/drafts'
 import { loadSheetNames, sheetNames, withSheet } from '../lib/sheetNames'
 import { SelectionEditor } from './SelectionEditor'
+import { buildBookingForm, buildQuotation } from '../lib/quotation'
+import { copyText } from '../guest/Sent'
 
 const STATUSES: InquiryStatus[] = ['New', 'Replied', 'Positive inquiry', 'Booked', 'Lost', 'Cancelled']
 
@@ -98,6 +100,7 @@ function InquiryDetail({ id, onClose, onChanged, roomName }: { id: string; onClo
         <div className="inq-detail">
           <div className="inq-head"><span className={statusClass(data.inquiry.status)}>{data.inquiry.status}</span><span>{fmtRange(data.inquiry.checkIn, data.inquiry.checkOut)} · {q!.nights} night{q!.nights > 1 ? 's' : ''}</span><span>Received {timeAgo(data.inquiry.createdAt)}</span></div>
           <MessengerName inquiry={data.inquiry} onSaved={(n) => { setData({ ...data, inquiry: { ...data.inquiry, messengerName: n } }); onChanged() }} />
+          <GuestForm inquiry={data.inquiry} />
           <SelectionEditor inquiry={data.inquiry} locked={data.inquiry.status === 'Booked'} onSaved={() => { void refresh(); onChanged() }} />
           <div className="price-list">
             {data.inquiry.rooms.map((r) => { const g = group(r.roomId); return (
@@ -110,6 +113,7 @@ function InquiryDetail({ id, onClose, onChanged, roomName }: { id: string; onClo
             {q!.charges.map((c) => <div className="price-line" key={c.id}><span>{c.name}{c.mode === 'included' && <small>Included in the price</small>}</span><strong>{c.mode === 'added' ? `+${peso(c.amount)}` : peso(c.amount)}</strong></div>)}
             <div className="total-line"><span>Total quoted</span><strong>{peso(data.inquiry.total)}</strong></div>
           </div>
+          <Quotation inquiry={data.inquiry} roomName={roomName} />
           {data.inquiry.kids.length > 0 && <p className="row-sub">Kids: ages {data.inquiry.kids.join(', ')}</p>}
           {data.inquiry.promoCode && <p className="row-sub">Promo code typed: {data.inquiry.promoCode}</p>}
           <p className="inq-request"><strong>Guest request</strong>{data.inquiry.request || 'None'}</p>
@@ -133,6 +137,40 @@ function InquiryDetail({ id, onClose, onChanged, roomName }: { id: string; onClo
 }
 
 /** Staff-only: who this guest is on Messenger, so the team remembers them. Never shown to guests. */
+/** What the guest typed in the optional Room booking form. Staff only. */
+function GuestForm({ inquiry }: { inquiry: InquiryRow }) {
+  const c = inquiry.contact
+  if (!c) return <p className="row-sub guest-form-none">The guest did not fill in the booking form. The quotation below has the blanks to complete.</p>
+  return (
+    <dl className="guest-form">
+      <div><dt>Lead guest</dt><dd>{c.name || 'Not given'}</dd></div>
+      <div><dt>CP#</dt><dd>{c.phone ? <a href={`tel:${c.phone.replace(/[^\d+]/g, '')}`}>{c.phone}</a> : 'Not given'}</dd></div>
+      <div><dt>Email</dt><dd>{c.email ? <a href={`mailto:${c.email}`}>{c.email}</a> : 'Not given'}</dd></div>
+    </dl>
+  )
+}
+
+/** A ready message: staff copy it and paste it in the guest's Messenger chat to confirm. They can change it first. */
+function Quotation({ inquiry, roomName }: { inquiry: InquiryRow; roomName: (id: string) => string }) {
+  const hotel = app.use().hotel.name
+  const [withForm, setWithForm] = useState(true)
+  const base = useMemo(() => buildQuotation({ ref: inquiry.refCode, checkIn: inquiry.checkIn, checkOut: inquiry.checkOut, adults: inquiry.adults, kids: inquiry.kids, selection: inquiry.selection, quote: inquiry.quote, contact: inquiry.contact, request: inquiry.request }, roomName, hotel, withForm), [inquiry, roomName, hotel, withForm])
+  const [text, setText] = useState(base)
+  useEffect(() => setText(base), [base])
+  const copy = async (what: string, t: string) => toast((await copyText(t)) ? `${what} copied. Paste it in the guest's chat.` : 'Could not copy. Select the text and copy it.')
+  return (
+    <section className="quotation">
+      <div className="quotation__head"><h3>Quotation to send</h3><label className="check-row"><input type="checkbox" checked={withForm} onChange={(e) => setWithForm(e.target.checked)} /> Include the booking form</label></div>
+      <textarea aria-label="Quotation text" value={text} rows={Math.min(28, text.split('\n').length + 1)} onChange={(e) => setText(e.target.value)} />
+      <div className="quotation__actions">
+        <Button onClick={() => void copy('Quotation', text)}><Copy size={16} /> Copy quotation</Button>
+        <Button variant="secondary" onClick={() => void copy('Booking form', buildBookingForm({ ref: inquiry.refCode, checkIn: inquiry.checkIn, checkOut: inquiry.checkOut, adults: inquiry.adults, kids: inquiry.kids, selection: inquiry.selection, quote: inquiry.quote, contact: inquiry.contact }))}>Copy booking form only</Button>
+        {text !== base && <Button variant="ghost" onClick={() => setText(base)}>Undo my changes</Button>}
+      </div>
+    </section>
+  )
+}
+
 function MessengerName({ inquiry, onSaved }: { inquiry: InquiryRow; onSaved: (name: string | null) => void }) {
   const saved = inquiry.messengerName ?? ''
   const [v, setV] = useState(saved), [busy, setBusy] = useState(false)

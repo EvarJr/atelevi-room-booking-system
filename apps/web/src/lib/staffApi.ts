@@ -14,6 +14,8 @@ export interface InquiryRow {
   rooms: { roomId: string; adults: number }[]; selection: RoomSelection[]; total: number; request: string | null; createdAt: number; promoCode: string | null; quote: QuoteOk
   /** Written by staff to remember the guest. Never shown to guests. */
   messengerName?: string | null
+  /** The Room booking form the guest filled in on the review page, if they did. Staff only. */
+  contact?: import('@atelevi/domain/types').Contact | null
 }
 export interface BackupStatus { at: number; ok: boolean; tabs: { name: string; rows: number }[]; error: string | null }
 export interface SheetConfig { url: string; dateOrder: 'mdy' | 'dmy'; names: Record<string, string>; checkout: 'night' | 'leave'; textCounts: boolean; tabs: string; colors: string }

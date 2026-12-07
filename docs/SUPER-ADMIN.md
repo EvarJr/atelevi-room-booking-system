@@ -126,6 +126,14 @@ In **Content**, **Hotel details**, paste your Facebook page address into **Faceb
 
 When you add an admin, the email is optional. With an email, sign-in asks for the password and then a 6-digit code sent there. With no email, the username and password are enough, so use a strong password and share it privately. You can add or remove an admin's email later from People, then Edit. Super admins always need the Google email they sign in with.
 
+## Room booking form and quotation
+
+On the review page the guest sees an optional **Room booking form**: lead guest name, CP# (mobile number) and email. The number of guests, the number of rooms and the arrival and return dates are filled in for them. Only staff see what the guest typed. If a guest leaves it empty, the inquiry works as before.
+
+In an inquiry, staff see the guest's details at the top and a **Quotation to send**: a ready message with the reference, dates, each room with who sleeps in it and its price, offers, charges and the total, and the **ROOM BOOKING FORM** (LEAD GUEST NAME, CP#, EMAIL, NO OF PAX, ARRIVAL DATE, RETURN DATE, NO OF ROOMS) already filled in. Press **Copy quotation** and paste it in the guest's Messenger chat. You can edit the text first, untick **Include the booking form** to leave the form out, or press **Copy booking form only**.
+
+This needs one new database step: run `supabase/migrations/0009_booking_form_contact.sql` in the Supabase SQL editor. Until then everything works, but the guest's form details are not saved (the quotation still has the blanks to complete).
+
 ## Closing dates (for example February to March)
 
 In **Rooms**, under the spreadsheet card, the **Closed dates** card closes stretches of the calendar to new bookings, for all rooms.

@@ -49,12 +49,25 @@ export function selectionBody(b: unknown) {
   return { checkIn, checkOut, rooms: rs, note: text(o.note, 'note', 300, true) ?? '' }
 }
 
+/** The optional booking form. Anything left empty is dropped; if all three are empty there is no contact at all. */
+function contactBody(v: unknown): { name: string; phone: string; email: string } | undefined {
+  if (v === undefined || v === null) return undefined
+  const o = obj(v, 'contact'); only(o, ['name', 'phone', 'email'])
+  const name = (text(o.name, 'contact.name', 80, true) ?? '').replace(/\s+/g, ' ').trim()
+  const phone = (text(o.phone, 'contact.phone', 30, true) ?? '').trim()
+  if (phone && !/^[0-9+()\-.\s]{5,30}$/.test(phone)) throw new BadRequest('contact.phone', 'use digits, spaces, + ( ) - only')
+  const mail = (text(o.email, 'contact.email', 120, true) ?? '').trim()
+  const addr = mail ? email(mail, 'contact.email') : ''
+  return name || phone || addr ? { name, phone, email: addr } : undefined
+}
+
 export function inquiryBody(b: unknown) {
-  const o = obj(b, 'body'); only(o, ['idempotencyKey', 'checkIn', 'checkOut', 'rooms', 'promoCode', 'request', 'shownTotal', 'turnstileToken', 'source', 'website'])
+  const o = obj(b, 'body'); only(o, ['idempotencyKey', 'checkIn', 'checkOut', 'rooms', 'promoCode', 'request', 'shownTotal', 'turnstileToken', 'source', 'website', 'contact'])
   return {
     ...quoteBody({ checkIn: o.checkIn, checkOut: o.checkOut, rooms: o.rooms, promoCode: o.promoCode }),
     idempotencyKey: text(o.idempotencyKey, 'idempotencyKey', 64)!,
     request: text(o.request, 'request', 200, true),
+    contact: contactBody(o.contact),
     shownTotal: o.shownTotal == null ? undefined : int(o.shownTotal, 'shownTotal', 0, 10_000_000),
     turnstileToken: text(o.turnstileToken, 'turnstileToken', 2048, true),
     source: text(o.source, 'source', 80, true),
