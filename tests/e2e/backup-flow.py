@@ -1,5 +1,6 @@
 # Super admin backup card: connected, runs on demand, shows the result (the backup script is faked by live-server.ts).
 import json, urllib.request
+import _en  # noqa: F401
 from playwright.sync_api import sync_playwright
 B = 'http://localhost:4180'
 ok = bad = 0; fails = []

@@ -1,5 +1,6 @@
 # Super admin content, prices and maintenance in a real browser against the real API handler (see live-server.ts). Server on :4180.
 import base64, json, re, struct, urllib.request, zlib
+import _en  # noqa: F401
 from playwright.sync_api import sync_playwright
 B = 'http://localhost:4180'
 ok = bad = 0; fails = []

@@ -1,4 +1,5 @@
 # Results order: rooms that hold the whole group first (tightest fit), then after a pick the rooms that hold the rest, cheapest first.
+import _en  # noqa: F401
 from playwright.sync_api import sync_playwright
 B = 'http://localhost:4180'
 ok = bad = 0; fails = []

@@ -1,6 +1,7 @@
 # Calendar behaviour for guests: a specific room shows only its own bookings, check-out days that would run through a booked night
 # are blocked, and the calendar is never cropped inside the booking pop-up. Server on :4180 (live-server.ts). The first room is booked 5-7 Jan 2027.
 import re
+import _en  # noqa: F401
 from playwright.sync_api import sync_playwright
 B = 'http://localhost:4180'
 ok = bad = 0; fails = []

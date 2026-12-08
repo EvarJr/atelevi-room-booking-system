@@ -2,6 +2,7 @@ import { useEffect, useState, type ReactNode } from 'react'
 import { Check, Minus, Plus, Waves, X } from 'lucide-react'
 import { createStore } from './lib/store'
 import { app } from './state'
+import { t } from './i18n'
 
 export const peso = (value: number) => `₱${value.toLocaleString('en-PH')}`
 
@@ -54,7 +55,7 @@ export function Button({ children, variant = 'primary', onClick, disabled, class
 export function Brand({ compact = false, name = 'Boracay Rooms', onClick }: { compact?: boolean; name?: string; onClick?: () => void }) {
   const logo = app.use().hotel.logo
   return (
-    <button className="brand" aria-label="Go to guest home" onClick={onClick}>
+    <button className="brand" aria-label={t('Go to guest home')} onClick={onClick}>
       <span className={`brand__mark ${logo ? 'brand__mark--img' : ''}`}>{logo ? <img src={logo} alt="" /> : <Waves size={21} />}</span>
       {!compact && <span>{name}</span>}
     </button>
@@ -66,9 +67,9 @@ export function Counter({ label, value, setValue, min = 0, max = 999, hint }: { 
     <div className="counter">
       <span>{label}{hint && <small className="counter__hint">{hint}</small>}</span>
       <div className="counter__controls">
-        <button type="button" aria-label={`Decrease ${label}`} disabled={value <= min} onClick={() => setValue(Math.max(min, value - 1))}><Minus size={17} /></button>
+        <button type="button" aria-label={t('Decrease {label}', { label })} disabled={value <= min} onClick={() => setValue(Math.max(min, value - 1))}><Minus size={17} /></button>
         <strong aria-live="polite">{value}</strong>
-        <button type="button" aria-label={`Increase ${label}`} disabled={value >= max} onClick={() => setValue(Math.min(max, value + 1))}><Plus size={17} /></button>
+        <button type="button" aria-label={t('Increase {label}', { label })} disabled={value >= max} onClick={() => setValue(Math.min(max, value + 1))}><Plus size={17} /></button>
       </div>
     </div>
   )
@@ -93,7 +94,7 @@ export function Modal({ title, onClose, children, wide = false, glass = false }:
   return (
     <div className={`modal-backdrop ${glass ? 'modal-backdrop--glass' : ''}`} onClick={onClose}>
       <div className={`modal ${wide ? 'modal--wide' : ''}`} role="dialog" aria-modal="true" aria-label={title} onClick={(e) => e.stopPropagation()}>
-        <div className="modal__head"><h2>{title}</h2><button className="icon-button" aria-label="Close" onClick={onClose}><X /></button></div>
+        <div className="modal__head"><h2>{title}</h2><button className="icon-button" aria-label={t('Close')} onClick={onClose}><X /></button></div>
         {children}
       </div>
     </div>

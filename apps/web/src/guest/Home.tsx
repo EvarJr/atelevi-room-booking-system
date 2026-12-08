@@ -4,6 +4,7 @@ import { iconOf } from '../lib/highlightIcons'
 import { app, visibleRooms } from '../state'
 import { Button, Photo, go, peso } from '../ui'
 import { SearchPanel } from './SearchPanel'
+import { t } from '../i18n'
 import { LocationMap } from './LocationMap'
 
 export function HomePage() {
@@ -22,58 +23,58 @@ export function HomePage() {
     <>
       <section className="hero" style={st.hotel.heroImage ? { backgroundImage: `linear-gradient(90deg, rgba(9, 29, 31, .78), rgba(9, 29, 31, .25) 55%, rgba(9,29,31,.04)), url("${st.hotel.heroImage}")` } : undefined}>
         <div className="container hero__content">
-          <span className="hero-kicker"><Palmtree size={17} /> A breezy Boracay stay</span>
-          <h1>Your island stay,<br /><em>sorted in minutes.</em></h1>
-          <p>{st.hotel.tagline}</p>
+          <span className="hero-kicker"><Palmtree size={17} /> {t('A breezy Boracay stay')}</span>
+          <h1>{t('Your island stay,')}<br /><em>{t('sorted in minutes.')}</em></h1>
+          <p>{t(st.hotel.tagline)}</p>
         </div>
       </section>
       <main>
         <div className="band band--lead">
         <div className="container search-wrap"><SearchPanel /></div>
-        {st.hotel.highlights.length > 0 && <section className="highlights container" aria-label="Hotel highlights" style={{ ["--n" as string]: Math.min(4, st.hotel.highlights.length) }}>
-          {st.hotel.highlights.map((x, i) => { const Icon = iconOf(x.icon); return <div key={i}><span><Icon /></span><p><strong>{x.title}</strong> {x.text}</p></div> })}
+        {st.hotel.highlights.length > 0 && <section className="highlights container" aria-label={t('Hotel highlights')} style={{ ["--n" as string]: Math.min(4, st.hotel.highlights.length) }}>
+          {st.hotel.highlights.map((x, i) => { const Icon = iconOf(x.icon); return <div key={i}><span><Icon /></span><p><strong>{t(x.title)}</strong> {t(x.text)}</p></div> })}
         </section>}
         </div>
         <section className="band band--white"><div className="section container">
           <div className="section-heading">
-            <div><span className="eyebrow">Guest favorites</span><h2>Room to unwind</h2><p>Simple comforts after a full island day.</p></div>
-            <Button variant="ghost" onClick={() => go('/rooms')}>See all rooms <ArrowRight size={17} /></Button>
+            <div><span className="eyebrow">{t('Guest favorites')}</span><h2>{t('Room to unwind')}</h2><p>{t('Simple comforts after a full island day.')}</p></div>
+            <Button variant="ghost" onClick={() => go('/rooms')}>{t('See all rooms')} <ArrowRight size={17} /></Button>
           </div>
           <div className="popular-grid">
             {rooms.slice(0, 3).map((room) => (
-              <article className="popular-card popular-card--link" key={room.id} role="link" tabIndex={0} aria-label={`${room.name}: see all rooms`} onClick={() => go('/rooms')} onKeyDown={(e) => { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); go('/rooms') } }}>
+              <article className="popular-card popular-card--link" key={room.id} role="link" tabIndex={0} aria-label={t('{name}: see all rooms', { name: room.name })} onClick={() => go('/rooms')} onKeyDown={(e) => { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); go('/rooms') } }}>
                 <Photo src={room.photos[0]} focus={room.focus?.[0]} alt={room.name} />
                 {room.badge && <span className="room-badge">{room.badge}</span>}
                 <div>
                   <h3>{room.name}</h3><p>{room.tagline}</p>
-                  <strong>From {peso(from(room.id))} <small>/ night</small></strong>
+                  <strong>{t('From')} {peso(from(room.id))} <small>{t('/ night')}</small></strong>
                 </div>
               </article>
             ))}
           </div>
         </div></section>
-        {st.hotel.map.show && <section className="band band--sea"><div className="section container"><div className="section-heading"><div><span className="eyebrow">Find us</span><h2>Where we are</h2><p>{st.hotel.address}</p></div></div><LocationMap lat={st.hotel.map.lat} lng={st.hotel.map.lng} address={st.hotel.address} height={300} /></div></section>}
+        {st.hotel.map.show && <section className="band band--sea"><div className="section container"><div className="section-heading"><div><span className="eyebrow">{t('Find us')}</span><h2>{t('Where we are')}</h2><p>{st.hotel.address}</p></div></div><LocationMap lat={st.hotel.map.lat} lng={st.hotel.map.lng} address={st.hotel.address} height={300} /></div></section>}
         <section className="band band--sand sand-section">
           <div className="container how-grid">
-            <div><span className="eyebrow">Easy from hello to check-in</span><h2>Three steps. No checkout screen.</h2><p>Pick what works, send a ready-made message, and chat with a real person.</p></div>
+            <div><span className="eyebrow">{t('Easy from hello to check-in')}</span><h2>{t('Three steps. No checkout screen.')}</h2><p>{t('Pick what works, send a ready-made message, and chat with a real person.')}</p></div>
             <ol>
-              <li><b>1</b><div><strong>Pick your dates and rooms</strong><span>See availability and the full price first.</span></div></li>
-              <li><b>2</b><div><strong>Send your inquiry</strong><span>We prepare your Messenger message.</span></div></li>
-              <li><b>3</b><div><strong>Staff confirms by chat</strong><span>Nothing is charged on this site.</span></div></li>
+              <li><b>1</b><div><strong>{t('Pick your dates and rooms')}</strong><span>{t('See availability and the full price first.')}</span></div></li>
+              <li><b>2</b><div><strong>{t('Send your inquiry')}</strong><span>{t('We prepare your Messenger message.')}</span></div></li>
+              <li><b>3</b><div><strong>{t('Staff confirms by chat')}</strong><span>{t('Nothing is charged on this site.')}</span></div></li>
             </ol>
           </div>
         </section>
         <section className="band band--white"><div className="section container faq">
-          <span className="eyebrow">Good to know</span><h2>Before you pack</h2>
+          <span className="eyebrow">{t('Good to know')}</span><h2>{t('Before you pack')}</h2>
           {[
             ['Do I pay online?', 'No. Send an inquiry and our staff will confirm everything with you on Messenger.'],
             ['How fast will staff reply?', 'Usually within a few hours. Your reference code helps us find your details quickly.'],
             ['Can a large group book several rooms?', 'Yes. Select as many rooms as you need and we will suggest how to split your guests. You can change the split.'],
             ['Are the prices final?', 'The total you see is calculated from our current rates. Staff confirm it when they reply.'],
-          ].map(([q, a], i) => <details key={q} open={i === 0}><summary>{q}<ChevronDown /></summary><p>{a}</p></details>)}
+          ].map(([q, a], i) => <details key={q} open={i === 0}><summary>{t(q)}<ChevronDown /></summary><p>{t(a)}</p></details>)}
         </div></section>
       </main>
-      <div className={`mobile-sticky ${searchSeen ? 'mobile-sticky--hidden' : ''}`}><Button className="cta-wiggle" onClick={() => window.dispatchEvent(new Event('atelevi:search'))}>Check availability</Button></div>
+      <div className={`mobile-sticky ${searchSeen ? 'mobile-sticky--hidden' : ''}`}><Button className="cta-wiggle" onClick={() => window.dispatchEvent(new Event('atelevi:search'))}>{t('Check availability')}</Button></div>
     </>
   )
 }

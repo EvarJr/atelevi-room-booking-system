@@ -1,5 +1,6 @@
 # Live guest flow against the real API handler (see live-server.ts). Needs: python3 playwright, server on :4180.
 import json, urllib.request
+import _en  # noqa: F401
 from playwright.sync_api import sync_playwright
 B = 'http://localhost:4180'
 ok = bad = 0; fails = []

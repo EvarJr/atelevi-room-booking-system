@@ -9,16 +9,26 @@ export function todayIso(now: number = Date.now()): string {
 }
 
 const utc = (iso: string) => new Date(iso + 'T00:00:00Z')
-export const fmtShort = (iso: string) => utc(iso).toLocaleDateString('en-US', { month: 'short', day: 'numeric', timeZone: 'UTC' })
-export const fmtLong = (iso: string) => utc(iso).toLocaleDateString('en-US', { month: 'short', day: 'numeric', year: 'numeric', timeZone: 'UTC' })
-export const fmtWeekday = (iso: string) => utc(iso).toLocaleDateString('en-US', { weekday: 'short', month: 'short', day: 'numeric', timeZone: 'UTC' })
-export const fmtMonth = (iso: string) => utc(iso).toLocaleDateString('en-US', { month: 'long', year: 'numeric', timeZone: 'UTC' })
+
+// The guest site can show dates in Tagalog. Staff screens, the server and tests stay in English.
+export type DateLocale = 'en' | 'tl'
+let locale: DateLocale = 'en'
+export const setDateLocale = (l: DateLocale) => { locale = l }
+const TL_MONTH = ['Enero', 'Pebrero', 'Marso', 'Abril', 'Mayo', 'Hunyo', 'Hulyo', 'Agosto', 'Setyembre', 'Oktubre', 'Nobyembre', 'Disyembre']
+const TL_MON = ['Ene', 'Peb', 'Mar', 'Abr', 'May', 'Hun', 'Hul', 'Ago', 'Set', 'Okt', 'Nob', 'Dis']
+const TL_DAY = ['Lin', 'Lun', 'Mar', 'Miy', 'Huw', 'Biy', 'Sab']
+
+export const fmtShort = (iso: string) => locale === 'tl' ? `${TL_MON[utc(iso).getUTCMonth()]} ${utc(iso).getUTCDate()}` : utc(iso).toLocaleDateString('en-US', { month: 'short', day: 'numeric', timeZone: 'UTC' })
+export const fmtLong = (iso: string) => locale === 'tl' ? `${fmtShort(iso)}, ${utc(iso).getUTCFullYear()}` : utc(iso).toLocaleDateString('en-US', { month: 'short', day: 'numeric', year: 'numeric', timeZone: 'UTC' })
+export const fmtWeekday = (iso: string) => locale === 'tl' ? `${TL_DAY[utc(iso).getUTCDay()]}, ${fmtShort(iso)}` : utc(iso).toLocaleDateString('en-US', { weekday: 'short', month: 'short', day: 'numeric', timeZone: 'UTC' })
+export const fmtMonth = (iso: string) => locale === 'tl' ? `${TL_MONTH[utc(iso).getUTCMonth()]} ${utc(iso).getUTCFullYear()}` : utc(iso).toLocaleDateString('en-US', { month: 'long', year: 'numeric', timeZone: 'UTC' })
 
 // "Dec 18 to 21" or "Dec 30 to Jan 2"
 export function fmtRange(a: string, b: string): string {
   const A = utc(a), B = utc(b)
   const sameMonth = A.getUTCMonth() === B.getUTCMonth() && A.getUTCFullYear() === B.getUTCFullYear()
-  return sameMonth ? `${fmtShort(a)} to ${B.getUTCDate()}` : `${fmtShort(a)} to ${fmtShort(b)}`
+  const to = locale === 'tl' ? 'hanggang' : 'to'
+  return sameMonth ? `${fmtShort(a)} ${to} ${B.getUTCDate()}` : `${fmtShort(a)} ${to} ${fmtShort(b)}`
 }
 
 export const addDays = (iso: string, n: number) => fromDay(toDay(iso) + n)

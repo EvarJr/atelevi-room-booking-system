@@ -1,5 +1,6 @@
 # Room order (drag) and badges: super admin drags a room, guests and the home page follow the same order; a badge shows to guests.
 import json, urllib.request
+import _en  # noqa: F401
 from playwright.sync_api import sync_playwright
 B = 'http://localhost:4180'
 ok = bad = 0; fails = []

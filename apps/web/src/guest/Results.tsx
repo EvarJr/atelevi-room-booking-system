@@ -3,8 +3,9 @@ import { ArrowLeft, ArrowRight, BedDouble, Check, ChevronUp, CircleHelp, Clock3,
 import { app, availability, changeSameRoom, checkSelection, guestRoomName, leadRoom, nightsOf, patchSearch, pricing, removeRoom, sameRoom, search, suggestSplit, toggleRoom, visibleRooms } from '../state'
 import { fmtRange, fromDay, toDay } from '@atelevi/domain/dates'
 import { Button, Notice, Photo, go, peso } from '../ui'
-import { SearchPanel, guestsText } from './SearchPanel'
+import { SearchPanel } from './SearchPanel'
 import { RoomDetail } from './RoomDetail'
+import { extraText, guestsCount, kidsText, nightsText, roomsText, t } from '../i18n'
 
 export function ResultsPage() {
   const st = app.use(), s = search.use()
@@ -21,7 +22,7 @@ export function ResultsPage() {
   if (!s.checkIn || !s.checkOut) {
     return (
       <main className="results-page"><div className="container narrow">
-        <div className="empty-state"><CircleHelp /><h2>Pick your dates first</h2><p>Choose when you arrive and leave, and we will show what is free and the real price.</p></div>
+        <div className="empty-state"><CircleHelp /><h2>{t('Pick your dates first')}</h2><p>{t('Choose when you arrive and leave, and we will show what is free and the real price.')}</p></div>
         <div className="edit-search"><SearchPanel /></div>
       </div></main>
     )
@@ -92,34 +93,34 @@ export function ResultsPage() {
   return (
     <main className="results-page">
       <div className="summary-bar summary-bar--search"><div className="container">
-        <button aria-label="Back to all rooms" onClick={() => go('/rooms')}><ArrowLeft /></button>
+        <button aria-label={t('Back to all rooms')} onClick={() => go('/rooms')}><ArrowLeft /></button>
         <SearchPanel compact />
       </div></div>
 
       <div className="container results-head" id="choose-rooms">
-        <span className="eyebrow">{shown.length} of {cards.length} rooms shown</span>
-        <h1>Choose your island base</h1>
-        <p>All prices are for your full stay of {nights} night{nights > 1 ? 's' : ''}, with extras and offers already included.</p>
+        <span className="eyebrow">{t('{n} of {m} rooms shown', { n: shown.length, m: cards.length })}</span>
+        <h1>{t('Choose your island base')}</h1>
+        <p>{t('All prices are for your full stay of {nights}, with extras and offers already included.', { nights: nightsText(nights) })}</p>
         <div className="filter-row">
-          <button className={onlyFree ? 'active' : ''} aria-pressed={onlyFree} onClick={() => setOnlyFree(!onlyFree)}>Available only</button>
-          <button className={sort === 'price' ? 'active' : ''} aria-pressed={sort === 'price'} onClick={() => setSort(sort === 'price' ? 'recommended' : 'price')}>Price low to high</button>
-          <button className={lowFloor ? 'active' : ''} aria-pressed={lowFloor} onClick={() => setLowFloor(!lowFloor)}>Ground or lower floor</button>
+          <button className={onlyFree ? 'active' : ''} aria-pressed={onlyFree} onClick={() => setOnlyFree(!onlyFree)}>{t('Available only')}</button>
+          <button className={sort === 'price' ? 'active' : ''} aria-pressed={sort === 'price'} onClick={() => setSort(sort === 'price' ? 'recommended' : 'price')}>{t('Price low to high')}</button>
+          <button className={lowFloor ? 'active' : ''} aria-pressed={lowFloor} onClick={() => setLowFloor(!lowFloor)}>{t('Ground or lower floor')}</button>
         </div>
       </div>
 
       <div className="container results-layout">
         <aside className="filter-panel">
-          <strong>Filter rooms</strong>
-          <label><input type="checkbox" checked={onlyFree} onChange={(e) => setOnlyFree(e.target.checked)} /> Available only</label>
-          <label><input type="checkbox" checked={lowFloor} onChange={(e) => setLowFloor(e.target.checked)} /> Ground or lower floor</label>
-          <label><input type="checkbox" checked={sort === 'price'} onChange={(e) => setSort(e.target.checked ? 'price' : 'recommended')} /> Cheapest first</label>
+          <strong>{t('Filter rooms')}</strong>
+          <label><input type="checkbox" checked={onlyFree} onChange={(e) => setOnlyFree(e.target.checked)} /> {t('Available only')}</label>
+          <label><input type="checkbox" checked={lowFloor} onChange={(e) => setLowFloor(e.target.checked)} /> {t('Ground or lower floor')}</label>
+          <label><input type="checkbox" checked={sort === 'price'} onChange={(e) => setSort(e.target.checked ? 'price' : 'recommended')} /> {t('Cheapest first')}</label>
         </aside>
 
-        <section className="room-list" aria-label="Rooms">
-          {!anyFitsAlone && s.adults > 1 && <div className="group-banner"><Users /><div><strong>Your group needs more than one room.</strong><span>Select several rooms below. We will suggest how to split your guests, and you can change it.</span></div></div>}
-          {s.selected.length > 0 && remaining > 0 && <div className="group-banner"><Users /><div><strong>{remaining} more guest{remaining > 1 ? 's' : ''} still need{remaining > 1 ? '' : 's'} a room.</strong><span>Rooms that can hold them are listed first, cheapest first.</span></div></div>}
+        <section className="room-list" aria-label={t('Rooms')}>
+          {!anyFitsAlone && s.adults > 1 && <div className="group-banner"><Users /><div><strong>{t('Your group needs more than one room.')}</strong><span>{t('Select several rooms below. We will suggest how to split your guests, and you can change it.')}</span></div></div>}
+          {s.selected.length > 0 && remaining > 0 && <div className="group-banner"><Users /><div><strong>{t('{guests} still need a room.', { guests: remaining === 1 ? t('1 more guest') : t('{n} more guests', { n: remaining }) })}</strong><span>{t('Rooms that can hold them are listed first, cheapest first.')}</span></div></div>}
           {shown.length === 0 && (
-            <div className="empty-state"><CircleHelp /><h3>No rooms match these filters</h3><p>Try switching off “Available only”, other dates, or message us on Messenger.</p><Button variant="secondary" onClick={() => { setOnlyFree(false); setLowFloor(false) }}>Show every room</Button></div>
+            <div className="empty-state"><CircleHelp /><h3>{t('No rooms match these filters')}</h3><p>{t('Try switching off “Available only”, other dates, or message us on Messenger.')}</p><Button variant="secondary" onClick={() => { setOnlyFree(false); setLowFloor(false) }}>{t('Show every room')}</Button></div>
           )}
           {shown.map(({ info, room, status, maxHere, fitsAlone, kidsFit, here, solo }, idx) => {
             const same = sameRoom(st, s, info.id), isSel = same.picked.length > 0
@@ -129,51 +130,51 @@ export function ResultsPage() {
             const c = { info, room, status, maxHere, fitsAlone, kidsFit, here, solo }
             const forRest = !muted && !isSel && s.selected.length > 0 && remaining > 0 && kidsFit, restN = Math.max(1, Math.min(remaining, maxHere))
             const tag = muted || isSel ? '' : s.selected.length
-              ? (remaining > 0 && c.kidsFit ? (coversRest(c) ? `Fits your other ${remaining} guest${remaining > 1 ? 's' : ''}` : `Holds ${c.maxHere} of your other ${remaining}`) : '')
-              : (fitRank(c) === 0 && s.adults > 0 ? (idx === 0 && sort === 'recommended' ? 'Best fit for your group' : `Fits all ${s.adults} guest${s.adults > 1 ? 's' : ''}`) : '')
+              ? (remaining > 0 && c.kidsFit ? (coversRest(c) ? t('Fits your other {guests}', { guests: guestsCount(remaining) }) : t('Holds {n} of your other {m}', { n: c.maxHere, m: remaining })) : '')
+              : (fitRank(c) === 0 && s.adults > 0 ? (idx === 0 && sort === 'recommended' ? t('Best fit for your group') : t('Fits all {guests}', { guests: guestsCount(s.adults) })) : '')
             return (
               <article key={info.id} className={`room-card ${muted ? 'room-card--muted' : ''} ${isSel ? 'room-card--selected' : ''}`}>
-                <div className="room-photo room-photo--click" onClick={() => setDetail(info.id)}><Photo src={info.photos[0]} focus={info.focus?.[0]} alt={`${info.name} room`} />{info.photos.length > 1 && <span>1 / {info.photos.length}</span>}{info.badge && <em className="room-badge">{info.badge}</em>}{solo.ok && solo.promoName && !unavailable && <b>{solo.promoName}</b>}</div>
+                <div className="room-photo room-photo--click" onClick={() => setDetail(info.id)}><Photo src={info.photos[0]} focus={info.focus?.[0]} alt={t('{name} room', { name: info.name })} />{info.photos.length > 1 && <span>1 / {info.photos.length}</span>}{info.badge && <em className="room-badge">{info.badge}</em>}{solo.ok && solo.promoName && !unavailable && <b>{solo.promoName}</b>}</div>
                 <div className="room-info">
                   <div>
                     {tag && <span className="fit-tag"><Check size={13} /> {tag}</span>}
-                    <button className="room-title room-title--click" onClick={() => setDetail(info.id)} aria-label={`See details of ${info.name}`}><h3>{info.name}</h3>{info.floorNote && <span>{info.floorNote}</span>}</button>
+                    <button className="room-title room-title--click" onClick={() => setDetail(info.id)} aria-label={t('See details of {name}', { name: info.name })}><h3>{info.name}</h3>{info.floorNote && <span>{info.floorNote}</span>}</button>
                     <p>{info.tagline}</p>
-                    <div className="room-meta"><span><Users size={16} /> Sleeps {room.capacity}</span>{room.maxExtra > 0 && <span><BedDouble size={16} /> Up to {room.maxExtra} extra</span>}</div>
+                    <div className="room-meta"><span><Users size={16} /> {t('Sleeps {n}', { n: room.capacity })}</span>{room.maxExtra > 0 && <span><BedDouble size={16} /> {t('Up to {n} extra', { n: room.maxExtra })}</span>}</div>
                   </div>
                   {!muted && same.free > 1 && (
                     <div className="same-room">
-                      <span><b>{same.free} rooms like this</b> are free for your dates</span>
-                      {isSel && <span className="mini-stepper"><span>Rooms</span><button aria-label={`Fewer ${info.name} rooms`} disabled={same.picked.length <= 1} onClick={() => changeSameRoom(info.id, -1)}><Minus size={14} /></button><b>{same.picked.length}</b><button aria-label={`Add one more ${info.name}`} disabled={same.picked.length >= same.free} onClick={() => changeSameRoom(info.id, 1)}><Plus size={14} /></button></span>}
+                      <span>{t('{n} rooms like this are free for your dates', { n: same.free })}</span>
+                      {isSel && <span className="mini-stepper"><span>{t('Rooms')}</span><button aria-label={t('Fewer {name} rooms', { name: info.name })} disabled={same.picked.length <= 1} onClick={() => changeSameRoom(info.id, -1)}><Minus size={14} /></button><b>{same.picked.length}</b><button aria-label={t('Add one more {name}', { name: info.name })} disabled={same.picked.length >= same.free} onClick={() => changeSameRoom(info.id, 1)}><Plus size={14} /></button></span>}
                     </div>
                   )}
-                  {status.status === 'booked' && <Notice tone="danger" title="Not available for these dates" icon={<Clock3 />}>Try other dates or another room.</Notice>}
+                  {status.status === 'booked' && <Notice tone="danger" title={t('Not available for these dates')} icon={<Clock3 />}>{t('Try other dates or another room.')}</Notice>}
                   {status.status === 'partial' && (
-                    <Notice tone="warning" title="Partly booked" icon={<Clock3 />}>
-                      <span className="free-runs">{status.free.map(([a, b]) => <button key={a} className="chip-link" onClick={() => useDates(a, b)}>Free {fmtRange(fromDay(a), fromDay(b))}</button>)}</span>
+                    <Notice tone="warning" title={t('Partly booked')} icon={<Clock3 />}>
+                      <span className="free-runs">{status.free.map(([a, b]) => <button key={a} className="chip-link" onClick={() => useDates(a, b)}>{t('Free')} {fmtRange(fromDay(a), fromDay(b))}</button>)}</span>
                     </Notice>
                   )}
-                  {!unavailable && minStay > 0 && <Notice tone="warning" title={`Needs at least ${minStay} nights for these dates`} icon={<Clock3 />}>Choose a longer stay to book this room.</Notice>}
-                  {!unavailable && !minStay && fitsAlone && s.adults > room.capacity && <Notice tone="info" title="Capacity exceeded: extra persons added" icon={<Users />}>{s.adults - room.capacity} extra person{s.adults - room.capacity > 1 ? 's' : ''} at +{peso(room.extraFee)} per person per night is already in the price.</Notice>}
-                  {!unavailable && !minStay && fitsAlone && s.adults < Math.min(...Object.keys(room.rates).map(Number)) && <Notice tone="info" title={`Priced for ${Math.min(...Object.keys(room.rates).map(Number))} guests`} icon={<Users />}>This room has a minimum price for {Math.min(...Object.keys(room.rates).map(Number))} guests, so it costs the same for fewer.</Notice>}
-                  {!unavailable && !minStay && !fitsAlone && <Notice tone="info" title={!kidsFit && s.adults <= maxHere ? `This room takes up to ${room.maxKids} kid${room.maxKids === 1 ? '' : 's'}` : `This room fits up to ${maxHere} adults`} icon={<Users />}>Combine it with another room for your whole group.</Notice>}
+                  {!unavailable && minStay > 0 && <Notice tone="warning" title={t('Needs at least {n} nights for these dates', { n: minStay })} icon={<Clock3 />}>{t('Choose a longer stay to book this room.')}</Notice>}
+                  {!unavailable && !minStay && fitsAlone && s.adults > room.capacity && <Notice tone="info" title={t('Capacity exceeded: extra persons added')} icon={<Users />}>{t('{extra} at +{fee} per person per night is already in the price.', { extra: extraText(s.adults - room.capacity), fee: peso(room.extraFee) })}</Notice>}
+                  {!unavailable && !minStay && fitsAlone && s.adults < Math.min(...Object.keys(room.rates).map(Number)) && <Notice tone="info" title={t('Priced for {n} guests', { n: Math.min(...Object.keys(room.rates).map(Number)) })} icon={<Users />}>{t('This room has a minimum price for {n} guests, so it costs the same for fewer.', { n: Math.min(...Object.keys(room.rates).map(Number)) })}</Notice>}
+                  {!unavailable && !minStay && !fitsAlone && <Notice tone="info" title={!kidsFit && s.adults <= maxHere ? t('This room takes up to {kids}', { kids: kidsText(room.maxKids ?? 0) }) : t('This room fits up to {n} adults', { n: maxHere })} icon={<Users />}>{t('Combine it with another room for your whole group.')}</Notice>}
                   <div className="room-price">
                     <div>
                       {solo.ok ? (forRest ? <>
-                        <small>For your other {restN} guest{restN > 1 ? 's' : ''} · {nights} night{nights > 1 ? 's' : ''}</small>
+                        <small>{t('For your other {guests}', { guests: guestsCount(restN) })} · {nightsText(nights)}</small>
                         <strong>{peso(restPrice(c))}</strong>
-                        <span>{peso(Math.round(restPrice(c) / nights))} average per night{restN < remaining ? `, ${remaining - restN} more would need another room` : ''}</span>
+                        <span>{t('{price} average per night', { price: peso(Math.round(restPrice(c) / nights)) })}{restN < remaining ? `, ${t('{n} more would need another room', { n: remaining - restN })}` : ''}</span>
                       </> : <>
-                        <small>{fitsAlone ? `${same.picked.length > 1 ? 'Each room' : 'Total'} · ${nights} night${nights > 1 ? 's' : ''}` : `Total for ${here} guest${here > 1 ? 's' : ''} · ${nights} night${nights > 1 ? 's' : ''}`}</small>
+                        <small>{fitsAlone ? `${same.picked.length > 1 ? t('Each room') : t('Total')} · ${nightsText(nights)}` : `${t('Total for {guests}', { guests: guestsCount(here) })} · ${nightsText(nights)}`}</small>
                         <strong>{peso(solo.total)}</strong>
-                        <span>{peso(Math.round(solo.total / nights))} average per night{solo.discount > 0 ? `, after ${peso(solo.discount)} off` : ''}</span>
-                      </>) : <><small>Price</small><strong>—</strong><span>{minStay ? 'Choose a longer stay' : 'Not available'}</span></>}
+                        <span>{t('{price} average per night', { price: peso(Math.round(solo.total / nights)) })}{solo.discount > 0 ? `, ${t('after {amount} off', { amount: peso(solo.discount) })}` : ''}</span>
+                      </>) : <><small>{t('Price')}</small><strong>—</strong><span>{minStay ? t('Choose a longer stay') : t('Not available')}</span></>}
                     </div>
                     <div className="room-actions">
-                      <Button variant="ghost" onClick={() => setDetail(info.id)}>Details</Button>
+                      <Button variant="ghost" onClick={() => setDetail(info.id)}>{t('Details')}</Button>
                       {status.status === 'partial'
-                        ? <Button variant="secondary" onClick={() => useDates(status.free[0][0], status.free[0][1])}>Use these dates</Button>
-                        : <Button variant={isSel ? 'secondary' : 'primary'} disabled={unavailable || minStay > 0} onClick={() => toggleRoom(info.id)}>{isSel ? <><Check size={18} /> Selected</> : 'Select room'}</Button>}
+                        ? <Button variant="secondary" onClick={() => useDates(status.free[0][0], status.free[0][1])}>{t('Use these dates')}</Button>
+                        : <Button variant={isSel ? 'secondary' : 'primary'} disabled={unavailable || minStay > 0} onClick={() => toggleRoom(info.id)}>{isSel ? <><Check size={18} /> {t('Selected')}</> : t('Select room')}</Button>}
                     </div>
                   </div>
                 </div>
@@ -182,13 +183,13 @@ export function ResultsPage() {
           })}
         </section>
 
-        <aside className={`selection-tray ${selCount ? 'selection-tray--open' : ''} ${tray ? 'selection-tray--expanded' : ''}`} aria-label="Your selection">
+        <aside className={`selection-tray ${selCount ? 'selection-tray--open' : ''} ${tray ? 'selection-tray--expanded' : ''}`} aria-label={t('Your selection')}>
           <div className="tray-title">
-            <span className="eyebrow">Your selection</span>
-            <strong>{selCount ? `${selCount} room${selCount > 1 ? 's' : ''}` : 'No rooms yet'}</strong>
+            <span className="eyebrow">{t('Your selection')}</span>
+            <strong>{selCount ? roomsText(selCount) : t('No rooms yet')}</strong>
           </div>
-          {selCount > 0 && <button className="tray-bar" onClick={() => setTray(!tray)} aria-expanded={tray}><span><b>{selCount} room{selCount > 1 ? 's' : ''}</b> · {nights} night{nights > 1 ? 's' : ''}{placed !== s.adults && <small className="tray-need">{placed} of {s.adults} adults placed</small>}</span><strong>{check.ok ? peso(check.quote.total) : '—'}</strong><ChevronUp className="tray-chev" size={18} /></button>}
-          {selCount === 0 && <p>Select one or more rooms to see your running total.</p>}
+          {selCount > 0 && <button className="tray-bar" onClick={() => setTray(!tray)} aria-expanded={tray}><span><b>{roomsText(selCount)}</b> · {nightsText(nights)}{placed !== s.adults && <small className="tray-need">{t('{n} of {m} adults placed', { n: placed, m: s.adults })}</small>}</span><strong>{check.ok ? peso(check.quote.total) : '—'}</strong><ChevronUp className="tray-chev" size={18} /></button>}
+          {selCount === 0 && <p>{t('Select one or more rooms to see your running total.')}</p>}
           {selCount > 0 && (
             <>
               
@@ -197,21 +198,21 @@ export function ResultsPage() {
                   const room = leadRoom(st, id)!, sp = s.split[id] ?? { adults: 1, extra: 0 }
                   return (
                     <div className="tray-room-block" key={id}>
-                      <div className="tray-room"><span><Check /><button className="link-small" onClick={() => setDetail(id)}>{roomName(id)}</button></span><button className="link-small" onClick={() => removeRoom(id)}>Remove</button></div>
-                      <div className="mini-stepper"><span>Adults</span><button aria-label={`Fewer adults in ${roomName(id)}`} disabled={sp.adults <= 1} onClick={() => setSplit(id, { adults: sp.adults - 1 })}><Minus size={14} /></button><b>{sp.adults}</b><button aria-label={`More adults in ${roomName(id)}`} disabled={sp.adults >= room.capacity} onClick={() => setSplit(id, { adults: sp.adults + 1 })}><Plus size={14} /></button></div>
-                      {room.maxExtra > 0 && <div className="mini-stepper"><span>Extra persons</span><button aria-label={`Fewer extra persons in ${roomName(id)}`} disabled={sp.extra <= 0} onClick={() => setSplit(id, { extra: sp.extra - 1 })}><Minus size={14} /></button><b>{sp.extra}</b><button aria-label={`More extra persons in ${roomName(id)}`} disabled={sp.extra >= room.maxExtra} onClick={() => setSplit(id, { extra: sp.extra + 1 })}><Plus size={14} /></button></div>}
+                      <div className="tray-room"><span><Check /><button className="link-small" onClick={() => setDetail(id)}>{roomName(id)}</button></span><button className="link-small" onClick={() => removeRoom(id)}>{t('Remove')}</button></div>
+                      <div className="mini-stepper"><span>{t('Adults')}</span><button aria-label={t('Fewer adults in {name}', { name: roomName(id) })} disabled={sp.adults <= 1} onClick={() => setSplit(id, { adults: sp.adults - 1 })}><Minus size={14} /></button><b>{sp.adults}</b><button aria-label={t('More adults in {name}', { name: roomName(id) })} disabled={sp.adults >= room.capacity} onClick={() => setSplit(id, { adults: sp.adults + 1 })}><Plus size={14} /></button></div>
+                      {room.maxExtra > 0 && <div className="mini-stepper"><span>{t('Extra persons')}</span><button aria-label={t('Fewer extra persons in {name}', { name: roomName(id) })} disabled={sp.extra <= 0} onClick={() => setSplit(id, { extra: sp.extra - 1 })}><Minus size={14} /></button><b>{sp.extra}</b><button aria-label={t('More extra persons in {name}', { name: roomName(id) })} disabled={sp.extra >= room.maxExtra} onClick={() => setSplit(id, { extra: sp.extra + 1 })}><Plus size={14} /></button></div>}
                     </div>
                   )
                 })}
-                {s.kids.length > 0 && biggest && <p className="tray-kids">{s.kids.length} kid{s.kids.length > 1 ? 's' : ''} (age {s.kids.join(', ')}) stay{s.kids.length > 1 ? '' : 's'} with {roomName(biggest)}.</p>}
-                <button className="suggest" onClick={() => patchSearch({ split: suggestSplit(st, s.adults, s.selected) })}><Sparkles /> Suggest a guest split</button>
+                {s.kids.length > 0 && biggest && <p className="tray-kids">{t('{kids} (age {ages}) stay with {name}.', { kids: kidsText(s.kids.length), ages: s.kids.join(', '), name: roomName(biggest) })}</p>}
+                <button className="suggest" onClick={() => patchSearch({ split: suggestSplit(st, s.adults, s.selected) })}><Sparkles /> {t('Suggest a guest split')}</button>
               </div>
-              {placed !== s.adults && <Notice tone="warning" title={`${placed} of ${s.adults} adults placed`}>{placed < s.adults ? 'Add another room or extra persons.' : 'Remove adults or a room.'}</Notice>}
-              {!check.ok && check.reason === 'min-stay' && check.quote && !check.quote.ok && <Notice tone="warning" title={`Needs at least ${check.quote.detail} nights`}>Choose a longer stay.</Notice>}
-              {!check.ok && check.reason === 'room-unavailable' && <Notice tone="danger" title="A room is no longer free">Remove it or change dates.</Notice>}
-              <div className="tray-total"><span>Total for {nights} night{nights > 1 ? 's' : ''}</span><strong>{check.ok ? peso(check.quote.total) : '—'}</strong></div>
-              {check.ok && check.quote.discount > 0 && <small className="tray-save">Includes {check.quote.promoName}: you save {peso(check.quote.discount)}</small>}
-              <Button className="cta-twitch" disabled={!check.ok} onClick={() => go('/review')}>Review and send <ArrowRight size={18} /></Button>
+              {placed !== s.adults && <Notice tone="warning" title={t('{n} of {m} adults placed', { n: placed, m: s.adults })}>{placed < s.adults ? t('Add another room or extra persons.') : t('Remove adults or a room.')}</Notice>}
+              {!check.ok && check.reason === 'min-stay' && check.quote && !check.quote.ok && <Notice tone="warning" title={t('Needs at least {n} nights', { n: check.quote.detail ?? '' })}>{t('Choose a longer stay.')}</Notice>}
+              {!check.ok && check.reason === 'room-unavailable' && <Notice tone="danger" title={t('A room is no longer free')}>{t('Remove it or change dates.')}</Notice>}
+              <div className="tray-total"><span>{t('Total for {nights}', { nights: nightsText(nights) })}</span><strong>{check.ok ? peso(check.quote.total) : '—'}</strong></div>
+              {check.ok && check.quote.discount > 0 && <small className="tray-save">{t('Includes {name}: you save {amount}', { name: check.quote.promoName ?? '', amount: peso(check.quote.discount) })}</small>}
+              <Button className="cta-twitch" disabled={!check.ok} onClick={() => go('/review')}>{t('Review and send')} <ArrowRight size={18} /></Button>
             </>
           )}
         </aside>

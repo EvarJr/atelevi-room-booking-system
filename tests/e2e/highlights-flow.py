@@ -1,5 +1,6 @@
 # Home page highlights: a super admin edits the four points under the search box and guests see the change.
 import json, urllib.request
+import _en  # noqa: F401
 from playwright.sync_api import sync_playwright
 B = 'http://localhost:4180'
 ok = bad = 0; fails = []

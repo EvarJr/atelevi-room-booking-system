@@ -14,6 +14,7 @@ import { SentPage } from './guest/Sent'
 import { ExplorePage, MaintenancePage, NotFound, PrivacyPage } from './guest/Pages'
 import { Dashboard, LoginPage } from './admin/Shell'
 import { StaffArea } from './staff/Shell'
+import { setActive, t, useLang } from './i18n'
 
 // Prototype only: quick way to open the staff sides during a demo. Remove before launch.
 const DEMO_SWITCHER = !LIVE
@@ -25,14 +26,18 @@ export default function App() {
   const staff = path.startsWith('/admin') || path.startsWith('/super')
   const session = st.session
   const live = liveStatus.use()
+  const lang = useLang()
+  // staff screens are always English; the guest site follows the guest's choice (Tagalog first)
+  const guestSide = !(staff || path === '/login' || path.startsWith('/staff'))
+  setActive(guestSide ? lang : 'en')
 
   useEffect(() => { void loadLive() }, [])
 
   // the browser tab says where you are, never a template name
   useEffect(() => {
-    const page = path === '/rooms' ? 'Rooms' : path === '/results' ? 'Available rooms' : path === '/explore' ? 'Explore the hotel' : path === '/review' ? 'Review your inquiry' : path === '/login' || path.startsWith('/staff') || staff ? 'Staff' : ''
+    const page = path === '/rooms' ? t('Rooms') : path === '/results' ? t('Available rooms') : path === '/explore' ? t('Explore the hotel') : path === '/review' ? t('Review your inquiry') : path === '/login' || path.startsWith('/staff') || staff ? 'Staff' : ''
     document.title = page ? `${page} · ${st.hotel.name}` : `${st.hotel.name} · Boracay`
-  }, [path, staff, st.hotel.name])
+  }, [path, staff, st.hotel.name, lang])
 
   // every move to another page starts at the top, except the results: those open right at the rooms to choose from
   useEffect(() => {
@@ -60,9 +65,9 @@ export default function App() {
 
   let view
   if (LIVE && live.phase === 'loading') {
-    view = <main className="maint" aria-busy="true"><div className="maint-card"><img className="boot-logo" src={st.hotel.logo || '/assets/atelevi-logo.png'} alt="" width={72} height={72} /><h1>{st.hotel.name}</h1><p>Loading rooms and prices…</p></div></main>
+    view = <main className="maint" aria-busy="true"><div className="maint-card"><img className="boot-logo" src={st.hotel.logo || '/assets/atelevi-logo.png'} alt="" width={72} height={72} /><h1>{st.hotel.name}</h1><p>{t('Loading rooms and prices…')}</p></div></main>
   } else if (LIVE && live.phase === 'error') {
-    view = <main className="maint"><div className="maint-card"><h1>{st.hotel.name}</h1><h2>We could not load our rooms</h2><p>Please check your connection and try again, or message us on Messenger.</p><Button onClick={() => void loadLive()}>Try again</Button><a className="button button--secondary" href={messengerLink(st.hotel.messengerPage)} target="_blank" rel="noreferrer">Message us on Messenger</a></div></main>
+    view = <main className="maint"><div className="maint-card"><h1>{st.hotel.name}</h1><h2>{t('We could not load our rooms')}</h2><p>{t('Please check your connection and try again, or message us on Messenger.')}</p><Button onClick={() => void loadLive()}>{t('Try again')}</Button><a className="button button--secondary" href={messengerLink(st.hotel.messengerPage)} target="_blank" rel="noreferrer">{t('Message us on Messenger')}</a></div></main>
   } else if (LIVE && (path === '/login' || path === '/staff' || path.startsWith('/staff/'))) {
     view = <StaffArea />
   } else if (LIVE && staff) {
@@ -86,7 +91,7 @@ export default function App() {
     view = <GuestShell showOffer={path === '/'}><div key={path} className="page-enter">{page}</div></GuestShell>
   }
   return (
-    <div className="app-shell">
+    <div className="app-shell" key={guestSide ? lang : 'staff'}>
       {view}
       {DEMO_SWITCHER && path === '/' && !st.maintenance.on && (
         <div className="surface-switcher" role="group" aria-label="Demo shortcuts">

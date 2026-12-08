@@ -1,5 +1,6 @@
 # Facebook page link: a super admin pastes a normal Facebook address and the guest Messenger button opens that page's chat.
 import json, urllib.request
+import _en  # noqa: F401
 from playwright.sync_api import sync_playwright
 B = 'http://localhost:4180'
 ok = bad = 0; fails = []

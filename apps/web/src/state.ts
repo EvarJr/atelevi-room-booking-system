@@ -1,4 +1,5 @@
 import { createStore } from './lib/store'
+import { t } from './i18n'
 import { seedAdmins, seedAudit, seedBooked, seedInquiries, seedRooms, seedSettings, seedVersions } from './data/seed'
 import { addDays, nightsBetween, todayIso, toDay } from '@atelevi/domain/dates'
 import { AvailabilityService, overlaps, splitKids } from '@atelevi/domain/availability'
@@ -247,8 +248,8 @@ export function contactOf(s: Pick<Search, 'contactName' | 'contactPhone' | 'cont
 export function contactProblem(s: Pick<Search, 'contactName' | 'contactPhone' | 'contactEmail'>): { phone?: string; email?: string } {
   const out: { phone?: string; email?: string } = {}
   const phone = s.contactPhone.trim(), mail = s.contactEmail.trim()
-  if (phone && !/^[0-9+()\-.\s]{5,30}$/.test(phone)) out.phone = 'Use numbers only, like 0917 123 4567.'
-  if (mail && !/^[^\s@]+@[^\s@]+\.[^\s@]{2,}$/.test(mail)) out.email = 'Check the email address.'
+  if (phone && !/^[0-9+()\-.\s]{5,30}$/.test(phone)) out.phone = t('Use numbers only, like 0917 123 4567.')
+  if (mail && !/^[^\s@]+@[^\s@]+\.[^\s@]{2,}$/.test(mail)) out.email = t('Check the email address.')
   return out
 }
 

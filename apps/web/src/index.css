@@ -1477,3 +1477,13 @@ body:has(.gt-row--drag) { cursor: grabbing; user-select: none; }
 .quotation__actions { display: flex; flex-wrap: wrap; gap: 8px; }
 .check-row { display: inline-flex; align-items: center; gap: 8px; font-size: .82rem; }
 @media (max-width: 640px) { .guest-form { grid-template-columns: minmax(0, 1fr); } .quotation__actions .button { flex: 1 1 100%; } }
+
+/* language switch: Tagalog first, English second */
+.lang-switch { display: inline-flex; align-items: center; gap: 2px; padding: 3px; border: 1px solid var(--line); border-radius: 999px; background: #fff; color: var(--ink-600); }
+.lang-switch > svg { margin: 0 3px 0 6px; flex: none; }
+.lang-switch button { min-width: 34px; min-height: 30px; padding: 0 8px; border: 0; border-radius: 999px; background: transparent; font: inherit; font-size: 12.5px; font-weight: 700; letter-spacing: .02em; color: inherit; cursor: pointer; }
+.lang-switch button.on { background: var(--ocean-700); color: #fff; }
+.lang-switch button:focus-visible { outline: 2px solid var(--ocean-700); outline-offset: 2px; }
+.header-actions { gap: 8px; }
+.drawer-lang { margin: 10px 0 4px; }
+@media (max-width: 480px) { .lang-switch > svg { display: none; } .lang-switch button { min-width: 32px; padding: 0 7px; } }

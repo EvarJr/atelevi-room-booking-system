@@ -3,6 +3,7 @@ import { BedDouble, Check, ChevronLeft, ChevronRight, Ruler, Users } from 'lucid
 import { app, bookedMap } from '../state'
 import { fmtRange, fromDay, todayIso, toDay } from '@atelevi/domain/dates'
 import { Button, Modal, Photo, peso } from '../ui'
+import { guestsCount, kidsText, t } from '../i18n'
 
 export function RoomDetail({ roomId, selected = false, onSelect, onBook, onClose }: { roomId: string; selected?: boolean; onSelect?: () => void; onBook?: () => void; onClose: () => void }) {
   const st = app.use()
@@ -15,7 +16,7 @@ export function RoomDetail({ roomId, selected = false, onSelect, onBook, onClose
   const go = (d: number) => setI((x) => (x + d + photos.length) % photos.length)
   return (
     <Modal title={info.name} onClose={onClose} wide glass>
-      <div className="gallery" tabIndex={photos.length > 1 ? 0 : undefined} aria-roledescription="carousel" aria-label={`${info.name} photos`}
+      <div className="gallery" tabIndex={photos.length > 1 ? 0 : undefined} aria-roledescription="carousel" aria-label={t('{name} photos', { name: info.name })}
         onKeyDown={(e) => { if (photos.length < 2) return; if (e.key === 'ArrowRight') go(1); if (e.key === 'ArrowLeft') go(-1) }}
         onTouchStart={(e) => { touch.current = e.touches[0].clientX }}
         onTouchEnd={(e) => { if (touch.current == null || photos.length < 2) return; const dx = e.changedTouches[0].clientX - touch.current; touch.current = null; if (Math.abs(dx) > 40) go(dx < 0 ? 1 : -1) }}>
@@ -23,14 +24,14 @@ export function RoomDetail({ roomId, selected = false, onSelect, onBook, onClose
           {photos.map((p, n) => (
             <div className="gallery__slide" key={n} aria-hidden={n !== i}>
               {p && <img className="gallery__bg" src={p} alt="" aria-hidden loading="lazy" />}
-              <Photo src={p} alt={`${info.name}, photo ${n + 1}`} className="gallery__img" />
+              <Photo src={p} alt={t('{name}, photo {n}', { name: info.name, n: n + 1 })} className="gallery__img" />
             </div>
           ))}
         </div>
         {photos.length > 1 && (
           <>
-            <button className="gallery__nav gallery__nav--prev" aria-label="Previous photo" onClick={() => go(-1)}><ChevronLeft /></button>
-            <button className="gallery__nav gallery__nav--next" aria-label="Next photo" onClick={() => go(1)}><ChevronRight /></button>
+            <button className="gallery__nav gallery__nav--prev" aria-label={t('Previous photo')} onClick={() => go(-1)}><ChevronLeft /></button>
+            <button className="gallery__nav gallery__nav--next" aria-label={t('Next photo')} onClick={() => go(1)}><ChevronRight /></button>
             <span className="gallery__count">{i + 1} / {photos.length}</span>
           </>
         )}
@@ -41,25 +42,25 @@ export function RoomDetail({ roomId, selected = false, onSelect, onBook, onClose
           <p>{info.description}</p>
           <div className="room-meta detail-meta">
             <span><BedDouble size={16} /> {info.bed}</span><span><Ruler size={16} /> {info.size}</span>
-            <span><Users size={16} /> Sleeps {price.capacity}{price.maxExtra ? `, up to ${price.maxExtra} extra` : ''}{price.maxKids != null ? `, up to ${price.maxKids} kid${price.maxKids === 1 ? '' : 's'}` : ''}</span>
+            <span><Users size={16} /> {t('Sleeps {n}', { n: price.capacity })}{price.maxExtra ? `, ${t('up to {n} extra', { n: price.maxExtra })}` : ''}{price.maxKids != null ? `, ${t('up to {kids}', { kids: kidsText(price.maxKids) })}` : ''}</span>
           </div>
-          <h3>What is included</h3>
+          <h3>{t('What is included')}</h3>
           <ul className="amenity-list">{info.amenities.map((a) => <li key={a}><Check size={15} /> {a}</li>)}</ul>
         </div>
         <div>
-          <h3>Price per night</h3>
+          <h3>{t('Price per night')}</h3>
           <table className="rate-view">
             <tbody>
-              {Object.entries(price.rates).map(([n, v], i) => <tr key={n}><td>{n} guest{+n > 1 ? 's' : ''}{i === 0 && +n > 1 ? ' or fewer' : ''}</td><td>{peso(v)}</td></tr>)}
-              {price.maxExtra > 0 && <tr><td>Each extra person (up to {price.maxExtra})</td><td>+{peso(price.extraFee)}</td></tr>}
+              {Object.entries(price.rates).map(([n, v], i) => <tr key={n}><td>{guestsCount(+n)}{i === 0 && +n > 1 ? ` ${t('or fewer')}` : ''}</td><td>{peso(v)}</td></tr>)}
+              {price.maxExtra > 0 && <tr><td>{t('Each extra person (up to {n})', { n: price.maxExtra })}</td><td>+{peso(price.extraFee)}</td></tr>}
             </tbody>
           </table>
-          <p className="muted-note">Peak season and promos are added in your price breakdown.</p>
-          <h3>Already booked soon</h3>
-          {booked.length === 0 ? <p className="muted-note">No bookings coming up.</p> : <ul className="booked-list">{booked.map(([s, e]) => <li key={s}>{fmtRange(fromDay(s), fromDay(e))}</li>)}</ul>}
+          <p className="muted-note">{t('Peak season and promos are added in your price breakdown.')}</p>
+          <h3>{t('Already booked soon')}</h3>
+          {booked.length === 0 ? <p className="muted-note">{t('No bookings coming up.')}</p> : <ul className="booked-list">{booked.map(([s, e]) => <li key={s}>{fmtRange(fromDay(s), fromDay(e))}</li>)}</ul>}
         </div>
       </div>
-      <div className="modal__foot"><Button variant="ghost" onClick={onClose}>Close</Button>{onBook ? <Button onClick={onBook}>Book room</Button> : onSelect && <Button variant={selected ? 'secondary' : 'primary'} onClick={() => { onSelect(); onClose() }}>{selected ? <><Check size={18} /> Selected, remove</> : 'Select room'}</Button>}</div>
+      <div className="modal__foot"><Button variant="ghost" onClick={onClose}>{t('Close')}</Button>{onBook ? <Button onClick={onBook}>{t('Book room')}</Button> : onSelect && <Button variant={selected ? 'secondary' : 'primary'} onClick={() => { onSelect(); onClose() }}>{selected ? <><Check size={18} /> {t('Selected, remove')}</> : t('Select room')}</Button>}</div>
     </Modal>
   )
 }

@@ -1,5 +1,6 @@
 # Staff change a guest's room: only rooms free for the dates are offered (names only), and picking one saves.
 import json, re, urllib.request
+import _en  # noqa: F401
 from playwright.sync_api import sync_playwright
 B = 'http://localhost:4180'
 ok = bad = 0; fails = []

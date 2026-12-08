@@ -126,6 +126,12 @@ In **Content**, **Hotel details**, paste your Facebook page address into **Faceb
 
 When you add an admin, the email is optional. With an email, sign-in asks for the password and then a 6-digit code sent there. With no email, the username and password are enough, so use a strong password and share it privately. You can add or remove an admin's email later from People, then Edit. Super admins always need the Google email they sign in with.
 
+## Language: Tagalog first, English second
+
+The guest site opens in **Tagalog**. A small **TL | EN** switch in the top bar (and in the phone menu) changes it to English, and the site remembers each guest's choice on their phone. The pages, buttons, calendar, prices text and the Messenger message the guest sends all follow the language. Staff screens are always in English.
+
+Texts you write in Content (room names, descriptions, highlights, Explore words, banner) stay exactly as you typed them. The standard texts that came with the site have a Tagalog version, so they show in Tagalog until you edit them. If you change one, your words show to everyone, in both languages. To have both Tagalog and English for your own text, write it as you want guests to read it, for example in Tagalog.
+
 ## Room booking form and quotation
 
 On the review page the guest sees an optional **Room booking form**: lead guest name, CP# (mobile number) and email. The number of guests, the number of rooms and the arrival and return dates are filled in for them. Only staff see what the guest typed. If a guest leaves it empty, the inquiry works as before.

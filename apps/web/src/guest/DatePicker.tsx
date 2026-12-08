@@ -3,8 +3,9 @@ import { ChevronLeft, ChevronRight, X } from 'lucide-react'
 import { app, availability, visibleRooms } from '../state'
 import { addDays, fmtMonth, fmtRange, fromDay, nightsBetween, todayIso, toDay } from '@atelevi/domain/dates'
 import { Button } from '../ui'
+import { activeLang, nightsText, t } from '../i18n'
 
-const WEEK = ['Su', 'Mo', 'Tu', 'We', 'Th', 'Fr', 'Sa']
+const weekdays = () => (activeLang() === 'tl' ? ['Li', 'Lu', 'Ma', 'Mi', 'Hu', 'Bi', 'Sa'] : ['Su', 'Mo', 'Tu', 'We', 'Th', 'Fr', 'Sa'])
 const monthStart = (iso: string) => iso.slice(0, 7) + '-01'
 const nextMonth = (iso: string, n: number) => { const d = new Date(iso + 'T00:00:00Z'); d.setUTCMonth(d.getUTCMonth() + n, 1); return d.toISOString().slice(0, 10) }
 
@@ -56,7 +57,7 @@ export function DatePicker({ checkIn, checkOut, onApply, onClose, finishRef, roo
     return (
       <div className="dp-month" key={first}>
         <strong className="dp-title">{fmtMonth(first)}</strong>
-        <div className="calendar-week">{WEEK.map((d) => <span key={d}>{d}</span>)}</div>
+        <div className="calendar-week">{weekdays().map((d) => <span key={d}>{d}</span>)}</div>
         <div className="calendar-grid">
           {Array.from({ length: lead }, (_, i) => <i key={'x' + i} />)}
           {Array.from({ length: count }, (_, i) => {
@@ -75,7 +76,7 @@ export function DatePicker({ checkIn, checkOut, onApply, onClose, finishRef, roo
               unreachable ? 'unreachable' : '',
               iso === today ? 'today' : '',
             ].join(' ')
-            return <button key={iso} type="button" className={cls} disabled={blocked} onClick={() => click(iso)} aria-label={`${iso}${full ? (roomId ? ', booked' : ', fully booked') : unreachable ? ', cannot check out on this day' : n ? ', some rooms booked' : ''}`} aria-pressed={iso === a || iso === b}>{i + 1}</button>
+            return <button key={iso} type="button" className={cls} disabled={blocked} onClick={() => click(iso)} aria-label={`${iso}${full ? (roomId ? ', ' + t('booked') : ', ' + t('fully booked')) : unreachable ? ', ' + t('cannot check out on this day') : n ? ', ' + t('some rooms booked') : ''}`} aria-pressed={iso === a || iso === b}>{i + 1}</button>
           })}
         </div>
       </div>
@@ -83,21 +84,21 @@ export function DatePicker({ checkIn, checkOut, onApply, onClose, finishRef, roo
   }
 
   return (
-    <div ref={root} className="calendar-popover popover" role="dialog" aria-label="Choose your dates">
+    <div ref={root} className="calendar-popover popover" role="dialog" aria-label={t('Choose your dates')}>
       <div className="popover__head">
-        <div><span className="eyebrow">Choose your stay</span><strong>{!a ? 'Pick your check-in day' : !b ? 'Now pick your check-out day' : fmtRange(a, b)}</strong></div>
-        <button className="icon-button" aria-label="Close" onClick={finish}><X size={19} /></button>
+        <div><span className="eyebrow">{t('Choose your stay')}</span><strong>{!a ? t('Pick your check-in day') : !b ? t('Now pick your check-out day') : fmtRange(a, b)}</strong></div>
+        <button className="icon-button" aria-label={t('Close')} onClick={finish}><X size={19} /></button>
       </div>
       <div className="dp-nav">
-        <button type="button" className="icon-button" aria-label="Previous month" disabled={view <= monthStart(today)} onClick={() => setView(nextMonth(view, -1))}><ChevronLeft /></button>
-        <button type="button" className="icon-button" aria-label="Next month" disabled={view >= monthStart(addDays(today, 540))} onClick={() => setView(nextMonth(view, 1))}><ChevronRight /></button>
+        <button type="button" className="icon-button" aria-label={t('Previous month')} disabled={view <= monthStart(today)} onClick={() => setView(nextMonth(view, -1))}><ChevronLeft /></button>
+        <button type="button" className="icon-button" aria-label={t('Next month')} disabled={view >= monthStart(addDays(today, 540))} onClick={() => setView(nextMonth(view, 1))}><ChevronRight /></button>
       </div>
       <div className="dp-months">{month(view)}<div className="dp-second">{month(nextMonth(view, 1))}</div></div>
-      <div className="legend">{!roomId && <span><i className="legend-partial" /> Some rooms booked</span>}<span><i className="legend-booked" /> {roomId ? 'Booked' : 'All rooms booked'}</span><span><i className="legend-selected" /> Your stay</span></div>
-      {short && <p className="dp-warn">These dates need at least {minAll} nights.</p>}
+      <div className="legend">{!roomId && <span><i className="legend-partial" /> {t('Some rooms booked')}</span>}<span><i className="legend-booked" /> {roomId ? t('Booked') : t('All rooms booked')}</span><span><i className="legend-selected" /> {t('Your stay')}</span></div>
+      {short && <p className="dp-warn">{t('These dates need at least {n} nights.', { n: minAll })}</p>}
       <div className="calendar-foot">
-        <strong>{nights ? `${fmtRange(a, b)} · ${nights} night${nights > 1 ? 's' : ''}` : 'No dates yet'}</strong>
-        <div><Button variant="ghost" onClick={() => { setA(''); setB('') }}>Clear</Button><Button disabled={!a || !b || short} onClick={() => onApply(a, b)}>Apply dates</Button></div>
+        <strong>{nights ? `${fmtRange(a, b)} · ${nightsText(nights)}` : t('No dates yet')}</strong>
+        <div><Button variant="ghost" onClick={() => { setA(''); setB('') }}>{t('Clear')}</Button><Button disabled={!a || !b || short} onClick={() => onApply(a, b)}>{t('Apply dates')}</Button></div>
       </div>
     </div>
   )

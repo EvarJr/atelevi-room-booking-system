@@ -1,5 +1,6 @@
 # Identical rooms: one card for the room, a Rooms counter appears once it is picked and more of the same room are free.
 import json, urllib.request
+import _en  # noqa: F401
 from playwright.sync_api import sync_playwright
 B = 'http://localhost:4180'
 ok = bad = 0; fails = []

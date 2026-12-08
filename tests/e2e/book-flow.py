@@ -1,5 +1,6 @@
 # Guest booking steps: a loading moment after Search rooms, Book room -> add another room with guest numbers per room -> straight to Review and send,
 # and a clearly highlighted picked room on the results page. Server on :4180 (live-server.ts).
+import _en  # noqa: F401
 from playwright.sync_api import sync_playwright
 B = 'http://localhost:4180'
 ok = bad = 0; fails = []

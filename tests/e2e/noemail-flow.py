@@ -1,5 +1,6 @@
 # An admin can be added with no email: username and password are enough, no code is asked.
 import re
+import _en  # noqa: F401
 from playwright.sync_api import sync_playwright
 B = 'http://localhost:4180'
 ok = bad = 0; fails = []
