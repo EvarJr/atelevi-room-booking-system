@@ -8,7 +8,7 @@
  * the other settings are chosen on the site (Rooms > Availability spreadsheet) and sent with each request.
  * The values below are only the defaults used when the site sends nothing.
  */
-var SCRIPT_VERSION = 'feed-2026-12-05-c'; // shown in the ?debug=1 page, so you can tell which code is live
+var SCRIPT_VERSION = 'feed-2026-12-08-d'; // shown in the ?debug=1 page, so you can tell which code is live
 
 var CONFIG = {
   SECRET: 'CHANGE-THIS-TO-A-LONG-RANDOM-TEXT',
@@ -76,7 +76,8 @@ function extractStays(grid, baseYear, cfg) {
     // 2. header row: the nearest row above the first date with a name right of the date column
     var hr = -1; for (var up = cells[0].row - 1; up >= Math.max(0, cells[0].row - 8); up--) { if (valueAt(up, dc + 1)) { hr = up; break; } }
     if (hr < 0) return;
-    var cols = []; for (var j = dc + 1; j < values[hr].length && valueAt(hr, j); j++) cols.push(j);
+    // a coloured spacer column with no room name (like the red one before BIG ROOM) must not end the list: keep reading until 3 blank columns in a row
+    var cols = [], blanks = 0; for (var j = dc + 1; j < values[hr].length && blanks < 3; j++) { if (valueAt(hr, j)) { cols.push(j); blanks = 0; } else blanks++; }
     // 3. floor label above the header, so "ROOM 5" on two floors stays two rooms
     var fr = -1; for (var f = hr - 1; f >= Math.max(0, hr - 3); f--) { if (cols.some(function (j) { return valueAt(f, j); })) { fr = f; break; } }
     var rooms = cols.map(function (j) { var h = valueAt(hr, j), fl = fr >= 0 ? valueAt(fr, j) : ''; return { col: j, name: fl ? h + ' (' + fl + ')' : h }; });

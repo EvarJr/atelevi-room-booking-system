@@ -90,3 +90,20 @@ describe('the booking-calendar script', () => {
     expect(p.unmatched).toEqual([]); expect(p.blocks.map((b) => b.roomId).sort()).toEqual(['r1', 'r1', 'r5a', 'r5b'])
   })
 })
+
+describe('a spacer column between rooms', () => {
+  // like the real calendar: ROOM 1, a red column with no name, then BIG ROOM and B1. The rooms after the spacer must still be read.
+  it('keeps reading the rooms after a coloured column that has no name', () => {
+    const rows = 40, cols = 8
+    const values: string[][] = Array.from({ length: rows }, () => Array(cols).fill(''))
+    const bgs: string[][] = Array.from({ length: rows }, () => Array(cols).fill(W))
+    ;['DATE', 'ROOM 1', '', 'BIG ROOM', 'B1(2-3pax)'].forEach((h, i) => { values[2][1 + i] = h })
+    for (let d = 1; d <= 31; d++) { values[2 + d][1] = `DEC. ${d}`; bgs[2 + d][3] = '#ff0000' } // the red spacer is coloured all month
+    for (let d = 3; d <= 5; d++) bgs[2 + d][4] = O   // BIG ROOM nights 3 to 5
+    for (let d = 11; d <= 12; d++) bgs[2 + d][5] = O // B1 nights 11 and 12
+    const r = extractStays({ name: '2026', values, backgrounds: bgs, merges: [] }, 2026, CONFIG)
+    expect(r.stays.filter((s) => s.room === 'BIG ROOM')).toEqual([{ room: 'BIG ROOM', checkIn: '2026-12-03', checkOut: '2026-12-06' }])
+    expect(r.stays.filter((s) => s.room === 'B1(2-3pax)')).toEqual([{ room: 'B1(2-3pax)', checkIn: '2026-12-11', checkOut: '2026-12-13' }])
+    expect(r.stays.some((s) => s.room === '')).toBe(false) // the unnamed spacer is never a room
+  })
+})
