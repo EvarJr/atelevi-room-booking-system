@@ -1487,3 +1487,5 @@ body:has(.gt-row--drag) { cursor: grabbing; user-select: none; }
 .header-actions { gap: 8px; }
 .drawer-lang { margin: 10px 0 4px; }
 @media (max-width: 480px) { .lang-switch > svg { display: none; } .lang-switch button { min-width: 32px; padding: 0 7px; } }
+
+.extra-hint { display: block; margin-top: 2px; font-size: .75rem; color: var(--ink-600); }

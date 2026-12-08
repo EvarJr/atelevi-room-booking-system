@@ -83,7 +83,12 @@ export function ResultsPage() {
   const check = checkSelection(st, s)
   const selCount = s.selected.length
   const placed = s.selected.reduce((n, id) => n + (s.split[id]?.adults ?? 0) + (s.split[id]?.extra ?? 0), 0)
-  const setSplit = (id: string, patch: Partial<{ adults: number; extra: number }>) => patchSearch({ split: { ...s.split, [id]: { ...s.split[id], ...patch } } })
+  // Extra persons only start once the room's regular places are full (its price list has no price for more guests below that)
+  const setSplit = (id: string, patch: Partial<{ adults: number; extra: number }>) => {
+    const next = { ...(s.split[id] ?? { adults: 1, extra: 0 }), ...patch }
+    if (next.adults < (leadRoom(st, id)?.capacity ?? 1)) next.extra = 0
+    patchSearch({ split: { ...s.split, [id]: next } })
+  }
   const biggest = s.selected.slice().sort((a, b) => (s.split[b]?.adults ?? 0) - (s.split[a]?.adults ?? 0))[0]
   const roomName = (id: string) => guestRoomName(st, id)
 
@@ -200,7 +205,8 @@ export function ResultsPage() {
                     <div className="tray-room-block" key={id}>
                       <div className="tray-room"><span><Check /><button className="link-small" onClick={() => setDetail(id)}>{roomName(id)}</button></span><button className="link-small" onClick={() => removeRoom(id)}>{t('Remove')}</button></div>
                       <div className="mini-stepper"><span>{t('Adults')}</span><button aria-label={t('Fewer adults in {name}', { name: roomName(id) })} disabled={sp.adults <= 1} onClick={() => setSplit(id, { adults: sp.adults - 1 })}><Minus size={14} /></button><b>{sp.adults}</b><button aria-label={t('More adults in {name}', { name: roomName(id) })} disabled={sp.adults >= room.capacity} onClick={() => setSplit(id, { adults: sp.adults + 1 })}><Plus size={14} /></button></div>
-                      {room.maxExtra > 0 && <div className="mini-stepper"><span>{t('Extra persons')}</span><button aria-label={t('Fewer extra persons in {name}', { name: roomName(id) })} disabled={sp.extra <= 0} onClick={() => setSplit(id, { extra: sp.extra - 1 })}><Minus size={14} /></button><b>{sp.extra}</b><button aria-label={t('More extra persons in {name}', { name: roomName(id) })} disabled={sp.extra >= room.maxExtra} onClick={() => setSplit(id, { extra: sp.extra + 1 })}><Plus size={14} /></button></div>}
+                      {room.maxExtra > 0 && <div className="mini-stepper"><span>{t('Extra persons')}</span><button aria-label={t('Fewer extra persons in {name}', { name: roomName(id) })} disabled={sp.extra <= 0} onClick={() => setSplit(id, { extra: sp.extra - 1 })}><Minus size={14} /></button><b>{sp.extra}</b><button aria-label={t('More extra persons in {name}', { name: roomName(id) })} disabled={sp.extra >= room.maxExtra || sp.adults < room.capacity} onClick={() => setSplit(id, { extra: sp.extra + 1 })}><Plus size={14} /></button></div>}
+                      {room.maxExtra > 0 && sp.adults < room.capacity && <small className="extra-hint">{t('Extra persons can be added once the room has {n} adults.', { n: room.capacity })}</small>}
                     </div>
                   )
                 })}

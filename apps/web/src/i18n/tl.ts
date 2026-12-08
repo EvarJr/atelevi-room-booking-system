@@ -271,6 +271,7 @@ export const TL: Record<string, string> = {
   "Add another free room for the rest. Pick one or more below.": "Magdagdag ng isa pang bakanteng kuwarto para sa iba. Pumili ng isa o higit pa sa ibaba.",
   "Rooms in this booking": "Mga kuwarto sa booking na ito",
   "Extra": "Dagdag",
+  "Extra persons can be added once the room has {n} adults.": "Maaaring magdagdag ng tao kapag {n} matanda na ang nasa kuwarto.",
   "{kids} stay with the room that has the most adults.": "Ang {kids} ay sasama sa kuwartong may pinakamaraming matanda.",
   "No other rooms are free on these dates. Try other dates.": "Walang ibang bakanteng kuwarto sa mga petsang ito. Subukan ang ibang petsa.",
   "Add {name}": "Idagdag ang {name}",
