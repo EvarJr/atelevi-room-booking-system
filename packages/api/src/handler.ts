@@ -133,7 +133,7 @@ export function createHandler(deps: Deps) {
 
       if (req.method === 'GET' && path === '/api/availability') {
         const from = dateParam(url.searchParams.get('from'), 'from'), to = dateParam(url.searchParams.get('to'), 'to')
-        if (to <= from || toDay(to) - toDay(from) > 400) throw new BadRequest('to', 'range must be between 1 and 400 days')
+        if (to <= from || toDay(to) - toDay(from) > 600) throw new BadRequest('to', 'range must be between 1 and 600 days')
         // only room and dates: never who booked, never the inquiry
         const closed = (await guestClosedNights(from, to)).map((b) => ({ roomId: b.roomId, checkIn: b.checkIn, checkOut: b.checkOut }))
         return json({ closed }, 200, 'public, max-age=60')

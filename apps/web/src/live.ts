@@ -19,15 +19,36 @@ const toRoomInfo = (r: ApiRoom, extra: RoomInfo | undefined): RoomInfo => ({
   description: r.description ?? extra?.description ?? '',
 })
 
+/** The calendar lets a guest pick dates up to 540 days ahead, so booked nights are loaded a little further than that. */
+const closedUntil = (today: string) => addDays(today, 560)
+const toBooked = (closed: { roomId: string; checkIn: string; checkOut: string }[]) => {
+  const booked: BookedMap = {}
+  for (const c of closed) (booked[c.roomId] ||= []).push([toDay(c.checkIn), toDay(c.checkOut)])
+  return booked
+}
+
+/** Reload only the booked nights, so a page that stays open never shows old availability. Quietly ignored if it fails. */
+export async function refreshAvailability(): Promise<void> {
+  if (!LIVE) return
+  try {
+    const today = todayIso()
+    const booked = toBooked(await getClosed(today, closedUntil(today)))
+    app.set((st) => ({ ...st, sheetBooked: booked }))
+  } catch { /* the server checks again when the inquiry is sent */ }
+}
+if (LIVE && typeof document !== 'undefined') {
+  document.addEventListener('visibilitychange', () => { if (document.visibilityState === 'visible') void refreshAvailability() })
+  setInterval(() => { if (document.visibilityState === 'visible') void refreshAvailability() }, 120_000)
+}
+
 export async function loadLive() {
   if (!LIVE) return
   liveStatus.set({ phase: 'loading' })
   try {
     const today = todayIso()
-    const [rooms, prices, closed] = await Promise.all([getRooms(), getPrices(), getClosed(today, addDays(today, 400))])
+    const [rooms, prices, closed] = await Promise.all([getRooms(), getPrices(), getClosed(today, closedUntil(today))])
     const sample = seedRooms()
-    const booked: BookedMap = {}
-    for (const c of closed) (booked[c.roomId] ||= []).push([toDay(c.checkIn), toDay(c.checkOut)])
+    const booked = toBooked(closed)
     app.set((st) => ({
       ...st,
       rooms: rooms.map((r) => toRoomInfo(r, sample.find((s) => s.id === r.id))),

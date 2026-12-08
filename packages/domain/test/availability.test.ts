@@ -50,3 +50,14 @@ describe('identical units behind one listing', () => {
     expect(av.placeAll(['L', 'U2'], 14, 15)).toEqual(['L', 'U2'])
   })
 })
+
+describe('a single room: nights, not days', () => {
+  const rooms = [{ id: 'T', capacity: 2, maxExtra: 0, extraFee: 0, rates: { 1: 1, 2: 2 } }]
+  const av = new AvailabilityService(rooms, { T: [[10, 14]] }) // booked nights 10, 11, 12, 13. Check-out morning of day 14.
+  it('the booking\'s check-out day can be the next guest\'s check-in', () => expect(av.roomStatus('T', 14, 16).status).toBe('available'))
+  it('a stay ending on the booking\'s check-in day is free', () => expect(av.roomStatus('T', 8, 10).status).toBe('available'))
+  it('a stay that shares one night is partly free', () => { expect(av.roomStatus('T', 9, 11).status).toBe('partial'); expect(av.roomStatus('T', 9, 11).free).toEqual([[9, 10]]); expect(av.roomStatus('T', 13, 15).free).toEqual([[14, 15]]) })
+  it('the same dates are booked', () => expect(av.roomStatus('T', 10, 14).status).toBe('booked'))
+  it('a stay across the whole booking is partly free on both sides', () => expect(av.roomStatus('T', 8, 16).free).toEqual([[8, 10], [14, 16]]))
+  it('knows which days are taken', () => { expect(av.isBookedOn('T', 10)).toBe(true); expect(av.isBookedOn('T', 13)).toBe(true); expect(av.isBookedOn('T', 14)).toBe(false); expect(av.isBookedOn('T', 9)).toBe(false) })
+})

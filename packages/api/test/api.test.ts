@@ -73,6 +73,7 @@ describe('guest reads', () => {
     expect(j.closed).toEqual([{ roomId: 'twin', checkIn: '2026-12-10', checkOut: '2026-12-12' }])
     expect(JSON.stringify(j)).not.toMatch(/BQ-|name|request|status/i)
   })
+  it('serves booked nights as far ahead as the calendar goes (560 days)', async () => { const r = await call('GET', '/api/availability?from=2026-12-01&to=2028-06-13'); expect(r.status).toBe(200) })
   it('refuses a bad date range', async () => expect((await call('GET', '/api/availability?from=2026-12-31&to=2026-12-01')).status).toBe(400))
 })
 

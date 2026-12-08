@@ -4,6 +4,7 @@ import { patchSearch, search } from '../state'
 import { fmtRange, nightsBetween } from '@atelevi/domain/dates'
 import { Button, Counter, go, withLoading } from '../ui'
 import { DatePicker } from './DatePicker'
+import { refreshAvailability } from '../live'
 import { guestsText, nightsText, t } from '../i18n'
 
 export { guestsText }
@@ -97,6 +98,7 @@ export function SearchPanel({ compact = false, onDone, hideSubmit = false, roomI
   const submit = () => {
     if (!s.checkIn || !s.checkOut) { setError(t('Choose your check-in and check-out dates first.')); setDateOpen(true); return }
     setError(''); onDone?.()
+    void refreshAvailability() // look at the latest booked nights, in case this page has been open for a while
     withLoading(t('Checking rooms for your dates'), () => {
       go('/results')
       if (location.hash.replace(/^#/, '').split('?')[0] === '/results') window.setTimeout(scrollToResults, 40) // already on the results: no page change happens, so move there ourselves
