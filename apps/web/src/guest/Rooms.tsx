@@ -85,7 +85,7 @@ function BookRoom({ roomId, onClose }: { roomId: string; onClose: () => void }) 
         <SearchPanel compact hideSubmit roomId={roomId} />
         {plan.kind === 'need-info' && (
           <Notice tone="info" title={plan.needDates ? t('Pick your dates to check this room') : t('Check who is coming')}>
-            {plan.needDates ? t('Tap the dates box, then choose the day you arrive and the day you leave.') : t('We started with {guests}. Change it if needed, then confirm.', { guests: guestsText(s.adults, s.kids) })}
+            {plan.needDates ? t('Tap Check-in, then choose the day you arrive and the day you leave.') : t('We started with {guests}. Change it if needed, then confirm.', { guests: guestsText(s.adults, s.kids) })}
             {!plan.needDates && plan.needGuests && <span className="notice-action"><Button variant="secondary" onClick={() => patchSearch({ guestsSeen: true })}>{t('Looks right')}</Button></span>}
           </Notice>
         )}

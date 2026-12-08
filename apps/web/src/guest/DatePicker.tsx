@@ -10,7 +10,7 @@ const monthStart = (iso: string) => iso.slice(0, 7) + '-01'
 const nextMonth = (iso: string, n: number) => { const d = new Date(iso + 'T00:00:00Z'); d.setUTCMonth(d.getUTCMonth() + n, 1); return d.toISOString().slice(0, 10) }
 
 /** `roomId`: show only that room's own availability (used when booking one specific room). Without it, a night counts as full only when every room is taken. */
-export function DatePicker({ checkIn, checkOut, onApply, onClose, finishRef, roomId }: { roomId?: string; checkIn: string; checkOut: string; onApply: (a: string, b: string) => void; onClose: () => void; finishRef?: { current: (() => void) | null } }) {
+export function DatePicker({ checkIn, checkOut, onApply, onClose, finishRef, roomId, want, onDraft }: { roomId?: string; checkIn: string; checkOut: string; onApply: (a: string, b: string) => void; onClose: () => void; finishRef?: { current: (() => void) | null }; want?: { step: 'in' | 'out'; n: number }; onDraft?: (a: string, b: string) => void }) {
   const st = app.use()
   const today = todayIso()
   const [a, setA] = useState(checkIn), [b, setB] = useState(checkOut)
@@ -26,6 +26,16 @@ export function DatePicker({ checkIn, checkOut, onApply, onClose, finishRef, roo
     if (!a || (a && b)) { setA(iso); setB(''); return }
     if (iso > a) setB(iso); else { setA(iso); setB('') }
   }
+
+  // The Check-in and Check-out boxes above tell the calendar which day to pick next.
+  useEffect(() => {
+    if (!want) return
+    if (want.step === 'out') { if (a && b) setB('') }   // keep the check-in, pick a new check-out
+    else if (a && !b) setA('')                          // start again from the check-in
+  // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [want?.n, want?.step])
+  // after a check-in is picked the calendar moves on to the check-out by itself; the boxes above follow
+  useEffect(() => { onDraft?.(a, b) }, [a, b]) // eslint-disable-line react-hooks/exhaustive-deps
 
   const minAll = st.published.stayRules.filter((r) => r.scope === 'all' && (!r.from || a >= r.from) && (!r.to || a <= r.to)).reduce((m, r) => Math.max(m, r.nights), 0)
   const nights = a && b ? nightsBetween(a, b) : 0

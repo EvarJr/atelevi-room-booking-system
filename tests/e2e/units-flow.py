@@ -23,7 +23,7 @@ with sync_playwright() as p:
     pg.route('**/*unsplash*', lambda r: r.abort()); pg.route('**/fonts.g*', lambda r: r.abort())
     errs = []; pg.on('pageerror', lambda e: errs.append(str(e)))
     pg.goto(B + '/'); pg.wait_for_selector('.search-panel')
-    pg.get_by_role('button', name='Check-in to check-out').click(); pg.wait_for_selector('.calendar-popover'); pg.wait_for_timeout(500)
+    pg.get_by_role('button', name='Check-in').click(); pg.wait_for_selector('.calendar-popover'); pg.wait_for_timeout(500)
     to_january(pg); day(pg, '2027-01-13').click(); day(pg, '2027-01-15').click(); pg.get_by_role('button', name='Apply dates').click(); pg.wait_for_timeout(400)
     pg.get_by_role('button', name='Search rooms').click(); pg.wait_for_selector('.room-card', timeout=6000); pg.wait_for_timeout(500)
     card = pg.locator('.room-card:has(.same-room)').first

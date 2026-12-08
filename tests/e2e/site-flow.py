@@ -280,7 +280,7 @@ with sync_playwright() as p:
     cl = get('/api/availability?from=2027-02-01&to=2027-04-30')['closed']
     check('every room is closed Feb 1 to Mar 31 for guests', len({c['roomId'] for c in cl if c['checkIn'] == '2027-02-01' and c['checkOut'] == '2027-04-01'}) >= 4, str(cl)[:300])
     g.route('**/api/availability*', lambda r: r.continue_(headers={**r.request.headers, 'cache-control': 'no-cache'}))  # the public answer is cached for a minute
-    g.goto(B + '/'); g.wait_for_selector('text=Search rooms'); g.get_by_role('button', name='Check-in to check-out').click(); g.wait_for_selector('.calendar-popover'); g.wait_for_timeout(500)
+    g.goto(B + '/'); g.wait_for_selector('text=Search rooms'); g.get_by_role('button', name='Check-in').click(); g.wait_for_selector('.calendar-popover'); g.wait_for_timeout(500)
     for _ in range(40):
         if g.locator('.dp-title:has-text("February 2027")').count(): break
         g.get_by_role('button', name='Next month').click(); g.wait_for_timeout(80)

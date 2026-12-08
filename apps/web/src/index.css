@@ -1489,3 +1489,11 @@ body:has(.gt-row--drag) { cursor: grabbing; user-select: none; }
 @media (max-width: 480px) { .lang-switch > svg { display: none; } .lang-switch button { min-width: 32px; padding: 0 7px; } }
 
 .extra-hint { display: block; margin-top: 2px; font-size: .75rem; color: var(--ink-600); }
+
+/* Check-in and Check-out as two separate boxes; the one the calendar is waiting for is highlighted */
+.date-pair { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; min-width: 0; }
+.search-grid { grid-template-columns: 2.6fr 1.1fr 1fr auto; }
+.field--active { border-color: var(--ocean-600); box-shadow: 0 0 0 3px rgba(16, 104, 128, .18); background: #fff; }
+.date-pair .field { padding: 8px 10px; gap: 8px; }
+@media (max-width: 1050px) { .search-grid { grid-template-columns: 1fr 1fr; } .date-pair, .search-grid > .button { grid-column: 1 / -1; } }
+@media (max-width: 540px) { .search-grid { grid-template-columns: 1fr; } .date-pair { gap: 8px; } .date-pair .field > svg { display: none; } }

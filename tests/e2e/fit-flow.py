@@ -13,14 +13,14 @@ def to_january(pg):
         pg.get_by_role('button', name='Next month').click(); pg.wait_for_timeout(80)
 day = lambda pg, iso: pg.locator(f'.calendar-grid button[aria-label^="{iso}"]').first
 def pick(pg, a, b):
-    pg.get_by_role('button', name='Check-in to check-out').click(); pg.wait_for_selector('.calendar-popover'); pg.wait_for_timeout(500)
+    pg.get_by_role('button', name='Check-in').click(); pg.wait_for_selector('.calendar-popover'); pg.wait_for_timeout(500)
     to_january(pg); day(pg, a).click(); day(pg, b).click(); pg.get_by_role('button', name='Apply dates').click(); pg.wait_for_timeout(400)
 names = lambda pg: [t.strip() for t in pg.locator('.room-card h3').all_inner_texts()]
 
 def search(br, adults):
     pg = br.new_page(viewport={'width': 1280, 'height': 900}); pg.route('**/*unsplash*', lambda r: r.abort()); pg.route('**/fonts.g*', lambda r: r.abort())
     pg.goto(B + '/#/'); pg.wait_for_selector('.search-panel'); pick(pg, '2027-01-13', '2027-01-15')
-    pg.locator('.search-grid .field').nth(1).click(); pg.wait_for_timeout(400)
+    pg.locator('.search-grid .field').nth(2).click(); pg.wait_for_timeout(400)
     for _ in range(adults - 2): pg.get_by_role('button', name='Increase Adults').click()
     pg.locator('.search-panel__heading h2').click(); pg.wait_for_timeout(300)
     pg.get_by_role('button', name='Search rooms').click(); pg.wait_for_selector('.room-card', timeout=6000); pg.wait_for_timeout(500)
@@ -62,7 +62,7 @@ with sync_playwright() as p:
     br = p.chromium.launch(); pg = br.new_page(viewport={'width': 1280, 'height': 900}); pg.route('**/*unsplash*', lambda r: r.abort()); pg.route('**/fonts.g*', lambda r: r.abort())
     pg.goto(B + '/#/'); pg.wait_for_selector('.search-panel')
     pg.get_by_role('button', name='Guests').click(); pg.get_by_role('button', name='Increase Adults').click(); pg.get_by_role('button', name='Increase Adults').click(); pg.get_by_role('button', name='Increase Adults').click(); pg.get_by_role('button', name='Apply guests').click()
-    pg.get_by_role('button', name='Check-in to check-out').click(); pg.wait_for_selector('.calendar-popover'); pg.wait_for_timeout(500)
+    pg.get_by_role('button', name='Check-in').click(); pg.wait_for_selector('.calendar-popover'); pg.wait_for_timeout(500)
     for _ in range(40):
         if pg.locator('.dp-title:has-text("January 2027")').count(): break
         pg.get_by_role('button', name='Next month').click(); pg.wait_for_timeout(80)

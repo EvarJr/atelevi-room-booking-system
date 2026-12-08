@@ -27,13 +27,13 @@ with sync_playwright() as p:
     pg.get_by_role('button', name='Tagalog').click(); pg.wait_for_timeout(300)
     check('and back to Tagalog', 'hanapin ang iyong kuwarto' in pg.inner_text('.search-panel').lower())
     # a full search in Tagalog
-    pg.get_by_role('button', name='Check-in hanggang check-out').click(); pg.wait_for_selector('.calendar-popover'); pg.wait_for_timeout(500)
+    pg.get_by_role('button', name='Check-in').click(); pg.wait_for_selector('.calendar-popover'); pg.wait_for_timeout(500)
     check('calendar title is in Tagalog', pg.locator('.dp-title').first.inner_text().split()[0] in ('Enero','Pebrero','Marso','Abril','Mayo','Hunyo','Hulyo','Agosto','Setyembre','Oktubre','Nobyembre','Disyembre'), pg.locator('.dp-title').first.inner_text())
     for _ in range(40):
         if pg.locator('.dp-title:has-text("Enero 2027")').count(): break
         pg.get_by_role('button', name='Susunod na buwan').click(); pg.wait_for_timeout(80)
     pg.locator('.calendar-grid button[aria-label^="2027-01-13"]').first.click(); pg.locator('.calendar-grid button[aria-label^="2027-01-15"]').first.click(); pg.get_by_role('button', name='Gamitin ang mga petsa').click(); pg.wait_for_timeout(300)
-    check('dates show in Tagalog', 'Ene 13 hanggang 15' in pg.inner_text('.search-grid'), pg.inner_text('.search-grid')[:120])
+    check('dates show in Tagalog', 'Miy, Ene 13' in pg.inner_text('.search-grid') and 'Biy, Ene 15' in pg.inner_text('.search-grid') and '2 gabi' in pg.inner_text('.search-grid'), pg.inner_text('.search-grid')[:160])
     pg.get_by_role('button', name='Maghanap ng kuwarto').click(); pg.wait_for_selector('.room-card'); pg.wait_for_timeout(400)
     rt = pg.inner_text('.results-head')
     check('results heading in Tagalog', 'Piliin ang iyong tuluyan sa isla' in rt and '2 gabi' in rt, rt)

@@ -24,7 +24,7 @@ with sync_playwright() as p:
     names = pg.eval_on_selector_all('.room-tile h3', 'els => els.map(e => e.textContent)')
     # --- the first room (booked 5-7 Jan): its calendar shows its own bookings
     pg.locator('.room-tile').nth(0).get_by_role('button', name='Book room').click(); pg.wait_for_selector('.modal')
-    pg.get_by_role('button', name='Check-in to check-out').click(); pg.wait_for_selector('.calendar-popover'); pg.wait_for_timeout(700)
+    pg.get_by_role('button', name='Check-in').click(); pg.wait_for_selector('.calendar-popover'); pg.wait_for_timeout(700)
     modal = pg.locator('.modal').bounding_box(); pop = pg.locator('.calendar-popover').bounding_box()
     check('the calendar is not cropped by the pop-up', pop['y'] >= modal['y'] and pop['y'] + pop['height'] <= modal['y'] + modal['height'] + 2 or pg.locator('.modal').evaluate('m => m.scrollHeight > m.clientHeight'), f'{pop} {modal}')
     check('the calendar header is visible', pg.locator('.calendar-popover .popover__head').is_visible())
@@ -42,11 +42,11 @@ with sync_playwright() as p:
     # --- a different room is open on those same nights
     pg.keyboard.press('Escape'); pg.wait_for_timeout(300)
     pg.locator('.room-tile').nth(1).get_by_role('button', name='Book room').click(); pg.wait_for_selector('.modal')
-    pg.get_by_role('button', name='Check-in to check-out').click(); pg.wait_for_selector('.calendar-popover'); pg.wait_for_timeout(500); to_january(pg)
+    pg.get_by_role('button', name='Check-in').click(); pg.wait_for_selector('.calendar-popover'); pg.wait_for_timeout(500); to_january(pg)
     check('another room does not show the first room bookings', not day(pg, '2027-01-06').is_disabled())
     pg.keyboard.press('Escape'); pg.keyboard.press('Escape'); pg.wait_for_timeout(300)
     # --- the front page calendar covers every room: one room is free, so the stay can run through
-    pg.goto(B + '/'); pg.wait_for_selector('text=Search rooms'); pg.get_by_role('button', name='Check-in to check-out').click(); pg.wait_for_selector('.calendar-popover'); pg.wait_for_timeout(500); to_january(pg)
+    pg.goto(B + '/'); pg.wait_for_selector('text=Search rooms'); pg.get_by_role('button', name='Check-in').click(); pg.wait_for_selector('.calendar-popover'); pg.wait_for_timeout(500); to_january(pg)
     check('front page still shows other rooms as some booked', 'some rooms booked' in (day(pg, '2027-01-06').get_attribute('aria-label') or ''))
     day(pg, '2027-01-03').click()
     check('front page lets the stay run through (another room is free)', not day(pg, '2027-01-08').is_disabled())

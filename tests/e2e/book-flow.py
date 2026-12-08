@@ -15,7 +15,7 @@ def to_january(pg):
         pg.get_by_role('button', name='Next month').click(); pg.wait_for_timeout(80)
 day = lambda pg, iso: pg.locator(f'.calendar-grid button[aria-label^="{iso}"]').first
 def pick(pg, a, b):
-    pg.get_by_role('button', name='Check-in to check-out').click(); pg.wait_for_selector('.calendar-popover'); pg.wait_for_timeout(500)
+    pg.get_by_role('button', name='Check-in').click(); pg.wait_for_selector('.calendar-popover'); pg.wait_for_timeout(500)
     to_january(pg); day(pg, a).click(); day(pg, b).click(); pg.get_by_role('button', name='Apply dates').click(); pg.wait_for_timeout(400)
 
 with sync_playwright() as p:

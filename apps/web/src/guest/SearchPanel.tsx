@@ -1,7 +1,7 @@
 import { useEffect, useRef, useState } from 'react'
-import { CalendarDays, ChevronDown, CircleHelp, Search, ShieldCheck, Sparkles, Users, X } from 'lucide-react'
+import { CalendarDays, CalendarCheck, ChevronDown, CircleHelp, Search, ShieldCheck, Sparkles, Users, X } from 'lucide-react'
 import { patchSearch, search } from '../state'
-import { fmtRange, nightsBetween } from '@atelevi/domain/dates'
+import { fmtWeekday, nightsBetween } from '@atelevi/domain/dates'
 import { Button, Counter, go, withLoading } from '../ui'
 import { DatePicker } from './DatePicker'
 import { refreshAvailability } from '../live'
@@ -54,6 +54,10 @@ function AgePicker({ label, value, onChange }: { label: string; value: number; o
 export function SearchPanel({ compact = false, onDone, hideSubmit = false, roomId }: { compact?: boolean; onDone?: () => void; hideSubmit?: boolean; roomId?: string }) {
   const s = search.use()
   const [dateOpen, setDateOpen] = useState(false)
+  const [want, setWant] = useState<{ step: 'in' | 'out'; n: number }>({ step: 'in', n: 0 })
+  const [draft, setDraft] = useState({ a: '', b: '' }) // what is picked in the open calendar, shown in the boxes straight away
+  const pick: 'in' | 'out' = !draft.a || draft.b ? 'in' : 'out' // which of the two date boxes the calendar is waiting for
+  const shownIn = dateOpen ? draft.a : s.checkIn, shownOut = dateOpen ? draft.b : s.checkOut
   const [guestOpen, setGuestOpen] = useState(false)
   const [error, setError] = useState('')
   const panel = useRef<HTMLDivElement>(null)
@@ -68,7 +72,7 @@ export function SearchPanel({ compact = false, onDone, hideSubmit = false, roomI
     const go = () => {
       const calm = window.matchMedia?.('(prefers-reduced-motion: reduce)').matches
       panel.current?.scrollIntoView({ block: 'start', behavior: calm ? 'auto' : 'smooth' })
-      window.setTimeout(() => setDateOpen(true), calm ? 0 : 450)
+      window.setTimeout(() => { setWant((w) => ({ step: 'in', n: w.n + 1 })); setDateOpen(true) }, calm ? 0 : 450)
     }
     window.addEventListener('atelevi:search', go)
     return () => window.removeEventListener('atelevi:search', go)
@@ -80,6 +84,13 @@ export function SearchPanel({ compact = false, onDone, hideSubmit = false, roomI
     const id = requestAnimationFrame(() => centerInView(panel.current?.querySelector('.popover')))
     return () => cancelAnimationFrame(id)
   }, [dateOpen, guestOpen])
+  // Check-in and Check-out are two boxes for one calendar. The box that is waiting is highlighted, and picking a check-in moves on to the check-out.
+  const openDate = (which: 'in' | 'out') => {
+    if (guestOpen) closeGuests()
+    if (!dateOpen) { setWant((w) => ({ step: which, n: w.n + 1 })); setDateOpen(true) }
+    else if (which === pick) finishDates.current?.()
+    else setWant((w) => ({ step: which, n: w.n + 1 }))
+  }
   const closeGuests = () => { setGuestOpen(false); patchSearch({ guestsSeen: true }) }
   // clicking away from the guests box keeps what was set (counters already apply as you change them)
   useEffect(() => {
@@ -113,9 +124,14 @@ export function SearchPanel({ compact = false, onDone, hideSubmit = false, roomI
         </div>
       )}
       <div className="search-grid">
-        <button className={`field ${guide && step === 1 ? 'field--guide' : ''}`} onClick={() => { if (dateOpen) finishDates.current?.(); else setDateOpen(true); if (guestOpen) closeGuests() }} aria-expanded={dateOpen}>
-          <CalendarDays /><span><small>{t('Check-in to check-out')}</small><strong>{s.checkIn && s.checkOut ? `${fmtRange(s.checkIn, s.checkOut)} · ${nightsText(nightsBetween(s.checkIn, s.checkOut))}` : t('Choose dates')}</strong></span><ChevronDown />
-        </button>
+        <div className="date-pair">
+          <button type="button" className={`field ${guide && step === 1 ? 'field--guide' : ''} ${dateOpen && pick === 'in' ? 'field--active' : ''}`} onClick={() => openDate('in')} aria-expanded={dateOpen}>
+            <CalendarDays /><span><small>{t('Check-in')}</small><strong>{shownIn ? fmtWeekday(shownIn) : t('Choose a date')}</strong></span>
+          </button>
+          <button type="button" className={`field ${dateOpen && pick === 'out' ? 'field--active' : ''}`} onClick={() => openDate('out')} aria-expanded={dateOpen}>
+            <CalendarCheck /><span><small>{t('Check-out')}{shownIn && shownOut ? ` · ${nightsText(nightsBetween(shownIn, shownOut))}` : ''}</small><strong>{shownOut ? fmtWeekday(shownOut) : t('Choose a date')}</strong></span>
+          </button>
+        </div>
         <button className={`field ${guide && step === 2 ? 'field--guide' : ''}`} onClick={() => { if (dateOpen) finishDates.current?.(); if (guestOpen) closeGuests(); else setGuestOpen(true) }} aria-expanded={guestOpen}>
           <Users /><span><small>{t('Guests')}</small><strong>{guestsText(s.adults, s.kids)}</strong></span><ChevronDown />
         </button>
@@ -125,13 +141,13 @@ export function SearchPanel({ compact = false, onDone, hideSubmit = false, roomI
       {guide && !dateOpen && !guestOpen && (
         <div className={`guide guide--${step}`} role="status">
           <span className="guide__step">{t('Step {step} of 3', { step })}</span>
-          <p>{step === 1 ? t('Start here. Tap the dates box, pick the day you arrive, then the day you leave.') : step === 2 ? t('Next, check who is coming. We started with 2 adults. Change it if your group is different.') : t('All set. Tap Search rooms to see what is free and the real price.')}</p>
+          <p>{step === 1 ? t('Start here. Tap Check-in, pick the day you arrive, then the day you leave.') : step === 2 ? t('Next, check who is coming. We started with 2 adults. Change it if your group is different.') : t('All set. Tap Search rooms to see what is free and the real price.')}</p>
           {step === 2 && <button type="button" onClick={() => patchSearch({ guestsSeen: true })}>{t('Looks right')}</button>}
           <button type="button" className="guide__skip" onClick={() => patchSearch({ tipsOff: true })}>{t('Hide tips')}</button>
         </div>
       )}
       {error && <p className="field-error" role="alert">{error}</p>}
-      {dateOpen && <DatePicker roomId={roomId} finishRef={finishDates} checkIn={s.checkIn} checkOut={s.checkOut} onClose={() => setDateOpen(false)} onApply={(a, b) => { patchSearch({ checkIn: a, checkOut: b, ...reset }); setDateOpen(false) }} />}
+      {dateOpen && <DatePicker roomId={roomId} want={want} onDraft={(a, b) => setDraft({ a, b })} finishRef={finishDates} checkIn={s.checkIn} checkOut={s.checkOut} onClose={() => setDateOpen(false)} onApply={(a, b) => { patchSearch({ checkIn: a, checkOut: b, ...reset }); setDateOpen(false) }} />}
       {guestOpen && (
         <div className="guest-popover popover" role="dialog" aria-label={t('Who is staying?')}>
           <div className="popover__head"><strong>{t('Who is staying?')}</strong><button className="icon-button" aria-label={t('Close')} onClick={closeGuests}><X size={19} /></button></div>
