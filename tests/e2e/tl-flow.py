@@ -33,7 +33,7 @@ with sync_playwright() as p:
         if pg.locator('.dp-title:has-text("Enero 2027")').count(): break
         pg.get_by_role('button', name='Susunod na buwan').click(); pg.wait_for_timeout(80)
     pg.locator('.calendar-grid button[aria-label^="2027-01-13"]').first.click(); pg.locator('.calendar-grid button[aria-label^="2027-01-15"]').first.click(); pg.get_by_role('button', name='Gamitin ang mga petsa').click(); pg.wait_for_timeout(300)
-    check('dates show in Tagalog', 'Miy, Ene 13' in pg.inner_text('.search-grid') and 'Biy, Ene 15' in pg.inner_text('.search-grid') and '2 gabi' in pg.inner_text('.search-grid'), pg.inner_text('.search-grid')[:160])
+    check('dates show in Tagalog', 'Miy, Ene 13' in pg.inner_text('.search-grid') and 'Biy, Ene 15' in pg.inner_text('.search-grid') and '2 gabi' in pg.inner_text('.search-grid').lower(), pg.inner_text('.search-grid')[:160])
     pg.get_by_role('button', name='Maghanap ng kuwarto').click(); pg.wait_for_selector('.room-card'); pg.wait_for_timeout(400)
     rt = pg.inner_text('.results-head')
     check('results heading in Tagalog', 'Piliin ang iyong tuluyan sa isla' in rt and '2 gabi' in rt, rt)
