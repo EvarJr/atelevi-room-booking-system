@@ -513,13 +513,14 @@ export function staffRoutes(deps: Deps, now: () => number) {
         return json({ ok: true })
       }
       if (path === '/api/admin/reports' && req.method === 'GET') {
-        const days = Math.min(90, Math.max(7, Number(url.searchParams.get('days')) || 30))
+        const days = Math.min(90, Math.max(1, Number(url.searchParams.get('days')) || 30))
         const t = now(), DAY = 86_400_000
         const labels = Array.from({ length: days }, (_, i) => new Date(t - (days - 1 - i) * DAY).toLocaleDateString('en-CA', { timeZone: 'Asia/Manila' }))
         const since = Date.parse(labels[0] + 'T00:00:00+08:00')
         const visits = await repo.visitsSince(labels[0])
         const all = (await repo.listInquiries({ limit: 500 })).filter((q) => q.createdAt >= since)
-        const perDay = labels.map((d) => ({ day: d, visits: visits.find((v) => v.day === d)?.hits ?? 0, inquiries: all.filter((q) => new Date(q.createdAt).toLocaleDateString('en-CA', { timeZone: 'Asia/Manila' }) === d).length }))
+        const dayOf = (ms: number) => new Date(ms).toLocaleDateString('en-CA', { timeZone: 'Asia/Manila' })
+        const perDay = labels.map((d) => { const qs = all.filter((q) => dayOf(q.createdAt) === d), bk = qs.filter((q) => q.status === 'Booked'); return { day: d, visits: visits.find((v) => v.day === d)?.hits ?? 0, inquiries: qs.length, booked: bk.length, bookedValue: bk.reduce((n, q) => n + q.total, 0) } })
         const names = new Map((await repo.rooms()).map((r) => [r.id, r.name]))
         const nightsOf = (q: { checkIn: string; checkOut: string }) => Math.round((Date.parse(q.checkOut) - Date.parse(q.checkIn)) / DAY)
         const byRoom: Record<string, { inquiries: number; booked: number }> = {}

@@ -1507,3 +1507,6 @@ body:has(.gt-row--drag) { cursor: grabbing; user-select: none; }
 .booked-by__actions { display: inline-flex; gap: 8px; align-items: center; flex-wrap: wrap; }
 .booked-by__actions select { min-height: 40px; border-radius: 10px; border: 1px solid var(--line); padding: 0 10px; background: #fff; font: inherit; max-width: 100%; }
 .booked-by-tag { display: inline-flex; align-items: center; gap: 4px; color: var(--ocean-700); font-weight: 600; }
+
+.daily-table .table-head, .daily-table .table-row { grid-template-columns: 1.4fr .8fr .8fr .8fr 1.2fr; }
+.daily-table .table-row { cursor: default; }

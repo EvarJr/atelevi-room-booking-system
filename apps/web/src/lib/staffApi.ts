@@ -29,7 +29,7 @@ export interface PriceVersionRow { version: number; at: number; by: string | nul
 export interface LogRow { id: number; at: number; by: string | null; action: string; target: string | null; detail: unknown }
 export interface SitePayload { hotel: { name: string; tagline: string; address: string; bannerOn: boolean; bannerText: string; logo: string; heroImage: string; blocks: Record<string, boolean>; highlights: import('@atelevi/domain/highlights').Highlight[]; explore: import('@atelevi/domain/explore').Explore }; contact: { messenger: string; whatsapp: string; map: { show: boolean; lat: number; lng: number } } }
 export interface Reports {
-  days: number; perDay: { day: string; visits: number; inquiries: number }[]
+  days: number; perDay: { day: string; visits: number; inquiries: number; booked?: number; bookedValue?: number }[]
   totals: { visits: number; inquiries: number; conversion: number; booked: number; bookedValue: number; avgQuote: number; avgNights: number; waiting: number }
   byStatus: Record<string, number>; byRoom: { id: string; name: string; inquiries: number; booked: number }[]; byMonth: { month: string; inquiries: number }[]; note: string | null
 }
