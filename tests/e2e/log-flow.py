@@ -16,7 +16,7 @@ with sync_playwright() as p:
     pg.goto(B + '/#/staff'); pg.get_by_role('link', name='Continue with Google').click(); pg.wait_for_selector('text=Sign out', timeout=8000)
     # make two kinds of log rows: a status change and a maintenance toggle
     pg.get_by_role('button', name='Inquiries').first.click(); pg.wait_for_selector('text=BQ-'); pg.locator('text=BQ-').first.click(); pg.wait_for_selector('.inq-status')
-    pg.locator('.inq-status select').select_option('Replied'); pg.get_by_role('button', name='Save status').click(); pg.wait_for_timeout(800)
+    pg.get_by_role('radio', name='Replied').click(); pg.locator('.inq-save').click(); pg.wait_for_timeout(800)
     pg.get_by_role('button', name='Close').first.click() if pg.get_by_role('button', name='Close').count() else pg.keyboard.press('Escape')
     pg.get_by_role('button', name='Change log').first.click(); pg.wait_for_selector('.audit-table')
     total = pg.locator('.audit-table .gt-row').count(); check('log lists rows', total >= 2, str(total))

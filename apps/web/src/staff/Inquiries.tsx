@@ -1,11 +1,12 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
-import { Copy, DoorOpen, RefreshCw, Search, UserCheck } from 'lucide-react'
+import { ChevronLeft, ChevronRight, Clock, Copy, DoorOpen, PlaneLanding, RefreshCw, Search, UserCheck } from 'lucide-react'
 import type { InquiryStatus } from '@atelevi/domain/types'
-import { fmtRange, timeAgo } from '@atelevi/domain/dates'
+import { fmtRange, timeAgo, todayIso } from '@atelevi/domain/dates'
+import { nextStep, whenIs } from '../lib/nextStep'
 import { app } from '../state'
 import { ApiError, staffApi, type InquiryEvent, type InquiryRow, type Person, type PreflightItem } from '../lib/staffApi'
 import { RoomChoice } from './RoomChoice'
-import { needRoom, refreshNeedRoom } from './needRoom'
+import { inboxSummary, needRoom, refreshNeedRoom } from './needRoom'
 import { staffSession } from './session'
 import { Button, Modal, Notice, peso, statusClass, toast } from '../ui'
 import { Card, Field } from '../admin/kit'
@@ -42,18 +43,27 @@ export function StaffInquiries() {
   useEffect(() => { const t = setTimeout(() => void load(false), q ? 300 : 0); return () => clearTimeout(t) }, [status, q]) // eslint-disable-line react-hooks/exhaustive-deps
   useEffect(() => { const t = setInterval(() => { if (!document.hidden && !open) void load(false) }, 60_000); return () => clearInterval(t) }, [load, open])
 
-  const need = needRoom.use(), [onlyRoom, setOnlyRoom] = useState(false)
+  const need = needRoom.use(), sum = inboxSummary.use(), [onlyRoom, setOnlyRoom] = useState(false)
+  const today = todayIso(Date.now())
   useEffect(() => { void refreshNeedRoom() }, [rows])
   const shown = onlyRoom ? rows.filter((i) => i.roomsToChoose) : rows
   return (
     <>
-      {need.count > 0 && <Notice tone="warning" title={`${need.count} inquir${need.count > 1 ? 'ies need' : 'y needs'} a room chosen`}>The guest picked a room type with more than one room. Open the inquiry and choose which room (floor) they get. It cannot be marked Booked until you do. <button type="button" className="link-btn" onClick={() => setOnlyRoom(!onlyRoom)}>{onlyRoom ? 'Show all inquiries' : 'Show only these'}</button></Notice>}
+      <div className="attention" aria-label="What needs attention">
+        {(sum.counts.New ?? 0) + sum.needsRoom + sum.arriving === 0
+          ? <p className="attention__clear">All caught up. Nothing is waiting for a reply, a room or an arrival.</p>
+          : <>
+              <button type="button" className={`attention__tile ${sum.waiting ? 'is-hot' : 'is-info'} ${status === 'New' ? 'on' : ''}`} disabled={!sum.counts.New} onClick={() => { setOnlyRoom(false); setStatus(status === 'New' ? '' : 'New') }}><Clock size={18} /><b>{sum.counts.New ?? 0}</b><span>new, waiting for a reply{sum.waiting > 0 && <em>{sum.waiting} over 2 hours</em>}</span></button>
+              <button type="button" className={`attention__tile ${sum.needsRoom ? 'is-warn' : ''} ${onlyRoom ? 'on' : ''}`} disabled={!sum.needsRoom} onClick={() => { setStatus(''); setOnlyRoom(!onlyRoom) }}><DoorOpen size={18} /><b>{sum.needsRoom}</b><span>need a room chosen</span></button>
+              <button type="button" className={`attention__tile ${sum.arriving ? 'is-ok' : ''} ${status === 'Booked' ? 'on' : ''}`} disabled={!sum.arriving} onClick={() => { setOnlyRoom(false); setStatus(status === 'Booked' ? '' : 'Booked') }}><PlaneLanding size={18} /><b>{sum.arriving}</b><span>booked guests arriving in 3 days</span></button>
+            </>}
+      </div>
       <Card>
         <div className="filter-bar">
           <label className="search-box"><Search size={16} /><input value={q} onChange={(e) => setQ(e.target.value)} placeholder="Find a reference or Messenger name" aria-label="Search by reference code or Messenger name" /></label>
           <div className="chip-filters" role="group" aria-label="Filter by status">
             <button className={status === '' ? 'active' : ''} aria-pressed={status === ''} onClick={() => setStatus('')}>All</button>
-            {STATUSES.map((s) => <button key={s} className={status === s ? 'active' : ''} aria-pressed={status === s} onClick={() => setStatus(status === s ? '' : s)}>{s}</button>)}
+            {STATUSES.map((s) => <button key={s} className={status === s ? 'active' : ''} aria-pressed={status === s} onClick={() => setStatus(status === s ? '' : s)}>{s}{!!sum.counts[s] && <b className="chip-count">{sum.counts[s]}</b>}</button>)}
           </div>
           <Button variant="ghost" onClick={() => void load(false)} title="Refresh"><RefreshCw size={16} /> Refresh</Button>
         </div>
@@ -64,23 +74,23 @@ export function StaffInquiries() {
         {shown.map((i) => (
           <button className="table-row" key={i.id} onClick={() => setOpen(i.id)}>
             <span><strong>{i.refCode}</strong>{i.messengerName && <small className="row-sub messenger-name">{i.messengerName}</small>}{!!i.roomsToChoose && <small className="row-sub need-room-tag"><DoorOpen size={12} /> Choose room</small>}{i.bookedByName && <small className="row-sub booked-by-tag"><UserCheck size={12} /> {i.bookedByName}</small>}</span>
-            <span>{fmtRange(i.checkIn, i.checkOut)}<small className="row-sub">{i.quote.nights} night{i.quote.nights > 1 ? 's' : ''}, {i.adults} adult{i.adults > 1 ? 's' : ''}{i.kids.length ? `, ${i.kids.length} kid${i.kids.length > 1 ? 's' : ''}` : ''}</small></span>
+            <span>{fmtRange(i.checkIn, i.checkOut)}{!['Lost', 'Cancelled'].includes(i.status) && i.checkOut >= today && <small className="row-sub row-when">Arrives {whenIs(i.checkIn, today)}</small>}<small className="row-sub">{i.quote.nights} night{i.quote.nights > 1 ? 's' : ''}, {i.adults} adult{i.adults > 1 ? 's' : ''}{i.kids.length ? `, ${i.kids.length} kid${i.kids.length > 1 ? 's' : ''}` : ''}</small></span>
             <span>{i.rooms.map((r) => roomName(r.roomId)).join(', ')}</span>
             <span><strong>{peso(i.total)}</strong></span>
             <span><span className={statusClass(i.status)}>{i.status}</span></span>
-            <span>{timeAgo(i.createdAt)}</span>
+            <span>{timeAgo(i.createdAt)}{i.status === 'New' && Date.now() - i.createdAt > 2 * 3_600_000 && <small className="row-sub row-late">Waiting {Math.floor((Date.now() - i.createdAt) / 3_600_000)}h</small>}</span>
           </button>
         ))}
         {!loading && rows.length === 0 && !error && <div className="empty-row">{status || q ? 'No inquiries match this filter.' : 'No inquiries yet. New ones appear here after a guest sends one.'}</div>}
         {loading && <div className="empty-row" aria-busy="true">Loading…</div>}
       </div>
       {next !== null && !loading && <div className="load-more"><Button variant="secondary" onClick={() => void load(true)}>Show older inquiries</Button></div>}
-      {open && <InquiryDetail id={open} onClose={() => setOpen(null)} onChanged={() => void load(false)} roomName={roomName} />}
+      {open && <InquiryDetail id={open} ids={shown.map((i) => i.id)} onGo={setOpen} onClose={() => setOpen(null)} onChanged={() => void load(false)} roomName={roomName} />}
     </>
   )
 }
 
-function InquiryDetail({ id, onClose, onChanged, roomName }: { id: string; onClose: () => void; onChanged: () => void; roomName: (id: string) => string }) {
+function InquiryDetail({ id, ids, onGo, onClose, onChanged, roomName }: { id: string; ids: string[]; onGo: (id: string) => void; onClose: () => void; onChanged: () => void; roomName: (id: string) => string }) {
   const [data, setData] = useState<{ inquiry: InquiryRow; events: InquiryEvent[] } | null>(null)
   const [status, setStatus] = useState<InquiryStatus>('New'), [note, setNote] = useState(''), [busy, setBusy] = useState(false), [error, setError] = useState('')
   const [checks, setChecks] = useState<PreflightItem[] | null>(null), [ticked, setTicked] = useState<string[]>([])
@@ -114,42 +124,43 @@ function InquiryDetail({ id, onClose, onChanged, roomName }: { id: string; onClo
     finally { setBusy(false) }
   }
 
+  const today = todayIso(Date.now())
   const q = data?.inquiry.quote
   const canEdit = data?.inquiry.canEdit !== false // the server says who may edit; tagged to another admin means view only
   const group = (roomId: string) => {
     const lines = q!.lines.filter((l) => l.roomId === roomId)
     return { room: lines.filter((l) => l.kind === 'room').reduce((a, l) => a + l.amount, 0), kids: lines.filter((l) => l.kind === 'kid').reduce((a, l) => a + l.amount, 0) }
   }
+  const step = data ? nextStep(data.inquiry, today) : null
+  const at = ids.indexOf(id), prev = at > 0 ? ids[at - 1] : null, nextId = at >= 0 && at < ids.length - 1 ? ids[at + 1] : null
+  // arrow keys move through the inbox, unless the cursor is in a box
+  useEffect(() => {
+    const k = (e: KeyboardEvent) => {
+      const t = e.target as HTMLElement | null
+      if (t && (['INPUT', 'TEXTAREA', 'SELECT'].includes(t.tagName) || t.isContentEditable) || e.metaKey || e.ctrlKey || e.altKey) return
+      if (e.key === 'ArrowLeft' && prev) onGo(prev)
+      if (e.key === 'ArrowRight' && nextId) onGo(nextId)
+    }
+    window.addEventListener('keydown', k); return () => window.removeEventListener('keydown', k)
+  }, [prev, nextId, onGo])
   return (
     <Modal title={data ? `Inquiry ${data.inquiry.refCode}` : 'Inquiry'} onClose={onClose} wide>
       {!data ? (error ? <Notice tone="danger" title={error} /> : <p aria-busy="true">Loading…</p>) : (
         <div className="inq-detail">
-          <div className="inq-head"><span className={statusClass(data.inquiry.status)}>{data.inquiry.status}</span><span>{fmtRange(data.inquiry.checkIn, data.inquiry.checkOut)} · {q!.nights} night{q!.nights > 1 ? 's' : ''}</span><span>Received {timeAgo(data.inquiry.createdAt)}</span></div>
-          <BookedBy inquiry={data.inquiry} onChanged={(r) => { setData(r); onChanged() }} />
-          <MessengerName inquiry={data.inquiry} disabled={!canEdit} onSaved={(n) => { setData({ ...data, inquiry: { ...data.inquiry, messengerName: n } }); onChanged() }} />
-          <GuestForm inquiry={data.inquiry} />
-          <SelectionEditor inquiry={data.inquiry} locked={data.inquiry.status === 'Booked' || !canEdit} onSaved={() => { void refresh(); onChanged(); void refreshNeedRoom() }} />
-          {data.inquiry.status !== 'Booked' && <RoomChoice inquiry={data.inquiry} disabled={!canEdit} onSaved={(r) => { setData(r); onChanged() }} />}
-          <div className="price-list">
-            {data.inquiry.rooms.map((r) => { const g = group(r.roomId); return (
-              <div key={r.roomId}>
-                <div className="price-line"><span>{roomName(r.roomId)}<small>{r.adults} adult{r.adults > 1 ? 's' : ''}</small></span><strong>{peso(g.room)}</strong></div>
-                {g.kids > 0 && <div className="price-line"><span>Kids in {roomName(r.roomId)}</span><strong>{peso(g.kids)}</strong></div>}
-              </div>
-            ) })}
-            {q!.discount > 0 && <div className="price-line discount"><span>{q!.promoName}</span><strong>−{peso(q!.discount)}</strong></div>}
-            {q!.charges.map((c) => <div className="price-line" key={c.id}><span>{c.name}{c.mode === 'included' && <small>Included in the price</small>}</span><strong>{c.mode === 'added' ? `+${peso(c.amount)}` : peso(c.amount)}</strong></div>)}
-            <div className="total-line"><span>Total quoted</span><strong>{peso(data.inquiry.total)}</strong></div>
+          <div className="inq-head"><span className={statusClass(data.inquiry.status)}>{data.inquiry.status}</span><span>{fmtRange(data.inquiry.checkIn, data.inquiry.checkOut)} · {q!.nights} night{q!.nights > 1 ? 's' : ''}</span><span>Received {timeAgo(data.inquiry.createdAt)}</span>
+            {ids.length > 1 && at >= 0 && <span className="inq-nav" role="group" aria-label="Move through the inbox"><button type="button" className="icon-button" aria-label="Previous inquiry" disabled={!prev} onClick={() => prev && onGo(prev)}><ChevronLeft size={18} /></button><small>{at + 1} of {ids.length}</small><button type="button" className="icon-button" aria-label="Next inquiry" disabled={!nextId} onClick={() => nextId && onGo(nextId)}><ChevronRight size={18} /></button></span>}
           </div>
-          <Quotation inquiry={data.inquiry} roomName={roomName} />
-          {data.inquiry.kids.length > 0 && <p className="row-sub">Kids: ages {data.inquiry.kids.join(', ')}</p>}
-          {data.inquiry.promoCode && <p className="row-sub">Promo code typed: {data.inquiry.promoCode}</p>}
-          <p className="inq-request"><strong>Guest request</strong>{data.inquiry.request || 'None'}</p>
-          <div className="inq-status">
-            <Field label="Change status"><select disabled={!canEdit} value={status} onChange={(e) => setStatus(e.target.value as InquiryStatus)}>{STATUSES.map((s) => <option key={s}>{s}</option>)}</select></Field>
-            <Field label="Note (optional)"><input disabled={!canEdit} value={note} maxLength={500} onChange={(e) => setNote(e.target.value)} placeholder="For example: confirmed by phone" /></Field>
-            <Button onClick={() => void save()} disabled={!canEdit || busy || status === data.inquiry.status || notReady}>{busy ? 'Saving…' : 'Save status'}</Button>
-          </div>
+          {step && <div className={`next-step next-step--${step.tone}`}><strong>{step.title}</strong><span>{step.text}</span></div>}
+          <div className="inq-cols">
+            <div className="inq-col inq-col--do">
+              <BookedBy inquiry={data.inquiry} onChanged={(r) => { setData(r); onChanged() }} />
+              {data.inquiry.status !== 'Booked' && <RoomChoice inquiry={data.inquiry} disabled={!canEdit} onSaved={(r) => { setData(r); onChanged() }} />}
+              <section className="inq-status-card" aria-label="Status">
+                <strong>Status</strong>
+                <div className="status-pills inq-status" role="radiogroup" aria-label="Change status">
+                  {STATUSES.map((s) => <button key={s} type="button" role="radio" aria-checked={status === s} disabled={!canEdit} className={`${status === s ? 'on' : ''} ${s === data.inquiry.status ? 'current' : ''}`} onClick={() => setStatus(s)}>{s}{s === data.inquiry.status && <small>now</small>}</button>)}
+                </div>
+                <Field label="Note (optional)"><input disabled={!canEdit} value={note} maxLength={500} onChange={(e) => setNote(e.target.value)} placeholder="For example: confirmed by phone" /></Field>
           {booking && (
             <div className="preflight" aria-label="Before you book">
               <strong>Before you book</strong>
@@ -165,12 +176,36 @@ function InquiryDetail({ id, onClose, onChanged, roomName }: { id: string; onClo
               {!blocked && !allTicked && <p className="row-sub">Tick each item once you have checked it.</p>}
             </div>
           )}
-          {error && <Notice tone="danger" title={error} />}
-          <div className="timeline"><strong>History</strong>
+                {error && <Notice tone="danger" title={error} />}
+                <Button className="inq-save" onClick={() => void save()} disabled={!canEdit || busy || status === data.inquiry.status || notReady}>{busy ? 'Saving…' : status === data.inquiry.status ? 'Choose a new status' : `Mark ${status}`}</Button>
+              </section>
+              <div className="timeline"><strong>History</strong>
             <ul>
               <li><b>Inquiry sent</b> from the booking page · {timeAgo(data.inquiry.createdAt)}</li>
               {data.events.map((e, i) => <li key={i}><b>{e.from === e.to ? 'Selection changed' : `${e.from ?? 'New'} → ${e.to}`}</b>{e.by ? ` by ${e.by}` : ''} · {timeAgo(e.at)}{e.note ? <em>“{e.note}”</em> : null}</li>)}
             </ul>
+          </div>
+            </div>
+            <div className="inq-col inq-col--info">
+              <SelectionEditor inquiry={data.inquiry} locked={data.inquiry.status === 'Booked' || !canEdit} onSaved={() => { void refresh(); onChanged(); void refreshNeedRoom() }} />
+              <div className="price-list">
+            {data.inquiry.rooms.map((r) => { const g = group(r.roomId); return (
+              <div key={r.roomId}>
+                <div className="price-line"><span>{roomName(r.roomId)}<small>{r.adults} adult{r.adults > 1 ? 's' : ''}</small></span><strong>{peso(g.room)}</strong></div>
+                {g.kids > 0 && <div className="price-line"><span>Kids in {roomName(r.roomId)}</span><strong>{peso(g.kids)}</strong></div>}
+              </div>
+            ) })}
+            {q!.discount > 0 && <div className="price-line discount"><span>{q!.promoName}</span><strong>−{peso(q!.discount)}</strong></div>}
+            {q!.charges.map((c) => <div className="price-line" key={c.id}><span>{c.name}{c.mode === 'included' && <small>Included in the price</small>}</span><strong>{c.mode === 'added' ? `+${peso(c.amount)}` : peso(c.amount)}</strong></div>)}
+            <div className="total-line"><span>Total quoted</span><strong>{peso(data.inquiry.total)}</strong></div>
+          </div>
+              <Quotation inquiry={data.inquiry} roomName={roomName} />
+              <GuestForm inquiry={data.inquiry} />
+              <MessengerName inquiry={data.inquiry} disabled={!canEdit} onSaved={(n) => { setData({ ...data, inquiry: { ...data.inquiry, messengerName: n } }); onChanged() }} />
+              {data.inquiry.kids.length > 0 && <p className="row-sub">Kids: ages {data.inquiry.kids.join(', ')}</p>}
+              {data.inquiry.promoCode && <p className="row-sub">Promo code typed: {data.inquiry.promoCode}</p>}
+              <p className="inq-request"><strong>Guest request</strong>{data.inquiry.request || 'None'}</p>
+            </div>
           </div>
         </div>
       )}

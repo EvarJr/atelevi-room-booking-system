@@ -190,6 +190,21 @@ export function staffRoutes(deps: Deps, now: () => number) {
       const nm = await names(), st = await liveSettings()
       return json({ inquiries: page.map((i) => tagged(i, nm, st)), next: more ? page[page.length - 1].createdAt : null })
     }
+    // what needs attention, for the strip at the top of the inbox and the menu badge
+    if (path === '/api/staff/inquiries/summary' && req.method === 'GET') {
+      const st = await liveSettings(), t = now(), today = todayIso(t)
+      const all = await repo.listInquiries({ limit: 500 })
+      const open = all.filter((i) => i.checkOut >= today)
+      const counts: Record<string, number> = {}; for (const i of all) counts[i.status] = (counts[i.status] ?? 0) + 1
+      const soon = toDay(today) + 3
+      return json({
+        counts,
+        waiting: open.filter((i) => i.status === 'New' && t - i.createdAt > 2 * 3_600_000).length,
+        needsRoom: open.filter((i) => roomsToChoose(st, { status: i.status, selection: i.selection }) > 0).length,
+        arriving: all.filter((i) => i.status === 'Booked' && toDay(i.checkIn) >= toDay(today) && toDay(i.checkIn) <= soon).length,
+        note: all.length >= 500 ? 'Counts cover the latest 500 inquiries.' : null,
+      })
+    }
     // the notification: open inquiries where staff still have to choose the real room
     if (path === '/api/staff/inquiries/needs-room' && req.method === 'GET') {
       const st = await liveSettings()

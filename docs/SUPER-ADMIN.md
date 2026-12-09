@@ -251,3 +251,13 @@ The staff area now adapts to the screen:
 - **Laptop and wide screens:** the full side menu, grouped as Work, The hotel and Team, with the page centred at a readable width.
 
 Text in this area is a steady 16px base (the guest site keeps its own size). The styles live in `apps/web/src/staff-ui.css`, scoped to the staff area, so changing them never affects guests.
+
+## The inbox and the inquiry window
+
+**Inbox.** The top strip shows what needs you: new inquiries waiting for a reply (red when any have waited over 2 hours), inquiries that need a room chosen, and booked guests arriving in the next 3 days. Press a tile to filter the list to those. The status chips show how many are in each. Each row says when the guest arrives and how long a new inquiry has been waiting. The counts cover the latest 500 inquiries.
+
+**Inquiry window.**
+- A coloured line at the top says what to do next for this inquiry (reply, choose the room, wait for the guest, or it is booked and when they arrive).
+- On a wide screen the left side is for acting (who handles it, which room, the status, history) and the right side is the booking itself (selection, price, quotation, guest form, notes). On a phone the actions come first.
+- Status is a row of choices. Pick one, then press the button, which names what it will do ("Mark Replied"). Marking Booked shows the check first.
+- **Previous / Next** arrows (or the left and right arrow keys, when you are not typing) move through the inquiries in the list, so you can clear the inbox without closing the window.

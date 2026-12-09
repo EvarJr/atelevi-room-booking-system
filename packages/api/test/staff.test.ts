@@ -478,3 +478,16 @@ describe('Choosing the real room, and the check before Booked', () => {
     expect((await call('PUT', `/api/staff/inquiries/${id}/rooms`, { rooms: ['twin-2f'] }, joyC)).status).toBe(403)
   })
 })
+
+describe('Inbox summary', () => {
+  it('counts statuses, long waits, rooms to choose and arrivals', async () => {
+    const sup = await signInSuper()
+    const quote = (await call('POST', '/api/quote', { checkIn: '2026-12-04', checkOut: '2026-12-06', rooms: [{ roomId: 'twin', adults: 2 }] }).then((r) => r.json()) as any).quote
+    const mk = async (ci: string, co: string) => (await repo.createInquiry({ idempotencyKey: 's-' + Math.random(), refCode: 'BQ-' + Math.random().toString(36).slice(2, 6).toUpperCase(), checkIn: ci, checkOut: co, adults: 2, kids: [], rooms: [{ roomId: 'twin', adults: 2 }], quote, priceVersion: 3 } as any)).id as string
+    const a = await mk('2026-12-04', '2026-12-06'); await mk('2026-12-20', '2026-12-22')
+    for (const i of repo.inquiries) i.createdAt = NOW0 - 3 * 3_600_000 // both have waited over 2 hours
+    expect((await call('PATCH', `/api/inquiries/${a}/status`, { status: 'Booked', checked: true }, sup)).status).toBe(200)
+    const s = await call('GET', '/api/staff/inquiries/summary', undefined, sup).then((r) => r.json()) as any
+    expect(s.counts).toEqual({ New: 1, Booked: 1 }); expect(s.waiting).toBe(1); expect(s.needsRoom).toBe(0); expect(s.arriving).toBe(1)
+  })
+})
