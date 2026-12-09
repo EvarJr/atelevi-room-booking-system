@@ -1,15 +1,18 @@
 import { needRoom, refreshNeedRoom } from './needRoom'
 import { Fragment, useEffect, useState } from 'react'
-import { ArrowLeft, BarChart3, BedDouble, Ellipsis, FileText, Eye, FilePen, MessageCircle, ShieldCheck, UserRound, Users, Wrench, X } from 'lucide-react'
+import { ArrowLeft, BarChart3, BedDouble, ConciergeBell, Package, Ellipsis, FileText, Eye, FilePen, MessageCircle, ShieldCheck, UserRound, Users, Wrench, X } from 'lucide-react'
 import { Brand, go, usePath } from '../ui'
 import { refreshStaff, signOutStaff, staffSession } from './session'
 import { StaffLogin } from './Login'
 import { StaffInquiries } from './Inquiries'
 import { StaffPeople } from './People'
 import { AccountPage, ForcedPassword } from './Account'
-import { app } from '../state'
+import { app, LIVE } from '../state'
 import { PricingAdmin } from '../admin/PricingAdmin'
 import { RoomsAdmin, ContentAdmin } from '../admin/RoomsContent'
+import { PricingHub } from '../admin/PricingHub'
+import { ServicesAdmin } from '../admin/ServicesAdmin'
+import { PackagesAdmin } from '../admin/PackagesAdmin'
 import { ErrorBoundary } from '../lib/ErrorBoundary'
 import { StaffReports } from './Reports'
 import { StaffLog, StaffMaintenance } from './Site'
@@ -21,6 +24,8 @@ const ITEMS = [
   { group: 'Work', id: 'reports', label: 'Reports', icon: FileText, superOnly: true },
   { group: 'The hotel', id: 'rooms', label: 'Rooms', icon: BedDouble, superOnly: true },
   { group: 'The hotel', id: 'pricing', label: 'Pricing', icon: BarChart3, superOnly: true },
+  { group: 'The hotel', id: 'services', label: 'Services', icon: ConciergeBell, superOnly: true },
+  { group: 'The hotel', id: 'packages', label: 'Packages', icon: Package, superOnly: true },
   { group: 'The hotel', id: 'content', label: 'Content', icon: FilePen, superOnly: true },
   { group: 'Team', id: 'people', label: 'People', icon: Users, superOnly: true },
   { group: 'Team', id: 'log', label: 'Change log', icon: ShieldCheck, superOnly: true },
@@ -49,7 +54,7 @@ export function StaffArea() {
 
   const user = ss.user
   if (user.mustChangePassword) return <ForcedPassword />
-  const items = ITEMS.filter((i) => !i.superOnly || user.role === 'super')
+  const items = ITEMS.filter((i) => (!i.superOnly || user.role === 'super') && (LIVE || (i.id !== 'services' && i.id !== 'packages')))
   // on a phone the bottom bar holds the first four pages and a More sheet holds the rest
   const primary = items.length > 5 ? items.slice(0, 4) : items.filter((i) => i.id !== 'account'), rest = items.filter((i) => !primary.includes(i))
   const section = path.split('/')[2] ?? 'inquiries'
@@ -76,9 +81,11 @@ export function StaffArea() {
           <ErrorBoundary key={cur.id}>
           {cur.id === 'inquiries' && <StaffInquiries />}
           {cur.id === 'people' && <StaffPeople />}
-          {user.role === 'super' && !ready && ['rooms', 'pricing', 'content', 'system'].includes(cur.id) && <p className="muted-note" aria-busy="true">Loading what is saved…</p>}
+          {user.role === 'super' && !ready && ['rooms', 'pricing', 'services', 'packages', 'content', 'system'].includes(cur.id) && <p className="muted-note" aria-busy="true">Loading what is saved…</p>}
           {user.role === 'super' && ready && cur.id === 'rooms' && <RoomsAdmin />}
-          {user.role === 'super' && ready && cur.id === 'pricing' && <PricingAdmin />}
+          {user.role === 'super' && ready && cur.id === 'pricing' && <PricingHub />}
+          {user.role === 'super' && ready && cur.id === 'services' && <div className="cards-col content-col"><ServicesAdmin mode="services" /></div>}
+          {user.role === 'super' && ready && cur.id === 'packages' && <div className="cards-col content-col"><PackagesAdmin /></div>}
           {user.role === 'super' && ready && cur.id === 'content' && <ContentAdmin />}
           {user.role === 'super' && cur.id === 'reports' && <StaffReports />}
           {user.role === 'super' && cur.id === 'log' && <StaffLog />}

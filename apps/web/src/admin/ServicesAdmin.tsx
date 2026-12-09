@@ -9,6 +9,7 @@ import { keep, resizeImage, whyPhotoFailed } from './RoomsContent'
 import { peso } from '../ui'
 
 const KIND: Record<ServiceKind, string> = { transfer: 'Transfer', activity: 'Activity', other: 'Other' }
+type Mode = 'services' | 'pricing'
 const BASIS = { person: 'Per person (one price for every age)', age: 'Per person, a price for each age group', unit: 'Per trip, van or boat', flat: 'One price for the whole group' } as const
 const slug = (s: string) => s.toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/^-+|-+$/g, '').slice(0, 30) || 'item'
 const unique = (base: string, taken: string[]) => { let id = base, n = 2; while (taken.includes(id)) id = `${base}-${n++}`; return id }
@@ -49,15 +50,16 @@ const problems = (c: Catalog): string[] => c.services.flatMap((s) => [
   ...s.options.flatMap((o) => [...(!o.name.trim() ? [`${s.name || 'A service'} has an option with no name.`] : []), ...(o.price < 0 || !Number.isInteger(o.price) ? [`${o.name || 'An option'} needs a whole-number price.`] : [])]),
 ])
 
-export function ServicesAdmin() {
+/** mode 'services': what each service is (words, picture, options, what guests fill in). mode 'pricing': every price and charge. Both edit the same saved catalog. */
+export function ServicesAdmin({ mode = 'services' }: { mode?: Mode }) {
   const [saved, setSaved] = useState<Catalog | null>(null), [failed, setFailed] = useState(false)
   useEffect(() => { staffApi.services().then(setSaved).catch(() => setFailed(true)) }, [])
   if (failed) return <Notice tone="danger" title="We could not load the services">Check your connection and open this tab again.</Notice>
   if (!saved) return <p className="muted-note">Loading…</p>
-  return <Editor saved={saved} onSaved={setSaved} />
+  return <Editor saved={saved} onSaved={setSaved} mode={mode} />
 }
 
-function Editor({ saved, onSaved }: { saved: Catalog; onSaved: (c: Catalog) => void }) {
+function Editor({ saved, onSaved, mode }: { saved: Catalog; onSaved: (c: Catalog) => void; mode: Mode }) {
   const [x, setX] = useDraft<Catalog>('content:services', saved)
   const [busy, setBusy] = useState(false), [openId, setOpenId] = useState<string | null>(x.services[0]?.id ?? null)
   const dirty = JSON.stringify(x) !== JSON.stringify(saved), bad = problems(x)
@@ -74,17 +76,17 @@ function Editor({ saved, onSaved }: { saved: Catalog; onSaved: (c: Catalog) => v
   }
   return (
     <>
-      <Card title="Extra services" sub="What guests can add on the review page: transfers, activities and anything else you offer. Prices are fixed. Staff confirm availability in the chat. A service stays hidden until you switch it to Shown.">
-        <div className="svc-add"><Button variant="secondary" disabled={x.services.length >= L.services} onClick={() => add('transfer')}><Plus size={16} /> Transfer</Button><Button variant="secondary" disabled={x.services.length >= L.services} onClick={() => add('activity')}><Plus size={16} /> Activity</Button><Button variant="secondary" disabled={x.services.length >= L.services} onClick={() => add('other')}><Plus size={16} /> Other</Button></div>
-        {x.services.length === 0 && <p className="muted-note">Nothing yet. Add a Transfer or an Activity to get started.</p>}
+      <Card title={mode === 'pricing' ? 'Transfer and activity prices' : 'Services'} sub={mode === 'pricing' ? 'Every price and charge for the services guests can add. Prices are fixed. Staff confirm availability in the chat.' : 'What guests can add on the review page: transfers, activities and anything else you offer. A service stays hidden until you switch it to Shown. Prices are set in Pricing.'}>
+        {mode === 'services' && <div className="svc-add"><Button variant="secondary" disabled={x.services.length >= L.services} onClick={() => add('transfer')}><Plus size={16} /> Transfer</Button><Button variant="secondary" disabled={x.services.length >= L.services} onClick={() => add('activity')}><Plus size={16} /> Activity</Button><Button variant="secondary" disabled={x.services.length >= L.services} onClick={() => add('other')}><Plus size={16} /> Other</Button></div>}
+        {x.services.length === 0 && <p className="muted-note">{mode === 'pricing' ? 'No services yet. Add a Transfer or an Activity in Services first.' : 'Nothing yet. Add a Transfer or an Activity to get started.'}</p>}
         {x.services.map((s, i) => (
-          <ServiceBlock key={s.id} s={s} open={openId === s.id} onToggle={() => setOpenId(openId === s.id ? null : s.id)} onChange={(p) => setService(s.id, p)}
+          <ServiceBlock key={s.id} mode={mode} s={s} open={openId === s.id} onToggle={() => setOpenId(openId === s.id ? null : s.id)} onChange={(p) => setService(s.id, p)}
             onMove={(d) => setX({ services: move(x.services, i, d) })} first={i === 0} last={i === x.services.length - 1} onDelete={() => { setX({ services: x.services.filter((v) => v.id !== s.id) }); setOpenId(null) }} />
         ))}
       </Card>
       {bad.length > 0 && <Notice tone="warning" title="Fix this before saving">{bad.map((b) => <p key={b}>{b}</p>)}</Notice>}
       <div className="save-bar">
-        <Button disabled={!dirty || bad.length > 0 || busy} onClick={save}>{busy ? 'Saving…' : 'Save services'}</Button>
+        <Button disabled={!dirty || bad.length > 0 || busy} onClick={save}>{busy ? 'Saving…' : mode === 'pricing' ? 'Save prices' : 'Save services'}</Button>
         {dirty && <Button variant="ghost" onClick={() => setX(saved)}>Undo</Button>}
         {dirty && <small>You have changes that are not saved yet.</small>}
       </div>
@@ -92,20 +94,23 @@ function Editor({ saved, onSaved }: { saved: Catalog; onSaved: (c: Catalog) => v
   )
 }
 
-function ServiceBlock({ s, open, onToggle, onChange, onMove, first, last, onDelete }: { s: Service; open: boolean; onToggle: () => void; onChange: (p: Partial<Service>) => void; onMove: (d: number) => void; first: boolean; last: boolean; onDelete: () => void }) {
-  const file = useRef<HTMLInputElement>(null)
+function ServiceBlock({ mode, s, open, onToggle, onChange, onMove, first, last, onDelete }: { mode: Mode; s: Service; open: boolean; onToggle: () => void; onChange: (p: Partial<Service>) => void; onMove: (d: number) => void; first: boolean; last: boolean; onDelete: () => void }) {
+  const file = useRef<HTMLInputElement>(null), prices = mode === 'pricing'
   const setOpt = (id: string, p: Partial<ServiceOption>) => onChange({ options: s.options.map((o) => (o.id === id ? { ...o, ...p } : o)) })
   const pick = async (f?: File) => { if (!f) return; try { onChange({ photo: await keep(await resizeImage(f, 900, false, 300_000)) }); toast('Picture added. Press Save services.') } catch (e) { toast(whyPhotoFailed(e)) } }
   return (
     <div className={`svc-block ${open ? 'is-open' : ''}`}>
       <div className="svc-head">
         <button type="button" className="svc-title" aria-expanded={open} onClick={onToggle}><b>{s.name || 'Untitled service'}</b><small>{KIND[s.kind]} · {s.options.length} option{s.options.length === 1 ? '' : 's'}</small></button>
-        <Switch checked={s.visible} onChange={(v) => onChange({ visible: v })} label={s.visible ? 'Shown' : 'Hidden'} />
-        <button type="button" className="icon-btn" aria-label={`Move ${s.name || 'service'} up`} disabled={first} onClick={() => onMove(-1)}><ArrowUp size={16} /></button>
-        <button type="button" className="icon-btn" aria-label={`Move ${s.name || 'service'} down`} disabled={last} onClick={() => onMove(1)}><ArrowDown size={16} /></button>
+        {prices ? <small className="svc-state">{s.visible ? 'Shown to guests' : 'Hidden from guests'}</small> : <>
+          <Switch checked={s.visible} onChange={(v) => onChange({ visible: v })} label={s.visible ? 'Shown' : 'Hidden'} />
+          <button type="button" className="icon-btn" aria-label={`Move ${s.name || 'service'} up`} disabled={first} onClick={() => onMove(-1)}><ArrowUp size={16} /></button>
+          <button type="button" className="icon-btn" aria-label={`Move ${s.name || 'service'} down`} disabled={last} onClick={() => onMove(1)}><ArrowDown size={16} /></button>
+        </>}
       </div>
       {open && (
         <div className="svc-body">
+          {!prices && <>
           <div className="svc-grid">
             <Field label="Name"><input value={s.name} maxLength={L.name} onChange={(e) => onChange({ name: e.target.value })} placeholder="Airport transfer" /></Field>
             <Field label="Short line under the name"><input value={s.tagline} maxLength={L.tagline} onChange={(e) => onChange({ tagline: e.target.value })} placeholder="Caticlan airport and jetty pickups" /></Field>
@@ -121,11 +126,6 @@ function ServiceBlock({ s, open, onToggle, onChange, onMove, first, last, onDele
           {s.kind === 'transfer' ? (
             <div className="svc-asks">
               <p className="muted-note">Transfers ask for the airport, flight number, date and time of each trip, and who is travelling (adults, kids 4 to 5, kids below 3 and foreign ID holders). Their name, phone and email come from the booking form. Staff get your transfer form filled in.</p>
-              <div className="svc-grid svc-fees">
-                <Field label="Late arrival: charge from this time"><input type="time" value={s.fees?.lateAfter ?? ''} onChange={(e) => onChange({ fees: { ...(s.fees ?? DEFAULT_TRANSFER_FEES), lateAfter: e.target.value } })} /></Field>
-                <Field label="Late arrival charge in pesos (0 for none)"><input type="number" inputMode="numeric" min={0} step={50} value={s.fees?.lateFee ?? 0} onChange={(e) => onChange({ fees: { ...(s.fees ?? DEFAULT_TRANSFER_FEES), lateFee: Math.max(0, Math.round(Number(e.target.value) || 0)) } })} /></Field>
-                <Field label="Foreign ID charge per head in pesos (0 for none)"><input type="number" inputMode="numeric" min={0} step={50} value={s.fees?.foreignIdFee ?? 0} onChange={(e) => onChange({ fees: { ...(s.fees ?? DEFAULT_TRANSFER_FEES), foreignIdFee: Math.max(0, Math.round(Number(e.target.value) || 0)) } })} /></Field>
-              </div>
               <Field label="Airports and jetties guests choose from (one per line, empty to let them type)"><textarea rows={Math.max(2, s.airports.length)} value={s.airports.join('\n')} onChange={(e) => onChange({ airports: e.target.value.split('\n').slice(0, L.airports) })} placeholder={'Caticlan Airport\nKalibo Airport'} /></Field>
             </div>
           ) : s.kind === 'activity' ? (
@@ -140,35 +140,47 @@ function ServiceBlock({ s, open, onToggle, onChange, onMove, first, last, onDele
               <Field label="Extra question (leave empty for none)"><input value={s.detailLabel} maxLength={40} onChange={(e) => onChange({ detailLabel: e.target.value })} placeholder="Flight or boat number" /></Field>
             </div>
           )}
-          <h4 className="svc-sub">Options and prices</h4>
-          <p className="muted-note">A single option is one price. To sell several things for one price, write what it includes (one per line) and it shows to guests as a package.</p>
+          </>}
+          {prices && s.kind === 'transfer' && <>
+            <h4 className="svc-sub">Extra charges</h4>
+            <p className="muted-note">Added automatically to a transfer: the late charge when the arrival time is at or after the time below (not for a drop-off only), and the foreign ID charge for each foreign ID holder the guest lists. Use 0 to turn one off.</p>
+              <div className="svc-grid svc-fees">
+                <Field label="Late arrival: charge from this time"><input type="time" value={s.fees?.lateAfter ?? ''} onChange={(e) => onChange({ fees: { ...(s.fees ?? DEFAULT_TRANSFER_FEES), lateAfter: e.target.value } })} /></Field>
+                <Field label="Late arrival charge in pesos (0 for none)"><input type="number" inputMode="numeric" min={0} step={50} value={s.fees?.lateFee ?? 0} onChange={(e) => onChange({ fees: { ...(s.fees ?? DEFAULT_TRANSFER_FEES), lateFee: Math.max(0, Math.round(Number(e.target.value) || 0)) } })} /></Field>
+                <Field label="Foreign ID charge per head in pesos (0 for none)"><input type="number" inputMode="numeric" min={0} step={50} value={s.fees?.foreignIdFee ?? 0} onChange={(e) => onChange({ fees: { ...(s.fees ?? DEFAULT_TRANSFER_FEES), foreignIdFee: Math.max(0, Math.round(Number(e.target.value) || 0)) } })} /></Field>
+              </div>
+          </>}
+          <h4 className="svc-sub">{prices ? 'Prices' : 'Options'}</h4>
+          <p className="muted-note">{prices ? 'Set how each option is priced. Add, rename or remove options in Services.' : 'To sell several things for one price, write what it includes (one per line) and it shows to guests as a package. Set the prices in Pricing.'}</p>
+          {prices && s.options.length === 0 && <p className="muted-note">No options yet. Add them in Services.</p>}
           {s.options.map((o, i) => (
             <div className="svc-opt" key={o.id}>
               <div className="svc-grid">
-                <Field label="Option name"><input value={o.name} maxLength={L.name} onChange={(e) => setOpt(o.id, { name: e.target.value })} placeholder={isPackage(o) ? 'Island fun package' : 'Arrival pickup'} /></Field>
-                <Field label="Note (optional)"><input value={o.note} maxLength={L.note} onChange={(e) => setOpt(o.id, { note: e.target.value })} placeholder="Up to 6 guests per van" /></Field>
-                {o.basis !== 'age' && <Field label="Price in pesos"><input type="number" inputMode="numeric" min={0} step={50} value={o.price} onChange={(e) => setOpt(o.id, { price: Math.max(0, Math.round(Number(e.target.value) || 0)) })} /></Field>}
-                <Field label="Price is"><select value={o.basis} onChange={(e) => { const basis = e.target.value as ServiceOption['basis']; setOpt(o.id, { basis, ...(basis === 'age' && !o.ages.length ? { ages: defaultAgeBands(o.price) } : {}) }) }}>{Object.entries(BASIS).map(([k, v]) => <option key={k} value={k}>{v}</option>)}</select></Field>
-                {s.kind === 'transfer' && <Field label="Trip"><select value={o.leg} onChange={(e) => setOpt(o.id, { leg: e.target.value as ServiceOption['leg'] })}><option value="arrival">Arrival (airport to hotel)</option><option value="departure">Departure (hotel to airport)</option><option value="both">Round trip (arrival and return flight)</option></select></Field>}
-                {o.basis === 'unit' && <Field label="One unit is called"><input value={o.unitLabel} maxLength={L.unitLabel} onChange={(e) => setOpt(o.id, { unitLabel: e.target.value })} placeholder="van" /></Field>}
-                {o.basis === 'unit' && <Field label="Most the guest can book"><input type="number" min={1} max={L.maxQty} value={o.maxQty} onChange={(e) => setOpt(o.id, { maxQty: Math.min(L.maxQty, Math.max(1, Math.round(Number(e.target.value) || 1))) })} /></Field>}
-                {o.basis === 'unit' && <Field label="Fits how many people (0 if not stated)"><input type="number" min={0} max={L.capacity} value={o.capacity ?? 0} onChange={(e) => setOpt(o.id, { capacity: Math.min(L.capacity, Math.max(0, Math.round(Number(e.target.value) || 0))) })} /></Field>}
-                {s.kind === 'transfer' && <div className="svc-wide"><Switch checked={Boolean(o.upgrade)} onChange={(v) => setOpt(o.id, { upgrade: v })} label="List under “Upgrade service”" /></div>}
-                {o.basis === 'age' && <AgeTable ages={o.ages} onChange={(ages) => setOpt(o.id, { ages })} />}
-                {o.basis === 'age' && <SizeTable ages={o.ages} sizes={o.sizes ?? []} onChange={(sizes) => setOpt(o.id, { sizes })} />}
-                <Field label="Package contents (one per line, empty for a single option)"><textarea rows={Math.max(2, o.includes.length)} value={o.includes.join('\n')} onChange={(e) => setOpt(o.id, { includes: e.target.value.split('\n').slice(0, L.includes) })} placeholder={'Island hopping\nParasailing'} /></Field>
+                {prices && <h5 className="svc-wide svc-opt__name">{o.name || 'Unnamed option'}{o.upgrade ? ' · upgrade' : ''}</h5>}
+                {!prices && <Field label="Option name"><input value={o.name} maxLength={L.name} onChange={(e) => setOpt(o.id, { name: e.target.value })} placeholder={isPackage(o) ? 'Island fun package' : 'Arrival pickup'} /></Field>}
+                {!prices && <Field label="Note (optional)"><input value={o.note} maxLength={L.note} onChange={(e) => setOpt(o.id, { note: e.target.value })} placeholder="Up to 6 guests per van" /></Field>}
+                {prices && o.basis !== 'age' && <Field label="Price in pesos"><input type="number" inputMode="numeric" min={0} step={50} value={o.price} onChange={(e) => setOpt(o.id, { price: Math.max(0, Math.round(Number(e.target.value) || 0)) })} /></Field>}
+                {prices && <Field label="Price is"><select value={o.basis} onChange={(e) => { const basis = e.target.value as ServiceOption['basis']; setOpt(o.id, { basis, ...(basis === 'age' && !o.ages.length ? { ages: defaultAgeBands(o.price) } : {}) }) }}>{Object.entries(BASIS).map(([k, v]) => <option key={k} value={k}>{v}</option>)}</select></Field>}
+                {!prices && s.kind === 'transfer' && <Field label="Trip"><select value={o.leg} onChange={(e) => setOpt(o.id, { leg: e.target.value as ServiceOption['leg'] })}><option value="arrival">Arrival (airport to hotel)</option><option value="departure">Departure (hotel to airport)</option><option value="both">Round trip (arrival and return flight)</option></select></Field>}
+                {prices && o.basis === 'unit' && <Field label="One unit is called"><input value={o.unitLabel} maxLength={L.unitLabel} onChange={(e) => setOpt(o.id, { unitLabel: e.target.value })} placeholder="van" /></Field>}
+                {prices && o.basis === 'unit' && <Field label="Most the guest can book"><input type="number" min={1} max={L.maxQty} value={o.maxQty} onChange={(e) => setOpt(o.id, { maxQty: Math.min(L.maxQty, Math.max(1, Math.round(Number(e.target.value) || 1))) })} /></Field>}
+                {prices && o.basis === 'unit' && <Field label="Fits how many people (0 if not stated)"><input type="number" min={0} max={L.capacity} value={o.capacity ?? 0} onChange={(e) => setOpt(o.id, { capacity: Math.min(L.capacity, Math.max(0, Math.round(Number(e.target.value) || 0))) })} /></Field>}
+                {!prices && s.kind === 'transfer' && <div className="svc-wide"><Switch checked={Boolean(o.upgrade)} onChange={(v) => setOpt(o.id, { upgrade: v })} label="List under “Upgrade service”" /></div>}
+                {prices && o.basis === 'age' && <AgeTable ages={o.ages} onChange={(ages) => setOpt(o.id, { ages })} />}
+                {prices && o.basis === 'age' && <SizeTable ages={o.ages} sizes={o.sizes ?? []} onChange={(sizes) => setOpt(o.id, { sizes })} />}
+                {!prices && <Field label="Package contents (one per line, empty for a single option)"><textarea rows={Math.max(2, o.includes.length)} value={o.includes.join('\n')} onChange={(e) => setOpt(o.id, { includes: e.target.value.split('\n').slice(0, L.includes) })} placeholder={'Island hopping\nParasailing'} /></Field>}
               </div>
               <div className="svc-opt__foot">
                 <small>{o.name ? <>{o.name}: {o.basis === 'age' ? o.ages.map((a) => `${a.label} ${a.price ? peso(a.price) : 'free'}`).join(', ') : <>{peso(o.price)} {o.basis === 'person' ? 'per person' : o.basis === 'unit' ? `per ${o.unitLabel || 'trip'}` : 'for the group'}</>}</> : 'Give the option a name.'}</small>
-                <span>
+                {!prices && <span>
                   <button type="button" className="icon-btn" aria-label="Move option up" disabled={i === 0} onClick={() => onChange({ options: move(s.options, i, -1) })}><ArrowUp size={16} /></button>
                   <button type="button" className="icon-btn" aria-label="Move option down" disabled={i === s.options.length - 1} onClick={() => onChange({ options: move(s.options, i, 1) })}><ArrowDown size={16} /></button>
                   <button type="button" className="icon-btn" aria-label={`Remove ${o.name || 'option'}`} onClick={() => onChange({ options: s.options.filter((x) => x.id !== o.id) })}><Trash2 size={16} /></button>
-                </span>
+                </span>}
               </div>
             </div>
           ))}
-          <div className="svc-foot"><Button variant="secondary" disabled={s.options.length >= L.options} onClick={() => onChange({ options: [...s.options, blankOption(s.options.map((o) => o.id), s.kind)] })}><Plus size={16} /> Add option</Button>{s.kind === 'transfer' && <Button variant="secondary" disabled={s.options.length + transferVariants().length > L.options} onClick={() => onChange({ options: [...s.options, ...transferVariants().filter((v) => !s.options.some((o) => o.id === v.id))] })}>Add the standard variants and upgrades</Button>}<Button variant="ghost" onClick={onDelete}><Trash2 size={16} /> Delete this service</Button></div>
+          {!prices && <div className="svc-foot"><Button variant="secondary" disabled={s.options.length >= L.options} onClick={() => onChange({ options: [...s.options, blankOption(s.options.map((o) => o.id), s.kind)] })}><Plus size={16} /> Add option</Button>{s.kind === 'transfer' && <Button variant="secondary" disabled={s.options.length + transferVariants().length > L.options} onClick={() => onChange({ options: [...s.options, ...transferVariants().filter((v) => !s.options.some((o) => o.id === v.id))] })}>Add the standard variants and upgrades</Button>}<Button variant="ghost" onClick={onDelete}><Trash2 size={16} /> Delete this service</Button></div>}
         </div>
       )}
     </div>

@@ -18,7 +18,6 @@ import { DEFAULT_HIGHLIGHTS, HIGHLIGHT_MAX, type Highlight } from '@atelevi/doma
 import { HIGHLIGHT_ICON, iconOf } from '../lib/highlightIcons'
 import { ExploreEditor } from './ExploreEditor'
 import { SectionTabs, TabPanel, useTab } from './SectionTabs'
-import { ServicesAdmin } from './ServicesAdmin'
 import { pageFromLink } from '@atelevi/domain/page'
 
 /** Open any picture the browser itself understands (JPEG, PNG, WebP, GIF, BMP, SVG, AVIF; HEIC only where the browser reads it). */
@@ -613,13 +612,12 @@ export function ContentAdmin() {
   const page = pageFromLink(f.messengerPage)
   const sample = st.inquiries[0]
   const BLOCKS: [string, string][] = [['story', 'Our story'], ['amenities', 'In every room'], ['location', 'Where we are'], ['dining', 'Eat nearby'], ['activities', 'Things to do'], ['tips', 'Good to know'], ['rules', 'House rules']]
-  const [tab, setTab] = useTab<'hotel' | 'home' | 'services' | 'packages' | 'explore'>('content', 'hotel', ['hotel', 'home', 'services', 'packages', 'explore'])
+  const [tab, setTab] = useTab<'hotel' | 'home' | 'explore'>('content', 'hotel', ['hotel', 'home', 'explore'])
   return (
     <>
       <SectionTabs label="Content sections" value={tab} onChange={setTab} tabs={[
         { id: 'hotel', label: 'Hotel & contact', hint: 'Name, links, map' },
         { id: 'home', label: 'Home page', hint: 'Picture, offer, highlights, questions' },
-        ...(LIVE ? [{ id: 'services' as const, label: 'Services', hint: 'Transfers and activities' }, { id: 'packages' as const, label: 'Hotel packages', hint: 'Stay packages by length' }] : []),
         { id: 'explore', label: 'Explore page', hint: 'Sections and words' },
       ]} />
       {tab === 'hotel' && <TabPanel id="hotel"><div className="dash-grid pricing-grid">
@@ -655,8 +653,6 @@ export function ContentAdmin() {
         <HighlightsCard />
         <ExploreEditor section="home" />
       </div></TabPanel>}
-      {tab === 'packages' && LIVE && <TabPanel id="packages"><div className="cards-col content-col"><div className="card"><h3>Hotel packages</h3><p className="muted-note">Stay packages (for example 3D2N or 4D3N) will be made here, separate from Transfers and Activities. Nothing to set up yet.</p></div></div></TabPanel>}
-      {tab === 'services' && LIVE && <TabPanel id="services"><div className="cards-col content-col"><ServicesAdmin /></div></TabPanel>}
       {tab === 'explore' && <TabPanel id="explore"><div className="cards-col content-col">
         <Card title="Explore the hotel: sections" sub="Choose which sections guests see. Edit the words in the card below.">
           <div className="switch-col">{BLOCKS.map(([k, label]) => <Switch key={k} checked={h.blocks[k] !== false} onChange={(v) => setHotel({ blocks: { ...h.blocks, [k]: v } }, `${label} ${v ? 'shown' : 'hidden'}`)} label={label} />)}</div>

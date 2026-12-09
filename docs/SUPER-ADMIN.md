@@ -303,3 +303,12 @@ A new Transfer service starts with six variants, each priced per person for ever
 - **Price per head by group size.** On an option priced "By age", press **Add a group size** under the age prices. Each row says "from N to M people" and gives a price for each age group. The guest's number of travellers picks the row; a size with no row uses the normal age prices. Rows cannot overlap.
 - **Charges.** In the Transfer service, set the time a late arrival starts (7:00 PM), its charge (₱300) and the foreign ID charge per head (₱150). They are added automatically: the late charge when the arrival time is at or after that time, the foreign ID charge for each foreign ID holder the guest lists. A drop-off only has no late charge. Set a charge to 0 to turn it off. Each charge is shown to the guest, in the message and on the quotation.
 - **Upgrade service.** Turn on **List under "Upgrade service"** on an option and guests see it under that heading, apart from the shared transfers. The standard upgrades are Private AC van (₱750 per way, per van, 1 to 10 people), Private boat (₱2,500, 1 to 50) and Speed boat (₱4,000, 1 to 25). **Fits how many people** sets how many vehicles are suggested. The prices are per way and per vehicle; the guest can add the same upgrade again for the return day. **Add the standard variants and upgrades** adds all nine ready-made options to an existing Transfer.
+
+## Where things are edited (menu layout)
+
+- **Services** (side menu): the words, picture and options of Transfer and Activities. Names, notes, what the guest fills in, package contents, the "Upgrade service" switch, adding and removing options. No prices here.
+- **Packages** (side menu): hotel packages (coming). No prices here.
+- **Pricing** (side menu), three tabs: **Room rates** (as before), **Transfers & activities** (every price: per person, per age group, by group size, per unit, capacity, and the late arrival and foreign ID charges) and **Hotel packages** (price by length of stay, coming).
+- **Content**: Hotel & contact, Home page and Explore page only.
+
+Services and the Transfers & activities tab edit the same saved list, so a change made on one page shows on the other. Either page's Save button saves everything on it. A new option starts at ₱0: set its price in Pricing before showing the service.
