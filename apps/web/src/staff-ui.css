@@ -269,3 +269,21 @@ html.staff-ui body { -webkit-text-size-adjust: 100%; }
 .attention__tile.is-info svg, .attention__tile.is-info b { color: var(--ocean-700); }
 .attention__tile em { display: block; font-style: normal; font-weight: 700; color: #b91c1c; }
 .inq-status-card .inq-status { background: none; border: 0; padding: 0; display: flex; }
+
+/* ---- Section tabs (Content, Rooms, room editor) ---- */
+.section-tabs { display: flex; gap: 6px; overflow-x: auto; scrollbar-width: none; margin: 0 0 16px; padding: 4px; background: var(--ocean-50, #eef5fb); border-radius: 12px; -webkit-overflow-scrolling: touch; }
+.section-tabs::-webkit-scrollbar { display: none; }
+.section-tabs button { flex: 0 0 auto; display: flex; flex-direction: column; align-items: flex-start; gap: 1px; position: relative; border: 0; background: transparent; padding: 9px 14px; border-radius: 9px; font: inherit; font-weight: 600; font-size: .9rem; color: var(--ink-600); cursor: pointer; min-height: 44px; }
+.section-tabs button small { font-weight: 400; font-size: .72rem; color: var(--ink-500, var(--ink-600)); }
+.section-tabs button.active { background: var(--white); color: var(--ocean-700); box-shadow: 0 1px 3px rgba(13,19,33,.12); }
+.section-tabs button:focus-visible { outline: 2px solid var(--ocean-600, #1b6ea8); outline-offset: 1px; }
+.tab-dot { position: absolute; top: 8px; right: 8px; width: 8px; height: 8px; border-radius: 50%; background: #d64545; }
+.content-col { max-width: 860px; }
+.drawer-body { padding-top: 4px; }
+.wide-drawer .section-tabs { position: sticky; top: -20px; z-index: 2; margin-top: -4px; }
+@media (max-width: 780px) {
+  .section-tabs button small { display: none; }
+  .section-tabs button { min-height: 40px; padding: 8px 12px; }
+  .wide-drawer { padding-left: 14px; padding-right: 14px; }
+  .wide-drawer h2 { font-size: 1.25rem; }
+}

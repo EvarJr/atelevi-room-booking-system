@@ -1,7 +1,7 @@
 import { ArrowDown, ArrowUp, Trash2 } from 'lucide-react'
 import { app, setHotel } from '../state'
 import { useDraft } from '../lib/drafts'
-import { Button, Notice, toast } from '../ui'
+import { Button, Notice, Switch, toast } from '../ui'
 import { Card, Field } from './kit'
 import { HIGHLIGHT_ICON } from '../lib/highlightIcons'
 import { DEFAULT_EXPLORE, EXPLORE_LIMITS as L, type Chip, type Explore } from '@atelevi/domain/explore'
@@ -30,8 +30,9 @@ const iconSelect = (value: Chip['icon'], onChange: (v: Chip['icon']) => void, la
   <select aria-label={label} value={value} onChange={(e) => onChange(e.target.value as Chip['icon'])}>{Object.entries(HIGHLIGHT_ICON).map(([k, v]) => <option key={k} value={k}>{v.label}</option>)}</select>
 )
 
-export function ExploreEditor() {
-  const saved = app.use().hotel.explore
+export function ExploreEditor({ section = 'explore' }: { section?: 'explore' | 'home' }) {
+  const hotel = app.use().hotel, saved = hotel.explore
+  const home = section === 'home'
   const [x, setX] = useDraft<Explore>('content:explore', saved)
   const dirty = JSON.stringify(x) !== JSON.stringify(saved)
   const emptyItem = (list: string[]) => list.some((s) => !s.trim())
@@ -51,7 +52,9 @@ export function ExploreEditor() {
     <Field label="Heading"><input maxLength={L.title} value={x[key].title} onChange={(e) => setX({ ...x, [key]: { ...x[key], title: e.target.value } })} /></Field>
   )
   return (
-    <Card title="Explore the hotel: the words" sub="Everything written on the Explore the hotel page. Use the switches above to hide a whole section. Your changes show to guests when you press Save.">
+    <Card title={home ? 'Home page: Good to know' : 'Explore the hotel: the words'} sub={home ? 'The questions and answers at the bottom of the home page. The first one opens by default.' : 'Everything written on the Explore the hotel page. Use the switches above to hide a whole section. Your changes show to guests when you press Save.'}
+      action={home ? <Switch checked={hotel.blocks.faq !== false} onChange={(v) => setHotel({ blocks: { ...hotel.blocks, faq: v } }, `Home page Good to know ${v ? 'shown' : 'hidden'}`)} label={hotel.blocks.faq !== false ? 'Shown' : 'Hidden'} /> : undefined}>
+      {!home && <>
       <div className="xp-group">
         <h4>Top of the page</h4>
         <Field label="Small line above the title" hint="Leave empty to hide it."><input maxLength={L.title} value={x.heroEyebrow} onChange={(e) => setX({ ...x, heroEyebrow: e.target.value })} /></Field>
@@ -66,19 +69,19 @@ export function ExploreEditor() {
       <div className="xp-group"><h4>Things to do</h4>{title('activities')}{list('activities', 'Activity', 'Add an activity', 'Like Island hopping')}</div>
       <div className="xp-group"><h4>Good to know</h4>{title('tips')}{list('tips', 'Tip', 'Add a tip', 'Like Check-in from 2:00 PM')}</div>
       <div className="xp-group"><h4>House rules</h4>{title('rules')}{list('rules', 'Rule', 'Add a rule', 'Like Quiet hours from 10:00 PM')}</div>
-      <div className="xp-group">
-        <h4>Home page: Good to know</h4>
-        <p className="muted-note">The questions and answers at the bottom of the home page. The first one opens by default.</p>
+      </>}
+      {home && <div className="xp-group">
+        <h4>Questions guests ask</h4>
         <Field label="Small line above the heading" hint="Leave empty to hide it."><input maxLength={L.title} value={x.faq.eyebrow} onChange={(e) => setX({ ...x, faq: { ...x.faq, eyebrow: e.target.value } })} /></Field>
         <Field label="Heading"><input maxLength={L.title} value={x.faq.title} onChange={(e) => setX({ ...x, faq: { ...x.faq, title: e.target.value } })} /></Field>
         <Rows<{ q: string; a: string }> label="Question" rows={x.faq.items} max={L.faq} blank={{ q: '', a: '' }} addLabel="Add a question" onChange={(items) => setX({ ...x, faq: { ...x.faq, items } })}
           render={(row, set, i) => <div className="faq-edit"><input aria-label={`Question ${i + 1}`} placeholder="Like Do I pay online?" maxLength={L.item} value={row.q} onChange={(e) => set({ q: e.target.value })} /><textarea aria-label={`Answer ${i + 1}`} rows={2} placeholder="The answer guests will read" maxLength={L.answer} value={row.a} onChange={(e) => set({ a: e.target.value })} /></div>} />
-      </div>
+      </div>}
       {bad && <Notice tone="warning" title="Something is empty">Headings, the title and the button need text, and so does every row. Fill it in or remove the row.</Notice>}
       <div className="promo-row">
         <Button disabled={!dirty || bad} onClick={() => { setHotel({ explore: clean(x) }, 'Explore the hotel page'); toast('Saved. Guests see it now.') }}>Save the page</Button>
         {dirty && <Button variant="ghost" onClick={() => setX(saved)}>Undo</Button>}
-        <Button variant="ghost" onClick={() => setX(structuredClone(DEFAULT_EXPLORE))}>Use the standard text</Button>
+        <Button variant="ghost" onClick={() => setX(home ? { ...x, faq: structuredClone(DEFAULT_EXPLORE.faq) } : { ...structuredClone(DEFAULT_EXPLORE), faq: x.faq })}>Use the standard text</Button>
       </div>
     </Card>
   )

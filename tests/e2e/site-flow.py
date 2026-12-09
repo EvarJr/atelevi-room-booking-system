@@ -38,7 +38,7 @@ with sync_playwright() as p:
     check('messenger page saved for guests', get('/api/contact')['messenger'] == 'atelevi.gh')
 
     # logo upload goes to the server and comes back as a short address
-    png('/tmp/logo.png')
+    pg.get_by_role('tab', name='Home page').click(); png('/tmp/logo.png')
     pg.locator('input[type=file]').first.set_input_files('/tmp/logo.png'); pg.wait_for_timeout(2000)
     site = get('/api/site'); logo = (site['hotel'] or {}).get('logo', '')
     check('logo stored as a server address', re.match(r'^/api/img/[0-9a-f-]{36}$', logo) is not None, logo)
@@ -52,12 +52,12 @@ with sync_playwright() as p:
     check('no staff link on guest pages', 'Super admin' not in g.inner_text('body') and 'Staff sign' not in g.inner_text('body'))
 
     # map: tap the map, the pin moves, save, guests get the new place
-    nav('Content'); pg.wait_for_selector('.picker-map .leaflet-container, .picker-map.leaflet-container', timeout=8000)
+    nav('Content'); pg.get_by_role('tab', name='Hotel & contact').click(); pg.wait_for_selector('.picker-map .leaflet-container, .picker-map.leaflet-container', timeout=8000)
     pg.route('**/tile.openstreetmap.org/**', lambda r: r.abort())
     before = pg.locator('.picker-readout').inner_text()
     pg.locator('.picker-map').scroll_into_view_if_needed(); pg.wait_for_timeout(300); box = pg.locator('.picker-map').bounding_box(); pg.mouse.click(box['x'] + box['width'] * 0.7, box['y'] + box['height'] * 0.3); pg.wait_for_timeout(400)
     check('tapping the map moves the pin', pg.locator('.picker-readout').inner_text() != before, before)
-    pg.locator('.map-card, .dash-content').get_by_text('Map is hidden').first.click(); pg.wait_for_timeout(300)
+    pg.get_by_role('tab', name='Hotel & contact').click(); pg.locator('.map-card, .dash-content').get_by_text('Map is hidden').first.click(); pg.wait_for_timeout(300)
     pg.get_by_role('button', name='Save location').click(); pg.wait_for_timeout(1500)
     g.goto(B + '/'); g.wait_for_selector('.location-map iframe', timeout=8000)
     check('guests see the Google map on the home page', 'google.com/maps' in (g.locator('.location-map iframe').get_attribute('src') or ''))
@@ -97,7 +97,7 @@ with sync_playwright() as p:
 
     # "Open Pricing" from the room editor goes to Pricing (it used to fall back to Inquiries)
     nav('Rooms'); pg.wait_for_selector('.gt-row'); pg.locator('.gt-row:has-text("Family Room")').first.get_by_role('button', name='Edit').click(); pg.wait_for_selector('text=Room editor')
-    pg.get_by_role('button', name='Open Pricing').click(); pg.wait_for_timeout(800)
+    pg.get_by_role('tab', name='Rooms & sheet').click(); pg.get_by_role('button', name='Open Pricing').click(); pg.wait_for_timeout(800)
     check('Open Pricing lands on Pricing', 'Rate cards' in pg.inner_text('.dash-content') and pg.url.endswith('/staff/pricing'), pg.url)
 
     # maintenance
@@ -118,7 +118,7 @@ with sync_playwright() as p:
     pg.screenshot(path='/tmp/reports.png', full_page=True)
 
     # add a room, then connect the sheet: its rows close the right rooms
-    nav('Rooms'); pg.wait_for_selector('text=What guests see about each room')
+    nav('Rooms'); pg.get_by_role('tab', name=re.compile('^Rooms')).click(); pg.wait_for_selector('text=What guests see about each room')
     pg.get_by_role('button', name='Add room').first.click(); pg.wait_for_selector('text=Add a room')
     pg.locator('.modal input').first.fill('Garden Suite'); pg.locator('.modal input[type=number]').first.fill('3'); pg.locator('.modal label:has-text("Price per night") input').fill('2200')
     pg.locator('.modal label:has-text("Name in your spreadsheet") input').fill('Garden')
@@ -128,6 +128,7 @@ with sync_playwright() as p:
     check('new room is hidden from guests', next(r for r in get('/api/site')['rooms'] if r['id'] == 'garden-suite')['visible'] is False)
     check('editor opens for the new room', pg.locator('.drawer-head').inner_text().count('Garden Suite') == 1)
     pg.locator('.drawer-head .icon-button').click(); pg.wait_for_timeout(300)
+    pg.get_by_role('tab', name='Availability sheet').click()
     pg.locator('.sheet-card input[placeholder^="https://script.google.com"]').scroll_into_view_if_needed()
     pg.locator('.sheet-card input[placeholder^="https://script.google.com"]').fill('https://script.google.com/macros/s/AKtest/exec?key=abc')
     check('sheet card lists the new room', 'Garden Suite' in pg.inner_text('.sheet-card'))
@@ -150,12 +151,14 @@ with sync_playwright() as p:
     check('its sheet dates now close it', sorted(c['roomId'] for c in closed) == ['barkada', 'garden-suite', 'penthouse', 'twin'], str(closed))
     check('the linked room is closed by its sheet dates', any(c['roomId'] == 'barkada' and c['checkIn'] == '2027-04-10' for c in closed))
     # in a room's own editor, pick which sheet room it is; rooms already used are not offered twice
-    pg.get_by_role('button', name='Edit').first.click(); pg.wait_for_selector('text=Room in your spreadsheet')
-    opts = pg.locator('.detail-drawer select[aria-label="Room in your spreadsheet"] option').all_inner_texts()
+    pg.get_by_role('tab', name=re.compile('^Rooms')).click(); pg.get_by_role('button', name='Edit').first.click(); pg.get_by_role('tab', name='Rooms & sheet').click(); pg.wait_for_selector('text=Room in your spreadsheet')
+    pg.wait_for_timeout(1200); opts = pg.locator('.detail-drawer select[aria-label="Room in your spreadsheet"] option').all_inner_texts()
     check('editor lists the sheet rooms and marks the taken ones', any('Cabana' in o and 'already used by Barkada Room' in o for o in opts) and any('Penthouse' in o for o in opts), str(opts))
     pg.locator('.drawer-head .icon-button').click(); pg.wait_for_timeout(300)
+    pg.get_by_role('tab', name='Availability sheet').click()
     check('room check is now clean', 'have a room in the system' in pg.inner_text('.room-check') or 'has no room' not in pg.inner_text('.room-check'))
 
+    pg.get_by_role('tab', name=re.compile('^Rooms')).click()
     # unsaved edits survive clicking another menu item, and come back with the editor open
     row = lambda name: pg.locator(f'.gt-row:has-text("{name}")').first
     row('Family Room').get_by_role('button', name='Edit').click(); pg.wait_for_selector('text=Room editor')
@@ -174,8 +177,9 @@ with sync_playwright() as p:
     check('Cancel throws the draft away', pg.locator('.detail-drawer label:has-text("Short line under the name") input').input_value() != 'Typed but not saved yet')
     pg.locator('.drawer-head .icon-button').click(); pg.wait_for_timeout(300)
     # the spreadsheet link box keeps what was typed
+    pg.get_by_role('tab', name='Availability sheet').click()
     pg.locator('.sheet-card input[placeholder^="https://script.google.com"]').fill('https://script.google.com/macros/s/AKtest/exec?key=zzz'); pg.wait_for_timeout(300)
-    nav('Reports'); pg.wait_for_timeout(500); nav('Rooms'); pg.wait_for_selector('.sheet-card', timeout=5000); pg.wait_for_timeout(800)
+    nav('Reports'); pg.wait_for_timeout(500); nav('Rooms'); pg.get_by_role('tab', name='Availability sheet').click(); pg.wait_for_selector('.sheet-card', timeout=5000); pg.wait_for_timeout(800)
     check('typed spreadsheet link comes back', pg.locator('.sheet-card input[placeholder^="https://script.google.com"]').input_value().endswith('key=zzz'))
     pg.locator('.sheet-card input[placeholder^="https://script.google.com"]').fill('https://script.google.com/macros/s/AKtest/exec?key=abc'); pg.wait_for_timeout(300)
 
@@ -189,7 +193,8 @@ with sync_playwright() as p:
     import shutil, base64; shutil.copy('/tmp/room0.png', '/tmp/Atelevi Room Bar.jpg')  # a PNG wearing a .jpg name
     open('/tmp/odd.svg', 'w').write('<svg xmlns="http://www.w3.org/2000/svg" width="400" height="300"><rect width="400" height="300" fill="#0a6"/></svg>')
     open('/tmp/odd.gif', 'wb').write(base64.b64decode('R0lGODlhAQABAIAAAAUEBAAAACwAAAAAAQABAAACAkQBADs='))
-    row('Family Room').get_by_role('button', name='Edit').click(); pg.wait_for_selector('text=Room editor')
+    pg.get_by_role('tab', name=re.compile('^Rooms')).click()
+    row('Family Room').get_by_role('button', name='Edit').click(); pg.wait_for_selector('text=Room editor'); pg.get_by_role('tab', name=re.compile('^Photos')).click()
     n0 = pg.locator('.detail-drawer button[aria-label="Delete photo"]').count()
     pg.locator('.detail-drawer input[type=file]').set_input_files(['/tmp/room0.png', '/tmp/Atelevi Room Bar.jpg', '/tmp/odd.svg', '/tmp/odd.gif', '/tmp/room1.png', '/tmp/room2.png', '/tmp/big.png', '/tmp/notes.png']); pg.wait_for_timeout(9000)
     n1 = pg.locator('.detail-drawer button[aria-label="Delete photo"]').count()
@@ -216,11 +221,11 @@ with sync_playwright() as p:
 
     # delete a room: refused while an open inquiry includes it, allowed once nothing does
     row = lambda name: pg.locator(f'.gt-row:has-text("{name}")').first
-    row('Twin Room').get_by_role('button', name='Edit').click(); pg.wait_for_selector('text=Delete this room')
+    row('Twin Room').get_by_role('button', name='Edit').click(); pg.get_by_role('tab', name='Copy & delete').click(); pg.wait_for_selector('text=Delete this room')
     pg.get_by_role('button', name='Delete room').first.click(); pg.locator('.modal').get_by_role('button', name='Delete room').click(); pg.wait_for_timeout(1200)
     check('a room with an open inquiry cannot be deleted', any(r['id'] == 'twin' for r in get('/api/rooms')['rooms']) and 'open inquir' in pg.inner_text('body'))
     pg.locator('.drawer-head .icon-button').click(); pg.wait_for_timeout(300)
-    row('Penthouse').get_by_role('button', name='Edit').click(); pg.wait_for_selector('text=Delete this room')
+    row('Penthouse').get_by_role('button', name='Edit').click(); pg.get_by_role('tab', name='Copy & delete').click(); pg.wait_for_selector('text=Delete this room')
     pg.get_by_role('button', name='Delete room').first.click(); pg.locator('.modal').get_by_role('button', name='Delete room').click(); pg.wait_for_timeout(1500)
     check('room deleted on the server', not any(r['id'] == 'penthouse' for r in get('/api/rooms')['rooms']))
     check('deleted room is out of the prices', not any(r['id'] == 'penthouse' for r in get('/api/prices')['settings']['rooms']))
@@ -230,7 +235,7 @@ with sync_playwright() as p:
     nav('Change log'); pg.wait_for_timeout(600); t = pg.inner_text('.dash-content')
     check('change log lists what was done', 'Published prices' in t and 'Changed hotel details' in t, t[:300])
     # copy a room: same details and prices, hidden, ready to edit
-    nav('Rooms'); pg.wait_for_selector('.gt-row'); n_before = pg.locator('.gt-row').count()
+    nav('Rooms'); pg.get_by_role('tab', name=re.compile('^Rooms')).click(); pg.wait_for_selector('.gt-row'); n_before = pg.locator('.gt-row').count()
     pg.locator('.gt-row:has-text("Family Room")').first.get_by_role('button', name='Copy').click(); pg.get_by_role('button', name=re.compile('^A separate room')).click(); pg.wait_for_selector('text=Room editor', timeout=6000); pg.wait_for_timeout(800)
     fam = [r for r in get('/api/prices')['settings']['rooms'] if r['id'] == 'family'][0]; cp = [r for r in get('/api/prices')['settings']['rooms'] if r['id'] == 'family-room-copy']
     check('the copy has the same prices as the original', len(cp) == 1 and cp[0]['rates'] == fam['rates'], str(cp))
@@ -239,7 +244,7 @@ with sync_playwright() as p:
     pg.get_by_role('button', name='Cancel').first.click(); pg.wait_for_timeout(300)
 
     # identical rooms: tick the copy as the same as Family Room; guests keep seeing one room
-    nav('Rooms'); pg.wait_for_selector('.gt-row'); pg.locator('.gt-row:has-text("Family Room")').first.get_by_role('button', name='Edit').click(); pg.wait_for_selector('text=Identical rooms')
+    nav('Rooms'); pg.get_by_role('tab', name=re.compile('^Rooms')).click(); pg.wait_for_selector('.gt-row'); pg.locator('.gt-row:has-text("Family Room")').first.get_by_role('button', name='Edit').click(); pg.get_by_role('tab', name='Rooms & sheet').click(); pg.wait_for_selector('text=Identical rooms')
     pg.locator('.option:has-text("Family Room copy") input[type=checkbox]').check(); pg.get_by_role('button', name='Save identical rooms').click(); pg.wait_for_timeout(1500)
     fam = [r for r in get('/api/prices')['settings']['rooms'] if r['id'] == 'family'][0]
     check('the identical room is saved on the listing', fam.get('units') == ['family-room-copy'], str(fam))
@@ -251,16 +256,16 @@ with sync_playwright() as p:
     g.goto(B + '/#/rooms'); g.wait_for_selector('.room-tile'); names = g.eval_on_selector_all('.room-tile h3', 'els => els.map(e => e.textContent)')
     check('guests still see Family Room once and no copy', names.count('Family Room') == 1 and not any('copy' in n for n in names), str(names))
     # copy as another identical room: it joins the group, never becomes a second original
-    nav('Rooms'); pg.wait_for_selector('.gt-row'); pg.locator('.gt-row:has-text("Family Room")').first.get_by_role('button', name='Copy').click()
+    nav('Rooms'); pg.get_by_role('tab', name=re.compile('^Rooms')).click(); pg.wait_for_selector('.gt-row'); pg.locator('.gt-row:has-text("Family Room")').first.get_by_role('button', name='Copy').click()
     pg.get_by_role('button', name=re.compile('^Identical rooms')).click()
     pg.get_by_label('Names in your spreadsheet').fill('FR2, FR3'); pg.get_by_role('button', name='Add 2 rooms').click(); pg.wait_for_timeout(2000)
     fam = [r for r in get('/api/prices')['settings']['rooms'] if r['id'] == 'family'][0]
     check('the copies joined the group instead of becoming new originals', len(fam.get('units', [])) == 3, str(fam.get('units')))
     check('only one Family Room listing is still priced', sum(1 for r in get('/api/prices')['settings']['rooms'] if r['id'].startswith('family')) == 1)
     # staff-only label and category: shown in the Rooms list, grouped, never to guests
-    nav('Rooms'); pg.wait_for_selector('.gt-row'); pg.locator('.gt-row:has-text("Family Room")').first.get_by_role('button', name='Edit').click()
+    nav('Rooms'); pg.get_by_role('tab', name=re.compile('^Rooms')).click(); pg.wait_for_selector('.gt-row'); pg.locator('.gt-row:has-text("Family Room")').first.get_by_role('button', name='Edit').click()
     pg.get_by_label('Admin label').fill('Top floor, left'); pg.get_by_label('Category').fill('Family'); pg.get_by_role('button', name='Save changes').click(); pg.wait_for_timeout(1500)
-    nav('Rooms'); pg.wait_for_selector('.gt-group')
+    nav('Rooms'); pg.get_by_role('tab', name=re.compile('^Rooms')).click(); pg.wait_for_selector('.gt-group')
     check('rooms are grouped by category with the admin label shown', pg.locator('.gt-group:has-text("Family")').count() == 1 and pg.locator('.gt-row:has-text("Top floor, left")').count() >= 1)
     check('guests never receive the admin label', 'Top floor, left' not in json.dumps(get('/api/site')) + json.dumps(get('/api/rooms')))
     check('the label is highlighted in the room list', pg.locator('.gt-row .room-label:has-text("Top floor, left")').count() >= 1)
@@ -272,7 +277,7 @@ with sync_playwright() as p:
     opts = pg.locator('select[aria-label="Room"] option').all_inner_texts()
     check('pricing names rooms by their admin label and groups them by category', any(o.startswith('Top floor, left') for o in opts) and pg.locator('select[aria-label="Room"] optgroup[label="Family"]').count() == 1, str(opts))
     # closed dates: close February to March 2027 for guests with a switch
-    nav('Rooms'); pg.wait_for_selector('text=Closed dates'); pg.get_by_role('button', name='Close dates').click(); pg.wait_for_timeout(300)
+    nav('Rooms'); pg.get_by_role('tab', name='Closed dates').click(); pg.wait_for_selector('text=Closed dates'); pg.get_by_role('button', name='Close dates').click(); pg.wait_for_timeout(300)
     row = pg.locator('.closed-row').last
     row.locator('input[type=date]').nth(0).fill('2027-02-01'); row.locator('input[type=date]').nth(1).fill('2027-03-31'); row.locator('input:not([type])').fill('Off season')
     pg.get_by_role('button', name='Save changes').click(); pg.wait_for_timeout(800)

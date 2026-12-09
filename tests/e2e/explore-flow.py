@@ -19,7 +19,7 @@ with sync_playwright() as p:
     check('guests start with the standard page', 'Slow mornings' in g.inner_text('.explore-hero') and 'family-run' in g.inner_text('.explore-body'))
     check('the sample-text note is gone', 'Sample text' not in g.inner_text('main'))
     pg.goto(B + '/#/staff'); pg.get_by_role('link', name='Continue with Google').click(); pg.wait_for_selector('text=Sign out', timeout=8000)
-    pg.get_by_role('button', name='Content').first.click(); pg.wait_for_selector('.xp-group')
+    pg.get_by_role('button', name='Content').first.click(); pg.get_by_role('tab', name='Explore page').click(); pg.wait_for_selector('.xp-group')
     check('the save button waits for a change', pg.get_by_role('button', name='Save the page').is_disabled())
     pg.get_by_label('Title', exact=True).fill('Barefoot days on Boracay')
     pg.locator('textarea').filter(has_text='family-run').fill('Family run.\nSecond line.')

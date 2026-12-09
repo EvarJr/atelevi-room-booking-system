@@ -17,6 +17,7 @@ import { parsePlace } from '../guest/map'
 import { DEFAULT_HIGHLIGHTS, HIGHLIGHT_MAX, type Highlight } from '@atelevi/domain/highlights'
 import { HIGHLIGHT_ICON, iconOf } from '../lib/highlightIcons'
 import { ExploreEditor } from './ExploreEditor'
+import { SectionTabs, TabPanel, useTab } from './SectionTabs'
 import { pageFromLink } from '@atelevi/domain/page'
 
 /** Open any picture the browser itself understands (JPEG, PNG, WebP, GIF, BMP, SVG, AVIF; HEIC only where the browser reads it). */
@@ -150,6 +151,7 @@ export function RoomsAdmin() {
     if (e.key === 'ArrowDown' && i < list.length - 1) moveRoom(id, list[i + 2]?.id ?? (st.rooms[st.rooms.findIndex((r) => r.id === list[i + 1].id) + 1]?.id ?? null))
     window.setTimeout(() => document.querySelector<HTMLElement>(`[data-room-id="${id}"] .drag-handle`)?.focus(), 0)
   }
+  const [tab, setTab] = useTab<'rooms' | 'sheet' | 'closed'>('rooms', 'rooms', ['rooms', 'sheet', 'closed'])
   const [copying, setCopying] = useState<string | null>(null)
   const [deleting, setDeleting] = useState<string | null>(null)
   const [labelling, setLabelling] = useState(() => hasDraft('label-rooms'))
@@ -161,7 +163,12 @@ export function RoomsAdmin() {
         <p>{gone.name} is removed from its group of identical rooms and from the spreadsheet link. Old inquiries keep their record. This cannot be undone.</p>
       </Confirm>}
       {LIVE && <SheetAlert />}
-      <Card title="Rooms" sub="What guests see about each room. Prices and capacity are set in Pricing." className="table-card" action={<span className="row-actions"><Button variant="secondary" onClick={() => setLabelling(true)}>Label rooms</Button><Button onClick={() => setAdding(true)}>Add room</Button></span>}>
+      {LIVE && <SectionTabs label="Rooms sections" value={tab} onChange={setTab} tabs={[
+        { id: 'rooms', label: 'Rooms', hint: `${st.rooms.length} in total` },
+        { id: 'sheet', label: 'Availability sheet', hint: 'Your booking spreadsheet' },
+        { id: 'closed', label: 'Closed dates', hint: 'Block stretches of the calendar' },
+      ]} />}
+      {(!LIVE || tab === 'rooms') && <TabPanel id="rooms"><Card title="Rooms" sub="What guests see about each room. Prices and capacity are set in Pricing." className="table-card" action={<span className="row-actions"><Button variant="secondary" onClick={() => setLabelling(true)}>Label rooms</Button><Button onClick={() => setAdding(true)}>Add room</Button></span>}>
         {(cats.length > 0 || st.rooms.length > 8) && (
           <div className="room-filter">
             <input type="search" value={q} onChange={(e) => setQ(e.target.value)} placeholder="Find a room, label or spreadsheet name" aria-label="Find a room" />
@@ -200,9 +207,9 @@ export function RoomsAdmin() {
           })}
           </Fragment>)}
         </div>
-      </Card>
-      {LIVE && <SheetCard />}
-      {LIVE && <ClosedDatesCard />}
+      </Card></TabPanel>}
+      {LIVE && tab === 'sheet' && <TabPanel id="sheet"><SheetCard /></TabPanel>}
+      {LIVE && tab === 'closed' && <TabPanel id="closed"><ClosedDatesCard /></TabPanel>}
       {copying && <CopyChoice id={copying} onClose={() => setCopying(null)} onDone={(nid) => { setCopying(null); if (nid) setEditing(nid) }} />}
       {labelling && <LabelRooms onClose={() => setLabelling(false)} />}
       {adding && <AddRoom onClose={() => setAdding(false)} onAdded={(id) => { setAdding(false); setEditing(id) }} />}
@@ -382,6 +389,7 @@ function RoomEditor({ id, onClose, onCopied }: { id: string; onClose: () => void
   const [m, setM] = useDraft(`room:${id}:meta`, { label: allMeta[id]?.label ?? '', category: allMeta[id]?.category ?? '' })
   const knownCats = [...new Set(Object.values(allMeta).map((x) => x.category).filter(Boolean))]
   const [amen, setAmen] = useDraft(`room:${id}:amen`, room.amenities.join(', '), { quiet: true })
+  const [etab, setEtab] = useState<'details' | 'photos' | 'setup' | 'more'>('details')
   const [rm, setRm] = useState<number | null>(null), [place, setPlace] = useState<number | null>(null)
   const [busy, setBusy] = useState(false), [askDelete, setAskDelete] = useState(false), [askCopy, setAskCopy] = useState(false), [photoMsg, setPhotoMsg] = useState(''), [progress, setProgress] = useState('')
   const file = useRef<HTMLInputElement>(null)
@@ -410,6 +418,14 @@ function RoomEditor({ id, onClose, onCopied }: { id: string; onClose: () => void
     <div className="detail-backdrop" onClick={onClose}>
       <aside className="detail-drawer wide-drawer" onClick={(e) => e.stopPropagation()} role="dialog" aria-label={`Edit ${room.name}`}>
         <div className="drawer-head"><div><span className="eyebrow">Room editor</span><h2>{room.name}</h2></div><button className="icon-button" aria-label="Close" onClick={onClose}><X /></button></div>
+        <SectionTabs label="Room sections" value={etab} onChange={setEtab} tabs={[
+          { id: 'details', label: 'Details' },
+          { id: 'photos', label: `Photos (${f.photos.length})` },
+          { id: 'setup', label: 'Rooms & sheet' },
+          { id: 'more', label: 'Copy & delete' },
+        ]} />
+        <div className="drawer-body">
+          {etab === 'details' && <TabPanel id="details">
         <section>
           <h3>For staff only</h3>
           <p className="muted-note">Guests never see these. They help you tell rooms apart and keep them organised in the Rooms list.</p>
@@ -431,12 +447,8 @@ function RoomEditor({ id, onClose, onCopied }: { id: string; onClose: () => void
           <Field label="Description"><textarea value={f.description} onChange={(e) => setF({ ...f, description: e.target.value })} /></Field>
           <Field label="What is included" hint="Separate with commas"><input value={amen} onChange={(e) => setAmen(e.target.value)} /></Field>
         </section>
-        {LIVE && <section><h3>Spreadsheet</h3><RoomSheetLink roomId={id} /></section>}
-        <section>
-          <h3>Capacity and extra persons</h3>
-          <p className="muted-note">Sleeps {price.capacity}. {price.maxExtra ? `Up to ${price.maxExtra} extra at ${peso(price.extraFee)} per night.` : 'No extra persons.'} These change guest prices, so they are edited in Pricing and published with a version.</p>
-          <Button variant="secondary" onClick={() => go(LIVE ? '/staff/pricing' : '/super/pricing')}>Open Pricing</Button>
-        </section>
+          </TabPanel>}
+          {etab === 'photos' && <TabPanel id="photos">
         <section>
           <h3>Photos</h3>
           <p className="muted-note">The first photo is the cover. We shrink every photo so the page stays fast. Photos added in this prototype are kept in this browser only.</p>
@@ -459,7 +471,17 @@ function RoomEditor({ id, onClose, onCopied }: { id: string; onClose: () => void
           {photoMsg && <Notice tone="danger" title={photoMsg} />}
           <p className="muted-note">You can choose several pictures at once. They are shrunk automatically.</p>
         </section>
+          </TabPanel>}
+          {etab === 'setup' && <TabPanel id="setup">
+        <section>
+          <h3>Capacity and extra persons</h3>
+          <p className="muted-note">Sleeps {price.capacity}. {price.maxExtra ? `Up to ${price.maxExtra} extra at ${peso(price.extraFee)} per night.` : 'No extra persons.'} These change guest prices, so they are edited in Pricing and published with a version.</p>
+          <Button variant="secondary" onClick={() => go(LIVE ? '/staff/pricing' : '/super/pricing')}>Open Pricing</Button>
+        </section>
+        {LIVE && <section><h3>Spreadsheet</h3><RoomSheetLink roomId={id} /></section>}
         <IdenticalRooms id={id} />
+          </TabPanel>}
+          {etab === 'more' && <TabPanel id="more">
         <section>
           <h3>Copy this room</h3>
           <p className="muted-note">Makes a new hidden room with the same details, photos and prices, so you only change what is different. Give it its own name in the spreadsheet link afterwards.</p>
@@ -472,6 +494,8 @@ function RoomEditor({ id, onClose, onCopied }: { id: string; onClose: () => void
           <p className="muted-note">Removes {room.name} from the guest site, Pricing and the spreadsheet link. Old inquiries keep their record. To only take it off the site for now, switch it to Hidden instead.</p>
           <Button variant="danger" onClick={() => setAskDelete(true)} disabled={st.rooms.length <= 1} title={st.rooms.length <= 1 ? 'Add another room first' : undefined}>Delete room</Button>
         </section>
+          </TabPanel>}
+        </div>
         {askDelete && <Confirm title={`Delete ${room.name}?`} danger confirmLabel="Delete room" onClose={() => setAskDelete(false)} onConfirm={() => { deleteRoom(id).then((gone) => { dropDraft(`room:${id}`, `room:${id}:amen`, `room:${id}:meta`); toast(gone ? 'Room deleted for good' : 'Room deleted. Its old inquiries keep the name, so it stays archived in the database'); onClose() }).catch((e) => toast(e instanceof ApiError ? e.text : 'Could not delete the room. Nothing was lost; try again.')) }}>
           <p>{room.name} will disappear from the guest site, Pricing and the spreadsheet link. This cannot be undone.</p>
         </Confirm>}
@@ -587,10 +611,17 @@ export function ContentAdmin() {
   const dirty = JSON.stringify(f) !== JSON.stringify({ name: h.name, tagline: h.tagline, address: h.address, messengerPage: h.messengerPage, whatsapp: h.whatsapp, bannerText: h.bannerText })
   const page = pageFromLink(f.messengerPage)
   const sample = st.inquiries[0]
-  const BLOCKS: [string, string][] = [['story', 'Our story'], ['amenities', 'In every room'], ['location', 'Where we are'], ['dining', 'Eat nearby'], ['activities', 'Things to do'], ['tips', 'Good to know'], ['rules', 'House rules'], ['faq', 'Home page: Good to know']]
+  const BLOCKS: [string, string][] = [['story', 'Our story'], ['amenities', 'In every room'], ['location', 'Where we are'], ['dining', 'Eat nearby'], ['activities', 'Things to do'], ['tips', 'Good to know'], ['rules', 'House rules']]
+  const [tab, setTab] = useTab<'hotel' | 'home' | 'explore'>('content', 'hotel', ['hotel', 'home', 'explore'])
   return (
-    <div className="dash-grid pricing-grid">
-      <div className="cards-col">
+    <>
+      <SectionTabs label="Content sections" value={tab} onChange={setTab} tabs={[
+        { id: 'hotel', label: 'Hotel & contact', hint: 'Name, links, map' },
+        { id: 'home', label: 'Home page', hint: 'Picture, offer, highlights, questions' },
+        { id: 'explore', label: 'Explore page', hint: 'Sections and words' },
+      ]} />
+      {tab === 'hotel' && <TabPanel id="hotel"><div className="dash-grid pricing-grid">
+        <div className="cards-col">
         <Card title="Hotel details" sub="Shown on every guest page">
           <Field label="Hotel name"><input value={f.name} onChange={(e) => setF({ ...f, name: e.target.value })} /></Field>
           <Field label="Home page line"><textarea value={f.tagline} onChange={(e) => setF({ ...f, tagline: e.target.value })} /></Field>
@@ -604,24 +635,30 @@ export function ContentAdmin() {
           <Field label="WhatsApp number (optional)" hint="With country code, for example 63917 123 4567. Guests get an “Open WhatsApp” button."><input inputMode="tel" value={f.whatsapp} onChange={(e) => setF({ ...f, whatsapp: e.target.value.replace(/[^\d+\s-]/g, '') })} placeholder="63917 123 4567" /></Field>
           <Button disabled={!dirty || page === null} onClick={() => { setF({ ...f, messengerPage: page ?? '' }); setHotel({ name: f.name, tagline: f.tagline, address: f.address, messengerPage: page ?? '', whatsapp: f.whatsapp.replace(/\D/g, '') }, 'Hotel details'); setHotel({ bannerText: f.bannerText }, 'Offer banner'); toast('Saved. Guests see it now.') }}>Save changes</Button>
         </Card>
-        <BrandCard />
-        <HighlightsCard />
-        <MapCard />
-        <Card title="Offer banner" sub="The strip at the top of the home page">
-          <Switch checked={h.bannerOn} onChange={(v) => setHotel({ bannerOn: v }, v ? 'Offer banner on' : 'Offer banner off')} label={h.bannerOn ? 'Shown on the home page' : 'Hidden'} />
-          <Field label="Banner text"><input value={f.bannerText} onChange={(e) => setF({ ...f, bannerText: e.target.value })} /></Field>
-        </Card>
-        <Card title="Explore the hotel: sections" sub="Choose which sections guests see. Edit the words in the card below.">
-          <div className="switch-col">{BLOCKS.map(([k, label]) => <Switch key={k} checked={h.blocks[k] !== false} onChange={(v) => setHotel({ blocks: { ...h.blocks, [k]: v } }, `${label} ${v ? 'shown' : 'hidden'}`)} label={label} />)}</div>
-        </Card>
-        <ExploreEditor />
-      </div>
+          <MapCard />
+        </div>
       <aside className="dash-card quote-preview">
         <span className="eyebrow">Live preview</span><h3>The Messenger message</h3>
         <p className="muted-note">Built from a real inquiry in your inbox. Prices, dates and the guest’s typed request all come from the saved inquiry.</p>
         <pre className="msg-preview">{sample ? buildMessage(sample, st.rooms, f.name) : 'No inquiries yet.'}</pre>
         <Button variant="secondary" onClick={() => go('/explore')}><Eye size={16} /> Preview as guest</Button>
       </aside>
-    </div>
+      </div></TabPanel>}
+      {tab === 'home' && <TabPanel id="home"><div className="cards-col content-col">
+        <BrandCard />
+        <Card title="Offer banner" sub="The strip at the top of the home page">
+          <Switch checked={h.bannerOn} onChange={(v) => setHotel({ bannerOn: v }, v ? 'Offer banner on' : 'Offer banner off')} label={h.bannerOn ? 'Shown on the home page' : 'Hidden'} />
+          <Field label="Banner text"><input value={f.bannerText} onChange={(e) => setF({ ...f, bannerText: e.target.value })} /></Field>
+        </Card>
+        <HighlightsCard />
+        <ExploreEditor section="home" />
+      </div></TabPanel>}
+      {tab === 'explore' && <TabPanel id="explore"><div className="cards-col content-col">
+        <Card title="Explore the hotel: sections" sub="Choose which sections guests see. Edit the words in the card below.">
+          <div className="switch-col">{BLOCKS.map(([k, label]) => <Switch key={k} checked={h.blocks[k] !== false} onChange={(v) => setHotel({ blocks: { ...h.blocks, [k]: v } }, `${label} ${v ? 'shown' : 'hidden'}`)} label={label} />)}</div>
+        </Card>
+        <ExploreEditor />
+      </div></TabPanel>}
+    </>
   )
 }

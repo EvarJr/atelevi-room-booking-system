@@ -19,7 +19,7 @@ with sync_playwright() as p:
     g.goto(B + '/'); g.wait_for_selector('.highlights')
     check('guests start with the standard four', g.locator('.highlights > div').count() == 4 and g.locator('.highlights strong').first.inner_text() == '7-minute walk')
     pg.goto(B + '/#/staff'); pg.get_by_role('link', name='Continue with Google').click(); pg.wait_for_selector('text=Sign out', timeout=8000)
-    pg.get_by_role('button', name='Content').first.click(); pg.wait_for_selector('.hl-row')
+    pg.get_by_role('button', name='Content').first.click(); pg.get_by_role('tab', name='Home page').click(); pg.wait_for_selector('.hl-row')
     check('the editor shows four rows', pg.locator('.hl-row').count() == 4)
     pg.get_by_label('Bold line 1').fill('3-minute walk'); pg.get_by_label('Small line 1').fill('to D-Mall')
     pg.get_by_label('Icon for highlight 2').select_option('wind')

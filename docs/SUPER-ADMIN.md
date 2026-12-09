@@ -261,3 +261,10 @@ Text in this area is a steady 16px base (the guest site keeps its own size). The
 - On a wide screen the left side is for acting (who handles it, which room, the status, history) and the right side is the booking itself (selection, price, quotation, guest form, notes). On a phone the actions come first.
 - Status is a row of choices. Pick one, then press the button, which names what it will do ("Mark Replied"). Marking Booked shows the check first.
 - **Previous / Next** arrows (or the left and right arrow keys, when you are not typing) move through the inquiries in the list, so you can clear the inbox without closing the window.
+
+## Content and Rooms are now split into tabs
+
+- **Content** has three tabs: *Hotel & contact* (name, address, Facebook/WhatsApp links with the Messenger preview, map), *Home page* (logo and header picture, offer banner, highlights, the "Good to know" questions with its show/hide switch) and *Explore page* (which sections show, and the words).
+- **Rooms** has three tabs: *Rooms*, *Availability sheet* and *Closed dates*.
+- The **room editor** has four tabs: *Details*, *Photos*, *Rooms & sheet* (capacity, spreadsheet link, identical rooms) and *Copy & delete*. The tab bar stays in view while you scroll.
+- The last tab you used on Content and Rooms is remembered in this browser. Unsaved edits are kept when you switch tabs.

@@ -17,7 +17,7 @@ with sync_playwright() as p:
     g.goto(B + '/'); g.wait_for_selector('.faq')
     check('guests start with the standard questions', 'Do I pay online?' in g.inner_text('.faq'))
     pg.goto(B + '/#/staff'); pg.get_by_role('link', name='Continue with Google').click(); pg.wait_for_selector('text=Sign out', timeout=8000)
-    pg.get_by_role('button', name='Content').first.click(); pg.wait_for_selector('.xp-group')
+    pg.get_by_role('button', name='Content').first.click(); pg.get_by_role('tab', name='Home page').click(); pg.wait_for_selector('.xp-group')
     check('the editor lists the questions', pg.get_by_label('Question 1', exact=True).input_value() == 'Do I pay online?')
     pg.get_by_label('Question 1', exact=True).fill('Is breakfast included?'); pg.get_by_label('Answer 1').fill('Yes, coffee and pan de sal every morning.')
     pg.get_by_role('button', name='Add a question').last.click()
