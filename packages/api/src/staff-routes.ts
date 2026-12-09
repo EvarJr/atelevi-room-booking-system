@@ -199,7 +199,8 @@ export function staffRoutes(deps: Deps, now: () => number) {
       if (!canEditInquiry(self, cur.inquiry.bookedBy)) return err(LOCKED.status, LOCKED.code, { message: LOCKED.message })
       if (self.role !== 'super' && staffId !== null && staffId !== self.id) return err(403, 'own-only', { message: 'You can tag an inquiry to yourself. A super admin can tag it to someone else.' })
       if (staffId) { const p = await repo.profileById(staffId); if (!p || !p.active) return err(422, 'no-such-admin', { message: 'That admin is not active.' }) }
-      await repo.setBookedBy(bb[1], staffId, self.id)
+      try { await repo.setBookedBy(bb[1], staffId, self.id) }
+      catch (e) { if ((e as { pgCode?: string }).pgCode === '42703') return err(409, 'needs-migration', { message: 'Run the database step 0010_inquiry_booked_by.sql in Supabase first, then try again.' }); throw e }
       const v = await repo.inquiryView(bb[1]); return v ? json({ ...v, inquiry: tagged(v.inquiry, await names()) }) : json404()
     }
 
