@@ -52,3 +52,11 @@ export function useTurnstile() {
 
   return { box, token, failed, code, reset }
 }
+
+/** What to tell a person when the check fails, by Cloudflare's error code. */
+export function checkHelp(code: string): string {
+  const base = `The security check could not load${code ? ` (code ${code})` : ''}.`
+  if (code.startsWith('110')) return `${base} The website address is probably not added in Cloudflare Turnstile: ask the owner to add it under Hostname management.`
+  if (code.startsWith('3') || code.startsWith('6')) return `${base} Something in this browser is blocking it. Turn off ad blockers, privacy shields, antivirus web protection (like Avast) and any VPN, or try another browser or your phone data, then reload the page.`
+  return `${base} Reload the page and try again, or use another browser.`
+}

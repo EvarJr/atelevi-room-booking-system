@@ -3,7 +3,7 @@ import { LockKeyhole, Mail } from 'lucide-react'
 import { app } from '../state'
 import { ApiError, staffApi } from '../lib/staffApi'
 import { Brand, Button, go, Notice } from '../ui'
-import { turnstileEnabled, useTurnstile } from '../guest/Turnstile'
+import { checkHelp, turnstileEnabled, useTurnstile } from '../guest/Turnstile'
 import { setStaff, staffSession } from './session'
 
 export function StaffLogin() {
@@ -19,14 +19,14 @@ export function StaffLogin() {
   useEffect(() => { if (ss.phase === 'in') go('/staff') }, [ss.phase])
   // the bot check runs in the background; if it is still working when Continue is pressed, sign in the moment it is ready
   useEffect(() => { if (queued && bot.token) { setError(''); void login() } }, [queued, bot.token]) // eslint-disable-line react-hooks/exhaustive-deps
-  useEffect(() => { if (queued && bot.failed) { setQueued(false); setError(`The security check could not load${bot.code ? ` (code ${bot.code})` : ''}. Refresh the page and try again. If it keeps happening, ask the owner to add this website address to the Cloudflare Turnstile hostnames.`) } }, [queued, bot.failed]) // eslint-disable-line react-hooks/exhaustive-deps
+  useEffect(() => { if (queued && bot.failed) { setQueued(false); setError(checkHelp(bot.code)) } }, [queued, bot.failed]) // eslint-disable-line react-hooks/exhaustive-deps
 
   const fail = (e: unknown) => setError(e instanceof ApiError ? e.text : 'Something went wrong. Try again.')
 
   const login = async () => {
     if (busy || !user.trim() || !pass) return
     if (turnstileEnabled && !bot.token) {
-      if (bot.failed) { setError(`The security check could not load${bot.code ? ` (code ${bot.code})` : ''}. Refresh the page and try again. If it keeps happening, ask the owner to add this website address to the Cloudflare Turnstile hostnames.`); return }
+      if (bot.failed) { setError(checkHelp(bot.code)); return }
       setQueued(true); setError('Checking that the page is safe… you will be signed in as soon as it is done.'); return // signs in by itself when the check finishes
     }
     setQueued(false); setBusy(true); setError('')
