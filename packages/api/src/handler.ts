@@ -8,6 +8,7 @@ import type { BookedMap } from '@atelevi/domain/types'
 import { RefCodeTaken, RoomAlreadyBooked, type ClosedNight, type Repository } from './repository'
 import { closureNights, type Closure } from './closures'
 import { BadRequest, dateParam, inquiryBody, quoteBody, statusBody } from './validate'
+import { DEFAULT_CATALOG, guestCatalog, priceExtras, type Catalog } from '@atelevi/domain/services'
 import type { Identity } from './identity'
 import type { Mailer } from './mailer'
 import type { BackupTarget } from './backup'
@@ -140,6 +141,8 @@ export function createHandler(deps: Deps) {
         const rooms = await repo.setting<unknown[]>('room_content', [])
         return json({ hotel, rooms }, 200, 'public, max-age=60')
       }
+      // the services guests can add on the review page (hidden ones are never sent)
+      if (req.method === 'GET' && path === '/api/services') return json(guestCatalog(await repo.setting<Catalog>('services', DEFAULT_CATALOG)), 200, 'public, max-age=60')
       if (req.method === 'GET' && path === '/api/prices') { const p = await repo.livePrices(); return json(p, 200, 'public, max-age=60') }
 
       if (req.method === 'GET' && path === '/api/availability') {
@@ -163,13 +166,21 @@ export function createHandler(deps: Deps) {
         if (!(await deps.turnstile(b.turnstileToken, ip))) return err(403, 'bot-check-failed')
 
         const again = await repo.inquiryByKey(b.idempotencyKey)
-        if (again) return json({ refCode: again.refCode, total: again.quote.total, replayed: true })
+        if (again) return json({ refCode: again.refCode, total: again.quote.total + (again.quote.extras?.total ?? 0), replayed: true })
 
         const bad = checkDates(b.checkIn, b.checkOut); if (bad) return bad
         const { version, settings } = await repo.livePrices()
         const quote = new PricingService(settings).quote(b)
         if (!quote.ok) return err(422, 'no-quote', { reason: quote.reason, detail: quote.detail ?? null })
-        if (b.shownTotal != null && b.shownTotal !== quote.total) return err(409, 'price-changed', { quote })
+        // extra services are priced here from the saved catalog, never from what the page sent
+        let withExtras = quote
+        if (b.extras.length) {
+          const r = priceExtras(await repo.setting<Catalog>('services', DEFAULT_CATALOG), b.extras, { pax: b.rooms.reduce((n, x) => n + x.adults + (x.extra ?? 0) + (x.kids?.length ?? 0), 0), checkIn: b.checkIn, checkOut: b.checkOut })
+          if (!r.ok) return err(422, 'bad-extras', { reason: r.reason, detail: r.detail, message: 'One of the extra services is no longer available. Review them and try again.' })
+          withExtras = { ...quote, extras: r.extras }
+        }
+        const grand = withExtras.total + (withExtras.extras?.total ?? 0)
+        if (b.shownTotal != null && b.shownTotal !== grand) return err(409, 'price-changed', { quote: withExtras, grandTotal: grand })
 
         const avail = new AvailabilityService(settings.rooms, await bookedMap(b.checkIn, b.checkOut))
         const taken = b.rooms.filter((r) => avail.roomStatus(r.roomId, toDay(b.checkIn), toDay(b.checkOut)).status !== 'available').map((r) => r.roomId)
@@ -177,11 +188,11 @@ export function createHandler(deps: Deps) {
 
         const real = avail.placeAll(b.rooms.map((r) => r.roomId), toDay(b.checkIn), toDay(b.checkOut)); if (!real) return err(409, 'unavailable', { rooms: b.rooms.map((r) => r.roomId) })
         const placed = b.rooms.map((r, i) => ({ ...r, roomId: real[i] })) // identical rooms book real rooms that are free, never the same one twice
-        const input = { idempotencyKey: b.idempotencyKey, checkIn: b.checkIn, checkOut: b.checkOut, adults: b.rooms.reduce((n, r) => n + r.adults + (r.extra ?? 0), 0), kids: b.rooms.flatMap((r) => r.kids ?? []), rooms: placed, promoCode: b.promoCode, request: b.request, contact: b.contact, source: b.source, quote, priceVersion: version }
+        const input = { idempotencyKey: b.idempotencyKey, checkIn: b.checkIn, checkOut: b.checkOut, adults: b.rooms.reduce((n, r) => n + r.adults + (r.extra ?? 0), 0), kids: b.rooms.flatMap((r) => r.kids ?? []), rooms: placed, promoCode: b.promoCode, request: b.request, contact: b.contact, source: b.source, quote: withExtras, priceVersion: version }
         for (let tries = 0; ; tries++) {
           try {
             const row = await repo.createInquiry({ ...input, refCode: refCode() })
-            return json({ refCode: row.refCode, total: quote.total, quote }, 201)
+            return json({ refCode: row.refCode, total: grand, quote: withExtras }, 201)
           } catch (e) {
             if (!(e instanceof RefCodeTaken) || tries >= 5) throw e
           }

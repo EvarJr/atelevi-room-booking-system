@@ -1,0 +1,131 @@
+import { useEffect, useRef, useState } from 'react'
+import { ArrowDown, ArrowUp, ImagePlus, Plus, Trash2 } from 'lucide-react'
+import { DEFAULT_CATALOG, SERVICE_LIMITS as L, isPackage, type Catalog, type Service, type ServiceKind, type ServiceOption } from '@atelevi/domain/services'
+import { staffApi } from '../lib/staffApi'
+import { useDraft, dropDraft } from '../lib/drafts'
+import { Button, Notice, Switch, toast } from '../ui'
+import { Card, Field } from './kit'
+import { keep, resizeImage, whyPhotoFailed } from './RoomsContent'
+import { peso } from '../ui'
+
+const KIND: Record<ServiceKind, string> = { transfer: 'Transfer', activity: 'Activity', other: 'Other' }
+const BASIS = { person: 'Per person', unit: 'Per trip, van or boat', flat: 'One price for the whole group' } as const
+const slug = (s: string) => s.toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/^-+|-+$/g, '').slice(0, 30) || 'item'
+const unique = (base: string, taken: string[]) => { let id = base, n = 2; while (taken.includes(id)) id = `${base}-${n++}`; return id }
+const blankOption = (taken: string[]): ServiceOption => ({ id: unique('option', taken), name: '', note: '', price: 0, basis: 'person', unitLabel: '', maxQty: 1, includes: [] })
+const move = <T,>(a: T[], i: number, d: number) => { const j = i + d; if (j < 0 || j >= a.length) return a; const n = [...a]; [n[i], n[j]] = [n[j], n[i]]; return n }
+/** Trim and drop empty rows, and give a new option an id from its name. What is sent to the server. */
+const clean = (c: Catalog): Catalog => ({ services: c.services.map((s) => {
+  const taken: string[] = []
+  return { ...s, name: s.name.trim(), tagline: s.tagline.trim(), description: s.description.trim(), detailLabel: s.detailLabel.trim(),
+    options: s.options.map((o) => { const id = o.id.startsWith('option') && o.name.trim() ? unique(slug(o.name), taken) : o.id; taken.push(id); return { ...o, id, name: o.name.trim(), note: o.note.trim(), unitLabel: o.basis === 'unit' ? (o.unitLabel.trim() || 'trip') : '', maxQty: o.basis === 'unit' ? o.maxQty : 1, includes: o.includes.map((x) => x.trim()).filter(Boolean) } }) }
+}) })
+const problems = (c: Catalog): string[] => c.services.flatMap((s) => [
+  ...(!s.name.trim() ? ['A service has no name.'] : []),
+  ...s.options.flatMap((o) => [...(!o.name.trim() ? [`${s.name || 'A service'} has an option with no name.`] : []), ...(o.price < 0 || !Number.isInteger(o.price) ? [`${o.name || 'An option'} needs a whole-number price.`] : [])]),
+])
+
+export function ServicesAdmin() {
+  const [saved, setSaved] = useState<Catalog | null>(null), [failed, setFailed] = useState(false)
+  useEffect(() => { staffApi.services().then(setSaved).catch(() => setFailed(true)) }, [])
+  if (failed) return <Notice tone="danger" title="We could not load the services">Check your connection and open this tab again.</Notice>
+  if (!saved) return <p className="muted-note">Loading…</p>
+  return <Editor saved={saved} onSaved={setSaved} />
+}
+
+function Editor({ saved, onSaved }: { saved: Catalog; onSaved: (c: Catalog) => void }) {
+  const [x, setX] = useDraft<Catalog>('content:services', saved)
+  const [busy, setBusy] = useState(false), [openId, setOpenId] = useState<string | null>(x.services[0]?.id ?? null)
+  const dirty = JSON.stringify(x) !== JSON.stringify(saved), bad = problems(x)
+  const setService = (id: string, patch: Partial<Service>) => setX({ services: x.services.map((s) => (s.id === id ? { ...s, ...patch } : s)) })
+  const add = (kind: ServiceKind) => {
+    const sample = kind === 'transfer' ? DEFAULT_CATALOG.services[0] : null
+    const id = unique(slug(KIND[kind]), x.services.map((s) => s.id))
+    const s: Service = { id, kind, name: sample ? 'Transfer' : '', tagline: '', description: '', photo: '', visible: false, askDate: true, askTime: kind === 'transfer', detailLabel: kind === 'transfer' ? 'Flight or boat number' : '', options: [blankOption([])] }
+    setX({ services: [...x.services, s] }); setOpenId(id)
+  }
+  const save = async () => {
+    const c = clean(x); setBusy(true)
+    try { await staffApi.saveServices(c); onSaved(c); dropDraft('content:services'); toast('Saved. Guests see it now.') } catch { toast('We could not save. Check your connection and try again.') }
+    setBusy(false)
+  }
+  return (
+    <>
+      <Card title="Extra services" sub="What guests can add on the review page: transfers, activities and anything else you offer. Prices are fixed. Staff confirm availability in the chat. A service stays hidden until you switch it to Shown.">
+        <div className="svc-add"><Button variant="secondary" disabled={x.services.length >= L.services} onClick={() => add('transfer')}><Plus size={16} /> Transfer</Button><Button variant="secondary" disabled={x.services.length >= L.services} onClick={() => add('activity')}><Plus size={16} /> Activity</Button><Button variant="secondary" disabled={x.services.length >= L.services} onClick={() => add('other')}><Plus size={16} /> Other</Button></div>
+        {x.services.length === 0 && <p className="muted-note">Nothing yet. Add a Transfer or an Activity to get started.</p>}
+        {x.services.map((s, i) => (
+          <ServiceBlock key={s.id} s={s} open={openId === s.id} onToggle={() => setOpenId(openId === s.id ? null : s.id)} onChange={(p) => setService(s.id, p)}
+            onMove={(d) => setX({ services: move(x.services, i, d) })} first={i === 0} last={i === x.services.length - 1} onDelete={() => { setX({ services: x.services.filter((v) => v.id !== s.id) }); setOpenId(null) }} />
+        ))}
+      </Card>
+      {bad.length > 0 && <Notice tone="warning" title="Fix this before saving">{bad.map((b) => <p key={b}>{b}</p>)}</Notice>}
+      <div className="save-bar">
+        <Button disabled={!dirty || bad.length > 0 || busy} onClick={save}>{busy ? 'Saving…' : 'Save services'}</Button>
+        {dirty && <Button variant="ghost" onClick={() => setX(saved)}>Undo</Button>}
+        {dirty && <small>You have changes that are not saved yet.</small>}
+      </div>
+    </>
+  )
+}
+
+function ServiceBlock({ s, open, onToggle, onChange, onMove, first, last, onDelete }: { s: Service; open: boolean; onToggle: () => void; onChange: (p: Partial<Service>) => void; onMove: (d: number) => void; first: boolean; last: boolean; onDelete: () => void }) {
+  const file = useRef<HTMLInputElement>(null)
+  const setOpt = (id: string, p: Partial<ServiceOption>) => onChange({ options: s.options.map((o) => (o.id === id ? { ...o, ...p } : o)) })
+  const pick = async (f?: File) => { if (!f) return; try { onChange({ photo: await keep(await resizeImage(f, 900, false, 300_000)) }); toast('Picture added. Press Save services.') } catch (e) { toast(whyPhotoFailed(e)) } }
+  return (
+    <div className={`svc-block ${open ? 'is-open' : ''}`}>
+      <div className="svc-head">
+        <button type="button" className="svc-title" aria-expanded={open} onClick={onToggle}><b>{s.name || 'Untitled service'}</b><small>{KIND[s.kind]} · {s.options.length} option{s.options.length === 1 ? '' : 's'}</small></button>
+        <Switch checked={s.visible} onChange={(v) => onChange({ visible: v })} label={s.visible ? 'Shown' : 'Hidden'} />
+        <button type="button" className="icon-btn" aria-label={`Move ${s.name || 'service'} up`} disabled={first} onClick={() => onMove(-1)}><ArrowUp size={16} /></button>
+        <button type="button" className="icon-btn" aria-label={`Move ${s.name || 'service'} down`} disabled={last} onClick={() => onMove(1)}><ArrowDown size={16} /></button>
+      </div>
+      {open && (
+        <div className="svc-body">
+          <div className="svc-grid">
+            <Field label="Name"><input value={s.name} maxLength={L.name} onChange={(e) => onChange({ name: e.target.value })} placeholder="Airport transfer" /></Field>
+            <Field label="Short line under the name"><input value={s.tagline} maxLength={L.tagline} onChange={(e) => onChange({ tagline: e.target.value })} placeholder="Caticlan airport and jetty pickups" /></Field>
+            <Field label="Longer description (optional)"><textarea rows={2} value={s.description} maxLength={L.description} onChange={(e) => onChange({ description: e.target.value })} /></Field>
+            <div className="svc-photo">
+              {s.photo ? <img src={s.photo} alt="" /> : <span>No picture</span>}
+              <Button variant="secondary" onClick={() => file.current?.click()}><ImagePlus size={16} /> {s.photo ? 'Change' : 'Add picture'}</Button>
+              {s.photo && <Button variant="ghost" onClick={() => onChange({ photo: '' })}>Remove</Button>}
+              <input ref={file} type="file" accept="image/*,.heic,.heif,.avif,.bmp,.gif" hidden onChange={(e) => { void pick(e.target.files?.[0]); e.target.value = '' }} />
+            </div>
+          </div>
+          <h4 className="svc-sub">What the guest fills in</h4>
+          <div className="svc-asks">
+            <Switch checked={s.askDate} onChange={(v) => onChange({ askDate: v })} label="Ask for a date (within their stay)" />
+            <Switch checked={s.askTime} onChange={(v) => onChange({ askTime: v })} label="Ask for a time" />
+            <Field label="Extra question (leave empty for none)"><input value={s.detailLabel} maxLength={40} onChange={(e) => onChange({ detailLabel: e.target.value })} placeholder="Flight or boat number" /></Field>
+          </div>
+          <h4 className="svc-sub">Options and prices</h4>
+          <p className="muted-note">A single option is one price. To sell several things for one price, write what it includes (one per line) and it shows to guests as a package.</p>
+          {s.options.map((o, i) => (
+            <div className="svc-opt" key={o.id}>
+              <div className="svc-grid">
+                <Field label="Option name"><input value={o.name} maxLength={L.name} onChange={(e) => setOpt(o.id, { name: e.target.value })} placeholder={isPackage(o) ? 'Island fun package' : 'Arrival pickup'} /></Field>
+                <Field label="Note (optional)"><input value={o.note} maxLength={L.note} onChange={(e) => setOpt(o.id, { note: e.target.value })} placeholder="Up to 6 guests per van" /></Field>
+                <Field label="Price in pesos"><input type="number" inputMode="numeric" min={0} step={50} value={o.price} onChange={(e) => setOpt(o.id, { price: Math.max(0, Math.round(Number(e.target.value) || 0)) })} /></Field>
+                <Field label="Price is"><select value={o.basis} onChange={(e) => setOpt(o.id, { basis: e.target.value as ServiceOption['basis'] })}>{Object.entries(BASIS).map(([k, v]) => <option key={k} value={k}>{v}</option>)}</select></Field>
+                {o.basis === 'unit' && <Field label="One unit is called"><input value={o.unitLabel} maxLength={L.unitLabel} onChange={(e) => setOpt(o.id, { unitLabel: e.target.value })} placeholder="van" /></Field>}
+                {o.basis === 'unit' && <Field label="Most the guest can book"><input type="number" min={1} max={L.maxQty} value={o.maxQty} onChange={(e) => setOpt(o.id, { maxQty: Math.min(L.maxQty, Math.max(1, Math.round(Number(e.target.value) || 1))) })} /></Field>}
+                <Field label="Package contents (one per line, empty for a single option)"><textarea rows={Math.max(2, o.includes.length)} value={o.includes.join('\n')} onChange={(e) => setOpt(o.id, { includes: e.target.value.split('\n').slice(0, L.includes) })} placeholder={'Island hopping\nParasailing'} /></Field>
+              </div>
+              <div className="svc-opt__foot">
+                <small>{o.name ? <>{o.name}: {peso(o.price)} {o.basis === 'person' ? 'per person' : o.basis === 'unit' ? `per ${o.unitLabel || 'trip'}` : 'for the group'}</> : 'Give the option a name.'}</small>
+                <span>
+                  <button type="button" className="icon-btn" aria-label="Move option up" disabled={i === 0} onClick={() => onChange({ options: move(s.options, i, -1) })}><ArrowUp size={16} /></button>
+                  <button type="button" className="icon-btn" aria-label="Move option down" disabled={i === s.options.length - 1} onClick={() => onChange({ options: move(s.options, i, 1) })}><ArrowDown size={16} /></button>
+                  <button type="button" className="icon-btn" aria-label={`Remove ${o.name || 'option'}`} onClick={() => onChange({ options: s.options.filter((x) => x.id !== o.id) })}><Trash2 size={16} /></button>
+                </span>
+              </div>
+            </div>
+          ))}
+          <div className="svc-foot"><Button variant="secondary" disabled={s.options.length >= L.options} onClick={() => onChange({ options: [...s.options, blankOption(s.options.map((o) => o.id))] })}><Plus size={16} /> Add option</Button><Button variant="ghost" onClick={onDelete}><Trash2 size={16} /> Delete this service</Button></div>
+        </div>
+      )}
+    </div>
+  )
+}

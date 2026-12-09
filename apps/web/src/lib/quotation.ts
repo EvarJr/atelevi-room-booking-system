@@ -1,6 +1,7 @@
 // The two pieces of text staff paste into Messenger: the quotation, and the Room booking form.
 // Plain text only, so it looks the same in any chat.
-import { fmtLong, fmtWeekday } from '@atelevi/domain/dates'
+import { fmtLong, fmtShort, fmtWeekday } from '@atelevi/domain/dates'
+import type { ExtraLine } from '@atelevi/domain/services'
 import type { Contact, QuoteOk, RoomSelection } from '@atelevi/domain/types'
 
 const peso = (n: number) => '₱' + Math.round(n).toLocaleString('en-US')
@@ -53,6 +54,14 @@ const runs = (amounts: number[]) => {
   return out
 }
 
+/** One extra service in the short style: "Transfer: Arrival pickup  1,500 x 2 vans  Dec 20 2:30 PM". */
+const extraText = (l: ExtraLine) => {
+  const how = l.basis === 'person' ? ` ${num(l.price)} x ${l.qty} pax` : l.basis === 'unit' ? ` ${num(l.price)} x ${plural(l.qty, l.unitLabel || 'unit')}` : ` ${num(l.price)}`
+  const when = [l.date && fmtShort(l.date), l.time && clockText(l.time)].filter(Boolean).join(' ')
+  return `${l.service}: ${l.option}${how}${when ? `  ${when}` : ''}${l.detail ? `  (${l.detailLabel}: ${l.detail})` : ''}`
+}
+const clockText = (hhmm: string) => { const [h, m] = hhmm.split(':').map(Number); return `${h % 12 || 12}:${String(m).padStart(2, '0')} ${h < 12 ? 'AM' : 'PM'}` }
+
 /** What staff send the guest to confirm, in the short style the team already uses:
  *    2,800 x 2 nights for 4 pax + 2yo
  *    500 x 2 nights  extra 1
@@ -80,13 +89,15 @@ export function buildQuotation(i: QuoteSource, roomName: (id: string) => string,
     ]
     return many ? [roomName(r.roomId), ...lines] : lines
   })
-  const dp = Math.round(q.total * DOWNPAYMENT_PERCENT / 100)
+  const ex = q.extras?.lines ?? [], grand = q.total + (q.extras?.total ?? 0)
+  const dp = Math.round(grand * DOWNPAYMENT_PERCENT / 100) // the down payment covers the extra services too
   return [
     blocks.map((b) => b.join('\n')).join('\n\n'),
     ...(q.discount > 0 ? [`${q.promoName} -${num(q.discount)}`] : []),
     ...q.charges.map((c) => `${c.name} ${c.mode === 'added' ? '+' : ''}${num(c.amount)}${c.mode === 'included' ? ' (included)' : ''}`),
+    ...(ex.length ? ['', ...ex.map(extraText)] : []),
     '',
-    `${num(q.total)} Total`,
+    `${num(grand)} Total`,
     '',
     `Dp ${num(dp)} (${DOWNPAYMENT_PERCENT}%)`,
     ...(withForm ? ['', buildBookingForm(i)] : []),

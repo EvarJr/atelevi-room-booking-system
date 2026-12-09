@@ -1,6 +1,6 @@
 import { useState } from 'react'
 import { ArrowLeft, ArrowRight, Check, Clock3, MessageCircle, ShieldCheck, Sparkles } from 'lucide-react'
-import { app, checkSelection, contactOf, contactProblem, guestRoomName, leadRoom, nightsOf, patchSearch, pricing, search, sendInquiry, type Check as CheckResult } from '../state'
+import { app, extrasOf, grandTotal, checkSelection, contactOf, contactProblem, guestRoomName, leadRoom, nightsOf, patchSearch, pricing, search, sendInquiry, type Check as CheckResult } from '../state'
 import { fmtRange, fmtWeekday } from '@atelevi/domain/dates'
 import { Button, Modal, Notice, Photo, go, peso, toast } from '../ui'
 import { turnstileEnabled, useTurnstile } from './Turnstile'
@@ -8,6 +8,7 @@ import { buildMessage, messengerLink, whatsappLink, isPlaceholderPage } from './
 import { copyText } from './Sent'
 import { adultsText, extraText, guestsText, kidsText, nightsText, roomsText, t } from '../i18n'
 import { groupRoom } from '../lib/quotation'
+import { ExtrasPanel, clock } from './Extras'
 
 export function ReviewPage() {
   const st = app.use(), s = search.use()
@@ -30,7 +31,9 @@ export function ReviewPage() {
       </div></main>
     )
   }
-  const q = check.quote
+  const extras = extrasOf(s, check.selection)
+  const q = extras ? { ...check.quote, extras } : check.quote
+  const grand = grandTotal(q)
   const seasonDays = [...new Set(q.lines.filter((l) => l.seasonName).map((l) => l.seasonName))]
   const seasons = st.published.seasons.filter((x) => seasonDays.includes(x.name))
 
@@ -61,7 +64,8 @@ export function ReviewPage() {
     setBusy(false)
     if (r.ok) { go('/sent'); return }
     bot.reset()
-    if (r.reason === 'price-changed') setModal({ kind: 'price', was: r.shown, now: r.quote?.total })
+    if (r.reason === 'price-changed') setModal({ kind: 'price', was: r.shown, now: r.quote ? grandTotal(r.quote) : undefined })
+    else if (r.reason === 'extras-changed') toast(t('One of your extra services is no longer available. Please review them and send again.'))
     else if (r.reason === 'room-unavailable') setModal({ kind: 'room' })
     else if (r.reason === 'slow-down') toast(t('Too many tries. Please wait a minute and send again.'))
     else if (r.reason === 'bot-check') toast(t('The security check did not pass. Please try again.'))
@@ -102,6 +106,7 @@ export function ReviewPage() {
               })}
               {(q.discount > 0 || q.charges.some((c) => c.mode === 'added')) && <p className="selection-note">{t('Offers and extra charges are applied in your total on the right.')}</p>}
             </section>
+            <ExtrasPanel selection={check.selection} />
             <section className="panel booking-form">
               <h2>{t('Room booking form')}</h2>
               <p className="muted-note">{t('Optional. Fill it in and we can prepare your booking faster. Only our team sees it.')}</p>
@@ -138,7 +143,11 @@ export function ReviewPage() {
             })}
             {q.discount > 0 && <div className="price-line discount"><span>{q.promoName}<small>{t('Best single offer applied')}</small></span><strong>−{peso(q.discount)}</strong></div>}
             {q.charges.map((c) => <div className="price-line" key={c.id}><span>{c.name}{c.mode === 'included' && <small>{t('Already included in the price')}</small>}</span><strong>{c.mode === 'added' ? `+${peso(c.amount)}` : peso(c.amount)}</strong></div>)}
-            <div className="total-line"><span>{t('Total')}</span><strong>{peso(q.total)}</strong></div>
+            {extras && <>
+              <div className="price-sub"><span>{t('Rooms and stay')}</span><strong>{peso(q.total)}</strong></div>
+              {extras.lines.map((l) => <div className="price-line" key={`${l.serviceId}/${l.optionId}/${l.date ?? ''}`}><span>{l.service}: {l.option}<small>{[l.date && fmtWeekday(l.date), l.time && clock(l.time), l.basis === 'person' ? `${l.qty} ${t('pax')} × ${peso(l.price)}` : l.basis === 'unit' ? `${l.qty} × ${peso(l.price)}` : ''].filter(Boolean).join(' · ')}</small></span><strong>+{peso(l.amount)}</strong></div>)}
+            </>}
+            <div className="total-line"><span>{t('Total')}</span><strong>{peso(grand)}</strong></div>
             {seasons.map((x) => <p className="season-note" key={x.id}><Sparkles size={14} /> {t('{name} (+{percent}%) applies to {dates}.', { name: x.name, percent: x.percent ?? 0, dates: fmtRange(x.start, x.end) })}</p>)}
             <p className="price-note"><ShieldCheck /> {t('This is the real price from our current rates. Staff confirm it when they reply.')}</p>
             <input className="hp" name="website" tabIndex={-1} autoComplete="off" aria-hidden="true" value={trap} onChange={(e) => setTrap(e.target.value)} />
@@ -149,7 +158,7 @@ export function ReviewPage() {
                 <Button variant="secondary" onClick={sendByHand}>{t('Copy details and open chat')}</Button>
               </Notice>
             )}
-            <Button className="cta-twitch" disabled={busy} onClick={() => send(q.total)}><MessageCircle size={19} /> {busy ? t('Sending…') : t('Send inquiry on Messenger')}</Button>
+            <Button className="cta-twitch" disabled={busy} onClick={() => send(grand)}><MessageCircle size={19} /> {busy ? t('Sending…') : t('Send inquiry on Messenger')}</Button>
             <small className="center-note">{t('Nothing is charged. Your message will be ready to send.')}</small>
           </aside>
         </div>

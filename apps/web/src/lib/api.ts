@@ -1,16 +1,17 @@
 // The guest page's only way to talk to the server. Same-origin /api, JSON in and out.
+import type { Catalog, ExtraPick } from '@atelevi/domain/services'
 import type { QuoteOk, RoomSelection, Settings } from '@atelevi/domain/types'
 
 export interface ApiRoom { id: string; name: string; floorNote: string | null; description: string | null; capacity: number; maxExtra: number }
 export interface ApiClosed { roomId: string; checkIn: string; checkOut: string }
 export interface InquiryRequest {
   idempotencyKey: string; checkIn: string; checkOut: string; rooms: RoomSelection[]; promoCode?: string
-  request?: string; contact?: { name: string; phone: string; email: string }; shownTotal: number; turnstileToken?: string; website?: string; source?: string
+  request?: string; contact?: { name: string; phone: string; email: string }; shownTotal: number; extras?: ExtraPick[]; turnstileToken?: string; website?: string; source?: string
 }
 export type InquiryReply =
   | { ok: true; refCode: string; quote?: QuoteOk; replayed?: boolean }
   | { ok: false; error: 'price-changed'; quote: QuoteOk }
-  | { ok: false; error: 'unavailable' | 'bot-check-failed' | 'slow-down' | 'maintenance' | 'no-quote' | 'network' | 'server' | 'bad-request' }
+  | { ok: false; error: 'unavailable' | 'bot-check-failed' | 'slow-down' | 'maintenance' | 'no-quote' | 'bad-extras' | 'network' | 'server' | 'bad-request' }
 
 export class MaintenanceError extends Error { constructor(public info: { message: string | null; returnDate: string | null }) { super('maintenance') } }
 
@@ -26,6 +27,7 @@ async function read<T>(path: string): Promise<T> {
 
 export const getRooms = () => read<{ rooms: ApiRoom[] }>('/api/rooms').then((r) => r.rooms)
 export const getContact = () => read<{ messenger: string | null; whatsapp: string | null; map?: { lat: number; lng: number } | null }>('/api/contact')
+export const getServices = () => read<Catalog>('/api/services')
 export const getPrices = () => read<{ version: number; settings: Settings }>('/api/prices')
 export const getClosed = (from: string, to: string) => read<{ closed: ApiClosed[] }>(`/api/availability?from=${from}&to=${to}`).then((r) => r.closed)
 
@@ -41,7 +43,7 @@ export async function postInquiry(body: InquiryRequest): Promise<InquiryReply> {
   if (res.status === 403) return { ok: false, error: 'bot-check-failed' }
   if (res.status === 429) return { ok: false, error: 'slow-down' }
   if (res.status === 503) return { ok: false, error: 'maintenance' }
-  if (res.status === 422) return { ok: false, error: 'no-quote' }
+  if (res.status === 422) return { ok: false, error: b.error === 'bad-extras' ? 'bad-extras' : 'no-quote' }
   if (res.status === 400) return { ok: false, error: 'bad-request' }
   return { ok: false, error: 'server' }
 }

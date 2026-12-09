@@ -4,9 +4,10 @@ import { seedAdmins, seedAudit, seedBooked, seedInquiries, seedRooms, seedSettin
 import { addDays, nightsBetween, todayIso, toDay } from '@atelevi/domain/dates'
 import { AvailabilityService, overlaps, splitKids } from '@atelevi/domain/availability'
 import { PricingService } from '@atelevi/domain/pricing'
-import { postInquiry } from './lib/api'
+import { postInquiry, getServices } from './lib/api'
 import { DEFAULT_HIGHLIGHTS, type Highlight } from '@atelevi/domain/highlights'
 import { DEFAULT_EXPLORE, type Explore } from '@atelevi/domain/explore'
+import { DEFAULT_CATALOG, emptyCatalog, guestCatalog, priceExtras, type Catalog, type ExtraPick, type ExtrasQuote } from '@atelevi/domain/services'
 import type { Admin, AuditEntry, BookedMap, Inquiry, InquiryStatus, PriceVersion, Quote, QuoteOk, RoomInfo, RoomSelection, Settings } from '@atelevi/domain/types'
 
 /** Live = real server data. Set VITE_DEMO=1 at build time for the clickable sample version. */
@@ -62,6 +63,8 @@ export interface Search {
   checkIn: string; checkOut: string; adults: number; kids: number[]; promo: string
   selected: string[]; split: Record<string, { adults: number; extra: number }>
   note: string; firstName: string; /** the optional Room booking form */ contactName: string; contactPhone: string; contactEmail: string; lastCode: string | null
+  /** The extra services the guest added on the review page (ids and their own answers; prices come from the catalog). */
+  extras: ExtraPick[]
   /** One key per inquiry, so a double tap or a retry never creates two. */
   idem: string | null
   /** Search tips: has the guest looked at the guests box, and have they turned the tips off? */
@@ -73,7 +76,7 @@ export interface Search {
 const freshSearch = (): Search => ({
   checkIn: LIVE ? '' : '2026-12-18', checkOut: LIVE ? '' : '2026-12-21',
   adults: LIVE ? 2 : 3, kids: LIVE ? [] : [8], promo: '', selected: [], split: {},
-  note: '', firstName: '', contactName: '', contactPhone: '', contactEmail: '', lastCode: null, idem: null, sent: null, guestsSeen: !LIVE, tipsOff: false,
+  note: '', firstName: '', contactName: '', contactPhone: '', contactEmail: '', lastCode: null, extras: [], idem: null, sent: null, guestsSeen: !LIVE, tipsOff: false,
 })
 export const search = createStore<Search>(freshSearch(), {
   key: 'atelevi-search-v1', storage: 'session',
@@ -219,11 +222,28 @@ function newCode(st: AppState): string {
   }
 }
 
+// ---------- extra services (transfers, activities) ----------
+/** What guests can add. Live: loaded from the server, hidden services never arrive. The demo shows the sample catalog. */
+export const services = createStore<Catalog>(LIVE ? emptyCatalog() : guestCatalog({ services: DEFAULT_CATALOG.services.map((s) => ({ ...s, visible: true })) }))
+export const paxOf = (sel: RoomSelection[]) => sel.reduce((n, r) => n + r.adults + (r.extra ?? 0) + (r.kids?.length ?? 0), 0)
+/** The guest's extras, priced with the same code the server uses. A pick that no longer fits (the dates changed, a service was hidden) is left out. */
+export function extrasOf(s: Pick<Search, 'checkIn' | 'checkOut' | 'extras'>, sel: RoomSelection[], cat: Catalog = services.get()): ExtrasQuote | undefined {
+  if (!s.extras.length) return undefined
+  const ctx = { pax: paxOf(sel), checkIn: s.checkIn, checkOut: s.checkOut }
+  const seen = new Set<string>(), fit = s.extras.filter((p) => { const k = `${p.serviceId}/${p.optionId}/${p.date ?? ''}`; if (seen.has(k) || !priceExtras(cat, [p], ctx).ok) return false; seen.add(k); return true })
+  const r = priceExtras(cat, fit, ctx)
+  return r.ok && r.extras.lines.length ? r.extras : undefined
+}
+/** What the guest pays in all: rooms plus extra services. */
+export const grandTotal = (q: { total: number; extras?: ExtrasQuote }) => q.total + (q.extras?.total ?? 0)
+
 export type SendResult =
   | { ok: true; inquiry: Inquiry }
-  | { ok: false; reason: 'price-changed' | 'room-unavailable' | 'invalid' | 'bot-check' | 'slow-down' | 'maintenance' | 'network'; quote?: QuoteOk; shown?: number }
+  | { ok: false; reason: 'price-changed' | 'extras-changed' | 'room-unavailable' | 'invalid' | 'bot-check' | 'slow-down' | 'maintenance' | 'network'; quote?: QuoteOk; shown?: number }
 export interface SendExtras { turnstileToken?: string; website?: string }
 
+/** The picks that still fit, which is what is sent to the server. */
+const usablePicks = (s: Search, sel: RoomSelection[]): ExtraPick[] => { const ex = extrasOf(s, sel); return ex ? ex.lines.map((l) => s.extras.find((p) => p.serviceId === l.serviceId && p.optionId === l.optionId && (p.date ?? undefined) === l.date)!).filter(Boolean) : [] }
 const newKey = () => (crypto.randomUUID ? crypto.randomUUID() : String(Date.now()) + Math.random().toString(16).slice(2))
 
 /** Demo only: the "server" side of Send, using the sample settings in the browser. */
@@ -231,11 +251,12 @@ function sendDemo(shownTotal: number): SendResult {
   const st = app.get(), s = search.get()
   const c = checkSelection(st, s)
   if (!c.ok) return { ok: false, reason: c.reason === 'room-unavailable' ? 'room-unavailable' : 'invalid' }
-  if (c.quote.total !== shownTotal) return { ok: false, reason: 'price-changed', quote: c.quote, shown: shownTotal }
+  const ex = extrasOf(s, c.selection), quote: QuoteOk = ex ? { ...c.quote, extras: ex } : c.quote
+  if (grandTotal(quote) !== shownTotal) return { ok: false, reason: 'price-changed', quote, shown: shownTotal }
   const code = newCode(st)
-  const inquiry = makeInquiry(code, s, c.quote, c.selection)
+  const inquiry = makeInquiry(code, s, quote, c.selection)
   app.set((x) => ({ ...x, inquiries: [inquiry, ...x.inquiries], counters: { ...x.counters, sent: x.counters.sent + 1 } }))
-  patchSearch({ lastCode: code, sent: inquiry, contactName: '', contactPhone: '', contactEmail: '' })
+  patchSearch({ lastCode: code, sent: inquiry, extras: [], contactName: '', contactPhone: '', contactEmail: '' })
   return { ok: true, inquiry }
 }
 
@@ -272,15 +293,16 @@ export async function sendInquiry(shownTotal: number, extras: SendExtras = {}): 
   if (!s.idem) patchSearch({ idem })
   const r = await postInquiry({
     idempotencyKey: idem, checkIn: s.checkIn, checkOut: s.checkOut, rooms: c.selection,
-    promoCode: s.promo || undefined, request: s.note.trim() || undefined, contact: contactOf(s), shownTotal,
+    promoCode: s.promo || undefined, request: s.note.trim() || undefined, contact: contactOf(s), shownTotal, extras: usablePicks(s, c.selection),
     turnstileToken: extras.turnstileToken, website: extras.website, source: 'booking-page',
   })
   if (r.ok) {
     const inquiry = makeInquiry(r.refCode, s, r.quote ?? c.quote, c.selection)
-    patchSearch({ lastCode: r.refCode, sent: inquiry, idem: null, contactName: '', contactPhone: '', contactEmail: '' })
+    patchSearch({ lastCode: r.refCode, sent: inquiry, idem: null, extras: [], contactName: '', contactPhone: '', contactEmail: '' })
     return { ok: true, inquiry }
   }
   if (r.error === 'price-changed') { patchSearch({ idem: null }); return { ok: false, reason: 'price-changed', quote: r.quote, shown: shownTotal } }
+  if (r.error === 'bad-extras') { patchSearch({ idem: null }); void loadServices(); return { ok: false, reason: 'extras-changed' } }
   if (r.error === 'unavailable') { patchSearch({ idem: null }); return { ok: false, reason: 'room-unavailable' } }
   if (r.error === 'bot-check-failed') return { ok: false, reason: 'bot-check' }
   if (r.error === 'slow-down') return { ok: false, reason: 'slow-down' }
@@ -359,3 +381,9 @@ export const markRead = (id: string) => app.set((st) => st.readNotes.includes(id
 
 export const lastBookable = () => addDays(todayIso(), 540)
 export { idsOf }
+
+/** Fetch the services guests can add. Failing quietly is fine: the page simply shows no extras. */
+export async function loadServices() {
+  if (!LIVE) return
+  try { services.set(await getServices()) } catch { /* no extras section, booking still works */ }
+}

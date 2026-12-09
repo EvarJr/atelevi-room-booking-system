@@ -18,6 +18,7 @@ import { DEFAULT_HIGHLIGHTS, HIGHLIGHT_MAX, type Highlight } from '@atelevi/doma
 import { HIGHLIGHT_ICON, iconOf } from '../lib/highlightIcons'
 import { ExploreEditor } from './ExploreEditor'
 import { SectionTabs, TabPanel, useTab } from './SectionTabs'
+import { ServicesAdmin } from './ServicesAdmin'
 import { pageFromLink } from '@atelevi/domain/page'
 
 /** Open any picture the browser itself understands (JPEG, PNG, WebP, GIF, BMP, SVG, AVIF; HEIC only where the browser reads it). */
@@ -38,7 +39,7 @@ function loadImage(blob: Blob): Promise<HTMLImageElement> {
 const decodeAny = loadImage
 /** Shrink a chosen photo in the browser so pages stay fast and uploads stay small, whatever the camera produced.
  *  Tries smaller sizes and lower quality until it is under `limit` (base64 characters, about 4/3 of the bytes). */
-async function resizeImage(file: File, max = 1280, png = false, limit = 300_000): Promise<string> {
+export async function resizeImage(file: File, max = 1280, png = false, limit = 300_000): Promise<string> {
   const img = await decodeAny(file)
   const w = img.naturalWidth || img.width || 1, h = img.naturalHeight || img.height || 1
   const draw = (longSide: number) => {
@@ -58,7 +59,7 @@ async function resizeImage(file: File, max = 1280, png = false, limit = 300_000)
   return out // the smallest we could make; the server has the final say
 }
 /** Why a picture could not be added, in words staff can act on. */
-function whyPhotoFailed(e: unknown): string {
+export function whyPhotoFailed(e: unknown): string {
   if (e instanceof ApiError) {
     if (e.status === 429) return 'too many uploads in a minute. Wait a moment and try again'
     if (e.status === 413) return 'the picture is too large'
@@ -71,7 +72,7 @@ function whyPhotoFailed(e: unknown): string {
   return 'something went wrong'
 }
 /** On the real site a picture is sent to the server and replaced by its short address; in the demo it stays in the browser. */
-const keep = (dataUrl: string) => LIVE ? uploadPicture(dataUrl) : Promise.resolve(dataUrl)
+export const keep = (dataUrl: string) => LIVE ? uploadPicture(dataUrl) : Promise.resolve(dataUrl)
 
 /** Pick the rooms that are set up exactly like this one (B1, B2, B3...). Guests then see one room, and a booking goes to whichever is free. */
 function IdenticalRooms({ id }: { id: string }) {
@@ -612,12 +613,13 @@ export function ContentAdmin() {
   const page = pageFromLink(f.messengerPage)
   const sample = st.inquiries[0]
   const BLOCKS: [string, string][] = [['story', 'Our story'], ['amenities', 'In every room'], ['location', 'Where we are'], ['dining', 'Eat nearby'], ['activities', 'Things to do'], ['tips', 'Good to know'], ['rules', 'House rules']]
-  const [tab, setTab] = useTab<'hotel' | 'home' | 'explore'>('content', 'hotel', ['hotel', 'home', 'explore'])
+  const [tab, setTab] = useTab<'hotel' | 'home' | 'services' | 'explore'>('content', 'hotel', ['hotel', 'home', 'services', 'explore'])
   return (
     <>
       <SectionTabs label="Content sections" value={tab} onChange={setTab} tabs={[
         { id: 'hotel', label: 'Hotel & contact', hint: 'Name, links, map' },
         { id: 'home', label: 'Home page', hint: 'Picture, offer, highlights, questions' },
+        ...(LIVE ? [{ id: 'services' as const, label: 'Services', hint: 'Transfers and activities' }] : []),
         { id: 'explore', label: 'Explore page', hint: 'Sections and words' },
       ]} />
       {tab === 'hotel' && <TabPanel id="hotel"><div className="dash-grid pricing-grid">
@@ -653,6 +655,7 @@ export function ContentAdmin() {
         <HighlightsCard />
         <ExploreEditor section="home" />
       </div></TabPanel>}
+      {tab === 'services' && LIVE && <TabPanel id="services"><div className="cards-col content-col"><ServicesAdmin /></div></TabPanel>}
       {tab === 'explore' && <TabPanel id="explore"><div className="cards-col content-col">
         <Card title="Explore the hotel: sections" sub="Choose which sections guests see. Edit the words in the card below.">
           <div className="switch-col">{BLOCKS.map(([k, label]) => <Switch key={k} checked={h.blocks[k] !== false} onChange={(v) => setHotel({ blocks: { ...h.blocks, [k]: v } }, `${label} ${v ? 'shown' : 'hidden'}`)} label={label} />)}</div>

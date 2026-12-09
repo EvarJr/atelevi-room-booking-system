@@ -1,3 +1,4 @@
+import type { ExtrasQuote } from './services'
 export type RateTable = Record<number, number>
 
 /** maxKids: the most kids a room takes, on top of its adults. Left out = no limit.
@@ -37,7 +38,9 @@ export type QuoteOk = {
   ok: true; nights: number; lines: QuoteLine[]; subtotal: number
   promo: string | null; promoName: string | null; discount: number
   charges: QuoteCharge[]; chargesTotal: number  // chargesTotal counts added charges only
+  /** The room price only. Extra services are in `extras`; what the guest pays in all is `total + (extras?.total ?? 0)`. */
   total: number; settingsVersion: number
+  extras?: ExtrasQuote
 }
 export type Quote = QuoteOk | QuoteFail
 

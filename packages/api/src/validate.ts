@@ -1,6 +1,7 @@
 // Strict input checks: every field has a type and range, unknown fields are rejected.
 import type { InquiryStatus, RoomSelection } from '@atelevi/domain/types'
 import { sheetUrlOk } from './sheet'
+import { SERVICE_LIMITS as SL, type Catalog, type ExtraPick, type PriceBasis, type ServiceKind } from '@atelevi/domain/services'
 
 export class BadRequest extends Error { constructor(public field: string, msg: string) { super(msg) } }
 
@@ -36,6 +37,43 @@ export function rooms(v: unknown): RoomSelection[] {
   })
 }
 
+/** What a guest picked from the services list. Ids and their own answers only. */
+export function extrasBody(v: unknown): ExtraPick[] {
+  if (v == null) return []
+  return arr(v, 'extras', SL.picks).map((x, i) => {
+    const o = obj(x, `extras[${i}]`); only(o, ['serviceId', 'optionId', 'qty', 'date', 'time', 'detail'])
+    return { serviceId: text(o.serviceId, `extras[${i}].serviceId`, 40)!, optionId: text(o.optionId, `extras[${i}].optionId`, 40)!,
+      ...(o.qty == null ? {} : { qty: int(o.qty, `extras[${i}].qty`, 1, SL.maxQty) }),
+      ...(o.date == null || o.date === '' ? {} : { date: date(o.date, `extras[${i}].date`) }),
+      ...(o.time == null || o.time === '' ? {} : { time: text(o.time, `extras[${i}].time`, 5)! }),
+      ...(o.detail == null || o.detail === '' ? {} : { detail: text(o.detail, `extras[${i}].detail`, SL.detail)! }) }
+  })
+}
+
+const slug = (v: unknown, field: string) => { const t = text(v, field, 40)!; if (!/^[a-z0-9][a-z0-9-]{0,39}$/.test(t)) throw new BadRequest(field, 'use lowercase letters, numbers and dashes'); return t }
+/** The services catalog a super admin saves. Everything is checked; ids must be unique. */
+export function servicesBody(b: unknown): Catalog {
+  const o = obj(b, 'body'); only(o, ['services'])
+  const ids = new Set<string>()
+  const services = arr(o.services, 'services', SL.services).map((x, i) => {
+    const f = `services[${i}]`, s = obj(x, f); only(s, ['id', 'kind', 'name', 'tagline', 'description', 'photo', 'visible', 'askDate', 'askTime', 'detailLabel', 'options'])
+    const id = slug(s.id, `${f}.id`); if (ids.has(id)) throw new BadRequest(`${f}.id`, 'two services share an id'); ids.add(id)
+    if (!['transfer', 'activity', 'other'].includes(s.kind as string)) throw new BadRequest(`${f}.kind`, 'unknown kind')
+    const oids = new Set<string>()
+    const options = arr(s.options, `${f}.options`, SL.options).map((y, j) => {
+      const g = `${f}.options[${j}]`, p = obj(y, g); only(p, ['id', 'name', 'note', 'price', 'basis', 'unitLabel', 'maxQty', 'includes'])
+      const oid = slug(p.id, `${g}.id`); if (oids.has(oid)) throw new BadRequest(`${g}.id`, 'two options share an id'); oids.add(oid)
+      if (!['person', 'unit', 'flat'].includes(p.basis as string)) throw new BadRequest(`${g}.basis`, 'unknown price type')
+      return { id: oid, name: text(p.name, `${g}.name`, SL.name)!, note: text(p.note, `${g}.note`, SL.note, true) ?? '', price: int(p.price, `${g}.price`, 0, SL.price), basis: p.basis as PriceBasis,
+        unitLabel: text(p.unitLabel, `${g}.unitLabel`, SL.unitLabel, true) ?? '', maxQty: int(p.maxQty ?? 1, `${g}.maxQty`, 1, SL.maxQty),
+        includes: arr(p.includes ?? [], `${g}.includes`, SL.includes).map((z, k) => text(z, `${g}.includes[${k}]`, SL.include)!) }
+    })
+    return { id, kind: s.kind as ServiceKind, name: text(s.name, `${f}.name`, SL.name)!, tagline: text(s.tagline, `${f}.tagline`, SL.tagline, true) ?? '', description: text(s.description, `${f}.description`, SL.description, true) ?? '',
+      photo: picture(s.photo, `${f}.photo`), visible: bool(s.visible, `${f}.visible`), askDate: bool(s.askDate, `${f}.askDate`), askTime: bool(s.askTime, `${f}.askTime`), detailLabel: text(s.detailLabel, `${f}.detailLabel`, 40, true) ?? '', options }
+  })
+  return { services }
+}
+
 export function quoteBody(b: unknown) {
   const o = obj(b, 'body'); only(o, ['checkIn', 'checkOut', 'rooms', 'promoCode'])
   return { checkIn: date(o.checkIn, 'checkIn'), checkOut: date(o.checkOut, 'checkOut'), rooms: rooms(o.rooms), promoCode: text(o.promoCode, 'promoCode', 40, true) }
@@ -62,12 +100,13 @@ function contactBody(v: unknown): { name: string; phone: string; email: string }
 }
 
 export function inquiryBody(b: unknown) {
-  const o = obj(b, 'body'); only(o, ['idempotencyKey', 'checkIn', 'checkOut', 'rooms', 'promoCode', 'request', 'shownTotal', 'turnstileToken', 'source', 'website', 'contact'])
+  const o = obj(b, 'body'); only(o, ['idempotencyKey', 'checkIn', 'checkOut', 'rooms', 'promoCode', 'request', 'shownTotal', 'turnstileToken', 'source', 'website', 'contact', 'extras'])
   return {
     ...quoteBody({ checkIn: o.checkIn, checkOut: o.checkOut, rooms: o.rooms, promoCode: o.promoCode }),
     idempotencyKey: text(o.idempotencyKey, 'idempotencyKey', 64)!,
     request: text(o.request, 'request', 200, true),
     contact: contactBody(o.contact),
+    extras: extrasBody(o.extras),
     shownTotal: o.shownTotal == null ? undefined : int(o.shownTotal, 'shownTotal', 0, 10_000_000),
     turnstileToken: text(o.turnstileToken, 'turnstileToken', 2048, true),
     source: text(o.source, 'source', 80, true),

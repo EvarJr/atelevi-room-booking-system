@@ -1,0 +1,99 @@
+import { beforeEach, describe, expect, it } from 'vitest'
+import { createHandler, MemoryRepository, sessionAuth, type Identity } from '../src'
+
+const settings = { version: 3, rooms: [{ id: 'twin', capacity: 2, maxExtra: 1, extraFee: 300, rates: { 1: 1500, 2: 1800 } }], seasons: [], kidRules: [{ from: 0, to: 17, type: 'free' as const }], stayRules: [], promos: [], charges: [] }
+const rooms = [{ id: 'twin', name: 'Twin', floorNote: null, description: null, capacity: 2, maxExtra: 1 }]
+const NOW = Date.parse('2026-12-02T04:00:00Z')
+const google = new Map<string, { id: string; email: string; verified: boolean; provider: string }>()
+const identity: Identity = { passwordLogin: async (e: string, pw: string) => e === 'joy@gmail.com' && pw === 'pw', createUser: async () => 'x', setPassword: async () => {}, setEmail: async () => {}, deleteUser: async () => {}, userFromToken: async (t: string) => google.get(t) ?? null } as unknown as Identity
+let repo: MemoryRepository, handle: (r: Request) => Promise<Response>, cookie: string
+const call = (method: string, path: string, body?: unknown, c = cookie) =>
+  handle(new Request('http://x' + path, { method, headers: { 'content-type': 'application/json', ...(c ? { cookie: c, 'x-atelevi': '1' } : {}) }, body: body === undefined ? undefined : JSON.stringify(body) }))
+async function signIn(email: string) {
+  google.set('g-' + email, { id: 'gid-' + email, email, verified: true, provider: 'google' })
+  return ((await call('POST', '/api/staff/google', { accessToken: 'g-' + email }, '')).headers.get('set-cookie') ?? '').split(';')[0]
+}
+beforeEach(async () => {
+  repo = new MemoryRepository({ version: 3, settings }, rooms.map((r) => ({ ...r })))
+  handle = createHandler({ repo, now: () => NOW, allow: () => true, turnstile: async () => true, auth: sessionAuth(repo, () => NOW), identity })
+  await repo.createProfile({ username: 'mara', displayName: 'Mara', email: 'mara@gmail.com', role: 'super', authUserId: null, mustChangePassword: false })
+  await repo.createProfile({ username: 'joy', displayName: 'Joy', email: 'joy@gmail.com', role: 'admin', authUserId: null, mustChangePassword: false })
+  cookie = await signIn('mara@gmail.com')
+})
+
+const opt = (o: object = {}) => ({ id: 'arrival', name: 'Arrival pickup', note: '', price: 1500, basis: 'unit', unitLabel: 'van', maxQty: 4, includes: [], ...o })
+const svc = (o: object = {}) => ({ id: 'transfer', kind: 'transfer', name: 'Transfer', tagline: '', description: '', photo: '', visible: true, askDate: true, askTime: true, detailLabel: 'Flight', options: [opt()], ...o })
+const inq = (o: object = {}) => ({ idempotencyKey: 'k-' + Math.random(), checkIn: '2026-12-20', checkOut: '2026-12-22', rooms: [{ roomId: 'twin', adults: 2 }], shownTotal: 3600, ...o })
+
+describe('the services catalog', () => {
+  it('only a super admin can read or save it', async () => {
+    const joy = ((await call('POST', '/api/staff/login', { username: 'joy', password: 'pw', turnstileToken: 't' }, '')).headers.get('set-cookie') ?? '').split(';')[0]
+    expect((await call('PUT', '/api/admin/services', { services: [] }, joy)).status).toBe(403)
+    expect((await call('GET', '/api/admin/services', undefined, joy)).status).toBe(403)
+    expect((await call('PUT', '/api/admin/services', { services: [] }, '')).status).toBe(401)
+  })
+  it('guests see visible services only, with the prices', async () => {
+    expect((await call('PUT', '/api/admin/services', { services: [svc(), svc({ id: 'secret', name: 'Hidden', visible: false })] })).status).toBe(200)
+    const g = await (await call('GET', '/api/services', undefined, '')).json()
+    expect(g.services.map((s: { id: string }) => s.id)).toEqual(['transfer'])
+    expect(g.services[0].options[0].price).toBe(1500)
+  })
+  it('rejects bad catalogs', async () => {
+    for (const bad of [{ services: [svc(), svc()] }, { services: [svc({ kind: 'spa' })] }, { services: [svc({ options: [opt({ basis: 'free' })] })] }, { services: [svc({ options: [opt({ price: -1 })] })] }, { services: [svc({ id: 'Bad Id' })] }, { services: [svc({ options: [opt(), opt()] })] }, { services: [svc({ photo: 'http://evil.example/x.png' })] }, { services: [svc({ extra: 1 })] }]) {
+      expect((await call('PUT', '/api/admin/services', bad)).status).toBe(400)
+    }
+  })
+  it('is logged', async () => {
+    await call('PUT', '/api/admin/services', { services: [svc()] })
+    expect((await (await call('GET', '/api/admin/log')).json()).log.some((e: { action: string }) => e.action === 'services.edit')).toBe(true)
+  })
+})
+
+describe('an inquiry with extra services', () => {
+  beforeEach(async () => { await call('PUT', '/api/admin/services', { services: [svc()] }) })
+  const pick = (o: object = {}) => ({ serviceId: 'transfer', optionId: 'arrival', qty: 2, date: '2026-12-20', time: '14:30', detail: '5J 123', ...o })
+
+  it('prices them on the server and stores them with the inquiry', async () => {
+    const r = await call('POST', '/api/inquiries', inq({ extras: [pick()], shownTotal: 3600 + 3000 }), '')
+    expect(r.status).toBe(201)
+    const b = await r.json()
+    expect(b.total).toBe(6600); expect(b.quote.total).toBe(3600); expect(b.quote.extras.total).toBe(3000)
+    const list = await (await call('GET', '/api/staff/inquiries')).json()
+    expect(list.inquiries[0].quote.extras.lines[0]).toMatchObject({ service: 'Transfer', option: 'Arrival pickup', qty: 2, amount: 3000, time: '14:30', detail: '5J 123' })
+  })
+  it('a total that leaves out the extras is a price change', async () => {
+    const r = await call('POST', '/api/inquiries', inq({ extras: [pick()], shownTotal: 3600 }), '')
+    expect(r.status).toBe(409); expect((await r.json()).grandTotal).toBe(6600)
+  })
+  it('ignores any price the page sends and refuses what is not on offer', async () => {
+    expect((await call('POST', '/api/inquiries', inq({ extras: [{ ...pick(), price: 1 }] }), '')).status).toBe(400)
+    const unknown = await call('POST', '/api/inquiries', inq({ extras: [pick({ optionId: 'nope' })], shownTotal: 3600 }), '')
+    expect(unknown.status).toBe(422); expect((await unknown.json()).error).toBe('bad-extras')
+    expect((await call('POST', '/api/inquiries', inq({ extras: [pick({ date: '2026-12-30' })] }), '')).status).toBe(422)
+  })
+  it('a hidden service cannot be booked even if the id is known', async () => {
+    await call('PUT', '/api/admin/services', { services: [svc({ visible: false })] })
+    expect((await call('POST', '/api/inquiries', inq({ extras: [pick()] }), '')).status).toBe(422)
+  })
+  it('later catalog changes never change an old inquiry', async () => {
+    await call('POST', '/api/inquiries', inq({ extras: [pick()], shownTotal: 6600 }), '')
+    await call('PUT', '/api/admin/services', { services: [svc({ options: [opt({ price: 9999 })] })] })
+    const list = await (await call('GET', '/api/staff/inquiries')).json()
+    expect(list.inquiries[0].quote.extras.total).toBe(3000)
+  })
+  it('an inquiry without extras is unchanged', async () => {
+    const b = await (await call('POST', '/api/inquiries', inq(), '')).json()
+    expect(b.total).toBe(3600); expect(b.quote.extras).toBeUndefined()
+  })
+  it('staff changing the guests keeps the extras and re-prices per-person ones', async () => {
+    await call('PUT', '/api/admin/services', { services: [svc({ options: [opt(), opt({ id: 'tour', name: 'Tour', price: 800, basis: 'person', includes: [] })] })] })
+    const b = await (await call('POST', '/api/inquiries', inq({ extras: [pick(), pick({ optionId: 'tour', qty: undefined, date: '2026-12-21' })], shownTotal: 3600 + 3000 + 1600 }), '')).json()
+    expect(b.quote.extras.total).toBe(4600)
+    const id = (await (await call('GET', '/api/staff/inquiries')).json()).inquiries[0].id
+    const r = await call('PATCH', `/api/staff/inquiries/${id}/selection`, { checkIn: '2026-12-20', checkOut: '2026-12-22', rooms: [{ roomId: 'twin', adults: 2, extra: 1 }] })
+    expect(r.status).toBe(200)
+    const q = (await r.json()).inquiry.quote
+    expect(q.extras.lines.map((l: { amount: number }) => l.amount)).toEqual([3000, 2400])
+    expect(q.extras.total).toBe(5400)
+  })
+})

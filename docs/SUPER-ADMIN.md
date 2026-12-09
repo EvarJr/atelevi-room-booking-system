@@ -268,3 +268,15 @@ Text in this area is a steady 16px base (the guest site keeps its own size). The
 - **Rooms** has three tabs: *Rooms*, *Availability sheet* and *Closed dates*.
 - The **room editor** has four tabs: *Details*, *Photos*, *Rooms & sheet* (capacity, spreadsheet link, identical rooms) and *Copy & delete*. The tab bar stays in view while you scroll.
 - The last tab you used on Content and Rooms is remembered in this browser. Unsaved edits are kept when you switch tabs.
+
+## Extra services (Transfer, Activities and more)
+
+Guests can add services on the review page, under **Add to your stay**. You manage them in **Content → Services** (super admins only).
+
+- Each **service** has a name, a short line, an optional picture, and what the guest fills in: a date (limited to their stay), a time, and one extra question such as "Flight or boat number". A service stays **Hidden** until you switch it to **Shown**.
+- Each service has **options**, each with a fixed price: **per person**, **per trip, van or boat** (the guest chooses how many, up to the most you allow) or **one price for the whole group**.
+- An option with **Package contents** (one per line) shows to guests as a package, so you can sell several activities for one price next to the single prices.
+- Prices are always worked out on the server. Changing a price later never changes inquiries that were already sent.
+- Nothing is checked for availability: staff confirm in the chat. The 50% down payment in the quotation covers the extra services too.
+- Staff see the extras in each inquiry (price breakdown, the inbox total, and the quotation text). If staff change the guests of an inquiry, per-person extras follow the new head count.
+- No database change is needed: the catalog is saved as a setting and the guest's extras are saved inside the inquiry.

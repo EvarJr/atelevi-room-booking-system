@@ -287,3 +287,24 @@ html.staff-ui body { -webkit-text-size-adjust: 100%; }
   .wide-drawer { padding-left: 14px; padding-right: 14px; }
   .wide-drawer h2 { font-size: 1.25rem; }
 }
+
+/* ---- Services editor ---- */
+.svc-block { border: 1px solid var(--line); border-radius: 14px; margin-top: 12px; background: var(--white); }
+.svc-block.is-open { border-color: var(--ocean-600, #1b6ea8); }
+.svc-head { display: flex; align-items: center; gap: 8px; padding: 10px 12px; }
+.svc-title { flex: 1; min-width: 0; text-align: left; border: 0; background: transparent; font: inherit; cursor: pointer; display: flex; flex-direction: column; padding: 4px 0; min-height: 44px; justify-content: center; }
+.svc-title small { color: var(--ink-600); }
+.svc-body { padding: 0 14px 14px; border-top: 1px solid var(--line); }
+.svc-grid { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 12px; margin-top: 12px; }
+.svc-grid textarea { width: 100%; }
+.svc-sub { margin: 18px 0 4px; font-size: .95rem; }
+.svc-asks { display: grid; gap: 10px; margin-top: 8px; }
+.svc-photo { display: flex; align-items: center; gap: 10px; flex-wrap: wrap; }
+.svc-photo img { width: 72px; height: 72px; object-fit: cover; border-radius: 10px; }
+.svc-photo > span { width: 72px; height: 72px; border-radius: 10px; background: var(--ocean-50, #eef5fb); display: grid; place-items: center; font-size: .72rem; color: var(--ink-600); text-align: center; }
+.svc-opt { border: 1px dashed var(--line); border-radius: 12px; padding: 12px; margin-top: 12px; }
+.svc-opt__foot { display: flex; justify-content: space-between; align-items: center; gap: 8px; margin-top: 8px; color: var(--ink-600); }
+.svc-foot { display: flex; justify-content: space-between; gap: 8px; margin-top: 14px; flex-wrap: wrap; }
+.save-bar { position: sticky; bottom: 0; display: flex; align-items: center; gap: 10px; flex-wrap: wrap; padding: 12px 0; background: linear-gradient(transparent, var(--bg, #f6f9fc) 30%); }
+@media (max-width: 780px) { .svc-grid { grid-template-columns: 1fr; } .svc-head .switch-label, .svc-head .switch span { font-size: .8rem; } }
+.svc-add { display: flex; gap: 8px; flex-wrap: wrap; margin-bottom: 4px; }

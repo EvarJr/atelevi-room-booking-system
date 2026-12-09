@@ -1,4 +1,5 @@
-import { fmtLong, fmtRange } from '@atelevi/domain/dates'
+import { fmtLong, fmtRange, fmtWeekday } from '@atelevi/domain/dates'
+import { extraLineText, extrasTotal } from '@atelevi/domain/services'
 import type { Inquiry, RoomInfo } from '@atelevi/domain/types'
 import { peso } from '../ui'
 import { adultsText, extraText, guestsText, kidsText, nightsText, t } from '../i18n'
@@ -28,7 +29,8 @@ export function buildMessage(q: Inquiry, rooms: RoomInfo[], hotelName: string): 
     ...(q.contact?.phone ? [`CP#: ${q.contact.phone}`] : []),
     ...(q.contact?.email ? [`Email: ${q.contact.email}`] : []),
     ...q.quote.charges.filter((c) => c.mode === 'added').map((c) => `${c.name}: +${peso(c.amount)}`),
-    `${t('Total:')} ${peso(q.quote.total)}${q.quote.promoName ? ` (${t('includes')} ${q.quote.promoName})` : ''}`,
+    ...(q.quote.extras?.lines.length ? [t('Extra services:'), ...q.quote.extras.lines.map((l) => `- ${extraLineText(l, (n) => n.toLocaleString('en-PH'))}${[l.date && fmtWeekday(l.date), l.time, l.detail && `${l.detailLabel}: ${l.detail}`].filter(Boolean).map((x) => ` | ${x}`).join('')} = ${peso(l.amount)}`)] : []),
+    `${t('Total:')} ${peso(q.quote.total + extrasTotal(q.quote))}${q.quote.promoName ? ` (${t('includes')} ${q.quote.promoName})` : ''}`,
     ...(q.request ? ['', `${t('Request:')} ${q.request}`] : []),
     '',
     t('Please confirm availability. Thank you!'),

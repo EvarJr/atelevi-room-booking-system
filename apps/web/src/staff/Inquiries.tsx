@@ -1,7 +1,7 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { ChevronLeft, ChevronRight, Clock, Copy, DoorOpen, PlaneLanding, RefreshCw, Search, UserCheck } from 'lucide-react'
 import type { InquiryStatus } from '@atelevi/domain/types'
-import { fmtRange, timeAgo, todayIso } from '@atelevi/domain/dates'
+import { fmtRange, fmtWeekday, timeAgo, todayIso } from '@atelevi/domain/dates'
 import { nextStep, whenIs } from '../lib/nextStep'
 import { app } from '../state'
 import { ApiError, staffApi, type InquiryEvent, type InquiryRow, type Person, type PreflightItem } from '../lib/staffApi'
@@ -76,7 +76,7 @@ export function StaffInquiries() {
             <span><strong>{i.refCode}</strong>{i.messengerName && <small className="row-sub messenger-name">{i.messengerName}</small>}{!!i.roomsToChoose && <small className="row-sub need-room-tag"><DoorOpen size={12} /> Choose room</small>}{i.bookedByName && <small className="row-sub booked-by-tag"><UserCheck size={12} /> {i.bookedByName}</small>}</span>
             <span>{fmtRange(i.checkIn, i.checkOut)}{!['Lost', 'Cancelled'].includes(i.status) && i.checkOut >= today && <small className="row-sub row-when">Arrives {whenIs(i.checkIn, today)}</small>}<small className="row-sub">{i.quote.nights} night{i.quote.nights > 1 ? 's' : ''}, {i.adults} adult{i.adults > 1 ? 's' : ''}{i.kids.length ? `, ${i.kids.length} kid${i.kids.length > 1 ? 's' : ''}` : ''}</small></span>
             <span>{i.rooms.map((r) => roomName(r.roomId)).join(', ')}</span>
-            <span><strong>{peso(i.total)}</strong></span>
+            <span><strong>{peso(i.total + (i.quote.extras?.total ?? 0))}</strong>{i.quote.extras && i.quote.extras.lines.length > 0 && <small className="row-sub">+ {i.quote.extras.lines.length} extra{i.quote.extras.lines.length > 1 ? 's' : ''}</small>}</span>
             <span><span className={statusClass(i.status)}>{i.status}</span></span>
             <span>{timeAgo(i.createdAt)}{i.status === 'New' && Date.now() - i.createdAt > 2 * 3_600_000 && <small className="row-sub row-late">Waiting {Math.floor((Date.now() - i.createdAt) / 3_600_000)}h</small>}</span>
           </button>
@@ -197,7 +197,11 @@ function InquiryDetail({ id, ids, onGo, onClose, onChanged, roomName }: { id: st
             ) })}
             {q!.discount > 0 && <div className="price-line discount"><span>{q!.promoName}</span><strong>−{peso(q!.discount)}</strong></div>}
             {q!.charges.map((c) => <div className="price-line" key={c.id}><span>{c.name}{c.mode === 'included' && <small>Included in the price</small>}</span><strong>{c.mode === 'added' ? `+${peso(c.amount)}` : peso(c.amount)}</strong></div>)}
-            <div className="total-line"><span>Total quoted</span><strong>{peso(data.inquiry.total)}</strong></div>
+            {q!.extras && q!.extras.lines.length > 0 && <>
+              <div className="price-sub"><span>Rooms and stay</span><strong>{peso(data.inquiry.total)}</strong></div>
+              {q!.extras.lines.map((l, k) => <div className="price-line" key={k}><span>{l.service}: {l.option}<small>{[l.date && fmtWeekday(l.date), l.time, l.basis === 'person' ? `${l.qty} pax × ${peso(l.price)}` : l.basis === 'unit' ? `${l.qty} × ${peso(l.price)}` : '', l.detail && `${l.detailLabel}: ${l.detail}`].filter(Boolean).join(' · ')}</small></span><strong>+{peso(l.amount)}</strong></div>)}
+            </>}
+            <div className="total-line"><span>Total quoted</span><strong>{peso(data.inquiry.total + (q!.extras?.total ?? 0))}</strong></div>
           </div>
               <Quotation inquiry={data.inquiry} roomName={roomName} />
               <GuestForm inquiry={data.inquiry} />

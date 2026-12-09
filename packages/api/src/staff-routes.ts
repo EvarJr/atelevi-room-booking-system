@@ -3,12 +3,13 @@ import type { Closure } from './closures'
 import { ProfileTaken, type Profile } from './repository'
 import { canEditInquiry, LOCKED } from './inquiry-access'
 import { groupOf, Preflight, roomsToChoose } from './preflight'
-import { BadRequest, googleBody, imageBody, inquiryListQuery, loginBody, maintenanceBody, meBody, passwordBody, personCreateBody, newRoomBody, closuresBody, roomMetaBody, unitsBody, roomContentBody, selectionBody, assignRoomsBody, messengerNameBody, bookedByBody, settingsBody, sheetBody, siteBody, personPatchBody, resendBody, verifyBody } from './validate'
+import { BadRequest, servicesBody, googleBody, imageBody, inquiryListQuery, loginBody, maintenanceBody, meBody, passwordBody, personCreateBody, newRoomBody, closuresBody, roomMetaBody, unitsBody, roomContentBody, selectionBody, assignRoomsBody, messengerNameBody, bookedByBody, settingsBody, sheetBody, siteBody, personPatchBody, resendBody, verifyBody } from './validate'
 import { clearCookie, CODE_MINUTES, CODE_TRIES, codeHash, hasEmail, LOCK_MINUTES, LOCK_TRIES, maskEmail, newCode, passwordProblem, placeholderEmail, randomToken, safeEqual, sessionCookie, SESSION_HOURS, sha256, shownEmail } from './staff'
 import { AvailabilityService } from '@atelevi/domain/availability'
 import { PricingService } from '@atelevi/domain/pricing'
 import type { BookedMap, InquiryStatus, RoomSelection, Settings } from '@atelevi/domain/types'
 import { toDay, todayIso } from '@atelevi/domain/dates'
+import { DEFAULT_CATALOG, repriceExtras, type Catalog } from '@atelevi/domain/services'
 import { DEFAULT_SHEET, syncSheet, type SheetConfig, type SheetStatus } from './sheet'
 import { runBackup, type BackupStatus } from './backup'
 import { err, json } from './http'
@@ -285,7 +286,8 @@ export function staffRoutes(deps: Deps, now: () => number) {
       if (taken.length) return err(409, 'unavailable', { rooms: taken, message: 'One of those rooms is already taken for these nights.' })
       const real = avail.placeAll(b.rooms.map((r) => r.roomId), toDay(b.checkIn), toDay(b.checkOut)); if (!real) return err(409, 'unavailable', { rooms: b.rooms.map((r) => r.roomId) })
       const placed = b.rooms.map((r, i) => ({ ...r, roomId: real[i] })) // identical rooms book real rooms that are free, never the same one twice
-      const result = await repo.updateSelection(sel[1], { checkIn: b.checkIn, checkOut: b.checkOut, rooms: placed, adults: b.rooms.reduce((n, r) => n + r.adults + (r.extra ?? 0), 0), kids: b.rooms.flatMap((r) => r.kids ?? []), quote, priceVersion: version }, self.id, b.note || 'Selection changed')
+      const pax = b.rooms.reduce((n, r) => n + r.adults + (r.extra ?? 0) + (r.kids?.length ?? 0), 0), extras = repriceExtras(cur.inquiry.quote.extras, pax) // extra services stay; per-person ones follow the new head count
+      const result = await repo.updateSelection(sel[1], { checkIn: b.checkIn, checkOut: b.checkOut, rooms: placed, adults: b.rooms.reduce((n, r) => n + r.adults + (r.extra ?? 0), 0), kids: b.rooms.flatMap((r) => r.kids ?? []), quote: extras ? { ...quote, extras } : quote, priceVersion: version }, self.id, b.note || 'Selection changed')
       if (result === 'booked') return err(409, 'booked', { message: 'This inquiry was just booked. Move it back to Replied first.' })
       if (!result) return json404()
       return json(await repo.inquiryView(sel[1]))
@@ -369,6 +371,13 @@ export function staffRoutes(deps: Deps, now: () => number) {
         await repo.putSetting('site', b.hotel, self.id)
         await repo.putSetting('contact', b.contact, self.id)
         await repo.audit(self.id, 'site.edit', 'Hotel details, contact and map')
+        return json({ ok: true })
+      }
+      if (path === '/api/admin/services' && req.method === 'GET') return json(await repo.setting<Catalog>('services', DEFAULT_CATALOG))
+      if (path === '/api/admin/services' && req.method === 'PUT') {
+        const b = servicesBody(await body(req))
+        await repo.putSetting('services', b, self.id)
+        await repo.audit(self.id, 'services.edit', 'Extra services', { services: b.services.length })
         return json({ ok: true })
       }
       if (path === '/api/admin/rooms' && req.method === 'PUT') {
