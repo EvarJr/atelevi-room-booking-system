@@ -2,7 +2,7 @@ import { describe, expect, it } from 'vitest'
 import { buildActivityForm, buildTransferForm } from '../../../apps/web/src/lib/serviceForms'
 import type { ExtraLine } from '../src/services'
 
-const base = { serviceId: 'transfer', optionId: 'roundtrip', kind: 'transfer', service: 'Transfer', option: 'Round trip', includes: [], basis: 'unit', unitLabel: 'van', price: 2800, qty: 1, amount: 2800 } as const
+const base = { serviceId: 'transfer', optionId: 'roundtrip', kind: 'transfer', service: 'Transfer', option: 'Round trip', includes: [] as string[], basis: 'unit', unitLabel: 'van', price: 2800, qty: 1, amount: 2800 } as const
 const rt: ExtraLine = { ...base, leg: 'both', airport: 'Kalibo Airport', flight: 'Z2 100', date: '2027-01-13', time: '09:00', airport2: 'Kalibo Airport', flight2: 'Z2 101', date2: '2027-01-15', time2: '18:45', adults: 2, kids45: 1, kids3: 0, foreignIds: 1 }
 const act: ExtraLine = { serviceId: 'act', optionId: 'hop', kind: 'activity', service: 'Activities', option: 'Island hopping', includes: [], basis: 'person', unitLabel: '', price: 800, qty: 3, amount: 2400, date: '2027-01-14', time: '08:00', persons: 3 }
 const src = { checkIn: '2027-01-13', adults: 2, kids: [4, 1], contact: { name: 'Maria Santos', phone: '0917 123 4567', email: 'maria@example.com' }, lines: [rt, act] }

@@ -10,6 +10,7 @@ import { AccountPage, ForcedPassword } from './Account'
 import { app } from '../state'
 import { PricingAdmin } from '../admin/PricingAdmin'
 import { RoomsAdmin, ContentAdmin } from '../admin/RoomsContent'
+import { ErrorBoundary } from '../lib/ErrorBoundary'
 import { StaffReports } from './Reports'
 import { StaffLog, StaffMaintenance } from './Site'
 import { loadAdminData, startSiteSync } from '../lib/siteSync'
@@ -72,6 +73,7 @@ export function StaffArea() {
           <div className="dash-actions"><span className="role-badge">{user.role === 'super' ? 'Super admin' : 'Admin'}</span><div className="avatar" title={user.name}>{initials}</div></div>
         </header>
         <div className="dash-content">
+          <ErrorBoundary key={cur.id}>
           {cur.id === 'inquiries' && <StaffInquiries />}
           {cur.id === 'people' && <StaffPeople />}
           {user.role === 'super' && !ready && ['rooms', 'pricing', 'content', 'system'].includes(cur.id) && <p className="muted-note" aria-busy="true">Loading what is saved…</p>}
@@ -82,6 +84,7 @@ export function StaffArea() {
           {user.role === 'super' && cur.id === 'log' && <StaffLog />}
           {user.role === 'super' && ready && cur.id === 'system' && <StaffMaintenance />}
           {cur.id === 'account' && <AccountPage />}
+          </ErrorBoundary>
         </div>
       </div>
       <nav className="bottom-tabs" aria-label="Dashboard menu (mobile)">

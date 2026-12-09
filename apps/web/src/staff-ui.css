@@ -309,3 +309,4 @@ html.staff-ui body { -webkit-text-size-adjust: 100%; }
 @media (max-width: 780px) { .svc-grid { grid-template-columns: 1fr; } .svc-head .switch-label, .svc-head .switch span { font-size: .8rem; } }
 .svc-add { display: flex; gap: 8px; flex-wrap: wrap; margin-bottom: 4px; }
 .service-form { margin-top: 12px; } .service-form h4 { margin: 0 0 6px; font-size: .9rem; }
+.crash-card { max-width: 620px; margin: 24px auto; } .crash-actions { display: flex; gap: 10px; flex-wrap: wrap; margin-top: 14px; }

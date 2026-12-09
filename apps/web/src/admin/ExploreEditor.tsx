@@ -4,7 +4,7 @@ import { useDraft } from '../lib/drafts'
 import { Button, Notice, Switch, toast } from '../ui'
 import { Card, Field } from './kit'
 import { HIGHLIGHT_ICON } from '../lib/highlightIcons'
-import { DEFAULT_EXPLORE, EXPLORE_LIMITS as L, type Chip, type Explore } from '@atelevi/domain/explore'
+import { DEFAULT_EXPLORE, EXPLORE_LIMITS as L, withExploreDefaults, type Chip, type Explore } from '@atelevi/domain/explore'
 
 /** Rows you can add, remove and move: used for the short lists on the page. */
 function Rows<T>({ label, rows, onChange, max, blank, render, addLabel }: { label: string; rows: T[]; onChange: (r: T[]) => void; max: number; blank: T; render: (row: T, set: (patch: Partial<T>) => void, i: number) => React.ReactNode; addLabel: string }) {
@@ -33,7 +33,8 @@ const iconSelect = (value: Chip['icon'], onChange: (v: Chip['icon']) => void, la
 export function ExploreEditor({ section = 'explore' }: { section?: 'explore' | 'home' }) {
   const hotel = app.use().hotel, saved = hotel.explore
   const home = section === 'home'
-  const [x, setX] = useDraft<Explore>('content:explore', saved)
+  const [raw, setX] = useDraft<Explore>('content:explore', saved)
+  const x = withExploreDefaults(raw) // an unsaved edit from an older version can be missing newer parts
   const dirty = JSON.stringify(x) !== JSON.stringify(saved)
   const emptyItem = (list: string[]) => list.some((s) => !s.trim())
   const emptyChip = (list: Chip[]) => list.some((c) => !c.text.trim())
