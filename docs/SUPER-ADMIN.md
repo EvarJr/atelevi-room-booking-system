@@ -201,3 +201,18 @@ Every inquiry has a **Booked by** tag.
 ## Home page "Good to know" questions
 
 Content → the Explore card, last group **Home page: Good to know**. Edit the small line, the heading, and every question and answer; add, remove and reorder them (up to 12). The first question opens by default. The switch **Home page: Good to know** in the section switches hides the whole block. Press **Save the page** and guests see it at once. If you leave the standard questions untouched they are shown in Tagalog too; text you write yourself is shown exactly as typed.
+
+## Choosing the real room (floor) and the check before Booked
+
+Guests pick a room **type**. When that type has identical rooms (for example three twin rooms on different floors, set up under Rooms → identical rooms), the guest cannot know which one they get. Staff choose it:
+
+- Open the inquiry. The **Which room is the guest getting?** card lists the real rooms of that type by name and floor. Rooms already taken for those dates are greyed out. Press **Confirm the room**. That exact room is the one blocked when the inquiry is Booked.
+- It is **required**: an amber number on the Inquiries menu, a banner at the top of the inbox ("Show only these" filters to them), and a "Choose room" tag on each row show what is waiting. The system refuses Booked until the room is chosen, even if the screen is bypassed.
+- Changing the dates or the room selection clears the choice, so it must be confirmed again.
+
+**Before you book.** When you set the status to Booked, the system rechecks the inquiry and shows a checklist:
+
+- Red (blocks Booked): room not chosen, check-in already passed, a chosen room already taken for those nights, the selection can no longer be priced.
+- Amber (tick each one to confirm you checked it): the rate changed since the quote, headcount and kids, the guest's request, a promo code that gave no discount, the guest's Messenger name not noted, no phone or email from the booking form.
+
+Save status unlocks once every red item is fixed and every amber item is ticked. No database step is needed for this.

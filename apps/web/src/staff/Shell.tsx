@@ -1,3 +1,4 @@
+import { needRoom, refreshNeedRoom } from './needRoom'
 import { useEffect, useState } from 'react'
 import { ArrowLeft, BarChart3, BedDouble, FileText, Eye, FilePen, MessageCircle, ShieldCheck, UserRound, Users, Wrench } from 'lucide-react'
 import { Brand, go, usePath } from '../ui'
@@ -31,6 +32,9 @@ export function StaffArea() {
   const path = usePath().split('?')[0].replace(/\/+$/, '')
   useEffect(() => { if (ss.phase === 'loading') void refreshStaff() }, [ss.phase])
 
+  const need = needRoom.use()
+  const signedIn = ss.phase === 'in'
+  useEffect(() => { if (!signedIn) return; void refreshNeedRoom(); const t = setInterval(() => { if (!document.hidden) void refreshNeedRoom() }, 60_000); return () => clearInterval(t) }, [signedIn])
   const isSuper = ss.phase === 'in' && ss.user.role === 'super'
   const [ready, setReady] = useState(false)
   useEffect(() => { if (isSuper) void loadAdminData().then(() => { startSiteSync(); setReady(true) }) }, [isSuper])
@@ -50,7 +54,7 @@ export function StaffArea() {
       <aside className="sidebar" aria-label="Dashboard menu">
         <Brand compact />
         <div className="sidebar-nav">
-          {items.map((i) => <button key={i.id} className={cur.id === i.id ? 'active' : ''} onClick={() => go(`/staff/${i.id}`)} aria-current={cur.id === i.id ? 'page' : undefined}><i.icon /><span>{i.label}</span></button>)}
+          {items.map((i) => <button key={i.id} className={cur.id === i.id ? 'active' : ''} onClick={() => go(`/staff/${i.id}`)} aria-current={cur.id === i.id ? 'page' : undefined}><i.icon /><span>{i.label}</span>{i.id === 'inquiries' && need.count > 0 && <b className="nav-badge" title="Inquiries that need a room chosen" aria-label={`${need.count} inquiries need a room chosen`}>{need.count}</b>}</button>)}
         </div>
         <button onClick={() => go('/')}><Eye /><span>Preview as guest</span></button>
         <button onClick={() => void signOutStaff()}><ArrowLeft /><span>Sign out</span></button>

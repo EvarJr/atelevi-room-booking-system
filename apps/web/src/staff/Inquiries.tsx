@@ -1,9 +1,11 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
-import { Copy, RefreshCw, Search, UserCheck } from 'lucide-react'
+import { Copy, DoorOpen, RefreshCw, Search, UserCheck } from 'lucide-react'
 import type { InquiryStatus } from '@atelevi/domain/types'
 import { fmtRange, timeAgo } from '@atelevi/domain/dates'
 import { app } from '../state'
-import { ApiError, staffApi, type InquiryEvent, type InquiryRow, type Person } from '../lib/staffApi'
+import { ApiError, staffApi, type InquiryEvent, type InquiryRow, type Person, type PreflightItem } from '../lib/staffApi'
+import { RoomChoice } from './RoomChoice'
+import { needRoom, refreshNeedRoom } from './needRoom'
 import { staffSession } from './session'
 import { Button, Modal, Notice, peso, statusClass, toast } from '../ui'
 import { Card, Field } from '../admin/kit'
@@ -40,8 +42,12 @@ export function StaffInquiries() {
   useEffect(() => { const t = setTimeout(() => void load(false), q ? 300 : 0); return () => clearTimeout(t) }, [status, q]) // eslint-disable-line react-hooks/exhaustive-deps
   useEffect(() => { const t = setInterval(() => { if (!document.hidden && !open) void load(false) }, 60_000); return () => clearInterval(t) }, [load, open])
 
+  const need = needRoom.use(), [onlyRoom, setOnlyRoom] = useState(false)
+  useEffect(() => { void refreshNeedRoom() }, [rows])
+  const shown = onlyRoom ? rows.filter((i) => i.roomsToChoose) : rows
   return (
     <>
+      {need.count > 0 && <Notice tone="warning" title={`${need.count} inquir${need.count > 1 ? 'ies need' : 'y needs'} a room chosen`}>The guest picked a room type with more than one room. Open the inquiry and choose which room (floor) they get. It cannot be marked Booked until you do. <button type="button" className="link-btn" onClick={() => setOnlyRoom(!onlyRoom)}>{onlyRoom ? 'Show all inquiries' : 'Show only these'}</button></Notice>}
       <Card>
         <div className="filter-bar">
           <label className="search-box"><Search size={16} /><input value={q} onChange={(e) => setQ(e.target.value)} placeholder="Find a reference or Messenger name" aria-label="Search by reference code or Messenger name" /></label>
@@ -55,9 +61,9 @@ export function StaffInquiries() {
       {error && <Notice tone="danger" title={error} />}
       <div className="table-card dash-card">
         <div className="table-head"><span>Reference</span><span>Stay</span><span>Rooms</span><span>Total</span><span>Status</span><span>Received</span></div>
-        {rows.map((i) => (
+        {shown.map((i) => (
           <button className="table-row" key={i.id} onClick={() => setOpen(i.id)}>
-            <span><strong>{i.refCode}</strong>{i.messengerName && <small className="row-sub messenger-name">{i.messengerName}</small>}{i.bookedByName && <small className="row-sub booked-by-tag"><UserCheck size={12} /> {i.bookedByName}</small>}</span>
+            <span><strong>{i.refCode}</strong>{i.messengerName && <small className="row-sub messenger-name">{i.messengerName}</small>}{!!i.roomsToChoose && <small className="row-sub need-room-tag"><DoorOpen size={12} /> Choose room</small>}{i.bookedByName && <small className="row-sub booked-by-tag"><UserCheck size={12} /> {i.bookedByName}</small>}</span>
             <span>{fmtRange(i.checkIn, i.checkOut)}<small className="row-sub">{i.quote.nights} night{i.quote.nights > 1 ? 's' : ''}, {i.adults} adult{i.adults > 1 ? 's' : ''}{i.kids.length ? `, ${i.kids.length} kid${i.kids.length > 1 ? 's' : ''}` : ''}</small></span>
             <span>{i.rooms.map((r) => roomName(r.roomId)).join(', ')}</span>
             <span><strong>{peso(i.total)}</strong></span>
@@ -77,16 +83,34 @@ export function StaffInquiries() {
 function InquiryDetail({ id, onClose, onChanged, roomName }: { id: string; onClose: () => void; onChanged: () => void; roomName: (id: string) => string }) {
   const [data, setData] = useState<{ inquiry: InquiryRow; events: InquiryEvent[] } | null>(null)
   const [status, setStatus] = useState<InquiryStatus>('New'), [note, setNote] = useState(''), [busy, setBusy] = useState(false), [error, setError] = useState('')
+  const [checks, setChecks] = useState<PreflightItem[] | null>(null), [ticked, setTicked] = useState<string[]>([])
   const refresh = useCallback(async () => {
     try { const r = await staffApi.inquiry(id); setData(r); setStatus(r.inquiry.status) } catch (e) { setError(e instanceof ApiError ? e.text : 'Could not load this inquiry.') }
   }, [id])
   useEffect(() => { void refresh() }, [refresh])
 
+  // the system rechecks the important details whenever staff move an inquiry to Booked
+  const booking = !!data && status === 'Booked' && data.inquiry.status !== 'Booked'
+  const roomsKey = data ? JSON.stringify(data.inquiry.selection) + data.inquiry.checkIn + data.inquiry.checkOut + data.inquiry.total + (data.inquiry.messengerName ?? '') : ''
+  useEffect(() => {
+    if (!booking) { setChecks(null); return }
+    let dead = false; setChecks(null); setTicked([])
+    staffApi.preflight(id).then((r) => { if (!dead) setChecks(r.items) }).catch(() => { if (!dead) setChecks([]) })
+    return () => { dead = true }
+  }, [booking, id, roomsKey])
+  const blocked = !!checks?.some((c) => c.level === 'block')
+  const warns = checks?.filter((c) => c.level === 'warn') ?? []
+  const allTicked = warns.every((w) => ticked.includes(w.id))
+  const notReady = booking && (checks === null || blocked || !allTicked)
+
   const save = async () => {
-    if (!data || busy || status === data.inquiry.status) return
+    if (!data || busy || status === data.inquiry.status || notReady) return
     setBusy(true); setError('')
-    try { await staffApi.setStatus(id, status, note.trim()); setNote(''); toast(`Marked ${status}`); await refresh(); onChanged() }
-    catch (e) { setError(e instanceof ApiError && e.code === 'room-already-booked' ? 'Another booking already holds these nights. Check the other inquiry first.' : e instanceof ApiError ? e.text : 'Could not save.') }
+    try { await staffApi.setStatus(id, status, note.trim(), booking); setNote(''); toast(`Marked ${status}`); await refresh(); onChanged(); void refreshNeedRoom() }
+    catch (e) {
+      if (e instanceof ApiError && (e.code === 'not-ready' || e.code === 'needs-check')) { setError(e.text); void staffApi.preflight(id).then((r) => setChecks(r.items)).catch(() => undefined) }
+      else setError(e instanceof ApiError && e.code === 'room-already-booked' ? 'Another booking already holds these nights. Check the other inquiry first.' : e instanceof ApiError ? e.text : 'Could not save.')
+    }
     finally { setBusy(false) }
   }
 
@@ -104,7 +128,8 @@ function InquiryDetail({ id, onClose, onChanged, roomName }: { id: string; onClo
           <BookedBy inquiry={data.inquiry} onChanged={(r) => { setData(r); onChanged() }} />
           <MessengerName inquiry={data.inquiry} disabled={!canEdit} onSaved={(n) => { setData({ ...data, inquiry: { ...data.inquiry, messengerName: n } }); onChanged() }} />
           <GuestForm inquiry={data.inquiry} />
-          <SelectionEditor inquiry={data.inquiry} locked={data.inquiry.status === 'Booked' || !canEdit} onSaved={() => { void refresh(); onChanged() }} />
+          <SelectionEditor inquiry={data.inquiry} locked={data.inquiry.status === 'Booked' || !canEdit} onSaved={() => { void refresh(); onChanged(); void refreshNeedRoom() }} />
+          {data.inquiry.status !== 'Booked' && <RoomChoice inquiry={data.inquiry} disabled={!canEdit} onSaved={(r) => { setData(r); onChanged() }} />}
           <div className="price-list">
             {data.inquiry.rooms.map((r) => { const g = group(r.roomId); return (
               <div key={r.roomId}>
@@ -123,9 +148,23 @@ function InquiryDetail({ id, onClose, onChanged, roomName }: { id: string; onClo
           <div className="inq-status">
             <Field label="Change status"><select disabled={!canEdit} value={status} onChange={(e) => setStatus(e.target.value as InquiryStatus)}>{STATUSES.map((s) => <option key={s}>{s}</option>)}</select></Field>
             <Field label="Note (optional)"><input disabled={!canEdit} value={note} maxLength={500} onChange={(e) => setNote(e.target.value)} placeholder="For example: confirmed by phone" /></Field>
-            <Button onClick={() => void save()} disabled={!canEdit || busy || status === data.inquiry.status}>{busy ? 'Saving…' : 'Save status'}</Button>
+            <Button onClick={() => void save()} disabled={!canEdit || busy || status === data.inquiry.status || notReady}>{busy ? 'Saving…' : 'Save status'}</Button>
           </div>
-          {status === 'Booked' && data.inquiry.status !== 'Booked' && <Notice tone="info" title="Booking closes these nights">The rooms are marked taken for these dates, so other guests can no longer pick them.</Notice>}
+          {booking && (
+            <div className="preflight" aria-label="Before you book">
+              <strong>Before you book</strong>
+              <p className="row-sub">The system rechecked this inquiry. Booking closes these nights, so other guests can no longer pick the room.</p>
+              {checks === null ? <p aria-busy="true">Checking…</p> : checks.map((c) => (
+                <div key={c.id} className={`preflight__row preflight__row--${c.level}`}>
+                  {c.level === 'warn'
+                    ? <label><input type="checkbox" checked={ticked.includes(c.id)} onChange={(e) => setTicked(e.target.checked ? [...ticked, c.id] : ticked.filter((x) => x !== c.id))} /><span><b>{c.label}</b><small>{c.detail}</small></span></label>
+                    : <div><i aria-hidden="true">{c.level === 'ok' ? '✓' : '✕'}</i><span><b>{c.label}</b><small>{c.detail}</small></span></div>}
+                </div>
+              ))}
+              {blocked && <Notice tone="danger" title="Fix the red items first">Booked stays locked until they are done.</Notice>}
+              {!blocked && !allTicked && <p className="row-sub">Tick each item once you have checked it.</p>}
+            </div>
+          )}
           {error && <Notice tone="danger" title={error} />}
           <div className="timeline"><strong>History</strong>
             <ul>

@@ -9,6 +9,7 @@ export class ApiError extends Error {
 
 export interface StaffUser { id: string; name: string; username: string; email: string; role: 'admin' | 'super'; mustChangePassword: boolean }
 export interface Person { id: string; name: string; username: string; email: string; role: 'admin' | 'super'; active: boolean; mustChangePassword: boolean; lastSignIn: number | null; locked: boolean; signIn: string }
+export interface PreflightItem { id: string; level: 'ok' | 'warn' | 'block'; label: string; detail: string }
 export interface InquiryRow {
   id: string; refCode: string; status: InquiryStatus; checkIn: string; checkOut: string; adults: number; kids: number[]
   rooms: { roomId: string; adults: number }[]; selection: RoomSelection[]; total: number; request: string | null; createdAt: number; promoCode: string | null; quote: QuoteOk
@@ -16,6 +17,8 @@ export interface InquiryRow {
   messengerName?: string | null
   /** The admin handling this inquiry. Only they and super admins can edit it; everyone signed in can view it. */
   bookedBy?: string | null
+  /** How many rooms of this inquiry still need staff to pick the real room (floor). Booked is refused until it is 0. */
+  roomsToChoose?: number
   bookedByName?: string | null
   /** Whether the person looking may edit it (the server decides). */
   canEdit?: boolean
@@ -59,7 +62,10 @@ export const staffApi = {
     return call<{ inquiries: InquiryRow[]; next: number | null }>('GET', `/api/staff/inquiries?${p}`)
   },
   inquiry: (id: string) => call<{ inquiry: InquiryRow; events: InquiryEvent[] }>('GET', `/api/staff/inquiries/${id}`),
-  setStatus: (id: string, status: InquiryStatus, note?: string) => call<{ id: string; status: InquiryStatus }>('PATCH', `/api/inquiries/${id}/status`, { status, note: note || undefined }),
+  setStatus: (id: string, status: InquiryStatus, note?: string, checked?: boolean) => call<{ id: string; status: InquiryStatus }>('PATCH', `/api/inquiries/${id}/status`, { status, note: note || undefined, checked: checked || undefined }),
+  preflight: (id: string) => call<{ items: PreflightItem[] }>('GET', `/api/staff/inquiries/${id}/preflight`),
+  assignRooms: (id: string, rooms: string[]) => call<{ inquiry: InquiryRow; events: InquiryEvent[] }>('PUT', `/api/staff/inquiries/${id}/rooms`, { rooms }),
+  needsRoom: () => call<{ count: number }>('GET', '/api/staff/inquiries/needs-room'),
   backup: () => call<{ configured: boolean; status: BackupStatus | null }>('GET', '/api/admin/backup'),
   runBackup: () => call<{ configured: boolean; status: BackupStatus }>('POST', '/api/admin/backup/run'),
   setMessengerName: (id: string, name: string) => call<{ ok: true; messengerName: string | null }>('PUT', `/api/staff/inquiries/${id}/messenger-name`, { name }),

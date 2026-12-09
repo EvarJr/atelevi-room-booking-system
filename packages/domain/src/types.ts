@@ -24,7 +24,8 @@ export interface Settings {
   charges?: Charge[]
 }
 
-export interface RoomSelection { roomId: string; adults: number; extra?: number; kids?: number[] }
+/** `chosen`: staff picked which real room (floor) this guest gets, among identical rooms. Set only by staff. */
+export interface RoomSelection { roomId: string; adults: number; extra?: number; kids?: number[]; chosen?: boolean }
 export interface QuoteRequest { checkIn: string; checkOut: string; rooms: RoomSelection[]; promoCode?: string }
 
 export interface QuoteLine { roomId: string; date: string; kind: 'room' | 'kid'; amount: number; adults?: number; extra?: number; seasonName?: string }

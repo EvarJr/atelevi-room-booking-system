@@ -77,9 +77,17 @@ export function inquiryBody(b: unknown) {
 
 export const STATUSES: InquiryStatus[] = ['New', 'Replied', 'Positive inquiry', 'Booked', 'Lost', 'Cancelled']
 export function statusBody(b: unknown) {
-  const o = obj(b, 'body'); only(o, ['status', 'note'])
+  const o = obj(b, 'body'); only(o, ['status', 'note', 'checked'])
   if (!STATUSES.includes(o.status as InquiryStatus)) throw new BadRequest('status', 'unknown status')
-  return { status: o.status as InquiryStatus, note: text(o.note, 'note', 500, true) }
+  if (o.checked !== undefined && typeof o.checked !== 'boolean') throw new BadRequest('checked', 'expected true or false')
+  return { status: o.status as InquiryStatus, note: text(o.note, 'note', 500, true), checked: o.checked === true }
+}
+/** Which real room each line of an inquiry gets, in the same order as its selection. */
+export function assignRoomsBody(b: unknown): string[] {
+  const o = obj(b, 'body'); only(o, ['rooms'])
+  const ids = arr(o.rooms, 'rooms', 30).map((u, i) => text(u, `rooms[${i}]`, 40)!)
+  if (new Set(ids).size !== ids.length) throw new BadRequest('rooms', 'A room is listed twice.')
+  return ids
 }
 export function messengerNameBody(b: unknown) {
   const o = obj(b, 'body'); only(o, ['name'])

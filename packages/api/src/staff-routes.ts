@@ -2,11 +2,12 @@
 import type { Closure } from './closures'
 import { ProfileTaken, type Profile } from './repository'
 import { canEditInquiry, LOCKED } from './inquiry-access'
-import { BadRequest, googleBody, imageBody, inquiryListQuery, loginBody, maintenanceBody, meBody, passwordBody, personCreateBody, newRoomBody, closuresBody, roomMetaBody, unitsBody, roomContentBody, selectionBody, messengerNameBody, bookedByBody, settingsBody, sheetBody, siteBody, personPatchBody, resendBody, verifyBody } from './validate'
+import { groupOf, Preflight, roomsToChoose } from './preflight'
+import { BadRequest, googleBody, imageBody, inquiryListQuery, loginBody, maintenanceBody, meBody, passwordBody, personCreateBody, newRoomBody, closuresBody, roomMetaBody, unitsBody, roomContentBody, selectionBody, assignRoomsBody, messengerNameBody, bookedByBody, settingsBody, sheetBody, siteBody, personPatchBody, resendBody, verifyBody } from './validate'
 import { clearCookie, CODE_MINUTES, CODE_TRIES, codeHash, hasEmail, LOCK_MINUTES, LOCK_TRIES, maskEmail, newCode, passwordProblem, placeholderEmail, randomToken, safeEqual, sessionCookie, SESSION_HOURS, sha256, shownEmail } from './staff'
 import { AvailabilityService } from '@atelevi/domain/availability'
 import { PricingService } from '@atelevi/domain/pricing'
-import type { BookedMap, Settings } from '@atelevi/domain/types'
+import type { BookedMap, InquiryStatus, RoomSelection, Settings } from '@atelevi/domain/types'
 import { toDay, todayIso } from '@atelevi/domain/dates'
 import { DEFAULT_SHEET, syncSheet, type SheetConfig, type SheetStatus } from './sheet'
 import { runBackup, type BackupStatus } from './backup'
@@ -179,17 +180,24 @@ export function staffRoutes(deps: Deps, now: () => number) {
     // ---------- inquiries ----------
     // every inquiry goes out with who it is tagged to and whether this viewer may edit it
     const names = async () => new Map((await repo.listProfiles()).map((p) => [p.id, p.displayName]))
-    const tagged = <T extends { bookedBy: string | null }>(i: T, nm: Map<string, string>) => ({ ...i, bookedByName: i.bookedBy ? nm.get(i.bookedBy) ?? 'a former admin' : null, canEdit: canEditInquiry(self, i.bookedBy) })
+    const tagged = <T extends { bookedBy: string | null; status: InquiryStatus; selection: RoomSelection[] }>(i: T, nm: Map<string, string>, st: Settings) => ({ ...i, bookedByName: i.bookedBy ? nm.get(i.bookedBy) ?? 'a former admin' : null, canEdit: canEditInquiry(self, i.bookedBy), roomsToChoose: roomsToChoose(st, i) })
+    const liveSettings = async () => (await repo.livePrices()).settings
     if (path === '/api/staff/inquiries' && req.method === 'GET') {
       const q = inquiryListQuery(url.searchParams)
       const rows = await repo.listInquiries({ ...q, limit: q.limit + 1 })
       const more = rows.length > q.limit
       const page = rows.slice(0, q.limit)
-      const nm = await names()
-      return json({ inquiries: page.map((i) => tagged(i, nm)), next: more ? page[page.length - 1].createdAt : null })
+      const nm = await names(), st = await liveSettings()
+      return json({ inquiries: page.map((i) => tagged(i, nm, st)), next: more ? page[page.length - 1].createdAt : null })
+    }
+    // the notification: open inquiries where staff still have to choose the real room
+    if (path === '/api/staff/inquiries/needs-room' && req.method === 'GET') {
+      const st = await liveSettings()
+      const open = (await repo.listInquiries({ limit: 500 })).filter((i) => i.checkOut >= todayIso(now()))
+      return json({ count: open.filter((i) => roomsToChoose(st, { status: i.status, selection: i.selection }) > 0).length })
     }
     const one = path.match(/^\/api\/staff\/inquiries\/([0-9a-f-]{36})$/)
-    if (one && req.method === 'GET') { const v = await repo.inquiryView(one[1]); return v ? json({ ...v, inquiry: tagged(v.inquiry, await names()) }) : json404() }
+    if (one && req.method === 'GET') { const v = await repo.inquiryView(one[1]); return v ? json({ ...v, inquiry: tagged(v.inquiry, await names(), await liveSettings()) }) : json404() }
 
     // tag the inquiry to an admin. An admin can tag or release only themselves, and only while it is theirs or nobody's. Super admins can tag anyone.
     const bb = path.match(/^\/api\/staff\/inquiries\/([0-9a-f-]{36})\/booked-by$/)
@@ -201,7 +209,38 @@ export function staffRoutes(deps: Deps, now: () => number) {
       if (staffId) { const p = await repo.profileById(staffId); if (!p || !p.active) return err(422, 'no-such-admin', { message: 'That admin is not active.' }) }
       try { await repo.setBookedBy(bb[1], staffId, self.id) }
       catch (e) { if ((e as { pgCode?: string }).pgCode === '42703') return err(409, 'needs-migration', { message: 'Run the database step 0010_inquiry_booked_by.sql in Supabase first, then try again.' }); throw e }
-      const v = await repo.inquiryView(bb[1]); return v ? json({ ...v, inquiry: tagged(v.inquiry, await names()) }) : json404()
+      const v = await repo.inquiryView(bb[1]); return v ? json({ ...v, inquiry: tagged(v.inquiry, await names(), await liveSettings()) }) : json404()
+    }
+
+    // "Before you book": what still needs a look. Read-only, so everyone who can open the inquiry can see it.
+    const pf = path.match(/^\/api\/staff\/inquiries\/([0-9a-f-]{36})\/preflight$/)
+    if (pf && req.method === 'GET') {
+      const v = await repo.inquiryView(pf[1]); if (!v) return json404()
+      return json({ items: await new Preflight(repo, todayIso(now())).check(v.inquiry) })
+    }
+
+    // staff pick which real room (which floor) each line of an inquiry gets, among identical rooms. That room is the one blocked when it is booked.
+    const asg = path.match(/^\/api\/staff\/inquiries\/([0-9a-f-]{36})\/rooms$/)
+    if (asg && req.method === 'PUT') {
+      const ids = assignRoomsBody(await body(req))
+      const cur = await repo.inquiryView(asg[1]); if (!cur) return json404()
+      if (!canEditInquiry(self, cur.inquiry.bookedBy)) return err(LOCKED.status, LOCKED.code, { message: LOCKED.message })
+      if (cur.inquiry.status === 'Booked') return err(409, 'booked', { message: 'This inquiry is booked. Move it back to Replied first, then change the room.' })
+      const i = cur.inquiry, { version, settings } = await repo.livePrices()
+      if (ids.length !== i.selection.length) return err(400, 'rooms', { message: 'Pick a room for every line.' })
+      const booked: BookedMap = {}
+      for (const c of await repo.closedNights(i.checkIn, i.checkOut)) (booked[c.roomId] ??= []).push([toDay(c.checkIn), toDay(c.checkOut)])
+      const avail = new AvailabilityService(settings.rooms, booked)
+      for (let n = 0; n < ids.length; n++) {
+        if (!groupOf(settings, i.selection[n].roomId).includes(ids[n])) return err(422, 'wrong-room', { message: 'That room is not the same type the guest picked.' })
+        if (!avail.freeUnits(ids[n], toDay(i.checkIn), toDay(i.checkOut)).includes(ids[n])) return err(409, 'unavailable', { rooms: [ids[n]], message: 'That room is already taken for these nights.' })
+      }
+      const rooms = i.selection.map((r, n) => ({ ...r, roomId: ids[n], chosen: true }))
+      const label = (id: string) => settings.rooms.find((r) => r.id === id)?.id ?? id
+      const result = await repo.updateSelection(asg[1], { checkIn: i.checkIn, checkOut: i.checkOut, rooms, adults: i.adults, kids: i.kids, quote: i.quote, priceVersion: version }, self.id, `Room chosen: ${ids.map(label).join(', ')}`)
+      if (result === 'booked') return err(409, 'booked', { message: 'This inquiry was just booked. Move it back to Replied first.' })
+      if (!result) return json404()
+      const v = await repo.inquiryView(asg[1]); return v ? json({ ...v, inquiry: tagged(v.inquiry, await names(), settings) }) : json404()
     }
 
     // staff note the guest's Messenger name to remember who it is (staff only, never sent to guests)

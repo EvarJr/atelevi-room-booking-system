@@ -1513,3 +1513,21 @@ body:has(.gt-row--drag) { cursor: grabbing; user-select: none; }
 
 .faq-edit { display: grid; gap: 6px; flex: 1; min-width: 0; }
 .faq-edit textarea { width: 100%; }
+
+/* Choose the real room, and the check before Booked */
+.room-choice { border: 1px solid var(--line); border-radius: 14px; padding: 14px; background: var(--white); display: grid; gap: 10px; min-width: 0; }
+.room-choice.is-required { border-color: #e2b24a; background: #fff9ec; }
+.room-choice strong { display: inline-flex; align-items: center; gap: 6px; }
+.room-choice__row { display: grid; grid-template-columns: 80px minmax(0, 1fr); gap: 10px; align-items: center; font-weight: 600; }
+.room-choice__row select { min-height: 44px; border-radius: 10px; border: 1px solid var(--line); padding: 0 10px; background: #fff; font: inherit; min-width: 0; }
+.req-pill { background: #b45309; color: #fff; border-radius: var(--pill); padding: 3px 10px; font-size: .72rem; font-weight: 800; }
+.need-room-tag { display: inline-flex; align-items: center; gap: 4px; color: #b45309; font-weight: 800; }
+.nav-badge { margin-left: auto; background: #d97706; color: #fff; border-radius: 999px; min-width: 22px; height: 22px; display: inline-grid; place-items: center; font-size: .72rem; padding: 0 6px; }
+.link-btn { background: none; border: 0; padding: 0; margin-left: 6px; color: var(--ocean-700); font: inherit; font-weight: 700; text-decoration: underline; cursor: pointer; }
+.preflight { border: 1px solid var(--line); border-radius: 14px; padding: 14px; background: var(--white); display: grid; gap: 8px; min-width: 0; }
+.preflight__row label, .preflight__row > div { display: flex; gap: 10px; align-items: flex-start; }
+.preflight__row small { display: block; color: var(--ink-600); font-weight: 400; }
+.preflight__row i { font-style: normal; font-weight: 800; width: 18px; flex: none; }
+.preflight__row--ok i { color: #15803d; } .preflight__row--block i, .preflight__row--block b { color: #b91c1c; }
+.preflight__row--warn { background: #fff9ec; border-radius: 10px; padding: 8px 10px; }
+.preflight__row input[type=checkbox] { width: 20px; height: 20px; margin-top: 2px; flex: none; }

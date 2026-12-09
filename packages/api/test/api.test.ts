@@ -167,7 +167,7 @@ describe('rate limiting', () => {
 describe('staff status changes', () => {
   const send = async () => (await (await call('POST', '/api/inquiries', body({ checkIn: '2026-12-20', checkOut: '2026-12-22' }))).json()).refCode
   const idOf = (code: string) => repo.inquiries.find((i) => i.refCode === code)!.id
-  const patch = (id: string, status: string, auth = true) => call('PATCH', `/api/inquiries/${id}/status`, { status }, auth ? { authorization: 'Bearer staff' } : {})
+  const patch = (id: string, status: string, auth = true) => call('PATCH', `/api/inquiries/${id}/status`, { status, checked: true }, auth ? { authorization: 'Bearer staff' } : {})
 
   it('needs a sign-in', async () => { await send(); expect((await patch(repo.inquiries[0].id, 'Replied', false)).status).toBe(401) })
   it('records the change and who made it', async () => {
@@ -182,7 +182,7 @@ describe('staff status changes', () => {
   })
   it('a second Booked on the same nights is refused', async () => {
     const a = idOf(await send()), b = idOf(await send()); await patch(a, 'Booked')
-    const r = await patch(b, 'Booked'); expect(r.status).toBe(409); expect((await r.json()).error).toBe('room-already-booked')
+    const r = await patch(b, 'Booked'); expect(r.status).toBe(409); expect((await r.json()).error).toBe('not-ready')
   })
   it('rejects unknown statuses', async () => { const id = idOf(await send()); expect((await patch(id, 'Done')).status).toBe(400) })
   it('unknown inquiry is 404', async () => expect((await patch('00000000-0000-0000-0000-000000000000', 'Lost')).status).toBe(404))

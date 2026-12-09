@@ -12,6 +12,7 @@ import type { Identity } from './identity'
 import type { Mailer } from './mailer'
 import type { BackupTarget } from './backup'
 import { err, json } from './http'
+import { Preflight } from './preflight'
 import { staffRoutes } from './staff-routes'
 
 export interface Staff { id: string; role: 'admin' | 'super'; name?: string; username?: string; email?: string; mustChangePassword?: boolean; sessionHash?: string }
@@ -80,10 +81,16 @@ export function createHandler(deps: Deps) {
         const staff = await deps.auth(req)
         if (!staff) return err(401, 'sign-in-required')
         if (staff.mustChangePassword) return err(403, 'password-change-required')
-        const { status, note } = statusBody(await req.json().catch(() => { throw new BadRequest('body', 'expected JSON') }))
+        const { status, note, checked } = statusBody(await req.json().catch(() => { throw new BadRequest('body', 'expected JSON') }))
         try {
           const cur = await repo.inquiryView(statusRoute[1])
           if (cur && !canEditInquiry(staff, cur.inquiry.bookedBy)) return err(LOCKED.status, LOCKED.code, { message: LOCKED.message })
+          if (cur && status === 'Booked' && cur.inquiry.status !== 'Booked') {
+            // the system rechecks the details before it blocks the room
+            const items = await new Preflight(repo, todayIso(now())).check(cur.inquiry)
+            if (items.some((x) => x.level === 'block')) return err(409, 'not-ready', { items, message: items.find((x) => x.level === 'block')!.detail })
+            if (items.some((x) => x.level === 'warn') && !checked) return err(409, 'needs-check', { items, message: 'Check the details before booking.' })
+          }
           const row = await repo.setStatus(statusRoute[1], status, staff.id, note)
           if (row && status === 'Booked' && cur && !cur.inquiry.bookedBy) await repo.setBookedBy(row.id, staff.id, staff.id).catch(() => undefined) // whoever books it is tagged as the one who booked it
           return row ? json({ id: row.id, status: row.status }) : err(404, 'not-found')

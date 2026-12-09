@@ -390,7 +390,7 @@ describe('Booked by: the admin who handles an inquiry', () => {
     return { sup, joyC, samC, joyId: joy.j.person.id as string, samId: sam.j.person.id as string }
   }
   const tag = (id: string, staffId: string | null, c: string) => call('PUT', `/api/staff/inquiries/${id}/booked-by`, { staffId }, c)
-  const status = (id: string, c: string, s = 'Replied') => call('PATCH', `/api/inquiries/${id}/status`, { status: s }, c)
+  const status = (id: string, c: string, s = 'Replied') => call('PATCH', `/api/inquiries/${id}/status`, { status: s, checked: true }, c)
   const view = async (id: string, c: string) => (await (await call('GET', `/api/staff/inquiries/${id}`, undefined, c)).json() as any).inquiry
 
   it('lets an admin tag themselves; only they and super admins can then edit, everyone else can view', async () => {
@@ -427,4 +427,54 @@ describe('Booked by: the admin who handles an inquiry', () => {
     expect((await tag('00000000-0000-0000-0000-000000000000', null, sup)).status).toBe(404)
   })
   it('needs a sign-in', async () => { expect((await tag(await inquiry(), null, '')).status).toBe(401) })
+})
+
+describe('Choosing the real room, and the check before Booked', () => {
+  const unitSettings = { version: 3, rooms: [{ id: 'twin', capacity: 2, maxExtra: 1, extraFee: 300, rates: { 1: 1500, 2: 1800 }, units: ['twin-2f', 'twin-3f'] }], seasons: [], kidRules: [], stayRules: [], promos: [], charges: [] } as unknown as Settings
+  const unitRooms = ['twin', 'twin-2f', 'twin-3f'].map((id) => ({ id, name: id, floorNote: null, description: null, capacity: 2, maxExtra: 1 }))
+  async function setup() {
+    repo = new MemoryRepository({ version: 3, settings: unitSettings }, unitRooms)
+    handle = createHandler({ repo, now: () => now, allow: () => true, turnstile: async () => botOk, auth: sessionAuth(repo, () => now), identity, mailer })
+    await repo.createProfile({ username: 'mara', displayName: 'Mara Santos', email: 'mara@gmail.com', role: 'super', authUserId: null, mustChangePassword: false })
+    const sup = await signInSuper()
+    const quote = (await call('POST', '/api/quote', { checkIn: '2026-12-20', checkOut: '2026-12-22', rooms: [{ roomId: 'twin', adults: 2 }] }).then((r) => r.json()) as any).quote
+    const mk = async (extra: Record<string, unknown> = {}) => (await repo.createInquiry({ idempotencyKey: 'rc-' + Math.random(), refCode: 'BQ-' + Math.random().toString(36).slice(2, 6).toUpperCase(), checkIn: '2026-12-20', checkOut: '2026-12-22', adults: 2, kids: [], rooms: [{ roomId: 'twin', adults: 2 }], quote, priceVersion: 3, ...extra } as any)).id as string
+    return { sup, mk }
+  }
+  const get = async (id: string, c: string) => await (await call('GET', `/api/staff/inquiries/${id}`, undefined, c)).json() as any
+  const book = (id: string, c: string, checked = true) => call('PATCH', `/api/inquiries/${id}/status`, { status: 'Booked', checked }, c)
+
+  it('flags an inquiry for a type with identical rooms until staff choose the room', async () => {
+    const { sup, mk } = await setup(); const id = await mk()
+    expect((await get(id, sup)).inquiry.roomsToChoose).toBe(1)
+    expect((await call('GET', '/api/staff/inquiries', undefined, sup).then((r) => r.json()) as any).inquiries[0].roomsToChoose).toBe(1)
+    const pre = (await call('GET', `/api/staff/inquiries/${id}/preflight`, undefined, sup).then((r) => r.json()) as any).items
+    expect(pre.find((x: any) => x.id === 'rooms').level).toBe('block')
+  })
+  it('refuses Booked until a room is chosen, then asks to confirm the details, then books that room', async () => {
+    const { sup, mk } = await setup(); const id = await mk()
+    const r1 = await book(id, sup); expect(r1.status).toBe(409); expect((await r1.json() as any).error).toBe('not-ready')
+    const a = await call('PUT', `/api/staff/inquiries/${id}/rooms`, { rooms: ['twin-3f'] }, sup); expect(a.status).toBe(200)
+    expect((await a.json() as any).inquiry.roomsToChoose).toBe(0)
+    const r2 = await book(id, sup, false); expect(r2.status).toBe(409); expect((await r2.json() as any).error).toBe('needs-check')
+    expect((await book(id, sup)).status).toBe(200)
+    // only the chosen floor is taken: a second guest for the same type still gets another room
+    const other = await mk(); expect((await get(other, sup)).inquiry.roomsToChoose).toBe(1)
+    expect((await call('PUT', `/api/staff/inquiries/${other}/rooms`, { rooms: ['twin-3f'] }, sup)).status).toBe(409)
+    expect((await call('PUT', `/api/staff/inquiries/${other}/rooms`, { rooms: ['twin-2f'] }, sup)).status).toBe(200)
+  })
+  it('rejects a room of another type, a wrong count, and a past check-in', async () => {
+    const { sup, mk } = await setup(); const id = await mk()
+    expect((await call('PUT', `/api/staff/inquiries/${id}/rooms`, { rooms: ['nope'] }, sup)).status).toBe(422)
+    expect((await call('PUT', `/api/staff/inquiries/${id}/rooms`, { rooms: ['twin', 'twin-2f'] }, sup)).status).toBe(400)
+    const old = await mk({ checkIn: '2026-11-20', checkOut: '2026-11-22' })
+    await call('PUT', `/api/staff/inquiries/${old}/rooms`, { rooms: ['twin-2f'] }, sup)
+    const r = await book(old, sup); expect(r.status).toBe(409); expect((await r.json() as any).message).toContain('passed')
+  })
+  it('does not let an admin choose the room of an inquiry tagged to someone else', async () => {
+    const { sup, mk } = await setup(); const id = await mk()
+    const joy = await addAdmin(sup); await repo.updateProfile(joy.j.person.id, { mustChangePassword: false }); const joyC = (await adminSignIn('joy')).cookie
+    await call('PUT', `/api/staff/inquiries/${id}/booked-by`, { staffId: (await (await call('GET', '/api/admin/people', undefined, sup)).json() as any).people[0].id }, sup)
+    expect((await call('PUT', `/api/staff/inquiries/${id}/rooms`, { rooms: ['twin-2f'] }, joyC)).status).toBe(403)
+  })
 })
