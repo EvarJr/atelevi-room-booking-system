@@ -376,3 +376,55 @@ describe('with email codes switched off (no mailer set up)', () => {
     expect((await post({ username: 'joy', password: 'wrong-password-1', turnstileToken: 'ok' })).status).toBe(401)
   })
 })
+
+describe('Booked by: the admin who handles an inquiry', () => {
+  const inquiry = async () => {
+    const quote = (await call('POST', '/api/quote', { checkIn: '2026-12-20', checkOut: '2026-12-22', rooms: [{ roomId: 'twin', adults: 2 }] }).then((r) => r.json()) as any).quote
+    return (await repo.createInquiry({ idempotencyKey: 'bb-' + Math.random(), refCode: 'BQ-' + Math.random().toString(36).slice(2, 6).toUpperCase(), checkIn: '2026-12-20', checkOut: '2026-12-22', adults: 2, kids: [], rooms: [{ roomId: 'twin', adults: 2 }], quote, priceVersion: 3 })).id
+  }
+  async function crew() {
+    const sup = await signInSuper()
+    const joy = await addAdmin(sup); const sam = await addAdmin(sup, { displayName: 'Sam Reyes', username: 'sam', email: 'sam@example.com' })
+    for (const id of [joy.j.person.id, sam.j.person.id]) await repo.updateProfile(id, { mustChangePassword: false })
+    const joyC = (await adminSignIn('joy')).cookie, samC = (await adminSignIn('sam')).cookie
+    return { sup, joyC, samC, joyId: joy.j.person.id as string, samId: sam.j.person.id as string }
+  }
+  const tag = (id: string, staffId: string | null, c: string) => call('PUT', `/api/staff/inquiries/${id}/booked-by`, { staffId }, c)
+  const status = (id: string, c: string, s = 'Replied') => call('PATCH', `/api/inquiries/${id}/status`, { status: s }, c)
+  const view = async (id: string, c: string) => (await (await call('GET', `/api/staff/inquiries/${id}`, undefined, c)).json() as any).inquiry
+
+  it('lets an admin tag themselves; only they and super admins can then edit, everyone else can view', async () => {
+    const { sup, joyC, samC, joyId } = await crew(); const id = await inquiry()
+    expect((await tag(id, joyId, joyC)).status).toBe(200)
+    const j = await view(id, joyC), s = await view(id, samC), m = await view(id, sup)
+    expect([j.bookedByName, j.canEdit, s.bookedByName, s.canEdit, m.canEdit]).toEqual(['Joy Cruz', true, 'Joy Cruz', false, true])
+    expect((await status(id, samC)).status).toBe(403)
+    expect((await call('PUT', `/api/staff/inquiries/${id}/messenger-name`, { name: 'x' }, samC)).status).toBe(403)
+    expect((await call('PATCH', `/api/staff/inquiries/${id}/selection`, { checkIn: '2026-12-20', checkOut: '2026-12-22', rooms: [{ roomId: 'twin', adults: 2 }] }, samC)).status).toBe(403)
+    expect((await tag(id, null, samC)).status).toBe(403) // cannot remove or take over someone else's tag
+    expect((await status(id, joyC)).status).toBe(200)   // the tagged admin edits as normal
+    expect((await status(id, sup, 'Positive inquiry')).status).toBe(200) // super admins are not affected
+    expect((await call('GET', '/api/staff/inquiries', undefined, samC).then((r) => r.json()) as any).inquiries.find((i: any) => i.id === id).canEdit).toBe(false)
+  })
+  it('keeps untagged inquiries open to every admin, and tags whoever marks it Booked', async () => {
+    const { samC, joyC } = await crew(); const id = await inquiry()
+    expect((await view(id, joyC)).canEdit).toBe(true)
+    expect((await status(id, samC, 'Booked')).status).toBe(200)
+    const v = await view(id, joyC)
+    expect([v.bookedByName, v.canEdit]).toEqual(['Sam Reyes', false])
+    expect((await status(id, joyC, 'Replied')).status).toBe(403)
+  })
+  it('lets an admin tag only themselves, and a super admin tag or move it to anyone', async () => {
+    const { sup, joyC, samId, joyId } = await crew(); const id = await inquiry()
+    expect((await tag(id, samId, joyC)).status).toBe(403)
+    expect((await tag(id, joyId, joyC)).status).toBe(200)
+    expect((await tag(id, null, joyC)).status).toBe(200) // the admin can release it
+    expect((await tag(id, samId, sup)).status).toBe(200)
+    expect((await view(id, sup)).bookedByName).toBe('Sam Reyes')
+    expect((await tag(id, joyId, joyC)).status).toBe(403) // now Sam's
+    expect((await tag(id, null, sup)).status).toBe(200)
+    expect((await tag(id, 'not-an-id', sup)).status).toBe(400)
+    expect((await tag('00000000-0000-0000-0000-000000000000', null, sup)).status).toBe(404)
+  })
+  it('needs a sign-in', async () => { expect((await tag(await inquiry(), null, '')).status).toBe(401) })
+})

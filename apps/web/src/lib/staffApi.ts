@@ -14,6 +14,11 @@ export interface InquiryRow {
   rooms: { roomId: string; adults: number }[]; selection: RoomSelection[]; total: number; request: string | null; createdAt: number; promoCode: string | null; quote: QuoteOk
   /** Written by staff to remember the guest. Never shown to guests. */
   messengerName?: string | null
+  /** The admin handling this inquiry. Only they and super admins can edit it; everyone signed in can view it. */
+  bookedBy?: string | null
+  bookedByName?: string | null
+  /** Whether the person looking may edit it (the server decides). */
+  canEdit?: boolean
   /** The Room booking form the guest filled in on the review page, if they did. Staff only. */
   contact?: import('@atelevi/domain/types').Contact | null
 }
@@ -58,6 +63,7 @@ export const staffApi = {
   backup: () => call<{ configured: boolean; status: BackupStatus | null }>('GET', '/api/admin/backup'),
   runBackup: () => call<{ configured: boolean; status: BackupStatus }>('POST', '/api/admin/backup/run'),
   setMessengerName: (id: string, name: string) => call<{ ok: true; messengerName: string | null }>('PUT', `/api/staff/inquiries/${id}/messenger-name`, { name }),
+  setBookedBy: (id: string, staffId: string | null) => call<{ inquiry: InquiryRow; events: InquiryEvent[] }>('PUT', `/api/staff/inquiries/${id}/booked-by`, { staffId }),
   updateSelection: (id: string, b: { checkIn: string; checkOut: string; rooms: RoomSelection[]; note?: string }) => call<{ inquiry: InquiryRow }>('PATCH', `/api/staff/inquiries/${id}/selection`, b),
   previewQuote: (b: { checkIn: string; checkOut: string; rooms: RoomSelection[]; promoCode?: string }) => call<{ quote: QuoteOk }>('POST', '/api/quote', b),
   people: () => call<{ people: Person[] }>('GET', '/api/admin/people'),

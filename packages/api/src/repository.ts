@@ -11,7 +11,7 @@ export interface NewInquiry {
   request?: string; source?: string; quote: QuoteOk; priceVersion: number
   contact?: import('@atelevi/domain/types').Contact
 }
-export interface StoredInquiry extends NewInquiry { id: string; status: InquiryStatus; createdAt: number; messengerName?: string | null }
+export interface StoredInquiry extends NewInquiry { id: string; status: InquiryStatus; createdAt: number; messengerName?: string | null; bookedBy?: string | null }
 
 // ---------- staff ----------
 export type Role = 'admin' | 'super'
@@ -34,6 +34,8 @@ export interface InquiryView {
   messengerName: string | null
   /** The Room booking form the guest filled in, if any. Staff only. */
   contact: import('@atelevi/domain/types').Contact | null
+  /** The admin who handles this inquiry (profile id). Only they and super admins can edit it. */
+  bookedBy: string | null
 }
 export interface InquiryEvent { from: InquiryStatus | null; to: InquiryStatus; note: string | null; at: number; by: string | null }
 export interface InquiryQuery { status?: InquiryStatus; search?: string; limit: number; before?: number }
@@ -100,6 +102,8 @@ export interface Repository {
   // inquiries as staff see them
   /** Staff note: the guest's Messenger name (empty clears it). Returns false when the inquiry does not exist. */
   setMessengerName(id: string, name: string | null, actorId: string): Promise<boolean>
+  /** Tags the inquiry to an admin (or removes the tag with null). */
+  setBookedBy(id: string, profileId: string | null, actorId: string): Promise<boolean>
   listInquiries(q: InquiryQuery): Promise<InquiryView[]>
   inquiryView(id: string): Promise<{ inquiry: InquiryView; events: InquiryEvent[] } | null>
 }

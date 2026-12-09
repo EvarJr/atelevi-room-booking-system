@@ -40,7 +40,7 @@ with sync_playwright() as p:
     after = get('/__test/inquiries')[0]
     check('room added to the inquiry', len(after['rooms']) == n0 + 1, str(after.get('rooms')))
     check('price recalculated on the server', after['quote']['total'] != before['quote']['total'], f"{before['quote']['total']} -> {after['quote']['total']}")
-    pg.locator('.modal select').first.select_option(label='Replied'); pg.locator('.modal').get_by_role('button', name=re.compile('^(?!Save name)(Save|Update|Change)')).first.click(); pg.wait_for_timeout(600)
+    pg.locator('.inq-status select').select_option(label='Replied'); pg.locator('.modal').get_by_role('button', name=re.compile('^(?!Save name)(Save|Update|Change)')).first.click(); pg.wait_for_timeout(600)
     check('status changed on the server', get('/__test/inquiries')[0]['status'] == 'Replied', str(get('/__test/inquiries')[0].get('status')))
     pg.keyboard.press('Escape')
 

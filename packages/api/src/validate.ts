@@ -85,6 +85,13 @@ export function messengerNameBody(b: unknown) {
   const o = obj(b, 'body'); only(o, ['name'])
   return { name: (text(o.name, 'name', 80, true) ?? '').trim() || null }
 }
+export function bookedByBody(b: unknown) {
+  const o = obj(b, 'body'); only(o, ['staffId'])
+  if (o.staffId === null) return { staffId: null as string | null }
+  const id = text(o.staffId, 'staffId', 36, false) ?? ''
+  if (!/^[0-9a-f-]{36}$/.test(id)) throw new BadRequest('staffId', 'expected a staff id or null')
+  return { staffId: id as string | null }
+}
 export const dateParam = date
 
 // ---------- staff ----------

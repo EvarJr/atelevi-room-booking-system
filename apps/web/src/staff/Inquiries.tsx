@@ -1,9 +1,10 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
-import { Copy, RefreshCw, Search } from 'lucide-react'
+import { Copy, RefreshCw, Search, UserCheck } from 'lucide-react'
 import type { InquiryStatus } from '@atelevi/domain/types'
 import { fmtRange, timeAgo } from '@atelevi/domain/dates'
 import { app } from '../state'
-import { ApiError, staffApi, type InquiryEvent, type InquiryRow } from '../lib/staffApi'
+import { ApiError, staffApi, type InquiryEvent, type InquiryRow, type Person } from '../lib/staffApi'
+import { staffSession } from './session'
 import { Button, Modal, Notice, peso, statusClass, toast } from '../ui'
 import { Card, Field } from '../admin/kit'
 import { dropDraft, hasDraft, readDraft, writeDraft } from '../lib/drafts'
@@ -56,7 +57,7 @@ export function StaffInquiries() {
         <div className="table-head"><span>Reference</span><span>Stay</span><span>Rooms</span><span>Total</span><span>Status</span><span>Received</span></div>
         {rows.map((i) => (
           <button className="table-row" key={i.id} onClick={() => setOpen(i.id)}>
-            <span><strong>{i.refCode}</strong>{i.messengerName && <small className="row-sub messenger-name">{i.messengerName}</small>}</span>
+            <span><strong>{i.refCode}</strong>{i.messengerName && <small className="row-sub messenger-name">{i.messengerName}</small>}{i.bookedByName && <small className="row-sub booked-by-tag"><UserCheck size={12} /> {i.bookedByName}</small>}</span>
             <span>{fmtRange(i.checkIn, i.checkOut)}<small className="row-sub">{i.quote.nights} night{i.quote.nights > 1 ? 's' : ''}, {i.adults} adult{i.adults > 1 ? 's' : ''}{i.kids.length ? `, ${i.kids.length} kid${i.kids.length > 1 ? 's' : ''}` : ''}</small></span>
             <span>{i.rooms.map((r) => roomName(r.roomId)).join(', ')}</span>
             <span><strong>{peso(i.total)}</strong></span>
@@ -90,6 +91,7 @@ function InquiryDetail({ id, onClose, onChanged, roomName }: { id: string; onClo
   }
 
   const q = data?.inquiry.quote
+  const canEdit = data?.inquiry.canEdit !== false // the server says who may edit; tagged to another admin means view only
   const group = (roomId: string) => {
     const lines = q!.lines.filter((l) => l.roomId === roomId)
     return { room: lines.filter((l) => l.kind === 'room').reduce((a, l) => a + l.amount, 0), kids: lines.filter((l) => l.kind === 'kid').reduce((a, l) => a + l.amount, 0) }
@@ -99,9 +101,10 @@ function InquiryDetail({ id, onClose, onChanged, roomName }: { id: string; onClo
       {!data ? (error ? <Notice tone="danger" title={error} /> : <p aria-busy="true">Loading…</p>) : (
         <div className="inq-detail">
           <div className="inq-head"><span className={statusClass(data.inquiry.status)}>{data.inquiry.status}</span><span>{fmtRange(data.inquiry.checkIn, data.inquiry.checkOut)} · {q!.nights} night{q!.nights > 1 ? 's' : ''}</span><span>Received {timeAgo(data.inquiry.createdAt)}</span></div>
-          <MessengerName inquiry={data.inquiry} onSaved={(n) => { setData({ ...data, inquiry: { ...data.inquiry, messengerName: n } }); onChanged() }} />
+          <BookedBy inquiry={data.inquiry} onChanged={(r) => { setData(r); onChanged() }} />
+          <MessengerName inquiry={data.inquiry} disabled={!canEdit} onSaved={(n) => { setData({ ...data, inquiry: { ...data.inquiry, messengerName: n } }); onChanged() }} />
           <GuestForm inquiry={data.inquiry} />
-          <SelectionEditor inquiry={data.inquiry} locked={data.inquiry.status === 'Booked'} onSaved={() => { void refresh(); onChanged() }} />
+          <SelectionEditor inquiry={data.inquiry} locked={data.inquiry.status === 'Booked' || !canEdit} onSaved={() => { void refresh(); onChanged() }} />
           <div className="price-list">
             {data.inquiry.rooms.map((r) => { const g = group(r.roomId); return (
               <div key={r.roomId}>
@@ -118,9 +121,9 @@ function InquiryDetail({ id, onClose, onChanged, roomName }: { id: string; onClo
           {data.inquiry.promoCode && <p className="row-sub">Promo code typed: {data.inquiry.promoCode}</p>}
           <p className="inq-request"><strong>Guest request</strong>{data.inquiry.request || 'None'}</p>
           <div className="inq-status">
-            <Field label="Change status"><select value={status} onChange={(e) => setStatus(e.target.value as InquiryStatus)}>{STATUSES.map((s) => <option key={s}>{s}</option>)}</select></Field>
-            <Field label="Note (optional)"><input value={note} maxLength={500} onChange={(e) => setNote(e.target.value)} placeholder="For example: confirmed by phone" /></Field>
-            <Button onClick={() => void save()} disabled={busy || status === data.inquiry.status}>{busy ? 'Saving…' : 'Save status'}</Button>
+            <Field label="Change status"><select disabled={!canEdit} value={status} onChange={(e) => setStatus(e.target.value as InquiryStatus)}>{STATUSES.map((s) => <option key={s}>{s}</option>)}</select></Field>
+            <Field label="Note (optional)"><input disabled={!canEdit} value={note} maxLength={500} onChange={(e) => setNote(e.target.value)} placeholder="For example: confirmed by phone" /></Field>
+            <Button onClick={() => void save()} disabled={!canEdit || busy || status === data.inquiry.status}>{busy ? 'Saving…' : 'Save status'}</Button>
           </div>
           {status === 'Booked' && data.inquiry.status !== 'Booked' && <Notice tone="info" title="Booking closes these nights">The rooms are marked taken for these dates, so other guests can no longer pick them.</Notice>}
           {error && <Notice tone="danger" title={error} />}
@@ -133,6 +136,37 @@ function InquiryDetail({ id, onClose, onChanged, roomName }: { id: string; onClo
         </div>
       )}
     </Modal>
+  )
+}
+
+/** "Booked by": the admin who handles this inquiry. Tagged to an admin, only that admin and super admins can edit it; everyone else can view and copy the quotation. */
+function BookedBy({ inquiry, onChanged }: { inquiry: InquiryRow; onChanged: (r: { inquiry: InquiryRow; events: InquiryEvent[] }) => void }) {
+  const ss = staffSession.use(), me = ss.phase === 'in' ? ss.user : null, isSuper = me?.role === 'super'
+  const [busy, setBusy] = useState(false), [people, setPeople] = useState<Person[]>([])
+  useEffect(() => { if (isSuper) staffApi.people().then((r) => setPeople(r.people.filter((p) => p.active))).catch(() => undefined) }, [isSuper])
+  const mine = !!me && inquiry.bookedBy === me.id
+  const set = async (staffId: string | null) => {
+    if (busy) return
+    setBusy(true)
+    try { const r = await staffApi.setBookedBy(inquiry.id, staffId); toast(staffId ? `Tagged to ${r.inquiry.bookedByName ?? 'admin'}` : 'Tag removed'); onChanged(r) }
+    catch (e) { toast(e instanceof ApiError ? e.text : 'Could not change the tag. Try again.') }
+    finally { setBusy(false) }
+  }
+  return (
+    <div className={`booked-by ${inquiry.canEdit === false ? 'is-locked' : ''}`}>
+      <div className="booked-by__row">
+        <UserCheck size={17} />
+        <span><small>Booked by</small><strong>{inquiry.bookedByName ?? 'Not tagged yet'}</strong></span>
+        <span className="booked-by__actions">
+          {!inquiry.bookedBy && me && <Button variant="secondary" disabled={busy} onClick={() => void set(me.id)}>Tag me</Button>}
+          {mine && !isSuper && <Button variant="ghost" disabled={busy} onClick={() => void set(null)}>Remove my tag</Button>}
+          {isSuper && <select aria-label="Tag this inquiry to" disabled={busy} value={inquiry.bookedBy ?? ''} onChange={(e) => void set(e.target.value || null)}><option value="">Not tagged</option>{people.map((p) => <option key={p.id} value={p.id}>{p.name}{p.role === 'super' ? ' (super admin)' : ''}</option>)}</select>}
+        </span>
+      </div>
+      {inquiry.canEdit === false
+        ? <p className="row-sub">View only. This inquiry is tagged to {inquiry.bookedByName}, so only they or a super admin can change it. You can still copy the quotation.</p>
+        : !inquiry.bookedBy ? <p className="row-sub">Tag yourself to handle this inquiry. Other admins can then view it but not change it. Marking it Booked tags you automatically.</p> : null}
+    </div>
   )
 }
 
@@ -171,7 +205,7 @@ function Quotation({ inquiry, roomName }: { inquiry: InquiryRow; roomName: (id: 
   )
 }
 
-function MessengerName({ inquiry, onSaved }: { inquiry: InquiryRow; onSaved: (name: string | null) => void }) {
+function MessengerName({ inquiry, onSaved, disabled }: { inquiry: InquiryRow; onSaved: (name: string | null) => void; disabled?: boolean }) {
   const saved = inquiry.messengerName ?? ''
   const [v, setV] = useState(saved), [busy, setBusy] = useState(false)
   useEffect(() => setV(saved), [saved, inquiry.id])
@@ -186,7 +220,7 @@ function MessengerName({ inquiry, onSaved }: { inquiry: InquiryRow; onSaved: (na
   return (
     <form className="messenger-name-field" onSubmit={(e) => { e.preventDefault(); void save() }}>
       <Field label="Guest Messenger name" hint="Only staff see this. Write the name on their Messenger profile so you remember who they are.">
-        <div className="messenger-name-row"><input value={v} maxLength={80} onChange={(e) => setV(e.target.value)} placeholder="For example: Maria Santos" /><Button type="submit" variant="secondary" disabled={!dirty || busy}>{busy ? 'Saving…' : 'Save name'}</Button></div>
+        <div className="messenger-name-row"><input value={v} maxLength={80} disabled={disabled} onChange={(e) => setV(e.target.value)} placeholder="For example: Maria Santos" /><Button type="submit" variant="secondary" disabled={disabled || !dirty || busy}>{busy ? 'Saving…' : 'Save name'}</Button></div>
       </Field>
     </form>
   )

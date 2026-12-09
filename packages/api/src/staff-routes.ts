@@ -1,7 +1,8 @@
 // Everything staff do: sign in, change their own details, look at inquiries, and (super admins) manage people.
 import type { Closure } from './closures'
 import { ProfileTaken, type Profile } from './repository'
-import { BadRequest, googleBody, imageBody, inquiryListQuery, loginBody, maintenanceBody, meBody, passwordBody, personCreateBody, newRoomBody, closuresBody, roomMetaBody, unitsBody, roomContentBody, selectionBody, messengerNameBody, settingsBody, sheetBody, siteBody, personPatchBody, resendBody, verifyBody } from './validate'
+import { canEditInquiry, LOCKED } from './inquiry-access'
+import { BadRequest, googleBody, imageBody, inquiryListQuery, loginBody, maintenanceBody, meBody, passwordBody, personCreateBody, newRoomBody, closuresBody, roomMetaBody, unitsBody, roomContentBody, selectionBody, messengerNameBody, bookedByBody, settingsBody, sheetBody, siteBody, personPatchBody, resendBody, verifyBody } from './validate'
 import { clearCookie, CODE_MINUTES, CODE_TRIES, codeHash, hasEmail, LOCK_MINUTES, LOCK_TRIES, maskEmail, newCode, passwordProblem, placeholderEmail, randomToken, safeEqual, sessionCookie, SESSION_HOURS, sha256, shownEmail } from './staff'
 import { AvailabilityService } from '@atelevi/domain/availability'
 import { PricingService } from '@atelevi/domain/pricing'
@@ -176,19 +177,36 @@ export function staffRoutes(deps: Deps, now: () => number) {
     }
 
     // ---------- inquiries ----------
+    // every inquiry goes out with who it is tagged to and whether this viewer may edit it
+    const names = async () => new Map((await repo.listProfiles()).map((p) => [p.id, p.displayName]))
+    const tagged = <T extends { bookedBy: string | null }>(i: T, nm: Map<string, string>) => ({ ...i, bookedByName: i.bookedBy ? nm.get(i.bookedBy) ?? 'a former admin' : null, canEdit: canEditInquiry(self, i.bookedBy) })
     if (path === '/api/staff/inquiries' && req.method === 'GET') {
       const q = inquiryListQuery(url.searchParams)
       const rows = await repo.listInquiries({ ...q, limit: q.limit + 1 })
       const more = rows.length > q.limit
       const page = rows.slice(0, q.limit)
-      return json({ inquiries: page, next: more ? page[page.length - 1].createdAt : null })
+      const nm = await names()
+      return json({ inquiries: page.map((i) => tagged(i, nm)), next: more ? page[page.length - 1].createdAt : null })
     }
     const one = path.match(/^\/api\/staff\/inquiries\/([0-9a-f-]{36})$/)
-    if (one && req.method === 'GET') { const v = await repo.inquiryView(one[1]); return v ? json(v) : json404() }
+    if (one && req.method === 'GET') { const v = await repo.inquiryView(one[1]); return v ? json({ ...v, inquiry: tagged(v.inquiry, await names()) }) : json404() }
+
+    // tag the inquiry to an admin. An admin can tag or release only themselves, and only while it is theirs or nobody's. Super admins can tag anyone.
+    const bb = path.match(/^\/api\/staff\/inquiries\/([0-9a-f-]{36})\/booked-by$/)
+    if (bb && req.method === 'PUT') {
+      const { staffId } = bookedByBody(await body(req))
+      const cur = await repo.inquiryView(bb[1]); if (!cur) return json404()
+      if (!canEditInquiry(self, cur.inquiry.bookedBy)) return err(LOCKED.status, LOCKED.code, { message: LOCKED.message })
+      if (self.role !== 'super' && staffId !== null && staffId !== self.id) return err(403, 'own-only', { message: 'You can tag an inquiry to yourself. A super admin can tag it to someone else.' })
+      if (staffId) { const p = await repo.profileById(staffId); if (!p || !p.active) return err(422, 'no-such-admin', { message: 'That admin is not active.' }) }
+      await repo.setBookedBy(bb[1], staffId, self.id)
+      const v = await repo.inquiryView(bb[1]); return v ? json({ ...v, inquiry: tagged(v.inquiry, await names()) }) : json404()
+    }
 
     // staff note the guest's Messenger name to remember who it is (staff only, never sent to guests)
     const mn = path.match(/^\/api\/staff\/inquiries\/([0-9a-f-]{36})\/messenger-name$/)
     if (mn && req.method === 'PUT') {
+      const lock = await repo.inquiryView(mn[1]); if (lock && !canEditInquiry(self, lock.inquiry.bookedBy)) return err(LOCKED.status, LOCKED.code, { message: LOCKED.message })
       const { name } = messengerNameBody(await body(req))
       try { return (await repo.setMessengerName(mn[1], name, self.id)) ? json({ ok: true, messengerName: name }) : json404() }
       catch (e) { if ((e as { pgCode?: string }).pgCode === '42703') return err(409, 'needs-migration', { message: 'Run the database step 0008_messenger_name.sql in Supabase first, then try again.' }); throw e }
@@ -199,6 +217,7 @@ export function staffRoutes(deps: Deps, now: () => number) {
     if (sel && req.method === 'PATCH') {
       const b = selectionBody(await body(req))
       const cur = await repo.inquiryView(sel[1]); if (!cur) return json404()
+      if (!canEditInquiry(self, cur.inquiry.bookedBy)) return err(LOCKED.status, LOCKED.code, { message: LOCKED.message })
       if (cur.inquiry.status === 'Booked') return err(409, 'booked', { message: 'This inquiry is booked. Move it back to Replied first, then change the selection.' })
       if (Date.parse(b.checkOut) - Date.parse(b.checkIn) > 60 * 86_400_000) return err(400, 'dates', { message: 'That stay is longer than 60 nights.' })
       const { version, settings } = await repo.livePrices()

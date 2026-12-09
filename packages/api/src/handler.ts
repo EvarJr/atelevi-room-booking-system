@@ -1,5 +1,6 @@
 // The whole API as one function: Request in, Response out. It knows nothing about Cloudflare or Supabase;
 // those arrive through `deps`, so the same code runs in production and in tests.
+import { canEditInquiry, LOCKED } from './inquiry-access'
 import { AvailabilityService } from '@atelevi/domain/availability'
 import { addDays, toDay, todayIso } from '@atelevi/domain/dates'
 import { PricingService } from '@atelevi/domain/pricing'
@@ -81,7 +82,10 @@ export function createHandler(deps: Deps) {
         if (staff.mustChangePassword) return err(403, 'password-change-required')
         const { status, note } = statusBody(await req.json().catch(() => { throw new BadRequest('body', 'expected JSON') }))
         try {
+          const cur = await repo.inquiryView(statusRoute[1])
+          if (cur && !canEditInquiry(staff, cur.inquiry.bookedBy)) return err(LOCKED.status, LOCKED.code, { message: LOCKED.message })
           const row = await repo.setStatus(statusRoute[1], status, staff.id, note)
+          if (row && status === 'Booked' && cur && !cur.inquiry.bookedBy) await repo.setBookedBy(row.id, staff.id, staff.id).catch(() => undefined) // whoever books it is tagged as the one who booked it
           return row ? json({ id: row.id, status: row.status }) : err(404, 'not-found')
         } catch (e) {
           if (e instanceof RoomAlreadyBooked) return err(409, 'room-already-booked', { message: 'Another booking already holds these nights.' })

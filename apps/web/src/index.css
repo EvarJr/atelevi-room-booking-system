@@ -1497,3 +1497,13 @@ body:has(.gt-row--drag) { cursor: grabbing; user-select: none; }
 .date-pair .field { padding: 8px 10px; gap: 8px; }
 @media (max-width: 1050px) { .search-grid { grid-template-columns: 1fr 1fr; } .date-pair, .search-grid > .button { grid-column: 1 / -1; } }
 @media (max-width: 540px) { .search-grid { grid-template-columns: 1fr; } .date-pair { gap: 8px; } .date-pair .field > svg { display: none; } }
+
+/* Booked by tag on an inquiry */
+.booked-by { border: 1px solid var(--line); border-radius: 14px; padding: 10px 12px; background: #fff; display: grid; gap: 6px; }
+.booked-by.is-locked { background: #fbf6ec; border-color: #ecd9b0; }
+.booked-by__row { display: flex; align-items: center; gap: 10px; flex-wrap: wrap; }
+.booked-by__row > span:nth-child(2) { display: grid; flex: 1 1 140px; min-width: 0; }
+.booked-by__row small { font-size: .72rem; color: var(--ink-600); text-transform: uppercase; letter-spacing: .05em; }
+.booked-by__actions { display: inline-flex; gap: 8px; align-items: center; flex-wrap: wrap; }
+.booked-by__actions select { min-height: 40px; border-radius: 10px; border: 1px solid var(--line); padding: 0 10px; background: #fff; font: inherit; max-width: 100%; }
+.booked-by-tag { display: inline-flex; align-items: center; gap: 4px; color: var(--ocean-700); font-weight: 600; }

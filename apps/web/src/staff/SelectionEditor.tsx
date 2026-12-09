@@ -83,7 +83,7 @@ export function SelectionEditor({ inquiry, locked, onSaved }: { inquiry: Inquiry
         <strong>Guest selection</strong>
         {!editing && !locked && <Button variant="ghost" onClick={() => setEditing(true)}>Edit selection</Button>}
       </div>
-      {locked && !editing && <p className="row-sub">This inquiry is booked. Move it back to Replied to change the selection.</p>}
+      {locked && !editing && <p className="row-sub">{inquiry.canEdit === false ? 'Only the admin it is tagged to, or a super admin, can change the selection.' : 'This inquiry is booked. Move it back to Replied to change the selection.'}</p>}
 
       {!editing ? (
         <ul className="sel-list">

@@ -184,3 +184,16 @@ This needs the new database step once: run `supabase/migrations/0008_messenger_n
 
 ### Backup sheet
 Every night at 3 AM a readable copy of your inquiries, rooms, prices and change log is written to a private Google Sheet. Super admins can press **Back up now** on the Maintenance page. Setup and what is copied: `docs/BACKUP.md`.
+
+## Booked by tag (who handles an inquiry)
+
+Every inquiry has a **Booked by** tag.
+
+- An admin opens an inquiry and presses **Tag me**. From then on only that admin and the super admins can change it (status, notes, guest name, room selection). Every other admin can still open and read it and copy the quotation, but the controls are greyed out with a "View only" note.
+- Marking an untagged inquiry **Booked** tags the person who did it automatically.
+- An admin can remove their own tag. Admins cannot tag someone else.
+- Super admins are never locked out. They can edit any inquiry and can tag or re-tag it to any active admin (or clear it) from the dropdown. Their own access is not affected by tags.
+- The list shows the tagged admin's name under the reference.
+- The server enforces all of this, not just the screen.
+
+**One-time setup:** run `supabase/migrations/0010_inquiry_booked_by.sql` in the Supabase SQL editor. Until then the tag is simply not saved and nothing else changes.
