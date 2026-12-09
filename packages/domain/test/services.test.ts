@@ -83,3 +83,15 @@ describe('priceExtras', () => {
     expect(suggestedCounts(bands, 2, [4, 1, 9])).toEqual({ adults: 3, 'kids-4-5': 1, 'below-3': 1 })
   })
 })
+
+import { transferVariants } from '../src/services'
+describe('standard transfer variants', () => {
+  it('has a round trip and a one way from each point, priced per age group', () => {
+    const v = transferVariants()
+    expect(v.map((o) => o.name)).toEqual(expect.arrayContaining(['Round trip: Caticlan Airport to hotel', 'One way: Caticlan Port to hotel', 'Round trip: Kalibo Airport to hotel']))
+    expect(v).toHaveLength(6)
+    expect(v.every((o) => o.basis === 'age' && o.ages.length === 3)).toBe(true)
+    expect(new Set(v.map((o) => o.id)).size).toBe(6)
+    expect(v.find((o) => o.id === 'caticlan-airport-roundtrip')?.leg).toBe('both')
+  })
+})

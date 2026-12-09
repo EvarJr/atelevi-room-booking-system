@@ -1,6 +1,6 @@
 import { useEffect, useRef, useState } from 'react'
 import { ArrowDown, ArrowUp, ImagePlus, Plus, Trash2 } from 'lucide-react'
-import { DEFAULT_CATALOG, SERVICE_LIMITS as L, defaultAgeBands, isPackage, type AgeBand, type Catalog, type Service, type ServiceKind, type ServiceOption } from '@atelevi/domain/services'
+import { DEFAULT_CATALOG, SERVICE_LIMITS as L, transferVariants, defaultAgeBands, isPackage, type AgeBand, type Catalog, type Service, type ServiceKind, type ServiceOption } from '@atelevi/domain/services'
 import { staffApi } from '../lib/staffApi'
 import { useDraft, dropDraft } from '../lib/drafts'
 import { Button, Notice, Switch, toast } from '../ui'
@@ -12,7 +12,7 @@ const KIND: Record<ServiceKind, string> = { transfer: 'Transfer', activity: 'Act
 const BASIS = { person: 'Per person (one price for every age)', age: 'Per person, a price for each age group', unit: 'Per trip, van or boat', flat: 'One price for the whole group' } as const
 const slug = (s: string) => s.toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/^-+|-+$/g, '').slice(0, 30) || 'item'
 const unique = (base: string, taken: string[]) => { let id = base, n = 2; while (taken.includes(id)) id = `${base}-${n++}`; return id }
-const blankOption = (taken: string[]): ServiceOption => ({ id: unique('option', taken), name: '', note: '', price: 0, basis: 'person', leg: 'arrival', ages: [], unitLabel: '', maxQty: 1, includes: [] })
+const blankOption = (taken: string[], kind?: ServiceKind): ServiceOption => ({ id: unique('option', taken), name: '', note: '', price: 0, basis: kind === 'transfer' ? 'age' : 'person', leg: 'arrival', ages: kind === 'transfer' ? defaultAgeBands() : [], unitLabel: '', maxQty: 1, includes: [] })
 const move = <T,>(a: T[], i: number, d: number) => { const j = i + d; if (j < 0 || j >= a.length) return a; const n = [...a]; [n[i], n[j]] = [n[j], n[i]]; return n }
 /** Trim and drop empty rows, and give a new option an id from its name. What is sent to the server. */
 const clean = (c: Catalog): Catalog => ({ services: c.services.map((s) => {
@@ -51,7 +51,7 @@ function Editor({ saved, onSaved }: { saved: Catalog; onSaved: (c: Catalog) => v
   const setService = (id: string, patch: Partial<Service>) => setX({ services: x.services.map((s) => (s.id === id ? { ...s, ...patch } : s)) })
   const add = (kind: ServiceKind) => {
     const id = unique(slug(KIND[kind]), x.services.map((s) => s.id))
-    const s: Service = { id, kind, name: kind === 'transfer' ? 'Transfer' : '', tagline: '', description: '', photo: '', visible: false, askDate: true, askTime: kind === 'transfer', detailLabel: '', airports: kind === 'transfer' ? ['Caticlan Airport', 'Kalibo Airport', 'Caticlan Jetty'] : [], options: kind === 'transfer' ? DEFAULT_CATALOG.services[0].options.map((o) => ({ ...o })) : [blankOption([])] }
+    const s: Service = { id, kind, name: kind === 'transfer' ? 'Transfer' : '', tagline: '', description: '', photo: '', visible: false, askDate: true, askTime: kind === 'transfer', detailLabel: '', airports: [], options: kind === 'transfer' ? transferVariants() : [blankOption([])] }
     setX({ services: [...x.services, s] }); setOpenId(id)
   }
   const save = async () => {
@@ -147,7 +147,7 @@ function ServiceBlock({ s, open, onToggle, onChange, onMove, first, last, onDele
               </div>
             </div>
           ))}
-          <div className="svc-foot"><Button variant="secondary" disabled={s.options.length >= L.options} onClick={() => onChange({ options: [...s.options, blankOption(s.options.map((o) => o.id))] })}><Plus size={16} /> Add option</Button><Button variant="ghost" onClick={onDelete}><Trash2 size={16} /> Delete this service</Button></div>
+          <div className="svc-foot"><Button variant="secondary" disabled={s.options.length >= L.options} onClick={() => onChange({ options: [...s.options, blankOption(s.options.map((o) => o.id), s.kind)] })}><Plus size={16} /> Add option</Button>{s.kind === 'transfer' && <Button variant="secondary" disabled={s.options.length + 6 > L.options} onClick={() => onChange({ options: [...s.options, ...transferVariants().filter((v) => !s.options.some((o) => o.id === v.id))] })}>Add the airport and port variants</Button>}<Button variant="ghost" onClick={onDelete}><Trash2 size={16} /> Delete this service</Button></div>
         </div>
       )}
     </div>

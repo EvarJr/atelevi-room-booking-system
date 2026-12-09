@@ -164,6 +164,16 @@ export function extraLineText(l: ExtraLine, fmt: (n: number) => string = (n) => 
   return `${l.service}: ${l.option}${how ? ` (${how})` : ''}`
 }
 
+/** The standard transfer variants: round trip and one way from each arrival point to the hotel, priced per person for each age group. The prices are samples for the super admin to edit. */
+export const transferVariants = (): ServiceOption[] => ['Caticlan Airport', 'Caticlan Port', 'Kalibo Airport'].flatMap((from) => {
+  const slug = from.toLowerCase().replace(/\s+/g, '-'), kalibo = from.startsWith('Kalibo')
+  const bands = (adult: number): AgeBand[] => defaultAgeBands(adult).map((b) => ({ ...b, price: b.id === 'adults' ? adult : b.id === 'kids-4-5' ? Math.round(adult / 2) : 0 }))
+  return [
+    { id: `${slug}-roundtrip`, name: `Round trip: ${from} to hotel`, note: 'Pickup and return', price: 0, basis: 'age' as const, leg: 'both' as const, ages: bands(kalibo ? 2400 : 400), unitLabel: '', maxQty: 1, includes: [] },
+    { id: `${slug}-oneway`, name: `One way: ${from} to hotel`, note: 'Pickup only', price: 0, basis: 'age' as const, leg: 'arrival' as const, ages: bands(kalibo ? 1200 : 200), unitLabel: '', maxQty: 1, includes: [] },
+  ]
+})
+
 export const DEFAULT_CATALOG: Catalog = {
   services: [{
     id: 'transfer', kind: 'transfer', name: 'Transfer', tagline: 'Airport, jetty and hotel pickups', description: 'We meet you at the airport or jetty and bring you to the hotel. Staff confirm your pickup in the chat.',

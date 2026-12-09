@@ -293,3 +293,7 @@ Guests can add services on the review page, under **Add to your stay**. You mana
 On any option, set **Price is** to **By age**. A table of age groups appears (Adults, Kids 4-5, Kids below 3 to start). For each group you can **edit** its name, from/to age and price (0 = free), **add** a group, or **delete** one. Groups cannot overlap; the Save button stays off until that is fixed.
 
 Guests see one counter per group on the review page, starting from the people in their booking (a group can't have more people than the booking). The price, the chat message, the quotation and the staff forms list each group as sold, so later price changes never alter old inquiries.
+
+### Transfer variants
+
+A new Transfer service starts with six variants, each priced per person for every age group: Round trip and One way from Caticlan Airport, Caticlan Port and Kalibo Airport to the hotel. The prices are samples, so set your own before turning the service on. Press **Add option** for any other variant (new transfer options start as "By age"), or **Add the airport and port variants** on an existing Transfer to add the standard six.
