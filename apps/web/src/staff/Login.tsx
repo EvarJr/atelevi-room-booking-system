@@ -12,17 +12,24 @@ export function StaffLogin() {
   const [user, setUser] = useState(''), [pass, setPass] = useState(''), [show, setShow] = useState(false)
   const [step, setStep] = useState<'password' | 'code'>('password')
   const [challenge, setChallenge] = useState(''), [hint, setHint] = useState(''), [code, setCode] = useState('')
+  const [queued, setQueued] = useState(false)
   const [busy, setBusy] = useState(false), [error, setError] = useState(ss.phase === 'out' ? ss.notice ?? '' : ''), [wait, setWait] = useState(0)
 
   useEffect(() => { if (wait <= 0) return; const t = setTimeout(() => setWait(wait - 1), 1000); return () => clearTimeout(t) }, [wait])
   useEffect(() => { if (ss.phase === 'in') go('/staff') }, [ss.phase])
+  // the bot check runs in the background; if it is still working when Continue is pressed, sign in the moment it is ready
+  useEffect(() => { if (queued && bot.token) { setError(''); void login() } }, [queued, bot.token]) // eslint-disable-line react-hooks/exhaustive-deps
+  useEffect(() => { if (queued && bot.failed) { setQueued(false); setError(`The security check could not load${bot.code ? ` (code ${bot.code})` : ''}. Refresh the page and try again. If it keeps happening, ask the owner to add this website address to the Cloudflare Turnstile hostnames.`) } }, [queued, bot.failed]) // eslint-disable-line react-hooks/exhaustive-deps
 
   const fail = (e: unknown) => setError(e instanceof ApiError ? e.text : 'Something went wrong. Try again.')
 
   const login = async () => {
     if (busy || !user.trim() || !pass) return
-    if (turnstileEnabled && !bot.token) { setError(bot.failed ? 'The security check could not load. Refresh the page and try again.' : 'One moment, we are checking the page is safe to use.'); return }
-    setBusy(true); setError('')
+    if (turnstileEnabled && !bot.token) {
+      if (bot.failed) { setError(`The security check could not load${bot.code ? ` (code ${bot.code})` : ''}. Refresh the page and try again. If it keeps happening, ask the owner to add this website address to the Cloudflare Turnstile hostnames.`); return }
+      setQueued(true); setError('Checking that the page is safe… you will be signed in as soon as it is done.'); return // signs in by itself when the check finishes
+    }
+    setQueued(false); setBusy(true); setError('')
     try {
       const r = await staffApi.login(user.trim().toLowerCase(), pass, bot.token ?? undefined)
       if (r.user) { setStaff(r.user); go('/staff'); return }
