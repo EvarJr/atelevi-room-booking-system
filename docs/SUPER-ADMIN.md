@@ -216,3 +216,18 @@ Guests pick a room **type**. When that type has identical rooms (for example thr
 - Amber (tick each one to confirm you checked it): the rate changed since the quote, headcount and kids, the guest's request, a promo code that gave no discount, the guest's Messenger name not noted, no phone or email from the booking form.
 
 Save status unlocks once every red item is fixed and every amber item is ticked. No database step is needed for this.
+
+## Quotation format
+
+The **Quotation to send** box in an inquiry now writes the short style the team uses, ready to paste in Messenger:
+
+```
+2,800 x 2 nights for 4 pax + 2yo
+500 x 2 nights  extra 1
+
+6,600 Total
+
+Dp 3,300 (50%)
+```
+
+Rate x nights for the pax in the room (adults plus extra persons, kids' ages after the +), a line for the extra-person fee, a line for any kid who pays, the total, and the down payment (50% of the total). With several rooms each room name heads its lines. Promo discounts and added charges appear above the total. You can still edit the text before copying, and "Include the booking form" adds the form under it. The down payment percentage is a single setting in the code (`DOWNPAYMENT_PERCENT`).

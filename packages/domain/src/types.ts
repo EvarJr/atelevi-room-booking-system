@@ -28,7 +28,9 @@ export interface Settings {
 export interface RoomSelection { roomId: string; adults: number; extra?: number; kids?: number[]; chosen?: boolean }
 export interface QuoteRequest { checkIn: string; checkOut: string; rooms: RoomSelection[]; promoCode?: string }
 
-export interface QuoteLine { roomId: string; date: string; kind: 'room' | 'kid'; amount: number; adults?: number; extra?: number; seasonName?: string }
+export interface QuoteLine { roomId: string; date: string; kind: 'room' | 'kid'; amount: number; adults?: number; extra?: number; seasonName?: string
+  /** The part of `amount` that is the extra-person fee (the rest is the room rate for the adults). Missing on quotes saved before it existed. */
+  extraAmount?: number }
 export type QuoteFail = { ok: false; reason: string; detail?: string | number; settingsVersion: number }
 export interface QuoteCharge { id: string; name: string; mode: 'added' | 'included'; amount: number }
 export type QuoteOk = {

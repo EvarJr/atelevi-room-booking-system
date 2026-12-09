@@ -50,7 +50,7 @@ with sync_playwright() as p:
     bb = sam.inner_text('.booked-by')
     check('Sam sees who it is tagged to and that it is view only', 'Joy Cruz' in bb and 'View only' in bb, bb)
     check('Sam cannot change the status, selection, name or the tag', sam.get_by_role('button', name='Save status').is_disabled() and sam.locator('.inq-status select').is_disabled() and sam.get_by_role('button', name='Edit selection').count() == 0 and sam.get_by_role('button', name='Save name').is_disabled() and sam.get_by_role('button', name='Tag me').count() == 0)
-    check('Sam can still read the quotation and copy it', sam.get_by_role('button', name='Copy quotation').is_enabled() and 'TOTAL' in sam.locator('.quotation textarea').input_value())
+    check('Sam can still read the quotation and copy it', sam.get_by_role('button', name='Copy quotation').is_enabled() and ' Total' in sam.locator('.quotation textarea').input_value())
 
     open_first(sup)
     check('the super admin can edit a tagged inquiry', sup.get_by_role('button', name='Edit selection').count() == 1 and sup.locator('.inq-status select').is_enabled())

@@ -59,7 +59,7 @@ export class PricingService {
         if (table[priced] == null) return fail('no-rate', r.roomId + ':' + priced)
         const mult = 10000 + (season && season.percent ? bps(season.percent) : 0)
         const roomLine = divRound((table[priced] + extra * fee) * mult, 10000)
-        lines.push({ roomId: room.id, date, kind: 'room', amount: roomLine, adults, extra, seasonName: season?.name })
+        lines.push({ roomId: room.id, date, kind: 'room', amount: roomLine, adults, extra, seasonName: season?.name, ...(extra ? { extraAmount: roomLine - divRound(table[priced] * mult, 10000) } : {}) })
         for (const age of r.kids || []) {
           const rule = (s.kidRules || []).find((k) => age >= k.from && age <= k.to)
           if (!rule || rule.type === 'free') continue

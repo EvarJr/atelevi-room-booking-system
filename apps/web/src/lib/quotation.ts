@@ -42,36 +42,53 @@ export function buildBookingForm(i: QuoteSource): string {
   ].join('\n')
 }
 
-/** What staff send the guest to confirm: the rooms, who is in each, what each costs, and the total. */
-export function buildQuotation(i: QuoteSource, roomName: (id: string) => string, hotelName: string, withForm: boolean): string {
-  const q = i.quote
-  const first = i.contact?.name.trim().split(' ')[0]
-  const rooms = i.selection.flatMap((r, n) => {
-    const g = groupRoom(q, r.roomId)
-    const who = [plural(r.adults, 'adult')]
-    if (r.extra) who.push(plural(r.extra, 'extra person'))
-    if (r.kids?.length) who.push(`${plural(r.kids.length, 'kid')} (age ${r.kids.join(', ')})`)
-    const rate = g.segs.map((x) => `${peso(x.amount)} × ${plural(x.n, 'night')}${x.season ? ` (${x.season})` : ''}`).join(', ')
-    return [`${n + 1}. ${roomName(r.roomId)} · ${who.join(', ')}`, `   ${rate} = ${peso(g.roomTotal + g.kidTotal)}${g.kidTotal ? ` (kids ${peso(g.kidTotal)} included)` : ''}`]
+/** Share of the total the guest pays to hold the booking. */
+export const DOWNPAYMENT_PERCENT = 50
+const num = (n: number) => Math.round(n).toLocaleString('en-US')
+
+/** Runs of nights that cost the same, so a stay across two seasons becomes two lines. */
+const runs = (amounts: number[]) => {
+  const out: { amount: number; n: number }[] = []
+  for (const a of amounts) { const last = out[out.length - 1]; if (last && last.amount === a) last.n++; else out.push({ amount: a, n: 1 }) }
+  return out
+}
+
+/** What staff send the guest to confirm, in the short style the team already uses:
+ *    2,800 x 2 nights for 4 pax + 2yo
+ *    500 x 2 nights  extra 1
+ *
+ *    6,600 Total
+ *
+ *    Dp 3,300 (50%)
+ */
+export function buildQuotation(i: QuoteSource, roomName: (id: string) => string, _hotelName: string, withForm: boolean): string {
+  const q = i.quote, many = i.selection.length > 1
+  // the engine writes one run of lines per selected room, each starting on the check-in night; match them by position, not by room id (identical rooms are priced as their listing)
+  const chunks: QuoteOk['lines'][] = []
+  for (const l of q.lines) { if (l.kind === 'room' && l.date === q.lines[0].date) chunks.push([]); chunks[chunks.length - 1]?.push(l) }
+  const blocks = i.selection.map((r, n) => {
+    const mine = chunks[n] ?? []
+    const room = mine.filter((l) => l.kind === 'room'), kids = mine.filter((l) => l.kind === 'kid')
+    const pax = r.adults + (r.extra ?? 0), ages = (r.kids ?? []).map((a) => `${a}yo`)
+    const hasSplit = room.some((l) => l.extraAmount != null)
+    const base = runs(room.map((l) => l.amount - (l.extraAmount ?? 0)))
+    const extra = hasSplit ? runs(room.map((l) => l.extraAmount ?? 0)).filter((x) => x.amount > 0) : []
+    const lines = [
+      ...base.map((x, k) => `${num(x.amount)} x ${plural(x.n, 'night')}${k === 0 ? ` for ${pax} pax${ages.length ? ` + ${ages.join(' + ')}` : ''}` : ''}`),
+      ...extra.map((x) => `${num(x.amount)} x ${plural(x.n, 'night')}  extra ${r.extra}`),
+      ...runs(room.map((l) => kids.filter((k) => k.date === l.date).reduce((t, k) => t + k.amount, 0))).filter((x) => x.amount > 0).map((x) => `${num(x.amount)} x ${plural(x.n, 'night')}  kid${(r.kids ?? []).length > 1 ? 's' : ''}`),
+    ]
+    return many ? [roomName(r.roomId), ...lines] : lines
   })
+  const dp = Math.round(q.total * DOWNPAYMENT_PERCENT / 100)
   return [
-    `Hi${first ? ` ${first}` : ''}! Thank you for your inquiry with ${hotelName}. Here is your quotation:`,
+    blocks.map((b) => b.join('\n')).join('\n\n'),
+    ...(q.discount > 0 ? [`${q.promoName} -${num(q.discount)}`] : []),
+    ...q.charges.map((c) => `${c.name} ${c.mode === 'added' ? '+' : ''}${num(c.amount)}${c.mode === 'included' ? ' (included)' : ''}`),
     '',
-    `Reference: ${i.ref}`,
-    `Check-in: ${fmtWeekday(i.checkIn)}, ${fmtLong(i.checkIn).slice(-4)} (after 2:00 PM)`,
-    `Check-out: ${fmtWeekday(i.checkOut)}, ${fmtLong(i.checkOut).slice(-4)} (before 11:00 AM)`,
-    `Stay: ${plural(q.nights, 'night')}`,
-    `Guests: ${pax(i)}`,
+    `${num(q.total)} Total`,
     '',
-    'Rooms',
-    ...rooms,
-    ...(q.discount > 0 ? ['', `${q.promoName}: −${peso(q.discount)}`] : []),
-    ...q.charges.map((c) => `${c.name}: ${c.mode === 'added' ? '+' : ''}${peso(c.amount)}${c.mode === 'included' ? ' (already included)' : ''}`),
-    '',
-    `TOTAL: ${peso(q.total)}`,
-    ...(i.request ? ['', `Your request: ${i.request}`] : []),
-    '',
-    ...(withForm ? ['To reserve, please confirm or complete this form:', '', buildBookingForm(i), ''] : []),
-    'Please reply here to confirm. Thank you!',
+    `Dp ${num(dp)} (${DOWNPAYMENT_PERCENT}%)`,
+    ...(withForm ? ['', buildBookingForm(i)] : []),
   ].join('\n')
 }
