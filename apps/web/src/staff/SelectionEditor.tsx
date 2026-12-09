@@ -5,7 +5,7 @@ import { useEffect, useMemo, useState } from 'react'
 import { Minus, Plus, Trash2 } from 'lucide-react'
 import type { QuoteOk, RoomSelection } from '@atelevi/domain/types'
 import { fmtRange, toDay } from '@atelevi/domain/dates'
-import { app, bookedMap } from '../state'
+import { app, bookedMap, pricing } from '../state'
 import { dropDraft, useDraft } from '../lib/drafts'
 import { sheetNames, withSheet } from '../lib/sheetNames'
 import { roomMeta, staffNameFull } from '../lib/roomMeta'
@@ -61,8 +61,12 @@ export function SelectionEditor({ inquiry, locked, onSaved }: { inquiry: Inquiry
   const isFree = (id: string) => !datesOk || !(raw[id] ?? []).some(([a, b]) => a < toDay(checkOut) && toDay(checkIn) < b)
   const bookable = useMemo(() => st.rooms.filter((r) => st.published.rooms.some((p) => p.id === r.id || p.units?.includes(r.id)) && (r.visible || st.published.rooms.some((p) => p.units?.includes(r.id)))).sort((a, b) => name(a.id).localeCompare(name(b.id))), [st.rooms, st.published.rooms, meta, sheet]) // eslint-disable-line react-hooks/exhaustive-deps
   const sleeps = (id: string) => { const x = info(id); return x ? x.capacity + x.maxExtra : 0 }
-  const choices = (current?: string) => bookable.filter((r) => r.id === current || (!rooms.some((x) => x.roomId === r.id) && isFree(r.id)))
-  const addable = choices()
+  // a suggestion must be free for every night AND be able to take the guests, with a price: the same test the guest page uses
+  const priceable = (id: string, line: { adults: number; extra?: number; kids?: number[] }) =>
+    !datesOk || pricing(st).quote({ checkIn, checkOut, rooms: [{ roomId: id, adults: line.adults, extra: line.extra ?? 0, kids: line.kids ?? [] }] }).ok
+  /** Rooms a line can be moved to: its own room, or a free room that fits the same guests. */
+  const choices = (line: RoomSelection) => bookable.filter((r) => r.id === line.roomId || (!rooms.some((x) => x.roomId === r.id) && isFree(r.id) && priceable(r.id, line)))
+  const addable = bookable.filter((r) => !rooms.some((x) => x.roomId === r.id) && isFree(r.id) && priceable(r.id, { adults: 1 }))
   const swap = (from: string, to: string) => {
     const x = info(to); if (!x) return
     setRooms((rs) => rs.map((r) => (r.roomId === from ? { ...r, roomId: to, adults: Math.min(r.adults, x.capacity), extra: Math.min(r.extra ?? 0, x.maxExtra), kids: (r.kids ?? []).slice(0, x.maxKids ?? 6) } : r)))
@@ -105,8 +109,8 @@ export function SelectionEditor({ inquiry, locked, onSaved }: { inquiry: Inquiry
               <div className="sel-room" key={r.roomId}>
                 <div className="sel-room-top">
                   <select className="sel-pick" aria-label="Room" value={r.roomId} onChange={(e) => swap(r.roomId, e.target.value)}>
-                    {choices(r.roomId).map((o) => <option key={o.id} value={o.id}>{name(o.id)} · sleeps {sleeps(o.id)}{isFree(o.id) ? '' : ' · taken'}</option>)}
-                  </select><button type="button" className="sel-remove" aria-label={`Remove ${name(r.roomId)}`} disabled={rooms.length === 1} onClick={() => setRooms((rs) => rs.filter((x) => x.roomId !== r.roomId))}><Trash2 size={15} /> Remove</button></div>
+                    {choices(r).map((o) => <option key={o.id} value={o.id}>{name(o.id)} · sleeps {sleeps(o.id)}{isFree(o.id) ? '' : ' · taken'}</option>)}
+                  </select>{choices(r).length === 1 && <small className="row-sub">No other room is free for these dates and fits {r.adults + (r.extra ?? 0)} guest{r.adults + (r.extra ?? 0) > 1 ? 's' : ''}{kids.length ? ` and ${kids.length} kid${kids.length > 1 ? 's' : ''}` : ''}.</small>}<button type="button" className="sel-remove" aria-label={`Remove ${name(r.roomId)}`} disabled={rooms.length === 1} onClick={() => setRooms((rs) => rs.filter((x) => x.roomId !== r.roomId))}><Trash2 size={15} /> Remove</button></div>
                 <div className="mini-stepper"><span>Adults</span><button type="button" aria-label={`Fewer adults in ${name(r.roomId)}`} disabled={r.adults <= 1} onClick={() => patch(r.roomId, { adults: r.adults - 1 })}><Minus size={14} /></button><b>{r.adults}</b><button type="button" aria-label={`More adults in ${name(r.roomId)}`} disabled={r.adults >= cap} onClick={() => patch(r.roomId, { adults: r.adults + 1 })}><Plus size={14} /></button></div>
                 {maxExtra > 0 && <div className="mini-stepper"><span>Extra persons</span><button type="button" aria-label={`Fewer extra persons in ${name(r.roomId)}`} disabled={extra <= 0} onClick={() => patch(r.roomId, { extra: extra - 1 })}><Minus size={14} /></button><b>{extra}</b><button type="button" aria-label={`More extra persons in ${name(r.roomId)}`} disabled={extra >= maxExtra} onClick={() => patch(r.roomId, { extra: extra + 1 })}><Plus size={14} /></button></div>}
                 <div className="mini-stepper"><span>Kids</span><button type="button" aria-label={`Fewer kids in ${name(r.roomId)}`} disabled={!kids.length} onClick={() => patch(r.roomId, { kids: kids.slice(0, -1) })}><Minus size={14} /></button><b>{kids.length}</b><button type="button" aria-label={`More kids in ${name(r.roomId)}`} disabled={kids.length >= 6} onClick={() => patch(r.roomId, { kids: [...kids, 5] })}><Plus size={14} /></button></div>
@@ -115,9 +119,9 @@ export function SelectionEditor({ inquiry, locked, onSaved }: { inquiry: Inquiry
               </div>
             )
           })}
-          {datesOk && addable.length === 0 && <p className="row-sub">No other room is free for these dates.</p>}
+          {datesOk && addable.length === 0 && <p className="row-sub">No other room is free for these dates and can be booked for this stay.</p>}
           {addable.length > 0 && (
-            <Field label="Add a room" hint="Only rooms that are free for these dates.">
+            <Field label="Add a room" hint="Only rooms that are free for every night and can be booked for this stay.">
               <select value="" onChange={(e) => { const id = e.target.value; if (id) setRooms((rs) => [...rs, { roomId: id, adults: 1, extra: 0, kids: [] }]) }}>
                 <option value="">Choose a room to add…</option>
                 {addable.map((r) => <option key={r.id} value={r.id}>{name(r.id)} · sleeps {sleeps(r.id)}</option>)}

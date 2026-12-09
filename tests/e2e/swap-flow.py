@@ -30,6 +30,20 @@ with sync_playwright() as p:
     cur = pg.locator('.sel-pick').first
     opts = cur.locator('option').all_inner_texts()
     check('the change-room list holds the current room and free rooms only', not any(taken in o for o in opts) and len(opts) >= 2, str(opts))
+    # a room that cannot take the guests is not suggested: raise the adults to the biggest room's capacity
+    import re as _re
+    sleeps_all = [int(_re.search(r'sleeps (\d+)', o).group(1)) for o in opts if 'sleeps' in o]
+    for _ in range(6): 
+        more = pg.locator('.sel-room').first.get_by_role('button', name=_re.compile('^More adults'))
+        if more.count() and more.is_enabled(): more.click(); pg.wait_for_timeout(120)
+    guests = int(pg.locator('.sel-room').first.locator('.mini-stepper').first.locator('b').inner_text())
+    big = pg.locator('.sel-pick').first.locator('option').all_inner_texts()
+    check('every suggested room sleeps at least the guests in it', all(int(_re.search(r'sleeps (\d+)', o).group(1)) >= guests for o in big if 'sleeps' in o), f'{guests} {big}')
+    check('a smaller room was dropped from the list', guests <= 1 or len(big) <= len(opts), f'{guests} {big} vs {opts}')
+    # back to one adult for the rest of the flow
+    for _ in range(6):
+        fewer = pg.locator('.sel-room').first.get_by_role('button', name=_re.compile('^Fewer adults'))
+        if fewer.is_enabled(): fewer.click(); pg.wait_for_timeout(100)
     # switch to another room
     target = [o for o in opts if 'Twin' in o or 'Family' in o][0]
     cur.select_option(label=target); pg.wait_for_selector('.sel-price strong', timeout=5000)
