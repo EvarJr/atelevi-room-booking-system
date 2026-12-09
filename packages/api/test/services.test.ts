@@ -97,3 +97,25 @@ describe('an inquiry with extra services', () => {
     expect(q.extras.total).toBe(5400)
   })
 })
+
+describe('prices by age', () => {
+  const bands = [{ id: 'adults', label: 'Adults', from: 6, to: null, price: 800 }, { id: 'kids', label: 'Kids (4-5 years old)', from: 4, to: 5, price: 400 }, { id: 'baby', label: 'Kids below 3', from: 0, to: 2, price: 0 }]
+  const aged = (ages: object[] = bands) => svc({ options: [opt({ id: 'tour', name: 'Tour', basis: 'age', ages, unitLabel: '', maxQty: 1 })], askTime: false })
+  it('saves age groups and shows them to guests', async () => {
+    expect((await call('PUT', '/api/admin/services', { services: [aged()] })).status).toBe(200)
+    const g = await (await call('GET', '/api/services', undefined, '')).json()
+    expect(g.services[0].options[0].ages.map((a: { id: string }) => a.id)).toEqual(['adults', 'kids', 'baby'])
+  })
+  it('refuses overlapping groups, no groups, and a group that ends before it starts', async () => {
+    for (const ages of [[], [{ ...bands[0], from: 3 }, bands[1]], [{ ...bands[1], from: 6, to: 4 }]]) expect((await call('PUT', '/api/admin/services', { services: [aged(ages)] })).status).toBe(400)
+  })
+  it('prices an inquiry by how many people are in each group', async () => {
+    await call('PUT', '/api/admin/services', { services: [aged()] })
+    const pick = { serviceId: 'transfer', optionId: 'tour', date: '2026-12-20', airport: 'Caticlan Airport', counts: { adults: 2, kids: 1 } }
+    const r = await call('POST', '/api/inquiries', inq({ rooms: [{ roomId: 'twin', adults: 2, kids: [4] }], extras: [pick], shownTotal: 3600 + 2000 }), '')
+    expect(r.status).toBe(201)
+    const b = await r.json(); expect(b.quote.extras.total).toBe(2000); expect(b.quote.extras.lines[0].groups).toHaveLength(2)
+    expect((await call('POST', '/api/inquiries', inq({ rooms: [{ roomId: 'twin', adults: 2, kids: [4] }], extras: [{ ...pick, counts: { adults: 9 } }] }), '')).status).toBe(422)
+    expect((await call('POST', '/api/inquiries', inq({ extras: [{ ...pick, counts: { adults: 1, 'x y': 1 } }] }), '')).status).toBe(400)
+  })
+})

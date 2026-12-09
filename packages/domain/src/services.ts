@@ -3,7 +3,11 @@
 import { toDay } from './dates'
 
 /** person: price x number of guests. unit: price x a number the guest picks (vans, boats, trips). flat: one price for the whole group. */
-export type PriceBasis = 'person' | 'unit' | 'flat'
+export type PriceBasis = 'person' | 'age' | 'unit' | 'flat'
+/** One age group with its own price, for an option priced "by age". `to` empty means no upper limit. Ages are in whole years. */
+export interface AgeBand { id: string; label: string; from: number; to: number | null; price: number }
+/** The age an adult counts as when working out which group they belong to. */
+export const ADULT_AGE = 18
 export type ServiceKind = 'transfer' | 'activity' | 'other'
 
 /** One way to buy a service. `includes` filled in makes it a package (for example three activities for one price). */
@@ -13,6 +17,8 @@ export interface ServiceOption {
   id: string; name: string; note: string; price: number; basis: PriceBasis
   /** Transfers: arrival, departure or both. Ignored for other kinds. */
   leg: TransferLeg
+  /** Used when basis is "age": a price for each age group. */
+  ages: AgeBand[]
   /** What one unit is called, when basis is "unit": van, boat, trip. */
   unitLabel: string; maxQty: number; includes: string[]
 }
@@ -26,7 +32,7 @@ export interface Service {
 }
 export interface Catalog { services: Service[] }
 
-export const SERVICE_LIMITS = { services: 12, options: 20, includes: 12, name: 60, tagline: 100, description: 500, note: 140, include: 80, price: 1_000_000, unitLabel: 20, detail: 80, picks: 20, maxQty: 20, airports: 10, airport: 40, flight: 20, count: 50 } as const
+export const SERVICE_LIMITS = { services: 12, options: 20, includes: 12, name: 60, tagline: 100, description: 500, note: 140, include: 80, price: 1_000_000, unitLabel: 20, detail: 80, picks: 20, maxQty: 20, airports: 10, airport: 40, flight: 20, count: 50, ages: 10, ageLabel: 40, age: 120 } as const
 
 /** What the guest chose. Only ids and the guest's own answers; names and prices always come from the catalog. */
 export interface ExtraPick {
@@ -35,6 +41,8 @@ export interface ExtraPick {
   airport?: string; flight?: string; date2?: string; time2?: string; airport2?: string; flight2?: string
   /** Transfer: who is travelling. Activity: `persons` is how many join (price per person uses it). */
   adults?: number; kids45?: number; kids3?: number; foreignIds?: number; persons?: number
+  /** Priced by age: how many people in each age group (by group id). */
+  counts?: Record<string, number>
 }
 /** The answers a pick can carry, copied onto the priced line. */
 export const PICK_TEXT = ['airport', 'flight', 'time2', 'airport2', 'flight2'] as const
@@ -47,6 +55,8 @@ export interface ExtraLine {
   date?: string; time?: string; detail?: string; detailLabel?: string
   leg?: TransferLeg; airport?: string; flight?: string; date2?: string; time2?: string; airport2?: string; flight2?: string
   adults?: number; kids45?: number; kids3?: number; foreignIds?: number; persons?: number
+  /** Priced by age: each group as sold, with how many people. */
+  groups?: { id: string; label: string; price: number; n: number }[]
 }
 export interface ExtrasQuote { lines: ExtraLine[]; total: number }
 export type ExtrasResult = { ok: true; extras: ExtrasQuote } | { ok: false; reason: 'unknown-service' | 'unknown-option' | 'airport' | 'date-needed' | 'date-outside-stay' | 'time-format' | 'qty' | 'duplicate' | 'too-many'; detail: string }
@@ -59,6 +69,22 @@ export const guestCatalog = (c: Catalog): Catalog => ({ services: c.services.fil
 
 /** The default qty for a unit-priced option: one unit per `per` guests, never less than one. */
 export const suggestedQty = (o: ServiceOption, pax: number, per = 4) => (o.basis === 'unit' ? Math.max(1, Math.min(o.maxQty, Math.ceil(pax / per))) : 1)
+
+/** Which age group a person of this age belongs to. A gap between groups goes to the nearest one, so nobody is left out. */
+export function bandFor(bands: AgeBand[], age: number): AgeBand | undefined {
+  const inside = bands.find((b) => age >= b.from && (b.to == null || age <= b.to)); if (inside) return inside
+  const dist = (b: AgeBand) => Math.min(Math.abs(age - b.from), Math.abs(age - (b.to ?? b.from)))
+  return [...bands].sort((a, b) => dist(a) - dist(b))[0]
+}
+/** How many people of the booking fall in each group: adults count as 18, kids by their age. */
+export function suggestedCounts(bands: AgeBand[], adults: number, kidAges: number[]): Record<string, number> {
+  const out: Record<string, number> = Object.fromEntries(bands.map((b) => [b.id, 0]))
+  const add = (age: number, n: number) => { const b = bandFor(bands, age); if (b) out[b.id] += n }
+  add(ADULT_AGE, adults); for (const a of kidAges) add(a, 1)
+  return out
+}
+export const ageTotal = (bands: AgeBand[], counts: Record<string, number>) => bands.reduce((n, b) => n + b.price * (counts[b.id] ?? 0), 0)
+export const bandText = (b: AgeBand) => (b.to == null ? `${b.from} and up` : b.from === b.to ? `${b.from}` : `${b.from} to ${b.to}`)
 
 export const optionTotal = (o: ServiceOption, pax: number, qty: number) => o.price * (o.basis === 'person' ? pax : o.basis === 'unit' ? qty : 1)
 
@@ -106,13 +132,24 @@ export function priceExtras(catalog: Catalog, picks: ExtraPick[], ctx: { pax: nu
     const key = `${s.id}/${o.id}/${date ?? ''}`
     if (seen.has(key)) return { ok: false, reason: 'duplicate', detail: `${s.name}: ${o.name}` }
     seen.add(key)
+    // priced by age: how many people in each group
+    let agePeople = 0
+    if (o.basis === 'age') {
+      const counts = p.counts ?? {}
+      for (const [k, n] of Object.entries(counts)) if (!o.ages.some((b) => b.id === k) || !Number.isInteger(n) || n < 0 || n > SERVICE_LIMITS.count) return { ok: false, reason: 'qty', detail: `${s.name}: ${o.name}` }
+      const groups = o.ages.map((b) => ({ id: b.id, label: b.label, price: b.price, n: counts[b.id] ?? 0 })).filter((g) => g.n > 0)
+      if (groups.some((g) => !Number.isInteger(g.n) || g.n > SERVICE_LIMITS.count)) return { ok: false, reason: 'qty', detail: `${s.name}: ${o.name}` }
+      agePeople = groups.reduce((n, g) => n + g.n, 0)
+      if (agePeople < 1 || agePeople > ctx.pax) return { ok: false, reason: 'qty', detail: `${s.name}: ${o.name}` }
+      extra.groups = groups
+    }
     // price per person counts the people who join (all of the group unless the guest says fewer)
     let persons = ctx.pax
     if (o.basis === 'person' && p.persons != null) { if (!Number.isInteger(p.persons) || p.persons < 1 || p.persons > ctx.pax) return { ok: false, reason: 'qty', detail: `${s.name}: ${o.name}` }; persons = p.persons; extra.persons = p.persons }
-    const qty = o.basis === 'person' ? Math.max(1, persons) : o.basis === 'flat' ? 1 : p.qty ?? 1
+    const qty = o.basis === 'age' ? agePeople : o.basis === 'person' ? Math.max(1, persons) : o.basis === 'flat' ? 1 : p.qty ?? 1
     if (!Number.isInteger(qty) || qty < 1 || (o.basis === 'unit' && qty > o.maxQty)) return { ok: false, reason: 'qty', detail: `${s.name}: ${o.name}` }
     const detail = s.detailLabel ? (p.detail ?? '').replace(/\s+/g, ' ').trim().slice(0, SERVICE_LIMITS.detail) || undefined : undefined
-    lines.push({ serviceId: s.id, optionId: o.id, kind: s.kind, service: s.name, option: o.name, includes: [...o.includes], basis: o.basis, unitLabel: o.unitLabel, price: o.price, qty, amount: optionTotal(o, persons, qty), ...extra,
+    lines.push({ serviceId: s.id, optionId: o.id, kind: s.kind, service: s.name, option: o.name, includes: [...o.includes], basis: o.basis, unitLabel: o.unitLabel, price: o.basis === 'age' ? 0 : o.price, qty, amount: o.basis === 'age' ? ageTotal(o.ages, p.counts ?? {}) : optionTotal(o, persons, qty), ...extra,
       ...(date ? { date } : {}), ...(time ? { time } : {}), ...(detail ? { detail, detailLabel: s.detailLabel } : {}) })
   }
   return { ok: true, extras: { lines, total: lines.reduce((n, l) => n + l.amount, 0) } }
@@ -123,7 +160,7 @@ export const extrasTotal = (q: { extras?: ExtrasQuote }) => q.extras?.total ?? 0
 
 /** Short plain text for one line, used in the chat message and the quotation: "Island hopping, 4 pax: 4 x 800 = 3,200". */
 export function extraLineText(l: ExtraLine, fmt: (n: number) => string = (n) => n.toLocaleString('en-US')): string {
-  const how = l.basis === 'person' ? `${l.qty} pax x ${fmt(l.price)}` : l.basis === 'unit' ? `${l.qty} ${l.unitLabel || 'unit'}${l.qty > 1 ? 's' : ''} x ${fmt(l.price)}` : ''
+  const how = l.basis === 'age' ? (l.groups ?? []).map((g) => `${g.n} ${g.label} x ${fmt(g.price)}`).join(', ') : l.basis === 'person' ? `${l.qty} pax x ${fmt(l.price)}` : l.basis === 'unit' ? `${l.qty} ${l.unitLabel || 'unit'}${l.qty > 1 ? 's' : ''} x ${fmt(l.price)}` : ''
   return `${l.service}: ${l.option}${how ? ` (${how})` : ''}`
 }
 
@@ -132,9 +169,9 @@ export const DEFAULT_CATALOG: Catalog = {
     id: 'transfer', kind: 'transfer', name: 'Transfer', tagline: 'Airport, jetty and hotel pickups', description: 'We meet you at the airport or jetty and bring you to the hotel. Staff confirm your pickup in the chat.',
     photo: '', visible: false, askDate: true, askTime: true, detailLabel: '', airports: ['Caticlan Airport', 'Kalibo Airport', 'Caticlan Jetty'],
     options: [
-      { id: 'arrival', name: 'Arrival pickup', note: 'Airport to the hotel', price: 1500, basis: 'unit', leg: 'arrival', unitLabel: 'van', maxQty: 4, includes: [] },
-      { id: 'departure', name: 'Departure drop-off', note: 'Hotel to the airport', price: 1500, basis: 'unit', leg: 'departure', unitLabel: 'van', maxQty: 4, includes: [] },
-      { id: 'roundtrip', name: 'Round trip', note: 'Pickup and drop-off', price: 2800, basis: 'unit', leg: 'both', unitLabel: 'van', maxQty: 4, includes: [] },
+      { id: 'arrival', name: 'Arrival pickup', note: 'Airport to the hotel', price: 1500, basis: 'unit', leg: 'arrival', ages: [], unitLabel: 'van', maxQty: 4, includes: [] },
+      { id: 'departure', name: 'Departure drop-off', note: 'Hotel to the airport', price: 1500, basis: 'unit', leg: 'departure', ages: [], unitLabel: 'van', maxQty: 4, includes: [] },
+      { id: 'roundtrip', name: 'Round trip', note: 'Pickup and drop-off', price: 2800, basis: 'unit', leg: 'both', ages: [], unitLabel: 'van', maxQty: 4, includes: [] },
     ],
   }],
 }
@@ -152,8 +189,21 @@ export function describeExtra(l: ExtraLine, date: (iso: string) => string, clock
   const trip = (label: string, airport?: string, flight?: string, d?: string, t?: string) => [label, [airport, flight].filter(Boolean).join(' '), when(d, t)].filter(Boolean).join(' ')
   if (l.kind === 'transfer' && l.leg) {
     const parts = l.leg === 'both' ? [trip('Arrival', l.airport, l.flight, l.date, l.time), trip('Return', l.airport2, l.flight2, l.date2, l.time2)] : [trip(l.leg === 'arrival' ? 'Arrival' : 'Departure', l.airport, l.flight, l.date, l.time)]
+    if (withQty && l.basis === 'age') parts.push((l.groups ?? []).map((g) => `${g.n} ${g.label}`).join(', '))
     if (withQty && l.basis === 'unit' && l.qty > 1) parts.push(`${l.qty} ${l.unitLabel || 'unit'}s`)
     return parts
   }
-  return [when(l.date, l.time), withQty && l.basis === 'person' ? `${l.qty} pax` : withQty && l.basis === 'unit' && l.qty > 1 ? `${l.qty} ${l.unitLabel || 'unit'}s` : '', l.detail ? `${l.detailLabel}: ${l.detail}` : ''].filter(Boolean)
+  return [when(l.date, l.time), withQty && l.basis === 'age' ? (l.groups ?? []).map((g) => `${g.n} ${g.label}`).join(', ') : '', withQty && l.basis === 'person' ? `${l.qty} pax` : withQty && l.basis === 'unit' && l.qty > 1 ? `${l.qty} ${l.unitLabel || 'unit'}s` : '', l.detail ? `${l.detailLabel}: ${l.detail}` : ''].filter(Boolean)
 }
+
+/** The age groups a new "by age" option starts with. They match the groups on the transfer form. */
+export const defaultAgeBands = (price = 0): AgeBand[] => [
+  { id: 'adults', label: 'Adults', from: 6, to: null, price },
+  { id: 'kids-4-5', label: 'Kids (4-5 years old)', from: 4, to: 5, price: 0 },
+  { id: 'below-3', label: 'Kids below 3', from: 0, to: 2, price: 0 },
+]
+
+/** How an amount was worked out, as short pieces: "2 pax x 800", or one piece per age group. Empty for a flat price. */
+export const howPieces = (l: ExtraLine, fmt: (n: number) => string = (n) => n.toLocaleString('en-US')): string[] =>
+  l.basis === 'age' ? (l.groups ?? []).map((g) => `${g.n} ${g.label} x ${g.price ? fmt(g.price) : 'free'}`)
+  : l.basis === 'person' ? [`${l.qty} pax x ${fmt(l.price)}`] : l.basis === 'unit' ? [`${l.qty} x ${fmt(l.price)}`] : []

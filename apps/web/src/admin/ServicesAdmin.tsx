@@ -1,6 +1,6 @@
 import { useEffect, useRef, useState } from 'react'
 import { ArrowDown, ArrowUp, ImagePlus, Plus, Trash2 } from 'lucide-react'
-import { DEFAULT_CATALOG, SERVICE_LIMITS as L, isPackage, type Catalog, type Service, type ServiceKind, type ServiceOption } from '@atelevi/domain/services'
+import { DEFAULT_CATALOG, SERVICE_LIMITS as L, defaultAgeBands, isPackage, type AgeBand, type Catalog, type Service, type ServiceKind, type ServiceOption } from '@atelevi/domain/services'
 import { staffApi } from '../lib/staffApi'
 import { useDraft, dropDraft } from '../lib/drafts'
 import { Button, Notice, Switch, toast } from '../ui'
@@ -9,18 +9,29 @@ import { keep, resizeImage, whyPhotoFailed } from './RoomsContent'
 import { peso } from '../ui'
 
 const KIND: Record<ServiceKind, string> = { transfer: 'Transfer', activity: 'Activity', other: 'Other' }
-const BASIS = { person: 'Per person', unit: 'Per trip, van or boat', flat: 'One price for the whole group' } as const
+const BASIS = { person: 'Per person (one price for every age)', age: 'Per person, a price for each age group', unit: 'Per trip, van or boat', flat: 'One price for the whole group' } as const
 const slug = (s: string) => s.toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/^-+|-+$/g, '').slice(0, 30) || 'item'
 const unique = (base: string, taken: string[]) => { let id = base, n = 2; while (taken.includes(id)) id = `${base}-${n++}`; return id }
-const blankOption = (taken: string[]): ServiceOption => ({ id: unique('option', taken), name: '', note: '', price: 0, basis: 'person', leg: 'arrival', unitLabel: '', maxQty: 1, includes: [] })
+const blankOption = (taken: string[]): ServiceOption => ({ id: unique('option', taken), name: '', note: '', price: 0, basis: 'person', leg: 'arrival', ages: [], unitLabel: '', maxQty: 1, includes: [] })
 const move = <T,>(a: T[], i: number, d: number) => { const j = i + d; if (j < 0 || j >= a.length) return a; const n = [...a]; [n[i], n[j]] = [n[j], n[i]]; return n }
 /** Trim and drop empty rows, and give a new option an id from its name. What is sent to the server. */
 const clean = (c: Catalog): Catalog => ({ services: c.services.map((s) => {
   const taken: string[] = []
   return { ...s, askDate: s.kind === 'other' ? s.askDate : true, askTime: s.kind === 'transfer' ? true : s.askTime, name: s.name.trim(), tagline: s.tagline.trim(), description: s.description.trim(), detailLabel: s.detailLabel.trim(), airports: s.kind === 'transfer' ? s.airports.map((a) => a.trim()).filter(Boolean) : [],
-    options: s.options.map((o) => { const id = o.id.startsWith('option') && o.name.trim() ? unique(slug(o.name), taken) : o.id; taken.push(id); return { ...o, id, name: o.name.trim(), note: o.note.trim(), unitLabel: o.basis === 'unit' ? (o.unitLabel.trim() || 'trip') : '', maxQty: o.basis === 'unit' ? o.maxQty : 1, includes: o.includes.map((x) => x.trim()).filter(Boolean) } }) }
+    options: s.options.map((o) => { const id = o.id.startsWith('option') && o.name.trim() ? unique(slug(o.name), taken) : o.id; taken.push(id); return { ...o, id, ages: o.basis === 'age' ? uniqueAges(o.ages) : [], name: o.name.trim(), note: o.note.trim(), unitLabel: o.basis === 'unit' ? (o.unitLabel.trim() || 'trip') : '', maxQty: o.basis === 'unit' ? o.maxQty : 1, includes: o.includes.map((x) => x.trim()).filter(Boolean) } }) }
 }) })
+/** Trim labels and give a new group an id from its label. */
+const uniqueAges = (ages: AgeBand[]): AgeBand[] => { const taken: string[] = []; return ages.map((a) => { const id = a.id.startsWith('group') && a.label.trim() ? unique(slug(a.label), taken) : a.id; taken.push(id); return { ...a, id, label: a.label.trim() } }) }
+const ageProblems = (name: string, ages: AgeBand[]): string[] => {
+  if (!ages.length) return [`${name} needs at least one age group.`]
+  const bad = ages.find((a) => !a.label.trim()); if (bad) return [`${name} has an age group with no name.`]
+  const sorted = [...ages].sort((x, y) => x.from - y.from), out: string[] = []
+  for (const a of ages) if (a.to != null && a.to < a.from) out.push(`${name}: "${a.label}" ends before it starts.`)
+  sorted.forEach((a, k) => { if (k && (sorted[k - 1].to == null || sorted[k - 1].to! >= a.from)) out.push(`${name}: "${sorted[k - 1].label}" and "${a.label}" overlap.`) })
+  return out
+}
 const problems = (c: Catalog): string[] => c.services.flatMap((s) => [
+  ...s.options.filter((o) => o.basis === 'age').flatMap((o) => ageProblems(`${s.name || 'A service'} / ${o.name || 'an option'}`, o.ages)),
   ...(!s.name.trim() ? ['A service has no name.'] : []),
   ...s.options.flatMap((o) => [...(!o.name.trim() ? [`${s.name || 'A service'} has an option with no name.`] : []), ...(o.price < 0 || !Number.isInteger(o.price) ? [`${o.name || 'An option'} needs a whole-number price.`] : [])]),
 ])
@@ -118,15 +129,16 @@ function ServiceBlock({ s, open, onToggle, onChange, onMove, first, last, onDele
               <div className="svc-grid">
                 <Field label="Option name"><input value={o.name} maxLength={L.name} onChange={(e) => setOpt(o.id, { name: e.target.value })} placeholder={isPackage(o) ? 'Island fun package' : 'Arrival pickup'} /></Field>
                 <Field label="Note (optional)"><input value={o.note} maxLength={L.note} onChange={(e) => setOpt(o.id, { note: e.target.value })} placeholder="Up to 6 guests per van" /></Field>
-                <Field label="Price in pesos"><input type="number" inputMode="numeric" min={0} step={50} value={o.price} onChange={(e) => setOpt(o.id, { price: Math.max(0, Math.round(Number(e.target.value) || 0)) })} /></Field>
-                <Field label="Price is"><select value={o.basis} onChange={(e) => setOpt(o.id, { basis: e.target.value as ServiceOption['basis'] })}>{Object.entries(BASIS).map(([k, v]) => <option key={k} value={k}>{v}</option>)}</select></Field>
+                {o.basis !== 'age' && <Field label="Price in pesos"><input type="number" inputMode="numeric" min={0} step={50} value={o.price} onChange={(e) => setOpt(o.id, { price: Math.max(0, Math.round(Number(e.target.value) || 0)) })} /></Field>}
+                <Field label="Price is"><select value={o.basis} onChange={(e) => { const basis = e.target.value as ServiceOption['basis']; setOpt(o.id, { basis, ...(basis === 'age' && !o.ages.length ? { ages: defaultAgeBands(o.price) } : {}) }) }}>{Object.entries(BASIS).map(([k, v]) => <option key={k} value={k}>{v}</option>)}</select></Field>
                 {s.kind === 'transfer' && <Field label="Trip"><select value={o.leg} onChange={(e) => setOpt(o.id, { leg: e.target.value as ServiceOption['leg'] })}><option value="arrival">Arrival (airport to hotel)</option><option value="departure">Departure (hotel to airport)</option><option value="both">Round trip (arrival and return flight)</option></select></Field>}
                 {o.basis === 'unit' && <Field label="One unit is called"><input value={o.unitLabel} maxLength={L.unitLabel} onChange={(e) => setOpt(o.id, { unitLabel: e.target.value })} placeholder="van" /></Field>}
                 {o.basis === 'unit' && <Field label="Most the guest can book"><input type="number" min={1} max={L.maxQty} value={o.maxQty} onChange={(e) => setOpt(o.id, { maxQty: Math.min(L.maxQty, Math.max(1, Math.round(Number(e.target.value) || 1))) })} /></Field>}
+                {o.basis === 'age' && <AgeTable ages={o.ages} onChange={(ages) => setOpt(o.id, { ages })} />}
                 <Field label="Package contents (one per line, empty for a single option)"><textarea rows={Math.max(2, o.includes.length)} value={o.includes.join('\n')} onChange={(e) => setOpt(o.id, { includes: e.target.value.split('\n').slice(0, L.includes) })} placeholder={'Island hopping\nParasailing'} /></Field>
               </div>
               <div className="svc-opt__foot">
-                <small>{o.name ? <>{o.name}: {peso(o.price)} {o.basis === 'person' ? 'per person' : o.basis === 'unit' ? `per ${o.unitLabel || 'trip'}` : 'for the group'}</> : 'Give the option a name.'}</small>
+                <small>{o.name ? <>{o.name}: {o.basis === 'age' ? o.ages.map((a) => `${a.label} ${a.price ? peso(a.price) : 'free'}`).join(', ') : <>{peso(o.price)} {o.basis === 'person' ? 'per person' : o.basis === 'unit' ? `per ${o.unitLabel || 'trip'}` : 'for the group'}</>}</> : 'Give the option a name.'}</small>
                 <span>
                   <button type="button" className="icon-btn" aria-label="Move option up" disabled={i === 0} onClick={() => onChange({ options: move(s.options, i, -1) })}><ArrowUp size={16} /></button>
                   <button type="button" className="icon-btn" aria-label="Move option down" disabled={i === s.options.length - 1} onClick={() => onChange({ options: move(s.options, i, 1) })}><ArrowDown size={16} /></button>
@@ -138,6 +150,28 @@ function ServiceBlock({ s, open, onToggle, onChange, onMove, first, last, onDele
           <div className="svc-foot"><Button variant="secondary" disabled={s.options.length >= L.options} onClick={() => onChange({ options: [...s.options, blankOption(s.options.map((o) => o.id))] })}><Plus size={16} /> Add option</Button><Button variant="ghost" onClick={onDelete}><Trash2 size={16} /> Delete this service</Button></div>
         </div>
       )}
+    </div>
+  )
+}
+
+/** The price for each age group of one option: add, edit and delete rows. Leave "to" empty for "and up". */
+function AgeTable({ ages, onChange }: { ages: AgeBand[]; onChange: (a: AgeBand[]) => void }) {
+  const set = (id: string, patch: Partial<AgeBand>) => onChange(ages.map((a) => (a.id === id ? { ...a, ...patch } : a)))
+  const num = (v: string) => Math.max(0, Math.min(L.age, Math.round(Number(v) || 0)))
+  return (
+    <div className="age-table svc-wide">
+      <h5>Prices by age</h5>
+      <p className="muted-note">One row for each age group. Leave “to” empty for “and up”. Use a price of 0 for free. Ages are in years and groups must not overlap.</p>
+      {ages.map((a) => (
+        <div className="age-row" key={a.id}>
+          <label className="input-label">Group name<input value={a.label} maxLength={L.ageLabel} onChange={(e) => set(a.id, { label: e.target.value })} placeholder="Kids (4-5 years old)" /></label>
+          <label className="input-label">From age<input type="number" inputMode="numeric" min={0} max={L.age} value={a.from} onChange={(e) => set(a.id, { from: num(e.target.value) })} /></label>
+          <label className="input-label">To age<input type="number" inputMode="numeric" min={0} max={L.age} value={a.to ?? ''} placeholder="and up" onChange={(e) => set(a.id, { to: e.target.value === '' ? null : num(e.target.value) })} /></label>
+          <label className="input-label">Price in pesos<input type="number" inputMode="numeric" min={0} step={50} value={a.price} onChange={(e) => set(a.id, { price: Math.max(0, Math.round(Number(e.target.value) || 0)) })} /></label>
+          <button type="button" className="icon-btn" aria-label={`Delete ${a.label || 'age group'}`} onClick={() => onChange(ages.filter((x) => x.id !== a.id))}><Trash2 size={16} /></button>
+        </div>
+      ))}
+      <Button variant="secondary" disabled={ages.length >= L.ages} onClick={() => onChange([...ages, { id: unique('group', ages.map((x) => x.id)), label: '', from: (ages.map((x) => x.to ?? x.from).reduce((m, n) => Math.max(m, n), -1)) + 1, to: null, price: 0 }])}><Plus size={16} /> Add age group</Button>
     </div>
   )
 }

@@ -460,4 +460,9 @@ export const TL: Record<string, string> = {
   "Lead guest": "Pangunahing bisita",
   "No. of person": "Bilang ng tao",
   "Who is travelling": "Sinu-sino ang bibiyahe",
+  "By age": "Ayon sa edad",
+  "free": "libre",
+  "Choose how many people.": "Piliin kung ilang tao.",
+  "That is more people than your booking has.": "Mas marami ito sa bilang ng tao sa iyong booking.",
+  "{price} each": "{price} bawat isa",
 }

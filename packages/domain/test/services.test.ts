@@ -1,14 +1,15 @@
 import { describe, expect, it } from 'vitest'
-import { DEFAULT_CATALOG, guestCatalog, priceExtras, extraLineText, suggestedQty, type Catalog } from '../src/services'
+import { DEFAULT_CATALOG, bandFor, defaultAgeBands, suggestedCounts, guestCatalog, priceExtras, extraLineText, suggestedQty, type Catalog } from '../src/services'
 
 const cat: Catalog = { services: [
   { ...DEFAULT_CATALOG.services[0], visible: true, airports: ['Caticlan Airport', 'Kalibo Airport'] },
   { id: 'act', kind: 'activity', name: 'Activities', tagline: '', description: '', photo: '', visible: true, askDate: true, askTime: false, detailLabel: '', airports: [], options: [
-    { id: 'hop', name: 'Island hopping', note: '', price: 800, leg: 'arrival', basis: 'person', unitLabel: '', maxQty: 1, includes: [] },
-    { id: 'combo', name: 'Fun combo', note: '', price: 2500, leg: 'arrival', basis: 'person', unitLabel: '', maxQty: 1, includes: ['Island hopping', 'Parasailing'] },
-    { id: 'villa', name: 'Private boat', note: '', price: 6000, leg: 'arrival', basis: 'flat', unitLabel: '', maxQty: 1, includes: [] },
+    { id: 'hop', name: 'Island hopping', note: '', price: 800, leg: 'arrival', ages: [], basis: 'person', unitLabel: '', maxQty: 1, includes: [] },
+    { id: 'combo', name: 'Fun combo', note: '', price: 2500, leg: 'arrival', ages: [], basis: 'person', unitLabel: '', maxQty: 1, includes: ['Island hopping', 'Parasailing'] },
+    { id: 'ages', name: 'Island tour', note: '', price: 0, leg: 'arrival', ages: [{ id: 'adult', label: 'Adults', from: 12, to: null, price: 1000 }, { id: 'kid', label: 'Kids 4-11', from: 4, to: 11, price: 500 }, { id: 'baby', label: 'Under 4', from: 0, to: 3, price: 0 }], basis: 'age', unitLabel: '', maxQty: 1, includes: [] },
+    { id: 'villa', name: 'Private boat', note: '', price: 6000, leg: 'arrival', ages: [], basis: 'flat', unitLabel: '', maxQty: 1, includes: [] },
   ] },
-  { id: 'hid', kind: 'other', name: 'Hidden', tagline: '', description: '', photo: '', visible: false, askDate: false, askTime: false, detailLabel: '', airports: [], options: [{ id: 'x', name: 'X', note: '', price: 1, leg: 'arrival', basis: 'flat', unitLabel: '', maxQty: 1, includes: [] }] },
+  { id: 'hid', kind: 'other', name: 'Hidden', tagline: '', description: '', photo: '', visible: false, askDate: false, askTime: false, detailLabel: '', airports: [], options: [{ id: 'x', name: 'X', note: '', price: 1, leg: 'arrival', ages: [], basis: 'flat', unitLabel: '', maxQty: 1, includes: [] }] },
 ] }
 const ctx = { pax: 4, checkIn: '2027-01-10', checkOut: '2027-01-13' }
 
@@ -61,5 +62,24 @@ describe('priceExtras', () => {
     const r = priceExtras(cat, [{ serviceId: 'act', optionId: 'hop', date: '2027-01-11', persons: 2 }], ctx)
     expect(r.ok && r.extras.lines[0]).toMatchObject({ qty: 2, persons: 2, amount: 1600 })
     expect(priceExtras(cat, [{ serviceId: 'act', optionId: 'hop', date: '2027-01-11', persons: 9 }], ctx)).toMatchObject({ reason: 'qty' })
+  })
+  it('prices each age group by its own price', () => {
+    const r = priceExtras(cat, [{ serviceId: 'act', optionId: 'ages', date: '2027-01-11', counts: { adult: 2, kid: 1, baby: 1 } }], ctx)
+    expect(r.ok && r.extras.lines[0]).toMatchObject({ amount: 2500, qty: 4, price: 0, groups: [{ id: 'adult', n: 2, price: 1000 }, { id: 'kid', n: 1, price: 500 }, { id: 'baby', n: 1, price: 0 }] })
+    expect(r.ok && extraLineText(r.extras.lines[0])).toContain('2 Adults x 1,000, 1 Kids 4-11 x 500')
+  })
+  it('age counts must be real groups, at least one person and no more than the booking', () => {
+    const pick = (counts: Record<string, number>) => ({ serviceId: 'act', optionId: 'ages', date: '2027-01-11', counts })
+    expect(priceExtras(cat, [pick({})], ctx)).toMatchObject({ reason: 'qty' })
+    expect(priceExtras(cat, [pick({ senior: 1 })], ctx)).toMatchObject({ reason: 'qty' })
+    expect(priceExtras(cat, [pick({ adult: 5 })], ctx)).toMatchObject({ reason: 'qty' })
+    expect(priceExtras(cat, [pick({ adult: -1, kid: 2 })], ctx)).toMatchObject({ reason: 'qty' })
+    expect(priceExtras(cat, [pick({ adult: 1 })], ctx).ok).toBe(true)
+  })
+  it('puts people in the right group, and a gap goes to the nearest group', () => {
+    const bands = defaultAgeBands(800)
+    expect(bandFor(bands, 30)?.id).toBe('adults'); expect(bandFor(bands, 5)?.id).toBe('kids-4-5'); expect(bandFor(bands, 1)?.id).toBe('below-3')
+    expect(bandFor(bands, 3)?.id).toMatch(/below-3|kids-4-5/)   // age 3 is between the groups
+    expect(suggestedCounts(bands, 2, [4, 1, 9])).toEqual({ adults: 3, 'kids-4-5': 1, 'below-3': 1 })
   })
 })

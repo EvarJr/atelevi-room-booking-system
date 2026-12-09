@@ -287,3 +287,9 @@ Guests can add services on the review page, under **Add to your stay**. You mana
 - An **Activity** asks for the date, time and how many people join. A per-person price uses that number.
 - The guest's name, phone and email come from the Room booking form on the same page. The hotel name is filled in for you.
 - In each inquiry, staff see **Forms to send**: your Transfer form (Arrival, Departure and the ACTIVITY DETAILS by day) and your Activity form, already filled in. Edit them if needed, then press Copy form.
+
+## Prices for every age (Transfer and Activities)
+
+On any option, set **Price is** to **By age**. A table of age groups appears (Adults, Kids 4-5, Kids below 3 to start). For each group you can **edit** its name, from/to age and price (0 = free), **add** a group, or **delete** one. Groups cannot overlap; the Save button stays off until that is fixed.
+
+Guests see one counter per group on the review page, starting from the people in their booking (a group can't have more people than the booking). The price, the chat message, the quotation and the staff forms list each group as sold, so later price changes never alter old inquiries.

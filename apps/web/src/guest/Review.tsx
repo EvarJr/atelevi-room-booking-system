@@ -2,7 +2,7 @@ import { useState } from 'react'
 import { ArrowLeft, ArrowRight, Check, Clock3, MessageCircle, ShieldCheck, Sparkles } from 'lucide-react'
 import { app, extrasOf, grandTotal, checkSelection, contactOf, contactProblem, guestRoomName, leadRoom, nightsOf, patchSearch, pricing, search, sendInquiry, type Check as CheckResult } from '../state'
 import { fmtRange, fmtWeekday } from '@atelevi/domain/dates'
-import { describeExtra } from '@atelevi/domain/services'
+import { describeExtra, howPieces } from '@atelevi/domain/services'
 import { Button, Modal, Notice, Photo, go, peso, toast } from '../ui'
 import { turnstileEnabled, useTurnstile } from './Turnstile'
 import { buildMessage, messengerLink, whatsappLink, isPlaceholderPage } from './message'
@@ -146,7 +146,7 @@ export function ReviewPage() {
             {q.charges.map((c) => <div className="price-line" key={c.id}><span>{c.name}{c.mode === 'included' && <small>{t('Already included in the price')}</small>}</span><strong>{c.mode === 'added' ? `+${peso(c.amount)}` : peso(c.amount)}</strong></div>)}
             {extras && <>
               <div className="price-sub"><span>{t('Rooms and stay')}</span><strong>{peso(q.total)}</strong></div>
-              {extras.lines.map((l) => <div className="price-line" key={`${l.serviceId}/${l.optionId}/${l.date ?? ''}`}><span>{l.service}: {l.option}<small>{[...describeExtra(l, fmtWeekday, clock, false), l.basis === 'person' ? `${l.qty} ${t('pax')} × ${peso(l.price)}` : l.basis === 'unit' ? `${l.qty} × ${peso(l.price)}` : ''].filter(Boolean).join(' · ')}</small></span><strong>+{peso(l.amount)}</strong></div>)}
+              {extras.lines.map((l) => <div className="price-line" key={`${l.serviceId}/${l.optionId}/${l.date ?? ''}`}><span>{l.service}: {l.option}<small>{[...describeExtra(l, fmtWeekday, clock, false), ...howPieces(l, peso)].filter(Boolean).join(' · ')}</small></span><strong>+{peso(l.amount)}</strong></div>)}
             </>}
             <div className="total-line"><span>{t('Total')}</span><strong>{peso(grand)}</strong></div>
             {seasons.map((x) => <p className="season-note" key={x.id}><Sparkles size={14} /> {t('{name} (+{percent}%) applies to {dates}.', { name: x.name, percent: x.percent ?? 0, dates: fmtRange(x.start, x.end) })}</p>)}

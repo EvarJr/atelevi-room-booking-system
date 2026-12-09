@@ -29,7 +29,8 @@ export function buildTransferForm(i: FormSource, l: ExtraLine, hotel: string): s
   const arrival = [
     'Arrival:', `Lead Guest: ${v(c?.name)}`, `Cp #: ${v(c?.phone)}`, `Email: ${v(c?.email)}`, `Hotel: ${hotel}`,
     `Flight #: ${v(l.flight)}`, `Airport: ${v(l.airport)}`, `Arrival date/time: ${at(l.date, l.time)}`,
-    `Adults: ${tr.adults}`, `No of Foreign ID: holder: ${tr.ids}`, `Kids(4-5years old): ${tr.kids45}`, `Kids below 3: ${tr.kids3}`,
+    ...(l.groups ? [...l.groups.map((g) => `${g.label}: ${g.n}`), `No of Foreign ID: holder: ${tr.ids}`]
+      : [`Adults: ${tr.adults}`, `No of Foreign ID: holder: ${tr.ids}`, `Kids(4-5years old): ${tr.kids45}`, `Kids below 3: ${tr.kids3}`]),
   ]
   const back = leg === 'both' ? { a: l.airport2, f: l.flight2, d: l.date2, t: l.time2 } : { a: l.airport, f: l.flight, d: l.date, t: l.time }
   const departure = [
@@ -44,5 +45,5 @@ export function buildTransferForm(i: FormSource, l: ExtraLine, hotel: string): s
 export function buildActivityForm(i: FormSource, l: ExtraLine, hotel: string): string {
   const c = i.contact
   return ['Please fill up for ACTIVITY', '', `Name: ${v(c?.name)}`, `Cp#: ${v(c?.phone)}`, `Email: ${v(c?.email)}`, `Hotel: ${hotel}`,
-    `Activity date/time: ${at(l.date, l.time)}`, `No. of person: ${l.persons ?? l.qty}`, `Activity: ${l.option}${l.includes.length ? ` (${l.includes.join(', ')})` : ''}`].join('\n')
+    `Activity date/time: ${at(l.date, l.time)}`, `No. of person: ${l.persons ?? l.qty}${l.groups ? ` (${l.groups.map((g) => `${g.label} ${g.n}`).join(', ')})` : ''}`, `Activity: ${l.option}${l.includes.length ? ` (${l.includes.join(', ')})` : ''}`].join('\n')
 }

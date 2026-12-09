@@ -310,3 +310,8 @@ html.staff-ui body { -webkit-text-size-adjust: 100%; }
 .svc-add { display: flex; gap: 8px; flex-wrap: wrap; margin-bottom: 4px; }
 .service-form { margin-top: 12px; } .service-form h4 { margin: 0 0 6px; font-size: .9rem; }
 .crash-card { max-width: 620px; margin: 24px auto; } .crash-actions { display: flex; gap: 10px; flex-wrap: wrap; margin-top: 14px; }
+.svc-wide { grid-column: 1 / -1; }
+.age-table h5 { margin: 4px 0; font-size: .9rem; }
+.age-row { display: grid; grid-template-columns: minmax(0, 2fr) repeat(3, minmax(0, 1fr)) auto; gap: 10px; align-items: end; margin-top: 10px; }
+.age-table > .button, .age-table > button { margin-top: 12px; }
+@media (max-width: 780px) { .age-row { grid-template-columns: 1fr 1fr; } .age-row > label:first-child { grid-column: 1 / -1; } .age-row .icon-btn { justify-self: end; } }

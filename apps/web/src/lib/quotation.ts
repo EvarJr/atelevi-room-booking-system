@@ -56,7 +56,7 @@ const runs = (amounts: number[]) => {
 
 /** One extra service in the short style: "Transfer: Arrival pickup  1,500 x 2 vans  Dec 20 2:30 PM". */
 const extraText = (l: ExtraLine) => {
-  const how = l.basis === 'person' ? ` ${num(l.price)} x ${l.qty} pax` : l.basis === 'unit' ? ` ${num(l.price)} x ${plural(l.qty, l.unitLabel || 'unit')}` : ` ${num(l.price)}`
+  const how = l.basis === 'age' ? ` ${(l.groups ?? []).map((g) => `${num(g.price)} x ${g.n} ${g.label}`).join(' + ')}` : l.basis === 'person' ? ` ${num(l.price)} x ${l.qty} pax` : l.basis === 'unit' ? ` ${num(l.price)} x ${plural(l.qty, l.unitLabel || 'unit')}` : ` ${num(l.price)}`
   const when = describeExtra(l, fmtShort, clockText, false).join('; ')
   return `${l.service}: ${l.option}${how}${when ? `  ${when}` : ''}`
 }

@@ -1,7 +1,7 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { ChevronLeft, ChevronRight, Clock, Copy, DoorOpen, PlaneLanding, RefreshCw, Search, UserCheck } from 'lucide-react'
 import type { InquiryStatus } from '@atelevi/domain/types'
-import { describeExtra } from '@atelevi/domain/services'
+import { describeExtra, howPieces } from '@atelevi/domain/services'
 import { fmtRange, fmtWeekday, timeAgo, todayIso } from '@atelevi/domain/dates'
 import { nextStep, whenIs } from '../lib/nextStep'
 import { app } from '../state'
@@ -201,7 +201,7 @@ function InquiryDetail({ id, ids, onGo, onClose, onChanged, roomName }: { id: st
             {q!.charges.map((c) => <div className="price-line" key={c.id}><span>{c.name}{c.mode === 'included' && <small>Included in the price</small>}</span><strong>{c.mode === 'added' ? `+${peso(c.amount)}` : peso(c.amount)}</strong></div>)}
             {q!.extras && q!.extras.lines.length > 0 && <>
               <div className="price-sub"><span>Rooms and stay</span><strong>{peso(data.inquiry.total)}</strong></div>
-              {q!.extras.lines.map((l, k) => <div className="price-line" key={k}><span>{l.service}: {l.option}<small>{[...describeExtra(l, fmtWeekday, (h) => h, false), l.basis === 'person' ? `${l.qty} pax × ${peso(l.price)}` : l.basis === 'unit' ? `${l.qty} × ${peso(l.price)}` : ''].filter(Boolean).join(' · ')}</small></span><strong>+{peso(l.amount)}</strong></div>)}
+              {q!.extras.lines.map((l, k) => <div className="price-line" key={k}><span>{l.service}: {l.option}<small>{[...describeExtra(l, fmtWeekday, (h) => h, false), ...howPieces(l, peso)].filter(Boolean).join(' · ')}</small></span><strong>+{peso(l.amount)}</strong></div>)}
             </>}
             <div className="total-line"><span>Total quoted</span><strong>{peso(data.inquiry.total + (q!.extras?.total ?? 0))}</strong></div>
           </div>

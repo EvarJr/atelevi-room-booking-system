@@ -41,7 +41,7 @@ export function rooms(v: unknown): RoomSelection[] {
 export function extrasBody(v: unknown): ExtraPick[] {
   if (v == null) return []
   return arr(v, 'extras', SL.picks).map((x, i) => {
-    const o = obj(x, `extras[${i}]`); only(o, ['serviceId', 'optionId', 'qty', 'date', 'time', 'detail', 'airport', 'flight', 'date2', 'time2', 'airport2', 'flight2', 'adults', 'kids45', 'kids3', 'foreignIds', 'persons'])
+    const o = obj(x, `extras[${i}]`); only(o, ['serviceId', 'optionId', 'qty', 'date', 'time', 'detail', 'airport', 'flight', 'date2', 'time2', 'airport2', 'flight2', 'adults', 'kids45', 'kids3', 'foreignIds', 'persons', 'counts'])
     const opt = (k: string, max: number) => (o[k] == null || o[k] === '' ? {} : { [k]: text(o[k], `extras[${i}].${k}`, max)! })
     const cnt = (k: string, min: number) => (o[k] == null ? {} : { [k]: int(o[k], `extras[${i}].${k}`, min, SL.count) })
     return { serviceId: text(o.serviceId, `extras[${i}].serviceId`, 40)!, optionId: text(o.optionId, `extras[${i}].optionId`, 40)!,
@@ -51,10 +51,17 @@ export function extrasBody(v: unknown): ExtraPick[] {
       ...(o.detail == null || o.detail === '' ? {} : { detail: text(o.detail, `extras[${i}].detail`, SL.detail)! }),
       ...opt('airport', SL.airport), ...opt('flight', SL.flight), ...opt('airport2', SL.airport), ...opt('flight2', SL.flight), ...opt('time2', 5),
       ...(o.date2 == null || o.date2 === '' ? {} : { date2: date(o.date2, `extras[${i}].date2`) }),
-      ...cnt('adults', 0), ...cnt('kids45', 0), ...cnt('kids3', 0), ...cnt('foreignIds', 0), ...cnt('persons', 1) }
+      ...cnt('adults', 0), ...cnt('kids45', 0), ...cnt('kids3', 0), ...cnt('foreignIds', 0), ...cnt('persons', 1),
+      ...(o.counts == null ? {} : { counts: countsBody(o.counts, `extras[${i}].counts`) }) }
   })
 }
 
+/** How many people in each age group: { groupId: n }. */
+function countsBody(v: unknown, field: string): Record<string, number> {
+  const o = obj(v, field); const keys = Object.keys(o)
+  if (keys.length > SL.ages) throw new BadRequest(field, 'too many groups')
+  return Object.fromEntries(keys.map((k) => { if (!/^[a-z0-9][a-z0-9-]{0,39}$/.test(k)) throw new BadRequest(field, 'unknown group'); return [k, int(o[k], `${field}.${k}`, 0, SL.count)] }))
+}
 const slug = (v: unknown, field: string) => { const t = text(v, field, 40)!; if (!/^[a-z0-9][a-z0-9-]{0,39}$/.test(t)) throw new BadRequest(field, 'use lowercase letters, numbers and dashes'); return t }
 /** The services catalog a super admin saves. Everything is checked; ids must be unique. */
 export function servicesBody(b: unknown): Catalog {
@@ -66,11 +73,22 @@ export function servicesBody(b: unknown): Catalog {
     if (!['transfer', 'activity', 'other'].includes(s.kind as string)) throw new BadRequest(`${f}.kind`, 'unknown kind')
     const oids = new Set<string>()
     const options = arr(s.options, `${f}.options`, SL.options).map((y, j) => {
-      const g = `${f}.options[${j}]`, p = obj(y, g); only(p, ['id', 'name', 'note', 'price', 'basis', 'leg', 'unitLabel', 'maxQty', 'includes'])
+      const g = `${f}.options[${j}]`, p = obj(y, g); only(p, ['id', 'name', 'note', 'price', 'basis', 'leg', 'ages', 'unitLabel', 'maxQty', 'includes'])
       const oid = slug(p.id, `${g}.id`); if (oids.has(oid)) throw new BadRequest(`${g}.id`, 'two options share an id'); oids.add(oid)
-      if (!['person', 'unit', 'flat'].includes(p.basis as string)) throw new BadRequest(`${g}.basis`, 'unknown price type')
+      if (!['person', 'age', 'unit', 'flat'].includes(p.basis as string)) throw new BadRequest(`${g}.basis`, 'unknown price type')
       if (!['arrival', 'departure', 'both'].includes((p.leg ?? 'arrival') as string)) throw new BadRequest(`${g}.leg`, 'unknown trip')
-      return { id: oid, leg: (p.leg ?? 'arrival') as TransferLeg, name: text(p.name, `${g}.name`, SL.name)!, note: text(p.note, `${g}.note`, SL.note, true) ?? '', price: int(p.price, `${g}.price`, 0, SL.price), basis: p.basis as PriceBasis,
+      const ages = arr(p.ages ?? [], `${g}.ages`, SL.ages).map((z, k) => {
+        const a = obj(z, `${g}.ages[${k}]`); only(a, ['id', 'label', 'from', 'to', 'price'])
+        const from = int(a.from, `${g}.ages[${k}].from`, 0, SL.age), to = a.to == null || a.to === '' ? null : int(a.to, `${g}.ages[${k}].to`, from, SL.age)
+        return { id: slug(a.id, `${g}.ages[${k}].id`), label: text(a.label, `${g}.ages[${k}].label`, SL.ageLabel)!, from, to, price: int(a.price, `${g}.ages[${k}].price`, 0, SL.price) }
+      })
+      if (p.basis === 'age') {
+        if (!ages.length) throw new BadRequest(`${g}.ages`, 'add at least one age group')
+        if (new Set(ages.map((x) => x.id)).size !== ages.length) throw new BadRequest(`${g}.ages`, 'two age groups share an id')
+        const sorted = [...ages].sort((x, y) => x.from - y.from)
+        sorted.forEach((x, k) => { if (k && (sorted[k - 1].to == null || sorted[k - 1].to! >= x.from)) throw new BadRequest(`${g}.ages`, 'age groups must not overlap') })
+      }
+      return { id: oid, ages: p.basis === 'age' ? ages : [], leg: (p.leg ?? 'arrival') as TransferLeg, name: text(p.name, `${g}.name`, SL.name)!, note: text(p.note, `${g}.note`, SL.note, true) ?? '', price: int(p.price, `${g}.price`, 0, SL.price), basis: p.basis as PriceBasis,
         unitLabel: text(p.unitLabel, `${g}.unitLabel`, SL.unitLabel, true) ?? '', maxQty: int(p.maxQty ?? 1, `${g}.maxQty`, 1, SL.maxQty),
         includes: arr(p.includes ?? [], `${g}.includes`, SL.includes).map((z, k) => text(z, `${g}.includes[${k}]`, SL.include)!) }
     })
