@@ -170,7 +170,7 @@ export function RoomsAdmin() {
             </div>}
           </div>
         )}
-        <p className="muted-note order-hint">Drag <GripVertical size={14} /> to set the order guests see. The first 3 shown rooms are the favourites on the home page.</p>
+        <p className="muted-note order-hint"><GripVertical size={14} aria-hidden="true" /><span>Drag the handle to set the order guests see. The first 3 shown rooms are the favourites on the home page.</span></p>
         <div className="grid-table rooms-table"><div className="gt-head"><span>Room</span><span>Sleeps</span><span>Extra</span><span>Photos</span><span>Visible</span><span /></div>
           {groups.length === 0 && <p className="muted-note">No rooms match.</p>}
           {groups.map((g) => <Fragment key={g.c || 'none'}>

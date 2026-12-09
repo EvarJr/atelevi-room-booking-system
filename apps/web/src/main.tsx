@@ -2,6 +2,7 @@ import React from 'react'
 import ReactDOM from 'react-dom/client'
 import App from './App'
 import './index.css'
+import './staff-ui.css'
 import { finishGoogleSignIn } from './staff/session'
 
 // the page keeps one fixed size: block pinch and double-tap zoom, which some phones still allow after user-scalable=no

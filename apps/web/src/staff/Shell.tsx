@@ -1,6 +1,6 @@
 import { needRoom, refreshNeedRoom } from './needRoom'
-import { useEffect, useState } from 'react'
-import { ArrowLeft, BarChart3, BedDouble, FileText, Eye, FilePen, MessageCircle, ShieldCheck, UserRound, Users, Wrench } from 'lucide-react'
+import { Fragment, useEffect, useState } from 'react'
+import { ArrowLeft, BarChart3, BedDouble, Ellipsis, FileText, Eye, FilePen, MessageCircle, ShieldCheck, UserRound, Users, Wrench, X } from 'lucide-react'
 import { Brand, go, usePath } from '../ui'
 import { refreshStaff, signOutStaff, staffSession } from './session'
 import { StaffLogin } from './Login'
@@ -14,16 +14,17 @@ import { StaffReports } from './Reports'
 import { StaffLog, StaffMaintenance } from './Site'
 import { loadAdminData, startSiteSync } from '../lib/siteSync'
 
+/** group: where the item sits in the side menu. */
 const ITEMS = [
-  { id: 'inquiries', label: 'Inquiries', icon: MessageCircle, superOnly: false },
-  { id: 'reports', label: 'Reports', icon: FileText, superOnly: true },
-  { id: 'rooms', label: 'Rooms', icon: BedDouble, superOnly: true },
-  { id: 'pricing', label: 'Pricing', icon: BarChart3, superOnly: true },
-  { id: 'content', label: 'Content', icon: FilePen, superOnly: true },
-  { id: 'people', label: 'People', icon: Users, superOnly: true },
-  { id: 'log', label: 'Change log', icon: ShieldCheck, superOnly: true },
-  { id: 'system', label: 'Maintenance', icon: Wrench, superOnly: true },
-  { id: 'account', label: 'My account', icon: UserRound, superOnly: false },
+  { group: 'Work', id: 'inquiries', label: 'Inquiries', icon: MessageCircle, superOnly: false },
+  { group: 'Work', id: 'reports', label: 'Reports', icon: FileText, superOnly: true },
+  { group: 'The hotel', id: 'rooms', label: 'Rooms', icon: BedDouble, superOnly: true },
+  { group: 'The hotel', id: 'pricing', label: 'Pricing', icon: BarChart3, superOnly: true },
+  { group: 'The hotel', id: 'content', label: 'Content', icon: FilePen, superOnly: true },
+  { group: 'Team', id: 'people', label: 'People', icon: Users, superOnly: true },
+  { group: 'Team', id: 'log', label: 'Change log', icon: ShieldCheck, superOnly: true },
+  { group: 'Team', id: 'system', label: 'Maintenance', icon: Wrench, superOnly: true },
+  { group: 'Me', id: 'account', label: 'My account', icon: UserRound, superOnly: false },
 ] as const
 
 /** The whole signed-in area. Anyone not signed in sees the sign-in screen instead. */
@@ -32,7 +33,10 @@ export function StaffArea() {
   const path = usePath().split('?')[0].replace(/\/+$/, '')
   useEffect(() => { if (ss.phase === 'loading') void refreshStaff() }, [ss.phase])
 
-  const need = needRoom.use()
+  const need = needRoom.use(), [more, setMore] = useState(false)
+  const path0 = usePath()
+  useEffect(() => setMore(false), [path0])
+  useEffect(() => { if (!more) return; const k = (e: KeyboardEvent) => { if (e.key === 'Escape') setMore(false) }; window.addEventListener('keydown', k); return () => window.removeEventListener('keydown', k) }, [more])
   const signedIn = ss.phase === 'in'
   useEffect(() => { if (!signedIn) return; void refreshNeedRoom(); const t = setInterval(() => { if (!document.hidden) void refreshNeedRoom() }, 60_000); return () => clearInterval(t) }, [signedIn])
   const isSuper = ss.phase === 'in' && ss.user.role === 'super'
@@ -45,6 +49,8 @@ export function StaffArea() {
   const user = ss.user
   if (user.mustChangePassword) return <ForcedPassword />
   const items = ITEMS.filter((i) => !i.superOnly || user.role === 'super')
+  // on a phone the bottom bar holds the first four pages and a More sheet holds the rest
+  const primary = items.length > 5 ? items.slice(0, 4) : items.filter((i) => i.id !== 'account'), rest = items.filter((i) => !primary.includes(i))
   const section = path.split('/')[2] ?? 'inquiries'
   const cur = items.find((i) => i.id === section) ?? items[0]
   const initials = user.name.split(' ').map((p) => p[0]).join('').slice(0, 2).toUpperCase()
@@ -54,10 +60,10 @@ export function StaffArea() {
       <aside className="sidebar" aria-label="Dashboard menu">
         <Brand compact />
         <div className="sidebar-nav">
-          {items.map((i) => <button key={i.id} className={cur.id === i.id ? 'active' : ''} onClick={() => go(`/staff/${i.id}`)} aria-current={cur.id === i.id ? 'page' : undefined}><i.icon /><span>{i.label}</span>{i.id === 'inquiries' && need.count > 0 && <b className="nav-badge" title="Inquiries that need a room chosen" aria-label={`${need.count} inquiries need a room chosen`}>{need.count}</b>}</button>)}
+          {items.map((i, n) => <Fragment key={i.id}>{(n === 0 || items[n - 1].group !== i.group) && i.group !== 'Me' && <p className="nav-group">{i.group}</p>}<button title={i.label} className={cur.id === i.id ? 'active' : ''} onClick={() => go(`/staff/${i.id}`)} aria-current={cur.id === i.id ? 'page' : undefined}><i.icon /><span>{i.label}</span>{i.id === 'inquiries' && need.count > 0 && <b className="nav-badge" title="Inquiries that need a room chosen" aria-label={`${need.count} inquiries need a room chosen`}>{need.count}</b>}</button></Fragment>)}
         </div>
-        <button onClick={() => go('/')}><Eye /><span>Preview as guest</span></button>
-        <button onClick={() => void signOutStaff()}><ArrowLeft /><span>Sign out</span></button>
+        <button title="Preview as guest" onClick={() => go('/')}><Eye /><span>Preview as guest</span></button>
+        <button title="Sign out" onClick={() => void signOutStaff()}><ArrowLeft /><span>Sign out</span></button>
       </aside>
       <div className="dashboard-main">
         {st.maintenance.on && <div className="maint-banner">Maintenance mode is ON. Guests only see a notice.</div>}
@@ -79,9 +85,21 @@ export function StaffArea() {
         </div>
       </div>
       <nav className="bottom-tabs" aria-label="Dashboard menu (mobile)">
-        {items.map((i) => <button key={i.id} onClick={() => go(`/staff/${i.id}`)} className={cur.id === i.id ? 'active' : ''}><i.icon /><span>{i.label}</span></button>)}
-        <button onClick={() => void signOutStaff()}><ArrowLeft /><span>Sign out</span></button>
+        {primary.map((i) => <button key={i.id} onClick={() => go(`/staff/${i.id}`)} className={cur.id === i.id ? 'active' : ''} aria-current={cur.id === i.id ? 'page' : undefined}><i.icon /><span>{i.label}</span>{i.id === 'inquiries' && need.count > 0 && <b className="nav-badge nav-badge--dot" aria-label={`${need.count} inquiries need a room chosen`}>{need.count}</b>}</button>)}
+        <button onClick={() => setMore(!more)} className={more || rest.some((i) => i.id === cur.id) ? 'active' : ''} aria-expanded={more} aria-haspopup="dialog"><Ellipsis /><span>More</span></button>
       </nav>
+      {more && (
+        <div className="more-backdrop" onClick={() => setMore(false)}>
+          <div className="more-sheet" role="dialog" aria-modal="true" aria-label="More pages" onClick={(e) => e.stopPropagation()}>
+            <div className="more-sheet__head"><strong>{user.name}</strong><button className="icon-button" aria-label="Close menu" onClick={() => setMore(false)}><X /></button></div>
+            <div className="more-sheet__grid">
+              {rest.map((i) => <button key={i.id} className={cur.id === i.id ? 'active' : ''} onClick={() => go(`/staff/${i.id}`)}><i.icon /><span>{i.label}</span></button>)}
+              <button onClick={() => go('/')}><Eye /><span>Preview as guest</span></button>
+              <button onClick={() => void signOutStaff()}><ArrowLeft /><span>Sign out</span></button>
+            </div>
+          </div>
+        </div>
+      )}
     </div>
   )
 }

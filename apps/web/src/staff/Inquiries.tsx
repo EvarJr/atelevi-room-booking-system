@@ -59,7 +59,7 @@ export function StaffInquiries() {
         </div>
       </Card>
       {error && <Notice tone="danger" title={error} />}
-      <div className="table-card dash-card">
+      <div className="table-card dash-card inq-table">
         <div className="table-head"><span>Reference</span><span>Stay</span><span>Rooms</span><span>Total</span><span>Status</span><span>Received</span></div>
         {shown.map((i) => (
           <button className="table-row" key={i.id} onClick={() => setOpen(i.id)}>

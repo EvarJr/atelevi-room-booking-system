@@ -30,6 +30,8 @@ export default function App() {
   // staff screens are always English; the guest site follows the guest's choice (Tagalog first)
   const guestSide = !(staff || path === '/login' || path.startsWith('/staff'))
   setActive(guestSide ? lang : 'en')
+  // the staff screens use a larger, steadier type size than the guest site
+  useEffect(() => { document.documentElement.classList.toggle('staff-ui', !guestSide) }, [guestSide])
 
   useEffect(() => { void loadLive() }, [])
 

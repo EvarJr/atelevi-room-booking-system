@@ -241,3 +241,13 @@ Change log → **Add a filter**. Each filter picks a field (Who, What, Target, A
 - **XOR**: exactly one of the two, not both.
 
 Filters are read from left to right, so "A OR B AND C" means "(A or B) and C". A plain-English line under the filters shows how it is being read, and the heading tells how many rows match. A filter with nothing picked yet is ignored. The log now loads the latest 500 actions so the filters have more to work with.
+
+## The owners' screens on every device
+
+The staff area now adapts to the screen:
+
+- **Phone:** a bottom bar with the four main pages and **More** (the other pages, Preview as guest and Sign out). Windows such as an inquiry open as a full-width sheet with a fixed title. The inbox shows each inquiry as a small card. Filters and tabs scroll sideways instead of wrapping.
+- **Tablet:** a slim icon rail on the left (hover or long-press an icon for its name).
+- **Laptop and wide screens:** the full side menu, grouped as Work, The hotel and Team, with the page centred at a readable width.
+
+Text in this area is a steady 16px base (the guest site keeps its own size). The styles live in `apps/web/src/staff-ui.css`, scoped to the staff area, so changing them never affects guests.
