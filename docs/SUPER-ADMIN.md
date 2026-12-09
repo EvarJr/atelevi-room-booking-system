@@ -297,3 +297,9 @@ Guests see one counter per group on the review page, starting from the people in
 ### Transfer variants
 
 A new Transfer service starts with six variants, each priced per person for every age group: Round trip and One way from Caticlan Airport, Caticlan Port and Kalibo Airport to the hotel. The prices are samples, so set your own before turning the service on. Press **Add option** for any other variant (new transfer options start as "By age"), or **Add the airport and port variants** on an existing Transfer to add the standard six.
+
+### Group-size prices, charges and upgrades (Transfer)
+
+- **Price per head by group size.** On an option priced "By age", press **Add a group size** under the age prices. Each row says "from N to M people" and gives a price for each age group. The guest's number of travellers picks the row; a size with no row uses the normal age prices. Rows cannot overlap.
+- **Charges.** In the Transfer service, set the time a late arrival starts (7:00 PM), its charge (₱300) and the foreign ID charge per head (₱150). They are added automatically: the late charge when the arrival time is at or after that time, the foreign ID charge for each foreign ID holder the guest lists. A drop-off only has no late charge. Set a charge to 0 to turn it off. Each charge is shown to the guest, in the message and on the quotation.
+- **Upgrade service.** Turn on **List under "Upgrade service"** on an option and guests see it under that heading, apart from the shared transfers. The standard upgrades are Private AC van (₱750 per way, per van, 1 to 10 people), Private boat (₱2,500, 1 to 50) and Speed boat (₱4,000, 1 to 25). **Fits how many people** sets how many vehicles are suggested. The prices are per way and per vehicle; the guest can add the same upgrade again for the return day. **Add the standard variants and upgrades** adds all nine ready-made options to an existing Transfer.

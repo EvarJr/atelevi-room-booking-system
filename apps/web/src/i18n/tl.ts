@@ -465,4 +465,9 @@ export const TL: Record<string, string> = {
   "Choose how many people.": "Piliin kung ilang tao.",
   "That is more people than your booking has.": "Mas marami ito sa bilang ng tao sa iyong booking.",
   "{price} each": "{price} bawat isa",
+  "Upgrade service": "Upgrade na serbisyo",
+  "Extra charges": "Dagdag na singil",
+  "Late arrival": "Late na pagdating",
+  "Foreign ID": "Foreign ID",
+  "per head": "bawat tao",
 }

@@ -315,3 +315,7 @@ html.staff-ui body { -webkit-text-size-adjust: 100%; }
 .age-row { display: grid; grid-template-columns: minmax(0, 2fr) repeat(3, minmax(0, 1fr)) auto; gap: 10px; align-items: end; margin-top: 10px; }
 .age-table > .button, .age-table > button { margin-top: 12px; }
 @media (max-width: 780px) { .age-row { grid-template-columns: 1fr 1fr; } .age-row > label:first-child { grid-column: 1 / -1; } .age-row .icon-btn { justify-self: end; } }
+.size-row { grid-template-columns: repeat(auto-fit, minmax(120px, 1fr)) auto; }
+.size-row > label:first-child { grid-column: auto; }
+.svc-fees { grid-template-columns: repeat(3, minmax(0, 1fr)); margin-bottom: 12px; }
+@media (max-width: 780px) { .svc-fees { grid-template-columns: 1fr; } }

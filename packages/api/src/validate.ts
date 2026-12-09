@@ -1,7 +1,7 @@
 // Strict input checks: every field has a type and range, unknown fields are rejected.
 import type { InquiryStatus, RoomSelection } from '@atelevi/domain/types'
 import { sheetUrlOk } from './sheet'
-import { SERVICE_LIMITS as SL, type Catalog, type ExtraPick, type PriceBasis, type ServiceKind, type TransferLeg } from '@atelevi/domain/services'
+import { SERVICE_LIMITS as SL, type Catalog, type ExtraPick, type PriceBasis, type ServiceKind, type TransferFees, type TransferLeg } from '@atelevi/domain/services'
 
 export class BadRequest extends Error { constructor(public field: string, msg: string) { super(msg) } }
 
@@ -63,17 +63,22 @@ function countsBody(v: unknown, field: string): Record<string, number> {
   return Object.fromEntries(keys.map((k) => { if (!/^[a-z0-9][a-z0-9-]{0,39}$/.test(k)) throw new BadRequest(field, 'unknown group'); return [k, int(o[k], `${field}.${k}`, 0, SL.count)] }))
 }
 const slug = (v: unknown, field: string) => { const t = text(v, field, 40)!; if (!/^[a-z0-9][a-z0-9-]{0,39}$/.test(t)) throw new BadRequest(field, 'use lowercase letters, numbers and dashes'); return t }
+function feesBody(v: unknown, field: string): TransferFees {
+  const o = obj(v, field); only(o, ['lateAfter', 'lateFee', 'foreignIdFee'])
+  const lateAfter = o.lateAfter == null ? '' : String(o.lateAfter); if (lateAfter && !/^([01]\d|2[0-3]):[0-5]\d$/.test(lateAfter)) throw new BadRequest(`${field}.lateAfter`, 'expected a time like 19:00')
+  return { lateAfter, lateFee: int(o.lateFee ?? 0, `${field}.lateFee`, 0, SL.price), foreignIdFee: int(o.foreignIdFee ?? 0, `${field}.foreignIdFee`, 0, SL.price) }
+}
 /** The services catalog a super admin saves. Everything is checked; ids must be unique. */
 export function servicesBody(b: unknown): Catalog {
   const o = obj(b, 'body'); only(o, ['services'])
   const ids = new Set<string>()
   const services = arr(o.services, 'services', SL.services).map((x, i) => {
-    const f = `services[${i}]`, s = obj(x, f); only(s, ['id', 'kind', 'name', 'tagline', 'description', 'photo', 'visible', 'askDate', 'askTime', 'detailLabel', 'airports', 'options'])
+    const f = `services[${i}]`, s = obj(x, f); only(s, ['id', 'kind', 'name', 'tagline', 'description', 'photo', 'visible', 'askDate', 'askTime', 'detailLabel', 'airports', 'fees', 'options'])
     const id = slug(s.id, `${f}.id`); if (ids.has(id)) throw new BadRequest(`${f}.id`, 'two services share an id'); ids.add(id)
     if (!['transfer', 'activity', 'other'].includes(s.kind as string)) throw new BadRequest(`${f}.kind`, 'unknown kind')
     const oids = new Set<string>()
     const options = arr(s.options, `${f}.options`, SL.options).map((y, j) => {
-      const g = `${f}.options[${j}]`, p = obj(y, g); only(p, ['id', 'name', 'note', 'price', 'basis', 'leg', 'ages', 'unitLabel', 'maxQty', 'includes'])
+      const g = `${f}.options[${j}]`, p = obj(y, g); only(p, ['id', 'name', 'note', 'price', 'basis', 'leg', 'ages', 'unitLabel', 'maxQty', 'includes', 'sizes', 'capacity', 'upgrade'])
       const oid = slug(p.id, `${g}.id`); if (oids.has(oid)) throw new BadRequest(`${g}.id`, 'two options share an id'); oids.add(oid)
       if (!['person', 'age', 'unit', 'flat'].includes(p.basis as string)) throw new BadRequest(`${g}.basis`, 'unknown price type')
       if (!['arrival', 'departure', 'both'].includes((p.leg ?? 'arrival') as string)) throw new BadRequest(`${g}.leg`, 'unknown trip')
@@ -88,13 +93,23 @@ export function servicesBody(b: unknown): Catalog {
         const sorted = [...ages].sort((x, y) => x.from - y.from)
         sorted.forEach((x, k) => { if (k && (sorted[k - 1].to == null || sorted[k - 1].to! >= x.from)) throw new BadRequest(`${g}.ages`, 'age groups must not overlap') })
       }
-      return { id: oid, ages: p.basis === 'age' ? ages : [], leg: (p.leg ?? 'arrival') as TransferLeg, name: text(p.name, `${g}.name`, SL.name)!, note: text(p.note, `${g}.note`, SL.note, true) ?? '', price: int(p.price, `${g}.price`, 0, SL.price), basis: p.basis as PriceBasis,
+      const sizes = p.basis === 'age' ? arr(p.sizes ?? [], `${g}.sizes`, SL.tiers).map((z, k) => {
+        const t = obj(z, `${g}.sizes[${k}]`); only(t, ['from', 'to', 'prices'])
+        const from = int(t.from, `${g}.sizes[${k}].from`, 1, SL.count), to = t.to == null || t.to === '' ? null : int(t.to, `${g}.sizes[${k}].to`, from, SL.count)
+        const raw = obj(t.prices ?? {}, `${g}.sizes[${k}].prices`)
+        const prices = Object.fromEntries(Object.entries(raw).map(([id, v]) => { if (!ages.some((a) => a.id === id)) throw new BadRequest(`${g}.sizes[${k}].prices`, 'unknown age group'); return [id, int(v, `${g}.sizes[${k}].prices.${id}`, 0, SL.price)] }))
+        return { from, to, prices }
+      }) : []
+      const bySize = [...sizes].sort((x, y) => x.from - y.from)
+      bySize.forEach((x, k) => { if (k && (bySize[k - 1].to == null || bySize[k - 1].to! >= x.from)) throw new BadRequest(`${g}.sizes`, 'group sizes must not overlap') })
+      return { id: oid, ages: p.basis === 'age' ? ages : [], ...(sizes.length ? { sizes } : {}), ...(p.capacity ? { capacity: int(p.capacity, `${g}.capacity`, 0, SL.capacity) } : {}), ...(p.upgrade ? { upgrade: bool(p.upgrade, `${g}.upgrade`) } : {}), leg: (p.leg ?? 'arrival') as TransferLeg, name: text(p.name, `${g}.name`, SL.name)!, note: text(p.note, `${g}.note`, SL.note, true) ?? '', price: int(p.price, `${g}.price`, 0, SL.price), basis: p.basis as PriceBasis,
         unitLabel: text(p.unitLabel, `${g}.unitLabel`, SL.unitLabel, true) ?? '', maxQty: int(p.maxQty ?? 1, `${g}.maxQty`, 1, SL.maxQty),
         includes: arr(p.includes ?? [], `${g}.includes`, SL.includes).map((z, k) => text(z, `${g}.includes[${k}]`, SL.include)!) }
     })
     return { id, kind: s.kind as ServiceKind, name: text(s.name, `${f}.name`, SL.name)!, tagline: text(s.tagline, `${f}.tagline`, SL.tagline, true) ?? '', description: text(s.description, `${f}.description`, SL.description, true) ?? '',
       photo: picture(s.photo, `${f}.photo`), visible: bool(s.visible, `${f}.visible`), askDate: bool(s.askDate, `${f}.askDate`), askTime: bool(s.askTime, `${f}.askTime`), detailLabel: text(s.detailLabel, `${f}.detailLabel`, 40, true) ?? '', options,
-      airports: arr(s.airports ?? [], `${f}.airports`, SL.airports).map((z, k) => text(z, `${f}.airports[${k}]`, SL.airport)!) }
+      airports: arr(s.airports ?? [], `${f}.airports`, SL.airports).map((z, k) => text(z, `${f}.airports[${k}]`, SL.airport)!),
+      ...(s.kind === 'transfer' && s.fees ? { fees: feesBody(s.fees, `${f}.fees`) } : {}) }
   })
   return { services }
 }

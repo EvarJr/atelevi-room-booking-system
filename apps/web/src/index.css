@@ -1579,3 +1579,5 @@ body:has(.gt-row--drag) { cursor: grabbing; user-select: none; }
 .extra-need { color: #a05a00; }
 @media (max-width: 560px) { .extra-fields--4 { grid-template-columns: 1fr 1fr; } }
 .extra-age { display: flex; flex-direction: column; gap: 2px; } .extra-age small { color: var(--ink-600); }
+.extra-opt__size { color: var(--ocean-700) !important; }
+.extra-fee { color: var(--ink-soft, inherit); }

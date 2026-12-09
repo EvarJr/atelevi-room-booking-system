@@ -58,7 +58,8 @@ const runs = (amounts: number[]) => {
 const extraText = (l: ExtraLine) => {
   const how = l.basis === 'age' ? ` ${(l.groups ?? []).map((g) => `${num(g.price)} x ${g.n} ${g.label}`).join(' + ')}` : l.basis === 'person' ? ` ${num(l.price)} x ${l.qty} pax` : l.basis === 'unit' ? ` ${num(l.price)} x ${plural(l.qty, l.unitLabel || 'unit')}` : ` ${num(l.price)}`
   const when = describeExtra(l, fmtShort, clockText, false).join('; ')
-  return `${l.service}: ${l.option}${how}${when ? `  ${when}` : ''}`
+  const fees = (l.fees ?? []).map((f) => ` + ${f.label} ${num(f.amount)}`).join('')
+  return `${l.service}: ${l.option}${how}${fees}${when ? `  ${when}` : ''}`
 }
 const clockText = (hhmm: string) => { const [h, m] = hhmm.split(':').map(Number); return `${h % 12 || 12}:${String(m).padStart(2, '0')} ${h < 12 ? 'AM' : 'PM'}` }
 

@@ -119,3 +119,26 @@ describe('prices by age', () => {
     expect((await call('POST', '/api/inquiries', inq({ extras: [{ ...pick, counts: { adults: 1, 'x y': 1 } }] }), '')).status).toBe(400)
   })
 })
+
+describe('group-size prices, transfer charges and upgrades', () => {
+  const ages = [{ id: 'adults', label: 'Adults', from: 6, to: null, price: 500 }, { id: 'kids', label: 'Kids', from: 0, to: 5, price: 0 }]
+  const aged = (sizes: object[]) => opt({ id: 'ride', basis: 'age', price: 0, ages, sizes })
+  it('saves and returns them', async () => {
+    const fees = { lateAfter: '19:00', lateFee: 300, foreignIdFee: 150 }
+    const van = opt({ id: 'van', capacity: 10, upgrade: true, unitLabel: 'van' })
+    const sizes = [{ from: 1, to: 2, prices: { adults: 700 } }, { from: 3, to: null, prices: { adults: 400 } }]
+    const put = await call('PUT', '/api/admin/services', { services: [svc({ fees, options: [aged(sizes), van] })] }); expect(put.status).toBe(200)
+    const got = (await (await call('GET', '/api/services', undefined, '')).json()).services[0]
+    expect(got.fees).toEqual(fees); expect(got.options[0].sizes).toEqual(sizes); expect(got.options[1]).toMatchObject({ capacity: 10, upgrade: true })
+  })
+  it('rejects overlapping sizes, unknown groups and bad times', async () => {
+    const fees = { lateAfter: '19:00', lateFee: 300, foreignIdFee: 150 }
+    for (const bad of [
+      svc({ options: [aged([{ from: 1, to: 4, prices: {} }, { from: 3, to: null, prices: {} }])] }),
+      svc({ options: [aged([{ from: 1, to: 4, prices: { seniors: 1 } }])] }),
+      svc({ options: [aged([{ from: 0, to: 4, prices: {} }])] }),
+      svc({ fees: { ...fees, lateAfter: '7pm' } }),
+      svc({ fees: { ...fees, lateFee: -5 } }),
+    ]) expect((await call('PUT', '/api/admin/services', { services: [bad] })).status).toBe(400)
+  })
+})

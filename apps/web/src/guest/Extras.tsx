@@ -1,7 +1,7 @@
 import { useState } from 'react'
 import { Plus, X, Check, Car, Compass, Sparkles } from 'lucide-react'
 import { fromDay, fmtShort, fmtWeekday, toDay } from '@atelevi/domain/dates'
-import { ageTotal, bandText, describeExtra, isPackage, optionTotal, suggestedCounts, suggestedQty, type ExtraLine, type ExtraPick, type Service, type ServiceOption } from '@atelevi/domain/services'
+import { ageTotal, bandText, pricedBands, sizeText, transferFees, describeExtra, isPackage, optionTotal, suggestedCounts, suggestedQty, type ExtraLine, type ExtraPick, type Service, type ServiceOption } from '@atelevi/domain/services'
 import { services, extrasOf, paxOf } from '../state'
 import { search, patchSearch } from '../state'
 import type { RoomSelection } from '@atelevi/domain/types'
@@ -75,16 +75,18 @@ function ExtraForm({ service: sv, pax, dates, onAdd }: { service: Service; pax: 
   })
   const set = (patch: Partial<Draft>) => setD((x) => ({ ...x, ...patch }))
   const o = sv.options.find((x) => x.id === d.optionId)
-  const singles = sv.options.filter((x) => !isPackage(x)), packs = sv.options.filter(isPackage)
+  const upgrades = sv.options.filter((x) => x.upgrade), singles = sv.options.filter((x) => !isPackage(x) && !x.upgrade), packs = sv.options.filter((x) => isPackage(x) && !x.upgrade)
   const transfer = sv.kind === 'transfer', both = transfer && o?.leg === 'both'
   const pickOption = (x: ServiceOption) => set({ counts: x.basis === 'age' ? suggestedCounts(x.ages, q.adults, q.kids) : {}, optionId: x.id, qty: suggestedQty(x, pax), date: transfer && x.leg === 'departure' ? dates[dates.length - 1] : dates[0] })
   const people = o?.basis === 'age' ? Object.values(d.counts).reduce((n, v) => n + v, 0) : 0
   const need = !o ? t('Choose one option first.') : o.basis === 'age' && (people < 1 || people > pax) ? (people < 1 ? t('Choose how many people.') : t('That is more people than your booking has.')) : sv.askDate && !d.date ? t('Choose a date.') : transfer && sv.airports.length && (!d.airport || (both && !d.airport2)) ? t('Choose the airport.') : ''
-  const total = o ? (o.basis === 'age' ? ageTotal(o.ages, d.counts) : optionTotal(o, o.basis === 'person' ? d.persons : pax, d.qty)) : 0
+  const base = o ? (o.basis === 'age' ? ageTotal(pricedBands(o, people), d.counts) : optionTotal(o, o.basis === 'person' ? d.persons : pax, d.qty)) : 0
+  const fees = o ? transferFees(sv, o, { time: d.time, foreignIds: d.foreignIds }) : []
+  const total = base + fees.reduce((n, f) => n + f.amount, 0)
   const row = (x: ServiceOption) => (
     <label className={`extra-opt ${d.optionId === x.id ? 'is-on' : ''}`} key={x.id}>
       <input type="radio" name={`opt-${sv.id}`} checked={d.optionId === x.id} onChange={() => pickOption(x)} />
-      <span className="extra-opt__text"><b>{x.name}</b>{x.note && <small>{x.note}</small>}{isPackage(x) && <small className="extra-opt__inc">{t('Includes')}: {x.includes.join(', ')}</small>}{x.basis === 'age' && <small>{x.ages.map((a) => `${a.label} (${bandText(a)}): ${a.price ? peso(a.price) : t('free')}`).join(' · ')}</small>}</span>
+      <span className="extra-opt__text"><b>{x.name}</b>{x.note && <small>{x.note}</small>}{isPackage(x) && <small className="extra-opt__inc">{t('Includes')}: {x.includes.join(', ')}</small>}{x.basis === 'age' && <small>{x.ages.map((a) => `${a.label} (${bandText(a)}): ${a.price ? peso(a.price) : t('free')}`).join(' · ')}</small>}{x.basis === 'age' && (x.sizes ?? []).map((z, k) => <small key={k} className="extra-opt__size">{sizeText(z)}: {x.ages.map((a) => `${a.label} ${(z.prices[a.id] ?? a.price) ? peso(z.prices[a.id] ?? a.price) : t('free')}`).join(' · ')}</small>)}</span>
       <span className="extra-opt__price">{priceText(x)}</span>
     </label>
   )
@@ -98,7 +100,7 @@ function ExtraForm({ service: sv, pax, dates, onAdd }: { service: Service; pax: 
       <span className="stepper-inline"><button type="button" aria-label={t('Fewer')} disabled={value <= min} onClick={() => on(value - 1)}>−</button><b aria-live="polite">{value}</b><button type="button" aria-label={t('More')} disabled={value >= max} onClick={() => on(value + 1)}>+</button></span>
     </label>
   )
-  const ageSteppers = o?.basis === 'age' ? o.ages.map((a) => <div className="extra-age" key={a.id}>{stepper(`${a.label} (${bandText(a)})`, d.counts[a.id] ?? 0, 0, 50, (n) => set({ counts: { ...d.counts, [a.id]: n } }))}<small>{a.price ? t('{price} each', { price: peso(a.price) }) : t('free')}</small></div>) : null
+  const ageSteppers = o?.basis === 'age' ? pricedBands(o, people).map((a) => <div className="extra-age" key={a.id}>{stepper(`${a.label} (${bandText(a)})`, d.counts[a.id] ?? 0, 0, 50, (n) => set({ counts: { ...d.counts, [a.id]: n } }))}<small>{a.price ? t('{price} each', { price: peso(a.price) }) : t('free')}</small></div>) : null
   const build = (): ExtraPick => ({
     serviceId: sv.id, optionId: d.optionId,
     ...(o!.basis === 'unit' ? { qty: d.qty } : {}), ...(o!.basis === 'person' && sv.kind === 'activity' && d.persons !== pax ? { persons: d.persons } : {}),
@@ -113,7 +115,9 @@ function ExtraForm({ service: sv, pax, dates, onAdd }: { service: Service; pax: 
     <div className="extra-form">
       {sv.description && <p className="muted-note">{sv.description}</p>}
       {singles.length > 0 && <div className="extra-group" role="radiogroup" aria-label={sv.name}>{packs.length > 0 && <h4>{t('Single options')}</h4>}{singles.map(row)}</div>}
+      {upgrades.length > 0 && <div className="extra-group" role="radiogroup" aria-label={`${sv.name} ${t('Upgrade service')}`}><h4>{t('Upgrade service')}</h4>{upgrades.map(row)}</div>}
       {packs.length > 0 && <div className="extra-group" role="radiogroup" aria-label={`${sv.name} ${t('packages')}`}><h4>{t('Packages')}</h4>{packs.map(row)}</div>}
+      {sv.kind === 'transfer' && sv.fees && (sv.fees.lateFee > 0 || sv.fees.foreignIdFee > 0) && <p className="muted-note extra-fees">{t('Extra charges')}: {[sv.fees.lateFee > 0 && sv.fees.lateAfter && `${t('Late arrival')} ${sv.fees.lateAfter} +${peso(sv.fees.lateFee)}`, sv.fees.foreignIdFee > 0 && `${t('Foreign ID')} +${peso(sv.fees.foreignIdFee)} ${t('per head')}`].filter(Boolean).join(' · ')}</p>}
       {o && (
         <>
           {(transfer || sv.kind === 'activity') && <p className="muted-note extra-who">{t('Lead guest')}: <b>{c.contactName || '—'}</b> · CP#: <b>{c.contactPhone || '—'}</b> · Email: <b>{c.contactEmail || '—'}</b>{!(c.contactName && c.contactPhone) && <small> {t('Fill in the Room booking form so we do not have to ask again.')}</small>}</p>}
@@ -157,7 +161,7 @@ function ExtraForm({ service: sv, pax, dates, onAdd }: { service: Service; pax: 
         </>
       )}
       <div className="extra-foot">
-        <span>{o ? <>{t('Adds')} <strong>{peso(total)}</strong>{o.basis === 'person' && <small> · {d.persons} {t('pax')}</small>}</> : need}{o && need && <small className="extra-need"> {need}</small>}</span>
+        <span>{o ? <>{t('Adds')} <strong>{peso(total)}</strong>{o.basis === 'person' && <small> · {d.persons} {t('pax')}</small>}</> : need}{o && need && <small className="extra-need"> {need}</small>}{fees.map((f) => <small key={f.label} className="extra-fee"> · {f.label} +{peso(f.amount)}</small>)}</span>
         <Button disabled={Boolean(need)} onClick={() => onAdd(build())}>{t('Add to my stay')}</Button>
       </div>
     </div>

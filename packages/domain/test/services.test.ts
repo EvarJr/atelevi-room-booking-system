@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { DEFAULT_CATALOG, bandFor, defaultAgeBands, suggestedCounts, guestCatalog, priceExtras, extraLineText, suggestedQty, type Catalog } from '../src/services'
+import { DEFAULT_CATALOG, bandFor, defaultAgeBands, suggestedCounts, guestCatalog, priceExtras, extraLineText, suggestedQty, type Catalog, type ServiceOption } from '../src/services'
 
 const cat: Catalog = { services: [
   { ...DEFAULT_CATALOG.services[0], visible: true, airports: ['Caticlan Airport', 'Kalibo Airport'] },
@@ -53,7 +53,7 @@ describe('priceExtras', () => {
     const rt = { serviceId: 'transfer', optionId: 'roundtrip', qty: 1, date: '2027-01-10', time: '09:00', airport: 'Kalibo Airport', flight: 'Z2 100', adults: 2, kids45: 1, kids3: 0, foreignIds: 1 }
     expect(priceExtras(cat, [rt], ctx)).toMatchObject({ ok: false, reason: 'date-needed' })
     const r = priceExtras(cat, [{ ...rt, date2: '2027-01-13', time2: '18:45', airport2: 'Kalibo Airport', flight2: 'Z2 101' }], ctx)
-    expect(r.ok && r.extras.lines[0]).toMatchObject({ leg: 'both', amount: 2800, date2: '2027-01-13', time2: '18:45', airport2: 'Kalibo Airport', flight2: 'Z2 101', adults: 2, kids45: 1, kids3: 0, foreignIds: 1 })
+    expect(r.ok && r.extras.lines[0]).toMatchObject({ leg: 'both', amount: 2950, date2: '2027-01-13', time2: '18:45', airport2: 'Kalibo Airport', flight2: 'Z2 101', adults: 2, kids45: 1, kids3: 0, foreignIds: 1 })
     expect(priceExtras(cat, [{ ...rt, date2: '2027-01-20', airport2: 'Kalibo Airport' }], ctx)).toMatchObject({ reason: 'date-outside-stay' })
     expect(priceExtras(cat, [{ ...rt, date2: '2027-01-13', airport: 'Nowhere' }], ctx)).toMatchObject({ reason: 'airport' })
     expect(priceExtras(cat, [{ ...rt, date2: '2027-01-13', airport2: 'Kalibo Airport', adults: -1 }], ctx)).toMatchObject({ reason: 'qty' })
@@ -89,9 +89,39 @@ describe('standard transfer variants', () => {
   it('has a round trip and a one way from each point, priced per age group', () => {
     const v = transferVariants()
     expect(v.map((o) => o.name)).toEqual(expect.arrayContaining(['Round trip: Caticlan Airport to hotel', 'One way: Caticlan Port to hotel', 'Round trip: Kalibo Airport to hotel']))
-    expect(v).toHaveLength(6)
-    expect(v.every((o) => o.basis === 'age' && o.ages.length === 3)).toBe(true)
-    expect(new Set(v.map((o) => o.id)).size).toBe(6)
+    expect(v).toHaveLength(9)
+    expect(v.filter((o) => !o.upgrade).every((o) => o.basis === 'age' && o.ages.length === 3)).toBe(true)
+    expect(v.filter((o) => o.upgrade).map((o) => [o.price, o.capacity])).toEqual([[750, 10], [2500, 50], [4000, 25]])
+    expect(new Set(v.map((o) => o.id)).size).toBe(9)
     expect(v.find((o) => o.id === 'caticlan-airport-roundtrip')?.leg).toBe('both')
+  })
+})
+
+import { pricedBands, transferFees, DEFAULT_TRANSFER_FEES } from '../src/services'
+describe('group-size prices and transfer charges', () => {
+  const opt: ServiceOption = { ...transferVariants()[1], sizes: [{ from: 1, to: 2, prices: { adults: 600 } }, { from: 3, to: null, prices: { adults: 350, 'kids-4-5': 100 } }] }
+  const cat: Catalog = { services: [{ ...DEFAULT_CATALOG.services[0], visible: true, airports: [], fees: DEFAULT_TRANSFER_FEES, options: [opt, ...transferVariants().filter((o) => o.upgrade)] }] }
+  const ctx = { pax: 4, checkIn: '2027-01-10', checkOut: '2027-01-14' }
+  it('picks the per-head price by how many people travel', () => {
+    expect(pricedBands(opt, 2)[0].price).toBe(600); expect(pricedBands(opt, 4).map((b) => b.price)).toEqual([350, 100, 0]); expect(pricedBands(opt, 4 + 50).length).toBe(3)
+    const r = priceExtras(cat, [{ serviceId: 'transfer', optionId: opt.id, date: '2027-01-10', counts: { adults: 3, 'kids-4-5': 1 } }], ctx)
+    expect(r.ok && r.extras.total).toBe(3 * 350 + 100)
+    const two = priceExtras(cat, [{ serviceId: 'transfer', optionId: opt.id, date: '2027-01-10', counts: { adults: 2 } }], ctx)
+    expect(two.ok && two.extras.total).toBe(1200)
+  })
+  it('adds the late arrival and foreign ID charges', () => {
+    const r = priceExtras(cat, [{ serviceId: 'transfer', optionId: opt.id, date: '2027-01-10', time: '19:00', counts: { adults: 2 }, foreignIds: 2 }], ctx)
+    expect(r.ok && r.extras.lines[0].fees).toEqual([{ label: 'Late arrival (7 PM or later)', amount: 300 }, { label: 'Foreign ID x 2', amount: 300 }])
+    expect(r.ok && r.extras.total).toBe(1200 + 600)
+    const early = priceExtras(cat, [{ serviceId: 'transfer', optionId: opt.id, date: '2027-01-10', time: '18:59', counts: { adults: 2 } }], ctx)
+    expect(early.ok && early.extras.total).toBe(1200)
+    expect(transferFees(cat.services[0], { leg: 'departure' }, { time: '21:00' })).toEqual([])
+    expect(priceExtras(cat, [{ serviceId: 'transfer', optionId: opt.id, date: '2027-01-10', counts: { adults: 2 }, foreignIds: 9 }], ctx)).toMatchObject({ reason: 'qty' })
+  })
+  it('prices an upgrade per unit and suggests vehicles from the capacity', () => {
+    const van = cat.services[0].options.find((o) => o.id === 'upgrade-private-van')!
+    expect(suggestedQty(van, 11)).toBe(2); expect(suggestedQty(van, 10)).toBe(1)
+    const r = priceExtras(cat, [{ serviceId: 'transfer', optionId: van.id, date: '2027-01-10', qty: 2 }], ctx)
+    expect(r.ok && r.extras.total).toBe(1500)
   })
 })
