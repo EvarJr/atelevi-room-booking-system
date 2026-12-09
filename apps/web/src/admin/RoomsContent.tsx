@@ -587,7 +587,7 @@ export function ContentAdmin() {
   const dirty = JSON.stringify(f) !== JSON.stringify({ name: h.name, tagline: h.tagline, address: h.address, messengerPage: h.messengerPage, whatsapp: h.whatsapp, bannerText: h.bannerText })
   const page = pageFromLink(f.messengerPage)
   const sample = st.inquiries[0]
-  const BLOCKS: [string, string][] = [['story', 'Our story'], ['amenities', 'In every room'], ['location', 'Where we are'], ['dining', 'Eat nearby'], ['activities', 'Things to do'], ['tips', 'Good to know'], ['rules', 'House rules']]
+  const BLOCKS: [string, string][] = [['story', 'Our story'], ['amenities', 'In every room'], ['location', 'Where we are'], ['dining', 'Eat nearby'], ['activities', 'Things to do'], ['tips', 'Good to know'], ['rules', 'House rules'], ['faq', 'Home page: Good to know']]
   return (
     <div className="dash-grid pricing-grid">
       <div className="cards-col">

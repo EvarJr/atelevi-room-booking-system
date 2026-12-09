@@ -144,7 +144,7 @@ export function inquiryListQuery(q: URLSearchParams) {
 // ---------- content a super admin edits ----------
 import type { Settings } from '@atelevi/domain/types'
 import { HIGHLIGHT_ICONS, HIGHLIGHT_MAX } from '@atelevi/domain/highlights'
-import { EXPLORE_LIMITS as L } from '@atelevi/domain/explore'
+import { EXPLORE_LIMITS as L, DEFAULT_EXPLORE } from '@atelevi/domain/explore'
 const bool = (v: unknown, field: string) => { if (typeof v !== 'boolean') throw new BadRequest(field, 'expected true or false'); return v }
 const arr = (v: unknown, field: string, max: number) => { if (!Array.isArray(v) || v.length > max) throw new BadRequest(field, `expected a list of up to ${max}`); return v as unknown[] }
 /** Pictures are ours only: an uploaded one, one shipped with the site, or the sample photos from Unsplash. Never a link to any other website. */
@@ -156,12 +156,13 @@ const picture = (v: unknown, field: string) => {
 const num = (v: unknown, field: string, min: number, max: number) => { if (typeof v !== 'number' || !Number.isFinite(v) || v < min || v > max) throw new BadRequest(field, `expected a number from ${min} to ${max}`); return v }
 
 function exploreBody(v: unknown) {
-  const e = obj(v, 'explore'); only(e, ['heroEyebrow', 'heroTitle', 'heroText', 'heroButton', 'story', 'amenities', 'location', 'dining', 'activities', 'tips', 'rules'])
+  const e = obj(v, 'explore'); only(e, ['heroEyebrow', 'heroTitle', 'heroText', 'heroButton', 'story', 'amenities', 'location', 'dining', 'activities', 'tips', 'rules', 'faq'])
   const items = (x: unknown, f: string) => arr(x, f, L.items).map((s, i) => text(s, `${f}[${i}]`, L.item)!)
   const chips = (x: unknown, f: string) => arr(x, f, L.chips).map((c, i) => { const o = obj(c, `${f}[${i}]`); only(o, ['icon', 'text']); if (typeof o.icon !== 'string' || !(HIGHLIGHT_ICONS as readonly string[]).includes(o.icon)) throw new BadRequest(`${f}[${i}].icon`, 'pick an icon from the list'); return { icon: o.icon, text: text(o.text, `${f}[${i}].text`, L.chip)! } })
   const sec = <K extends string>(x: unknown, f: string, keys: K[]) => { const o = obj(x, f); only(o, ['title', ...keys]); return o }
   const story = sec(e.story, 'story', ['text']), am = sec(e.amenities, 'amenities', ['items']), lo = sec(e.location, 'location', ['chips']), di = sec(e.dining, 'dining', ['text', 'chips'])
   const ac = sec(e.activities, 'activities', ['items']), ti = sec(e.tips, 'tips', ['items']), ru = sec(e.rules, 'rules', ['items'])
+  const fq = obj(e.faq ?? DEFAULT_EXPLORE.faq, 'faq'); only(fq, ['eyebrow', 'title', 'items'])
   const title = (o: Record<string, unknown>, f: string) => text(o.title, `${f}.title`, L.title)!
   return {
     heroEyebrow: text(e.heroEyebrow, 'heroEyebrow', L.title, true) ?? '', heroTitle: text(e.heroTitle, 'heroTitle', 120)!, heroText: text(e.heroText, 'heroText', 200, true) ?? '', heroButton: text(e.heroButton, 'heroButton', 40)!,
@@ -172,6 +173,7 @@ function exploreBody(v: unknown) {
     activities: { title: title(ac, 'activities'), items: items(ac.items, 'activities.items') },
     tips: { title: title(ti, 'tips'), items: items(ti.items, 'tips.items') },
     rules: { title: title(ru, 'rules'), items: items(ru.items, 'rules.items') },
+    faq: { eyebrow: text(fq.eyebrow, 'faq.eyebrow', L.title, true) ?? '', title: text(fq.title, 'faq.title', L.title)!, items: arr(fq.items, 'faq.items', L.faq).map((x, i) => { const o = obj(x, `faq.items[${i}]`); only(o, ['q', 'a']); return { q: text(o.q, `faq.items[${i}].q`, L.item)!, a: text(o.a, `faq.items[${i}].a`, L.answer)! } }) },
   }
 }
 

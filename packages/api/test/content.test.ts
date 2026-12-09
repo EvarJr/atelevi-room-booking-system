@@ -65,7 +65,15 @@ describe('Explore the hotel words', () => {
   const put = (explore: unknown) => call('PUT', '/api/admin/site', { ...site, hotel: { ...site.hotel, explore } })
   it('saves it and shows it to guests', async () => {
     expect((await put(ex)).status).toBe(200)
-    expect(((await (await call('GET', '/api/site', undefined, '')).json() as any).hotel.explore)).toEqual(ex)
+    expect(((await (await call('GET', '/api/site', undefined, '')).json() as any).hotel.explore)).toMatchObject(ex)
+  })
+  it('saves the home page Good to know questions and refuses empty or too many', async () => {
+    const faq = { eyebrow: 'Good to know', title: 'Before you pack', items: [{ q: 'Is there parking?', a: 'No, but a tricycle can fetch you.' }] }
+    expect((await put({ ...ex, faq })).status).toBe(200)
+    expect(((await (await call('GET', '/api/site', undefined, '')).json() as any).hotel.explore.faq)).toEqual(faq)
+    expect((await put({ ...ex, faq: { ...faq, items: [{ q: '', a: 'x' }] } })).status).toBe(400)
+    expect((await put({ ...ex, faq: { ...faq, items: Array(13).fill(faq.items[0]) } })).status).toBe(400)
+    expect((await put({ ...ex, faq: { ...faq, items: [{ q: 'a', a: 'x'.repeat(501) }] } })).status).toBe(400)
   })
   it('refuses a missing title, unknown icon, unknown field and too many rows', async () => {
     expect((await put({ ...ex, heroTitle: '' })).status).toBe(400)

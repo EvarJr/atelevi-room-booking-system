@@ -64,14 +64,9 @@ export function HomePage() {
             </ol>
           </div>
         </section>
-        <section className="band band--white"><div className="section container faq">
-          <span className="eyebrow">{t('Good to know')}</span><h2>{t('Before you pack')}</h2>
-          {[
-            ['Do I pay online?', 'No. Send an inquiry and our staff will confirm everything with you on Messenger.'],
-            ['How fast will staff reply?', 'Usually within a few hours. Your reference code helps us find your details quickly.'],
-            ['Can a large group book several rooms?', 'Yes. Select as many rooms as you need and we will suggest how to split your guests. You can change the split.'],
-            ['Are the prices final?', 'The total you see is calculated from our current rates. Staff confirm it when they reply.'],
-          ].map(([q, a], i) => <details key={q} open={i === 0}><summary>{t(q)}<ChevronDown /></summary><p>{t(a)}</p></details>)}
+        <section className="band band--white" hidden={st.hotel.blocks.faq === false || !st.hotel.explore.faq.items.length}><div className="section container faq">
+          {st.hotel.explore.faq.eyebrow && <span className="eyebrow">{t(st.hotel.explore.faq.eyebrow)}</span>}<h2>{t(st.hotel.explore.faq.title)}</h2>
+          {st.hotel.explore.faq.items.map(({ q, a }, i) => <details key={`${i}-${q}`} open={i === 0}><summary>{t(q)}<ChevronDown /></summary><p>{t(a)}</p></details>)}
         </div></section>
       </main>
       <div className={`mobile-sticky ${searchSeen ? 'mobile-sticky--hidden' : ''}`}><Button className="cta-wiggle" onClick={() => window.dispatchEvent(new Event('atelevi:search'))}>{t('Check availability')}</Button></div>

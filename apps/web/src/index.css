@@ -1510,3 +1510,6 @@ body:has(.gt-row--drag) { cursor: grabbing; user-select: none; }
 
 .daily-table .table-head, .daily-table .table-row { grid-template-columns: 1.4fr .8fr .8fr .8fr 1.2fr; }
 .daily-table .table-row { cursor: default; }
+
+.faq-edit { display: grid; gap: 6px; flex: 1; min-width: 0; }
+.faq-edit textarea { width: 100%; }

@@ -11,8 +11,10 @@ export interface Explore {
   activities: { title: string; items: string[] }
   tips: { title: string; items: string[] }
   rules: { title: string; items: string[] }
+  /** The questions and answers at the bottom of the home page. */
+  faq: { eyebrow: string; title: string; items: { q: string; a: string }[] }
 }
-export const EXPLORE_LIMITS = { title: 60, text: 800, item: 120, chip: 50, items: 20, chips: 8 } as const
+export const EXPLORE_LIMITS = { title: 60, text: 800, item: 120, chip: 50, items: 20, chips: 8, faq: 12, answer: 500 } as const
 
 export const DEFAULT_EXPLORE: Explore = {
   heroEyebrow: 'What to look forward to', heroTitle: 'Slow mornings, short walks to the sand.', heroText: 'Everything you need to know about staying with us.', heroButton: 'Check available rooms',
@@ -23,6 +25,12 @@ export const DEFAULT_EXPLORE: Explore = {
   activities: { title: 'Things to do', items: ['Island hopping', 'Sunset sailing', 'Snorkelling', 'Paddle boarding', 'Puka Shell beach', 'Sunset at White Beach'] },
   tips: { title: 'Good to know', items: ['Check-in from 2:00 PM, check-out before 11:00 AM.', 'The ferry from Caticlan runs through the day; message us your arrival time.', 'Pack light: some paths are sandy.'] },
   rules: { title: 'House rules', items: ['Quiet hours from 10:00 PM.', 'No smoking inside rooms.', 'Visitors are welcome in the lobby only.'] },
+  faq: { eyebrow: 'Good to know', title: 'Before you pack', items: [
+    { q: 'Do I pay online?', a: 'No. Send an inquiry and our staff will confirm everything with you on Messenger.' },
+    { q: 'How fast will staff reply?', a: 'Usually within a few hours. Your reference code helps us find your details quickly.' },
+    { q: 'Can a large group book several rooms?', a: 'Yes. Select as many rooms as you need and we will suggest how to split your guests. You can change the split.' },
+    { q: 'Are the prices final?', a: 'The total you see is calculated from our current rates. Staff confirm it when they reply.' },
+  ] },
 }
 /** Saved text wins; anything missing (an older save) falls back to the standard text. */
 export const withExploreDefaults = (saved: Partial<Explore> | undefined): Explore => ({ ...DEFAULT_EXPLORE, ...(saved ?? {}) })

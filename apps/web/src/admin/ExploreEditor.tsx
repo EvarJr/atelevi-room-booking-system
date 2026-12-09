@@ -37,8 +37,8 @@ export function ExploreEditor() {
   const emptyItem = (list: string[]) => list.some((s) => !s.trim())
   const emptyChip = (list: Chip[]) => list.some((c) => !c.text.trim())
   const bad = !x.heroTitle.trim() || !x.heroButton.trim() || [x.story.title, x.amenities.title, x.location.title, x.dining.title, x.activities.title, x.tips.title, x.rules.title].some((t) => !t.trim())
-    || emptyItem(x.amenities.items) || emptyItem(x.activities.items) || emptyItem(x.tips.items) || emptyItem(x.rules.items) || emptyChip(x.location.chips) || emptyChip(x.dining.chips)
-  const clean = (e: Explore): Explore => ({ ...e, heroEyebrow: e.heroEyebrow.trim(), heroTitle: e.heroTitle.trim(), heroText: e.heroText.trim(), heroButton: e.heroButton.trim() })
+    || emptyItem(x.amenities.items) || emptyItem(x.activities.items) || emptyItem(x.tips.items) || emptyItem(x.rules.items) || emptyChip(x.location.chips) || emptyChip(x.dining.chips) || !x.faq.title.trim() || x.faq.items.some((f) => !f.q.trim() || !f.a.trim())
+  const clean = (e: Explore): Explore => ({ ...e, heroEyebrow: e.heroEyebrow.trim(), heroTitle: e.heroTitle.trim(), heroText: e.heroText.trim(), heroButton: e.heroButton.trim(), faq: { ...e.faq, eyebrow: e.faq.eyebrow.trim(), title: e.faq.title.trim() } })
   const list = (key: 'amenities' | 'activities' | 'tips' | 'rules', label: string, add: string, placeholder: string) => (
     <Rows<string> label={label} rows={x[key].items} max={L.items} blank="" addLabel={add} onChange={(items) => setX({ ...x, [key]: { ...x[key], items } })}
       render={(row, _set, i) => <input aria-label={`${label} ${i + 1}`} placeholder={placeholder} maxLength={L.item} value={row} onChange={(e) => setX({ ...x, [key]: { ...x[key], items: x[key].items.map((v, j) => (j === i ? e.target.value : v)) } })} />} />
@@ -66,6 +66,14 @@ export function ExploreEditor() {
       <div className="xp-group"><h4>Things to do</h4>{title('activities')}{list('activities', 'Activity', 'Add an activity', 'Like Island hopping')}</div>
       <div className="xp-group"><h4>Good to know</h4>{title('tips')}{list('tips', 'Tip', 'Add a tip', 'Like Check-in from 2:00 PM')}</div>
       <div className="xp-group"><h4>House rules</h4>{title('rules')}{list('rules', 'Rule', 'Add a rule', 'Like Quiet hours from 10:00 PM')}</div>
+      <div className="xp-group">
+        <h4>Home page: Good to know</h4>
+        <p className="muted-note">The questions and answers at the bottom of the home page. The first one opens by default.</p>
+        <Field label="Small line above the heading" hint="Leave empty to hide it."><input maxLength={L.title} value={x.faq.eyebrow} onChange={(e) => setX({ ...x, faq: { ...x.faq, eyebrow: e.target.value } })} /></Field>
+        <Field label="Heading"><input maxLength={L.title} value={x.faq.title} onChange={(e) => setX({ ...x, faq: { ...x.faq, title: e.target.value } })} /></Field>
+        <Rows<{ q: string; a: string }> label="Question" rows={x.faq.items} max={L.faq} blank={{ q: '', a: '' }} addLabel="Add a question" onChange={(items) => setX({ ...x, faq: { ...x.faq, items } })}
+          render={(row, set, i) => <div className="faq-edit"><input aria-label={`Question ${i + 1}`} placeholder="Like Do I pay online?" maxLength={L.item} value={row.q} onChange={(e) => set({ q: e.target.value })} /><textarea aria-label={`Answer ${i + 1}`} rows={2} placeholder="The answer guests will read" maxLength={L.answer} value={row.a} onChange={(e) => set({ a: e.target.value })} /></div>} />
+      </div>
       {bad && <Notice tone="warning" title="Something is empty">Headings, the title and the button need text, and so does every row. Fill it in or remove the row.</Notice>}
       <div className="promo-row">
         <Button disabled={!dirty || bad} onClick={() => { setHotel({ explore: clean(x) }, 'Explore the hotel page'); toast('Saved. Guests see it now.') }}>Save the page</Button>

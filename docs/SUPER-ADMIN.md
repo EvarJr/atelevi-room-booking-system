@@ -197,3 +197,7 @@ Every inquiry has a **Booked by** tag.
 - The server enforces all of this, not just the screen.
 
 **One-time setup:** run `supabase/migrations/0010_inquiry_booked_by.sql` in the Supabase SQL editor. Until then the tag is simply not saved and nothing else changes.
+
+## Home page "Good to know" questions
+
+Content → the Explore card, last group **Home page: Good to know**. Edit the small line, the heading, and every question and answer; add, remove and reorder them (up to 12). The first question opens by default. The switch **Home page: Good to know** in the section switches hides the whole block. Press **Save the page** and guests see it at once. If you leave the standard questions untouched they are shown in Tagalog too; text you write yourself is shown exactly as typed.
