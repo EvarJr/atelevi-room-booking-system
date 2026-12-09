@@ -280,3 +280,10 @@ Guests can add services on the review page, under **Add to your stay**. You mana
 - Nothing is checked for availability: staff confirm in the chat. The 50% down payment in the quotation covers the extra services too.
 - Staff see the extras in each inquiry (price breakdown, the inbox total, and the quotation text). If staff change the guests of an inquiry, per-person extras follow the new head count.
 - No database change is needed: the catalog is saved as a setting and the guest's extras are saved inside the inquiry.
+
+### Transfer and Activity forms
+
+- A **Transfer** option has a trip: Arrival, Departure or Round trip. Guests give the airport (picked from the list you type under the service), flight number, date and time of each trip, and who is travelling: adults, kids 4 to 5, kids below 3 and foreign ID holders.
+- An **Activity** asks for the date, time and how many people join. A per-person price uses that number.
+- The guest's name, phone and email come from the Room booking form on the same page. The hotel name is filled in for you.
+- In each inquiry, staff see **Forms to send**: your Transfer form (Arrival, Departure and the ACTIVITY DETAILS by day) and your Activity form, already filled in. Edit them if needed, then press Copy form.

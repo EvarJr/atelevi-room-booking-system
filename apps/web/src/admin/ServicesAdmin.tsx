@@ -12,12 +12,12 @@ const KIND: Record<ServiceKind, string> = { transfer: 'Transfer', activity: 'Act
 const BASIS = { person: 'Per person', unit: 'Per trip, van or boat', flat: 'One price for the whole group' } as const
 const slug = (s: string) => s.toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/^-+|-+$/g, '').slice(0, 30) || 'item'
 const unique = (base: string, taken: string[]) => { let id = base, n = 2; while (taken.includes(id)) id = `${base}-${n++}`; return id }
-const blankOption = (taken: string[]): ServiceOption => ({ id: unique('option', taken), name: '', note: '', price: 0, basis: 'person', unitLabel: '', maxQty: 1, includes: [] })
+const blankOption = (taken: string[]): ServiceOption => ({ id: unique('option', taken), name: '', note: '', price: 0, basis: 'person', leg: 'arrival', unitLabel: '', maxQty: 1, includes: [] })
 const move = <T,>(a: T[], i: number, d: number) => { const j = i + d; if (j < 0 || j >= a.length) return a; const n = [...a]; [n[i], n[j]] = [n[j], n[i]]; return n }
 /** Trim and drop empty rows, and give a new option an id from its name. What is sent to the server. */
 const clean = (c: Catalog): Catalog => ({ services: c.services.map((s) => {
   const taken: string[] = []
-  return { ...s, name: s.name.trim(), tagline: s.tagline.trim(), description: s.description.trim(), detailLabel: s.detailLabel.trim(),
+  return { ...s, askDate: s.kind === 'other' ? s.askDate : true, askTime: s.kind === 'transfer' ? true : s.askTime, name: s.name.trim(), tagline: s.tagline.trim(), description: s.description.trim(), detailLabel: s.detailLabel.trim(), airports: s.kind === 'transfer' ? s.airports.map((a) => a.trim()).filter(Boolean) : [],
     options: s.options.map((o) => { const id = o.id.startsWith('option') && o.name.trim() ? unique(slug(o.name), taken) : o.id; taken.push(id); return { ...o, id, name: o.name.trim(), note: o.note.trim(), unitLabel: o.basis === 'unit' ? (o.unitLabel.trim() || 'trip') : '', maxQty: o.basis === 'unit' ? o.maxQty : 1, includes: o.includes.map((x) => x.trim()).filter(Boolean) } }) }
 }) })
 const problems = (c: Catalog): string[] => c.services.flatMap((s) => [
@@ -39,9 +39,8 @@ function Editor({ saved, onSaved }: { saved: Catalog; onSaved: (c: Catalog) => v
   const dirty = JSON.stringify(x) !== JSON.stringify(saved), bad = problems(x)
   const setService = (id: string, patch: Partial<Service>) => setX({ services: x.services.map((s) => (s.id === id ? { ...s, ...patch } : s)) })
   const add = (kind: ServiceKind) => {
-    const sample = kind === 'transfer' ? DEFAULT_CATALOG.services[0] : null
     const id = unique(slug(KIND[kind]), x.services.map((s) => s.id))
-    const s: Service = { id, kind, name: sample ? 'Transfer' : '', tagline: '', description: '', photo: '', visible: false, askDate: true, askTime: kind === 'transfer', detailLabel: kind === 'transfer' ? 'Flight or boat number' : '', options: [blankOption([])] }
+    const s: Service = { id, kind, name: kind === 'transfer' ? 'Transfer' : '', tagline: '', description: '', photo: '', visible: false, askDate: true, askTime: kind === 'transfer', detailLabel: '', airports: kind === 'transfer' ? ['Caticlan Airport', 'Kalibo Airport', 'Caticlan Jetty'] : [], options: kind === 'transfer' ? DEFAULT_CATALOG.services[0].options.map((o) => ({ ...o })) : [blankOption([])] }
     setX({ services: [...x.services, s] }); setOpenId(id)
   }
   const save = async () => {
@@ -95,11 +94,23 @@ function ServiceBlock({ s, open, onToggle, onChange, onMove, first, last, onDele
             </div>
           </div>
           <h4 className="svc-sub">What the guest fills in</h4>
-          <div className="svc-asks">
-            <Switch checked={s.askDate} onChange={(v) => onChange({ askDate: v })} label="Ask for a date (within their stay)" />
-            <Switch checked={s.askTime} onChange={(v) => onChange({ askTime: v })} label="Ask for a time" />
-            <Field label="Extra question (leave empty for none)"><input value={s.detailLabel} maxLength={40} onChange={(e) => onChange({ detailLabel: e.target.value })} placeholder="Flight or boat number" /></Field>
-          </div>
+          {s.kind === 'transfer' ? (
+            <div className="svc-asks">
+              <p className="muted-note">Transfers ask for the airport, flight number, date and time of each trip, and who is travelling (adults, kids 4 to 5, kids below 3 and foreign ID holders). Their name, phone and email come from the booking form. Staff get your transfer form filled in.</p>
+              <Field label="Airports and jetties guests choose from (one per line, empty to let them type)"><textarea rows={Math.max(2, s.airports.length)} value={s.airports.join('\n')} onChange={(e) => onChange({ airports: e.target.value.split('\n').slice(0, L.airports) })} placeholder={'Caticlan Airport\nKalibo Airport'} /></Field>
+            </div>
+          ) : s.kind === 'activity' ? (
+            <div className="svc-asks">
+              <p className="muted-note">Activities ask for a date, a time and how many people join. Their name, phone and email come from the booking form. Staff get your activity form filled in.</p>
+              <Switch checked={s.askTime} onChange={(v) => onChange({ askTime: v })} label="Ask for a time" />
+            </div>
+          ) : (
+            <div className="svc-asks">
+              <Switch checked={s.askDate} onChange={(v) => onChange({ askDate: v })} label="Ask for a date (within their stay)" />
+              <Switch checked={s.askTime} onChange={(v) => onChange({ askTime: v })} label="Ask for a time" />
+              <Field label="Extra question (leave empty for none)"><input value={s.detailLabel} maxLength={40} onChange={(e) => onChange({ detailLabel: e.target.value })} placeholder="Flight or boat number" /></Field>
+            </div>
+          )}
           <h4 className="svc-sub">Options and prices</h4>
           <p className="muted-note">A single option is one price. To sell several things for one price, write what it includes (one per line) and it shows to guests as a package.</p>
           {s.options.map((o, i) => (
@@ -109,6 +120,7 @@ function ServiceBlock({ s, open, onToggle, onChange, onMove, first, last, onDele
                 <Field label="Note (optional)"><input value={o.note} maxLength={L.note} onChange={(e) => setOpt(o.id, { note: e.target.value })} placeholder="Up to 6 guests per van" /></Field>
                 <Field label="Price in pesos"><input type="number" inputMode="numeric" min={0} step={50} value={o.price} onChange={(e) => setOpt(o.id, { price: Math.max(0, Math.round(Number(e.target.value) || 0)) })} /></Field>
                 <Field label="Price is"><select value={o.basis} onChange={(e) => setOpt(o.id, { basis: e.target.value as ServiceOption['basis'] })}>{Object.entries(BASIS).map(([k, v]) => <option key={k} value={k}>{v}</option>)}</select></Field>
+                {s.kind === 'transfer' && <Field label="Trip"><select value={o.leg} onChange={(e) => setOpt(o.id, { leg: e.target.value as ServiceOption['leg'] })}><option value="arrival">Arrival (airport to hotel)</option><option value="departure">Departure (hotel to airport)</option><option value="both">Round trip (arrival and return flight)</option></select></Field>}
                 {o.basis === 'unit' && <Field label="One unit is called"><input value={o.unitLabel} maxLength={L.unitLabel} onChange={(e) => setOpt(o.id, { unitLabel: e.target.value })} placeholder="van" /></Field>}
                 {o.basis === 'unit' && <Field label="Most the guest can book"><input type="number" min={1} max={L.maxQty} value={o.maxQty} onChange={(e) => setOpt(o.id, { maxQty: Math.min(L.maxQty, Math.max(1, Math.round(Number(e.target.value) || 1))) })} /></Field>}
                 <Field label="Package contents (one per line, empty for a single option)"><textarea rows={Math.max(2, o.includes.length)} value={o.includes.join('\n')} onChange={(e) => setOpt(o.id, { includes: e.target.value.split('\n').slice(0, L.includes) })} placeholder={'Island hopping\nParasailing'} /></Field>

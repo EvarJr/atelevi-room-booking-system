@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { ChevronLeft, ChevronRight, Clock, Copy, DoorOpen, PlaneLanding, RefreshCw, Search, UserCheck } from 'lucide-react'
 import type { InquiryStatus } from '@atelevi/domain/types'
+import { describeExtra } from '@atelevi/domain/services'
 import { fmtRange, fmtWeekday, timeAgo, todayIso } from '@atelevi/domain/dates'
 import { nextStep, whenIs } from '../lib/nextStep'
 import { app } from '../state'
@@ -14,6 +15,7 @@ import { dropDraft, hasDraft, readDraft, writeDraft } from '../lib/drafts'
 import { loadSheetNames, sheetNames, withSheet } from '../lib/sheetNames'
 import { SelectionEditor } from './SelectionEditor'
 import { buildBookingForm, buildQuotation } from '../lib/quotation'
+import { buildActivityForm, buildTransferForm } from '../lib/serviceForms'
 import { copyText } from '../guest/Sent'
 
 const STATUSES: InquiryStatus[] = ['New', 'Replied', 'Positive inquiry', 'Booked', 'Lost', 'Cancelled']
@@ -199,11 +201,12 @@ function InquiryDetail({ id, ids, onGo, onClose, onChanged, roomName }: { id: st
             {q!.charges.map((c) => <div className="price-line" key={c.id}><span>{c.name}{c.mode === 'included' && <small>Included in the price</small>}</span><strong>{c.mode === 'added' ? `+${peso(c.amount)}` : peso(c.amount)}</strong></div>)}
             {q!.extras && q!.extras.lines.length > 0 && <>
               <div className="price-sub"><span>Rooms and stay</span><strong>{peso(data.inquiry.total)}</strong></div>
-              {q!.extras.lines.map((l, k) => <div className="price-line" key={k}><span>{l.service}: {l.option}<small>{[l.date && fmtWeekday(l.date), l.time, l.basis === 'person' ? `${l.qty} pax × ${peso(l.price)}` : l.basis === 'unit' ? `${l.qty} × ${peso(l.price)}` : '', l.detail && `${l.detailLabel}: ${l.detail}`].filter(Boolean).join(' · ')}</small></span><strong>+{peso(l.amount)}</strong></div>)}
+              {q!.extras.lines.map((l, k) => <div className="price-line" key={k}><span>{l.service}: {l.option}<small>{[...describeExtra(l, fmtWeekday, (h) => h, false), l.basis === 'person' ? `${l.qty} pax × ${peso(l.price)}` : l.basis === 'unit' ? `${l.qty} × ${peso(l.price)}` : ''].filter(Boolean).join(' · ')}</small></span><strong>+{peso(l.amount)}</strong></div>)}
             </>}
             <div className="total-line"><span>Total quoted</span><strong>{peso(data.inquiry.total + (q!.extras?.total ?? 0))}</strong></div>
           </div>
               <Quotation inquiry={data.inquiry} roomName={roomName} />
+              <ServiceForms inquiry={data.inquiry} />
               <GuestForm inquiry={data.inquiry} />
               <MessengerName inquiry={data.inquiry} disabled={!canEdit} onSaved={(n) => { setData({ ...data, inquiry: { ...data.inquiry, messengerName: n } }); onChanged() }} />
               {data.inquiry.kids.length > 0 && <p className="row-sub">Kids: ages {data.inquiry.kids.join(', ')}</p>}
@@ -280,6 +283,31 @@ function Quotation({ inquiry, roomName }: { inquiry: InquiryRow; roomName: (id: 
         {text !== base && <Button variant="ghost" onClick={() => setText(base)}>Undo my changes</Button>}
       </div>
     </section>
+  )
+}
+
+/** The transfer and activity forms the team sends, filled in from the guest's answers. One box per form, so each can be edited and copied. */
+function ServiceForms({ inquiry }: { inquiry: InquiryRow }) {
+  const hotel = app.use().hotel.name
+  const lines = (inquiry.quote.extras?.lines ?? []).filter((l) => l.kind === 'transfer' || l.kind === 'activity')
+  const src = { checkIn: inquiry.checkIn, adults: inquiry.adults, kids: inquiry.kids, contact: inquiry.contact, lines: inquiry.quote.extras?.lines ?? [] }
+  if (!lines.length) return null
+  return (
+    <section className="quotation service-forms">
+      <div className="quotation__head"><h3>Forms to send</h3></div>
+      {lines.map((l, k) => <ServiceForm key={`${l.serviceId}/${l.optionId}/${l.date ?? ''}/${k}`} title={`${l.service}: ${l.option}`} base={l.kind === 'transfer' ? buildTransferForm(src, l, hotel) : buildActivityForm(src, l, hotel)} />)}
+    </section>
+  )
+}
+function ServiceForm({ title, base }: { title: string; base: string }) {
+  const [text, setText] = useState(base)
+  useEffect(() => setText(base), [base])
+  return (
+    <div className="service-form">
+      <h4>{title}</h4>
+      <textarea aria-label={`${title} form`} value={text} rows={Math.min(24, text.split('\n').length + 1)} onChange={(e) => setText(e.target.value)} />
+      <div className="quotation__actions"><Button onClick={async () => toast((await copyText(text)) ? 'Form copied. Paste it in the guest\'s chat.' : 'Could not copy. Select the text and copy it.')}><Copy size={16} /> Copy form</Button>{text !== base && <Button variant="ghost" onClick={() => setText(base)}>Undo my changes</Button>}</div>
+    </div>
   )
 }
 

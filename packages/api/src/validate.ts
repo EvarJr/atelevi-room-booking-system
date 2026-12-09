@@ -1,7 +1,7 @@
 // Strict input checks: every field has a type and range, unknown fields are rejected.
 import type { InquiryStatus, RoomSelection } from '@atelevi/domain/types'
 import { sheetUrlOk } from './sheet'
-import { SERVICE_LIMITS as SL, type Catalog, type ExtraPick, type PriceBasis, type ServiceKind } from '@atelevi/domain/services'
+import { SERVICE_LIMITS as SL, type Catalog, type ExtraPick, type PriceBasis, type ServiceKind, type TransferLeg } from '@atelevi/domain/services'
 
 export class BadRequest extends Error { constructor(public field: string, msg: string) { super(msg) } }
 
@@ -41,12 +41,17 @@ export function rooms(v: unknown): RoomSelection[] {
 export function extrasBody(v: unknown): ExtraPick[] {
   if (v == null) return []
   return arr(v, 'extras', SL.picks).map((x, i) => {
-    const o = obj(x, `extras[${i}]`); only(o, ['serviceId', 'optionId', 'qty', 'date', 'time', 'detail'])
+    const o = obj(x, `extras[${i}]`); only(o, ['serviceId', 'optionId', 'qty', 'date', 'time', 'detail', 'airport', 'flight', 'date2', 'time2', 'airport2', 'flight2', 'adults', 'kids45', 'kids3', 'foreignIds', 'persons'])
+    const opt = (k: string, max: number) => (o[k] == null || o[k] === '' ? {} : { [k]: text(o[k], `extras[${i}].${k}`, max)! })
+    const cnt = (k: string, min: number) => (o[k] == null ? {} : { [k]: int(o[k], `extras[${i}].${k}`, min, SL.count) })
     return { serviceId: text(o.serviceId, `extras[${i}].serviceId`, 40)!, optionId: text(o.optionId, `extras[${i}].optionId`, 40)!,
       ...(o.qty == null ? {} : { qty: int(o.qty, `extras[${i}].qty`, 1, SL.maxQty) }),
       ...(o.date == null || o.date === '' ? {} : { date: date(o.date, `extras[${i}].date`) }),
       ...(o.time == null || o.time === '' ? {} : { time: text(o.time, `extras[${i}].time`, 5)! }),
-      ...(o.detail == null || o.detail === '' ? {} : { detail: text(o.detail, `extras[${i}].detail`, SL.detail)! }) }
+      ...(o.detail == null || o.detail === '' ? {} : { detail: text(o.detail, `extras[${i}].detail`, SL.detail)! }),
+      ...opt('airport', SL.airport), ...opt('flight', SL.flight), ...opt('airport2', SL.airport), ...opt('flight2', SL.flight), ...opt('time2', 5),
+      ...(o.date2 == null || o.date2 === '' ? {} : { date2: date(o.date2, `extras[${i}].date2`) }),
+      ...cnt('adults', 0), ...cnt('kids45', 0), ...cnt('kids3', 0), ...cnt('foreignIds', 0), ...cnt('persons', 1) }
   })
 }
 
@@ -56,20 +61,22 @@ export function servicesBody(b: unknown): Catalog {
   const o = obj(b, 'body'); only(o, ['services'])
   const ids = new Set<string>()
   const services = arr(o.services, 'services', SL.services).map((x, i) => {
-    const f = `services[${i}]`, s = obj(x, f); only(s, ['id', 'kind', 'name', 'tagline', 'description', 'photo', 'visible', 'askDate', 'askTime', 'detailLabel', 'options'])
+    const f = `services[${i}]`, s = obj(x, f); only(s, ['id', 'kind', 'name', 'tagline', 'description', 'photo', 'visible', 'askDate', 'askTime', 'detailLabel', 'airports', 'options'])
     const id = slug(s.id, `${f}.id`); if (ids.has(id)) throw new BadRequest(`${f}.id`, 'two services share an id'); ids.add(id)
     if (!['transfer', 'activity', 'other'].includes(s.kind as string)) throw new BadRequest(`${f}.kind`, 'unknown kind')
     const oids = new Set<string>()
     const options = arr(s.options, `${f}.options`, SL.options).map((y, j) => {
-      const g = `${f}.options[${j}]`, p = obj(y, g); only(p, ['id', 'name', 'note', 'price', 'basis', 'unitLabel', 'maxQty', 'includes'])
+      const g = `${f}.options[${j}]`, p = obj(y, g); only(p, ['id', 'name', 'note', 'price', 'basis', 'leg', 'unitLabel', 'maxQty', 'includes'])
       const oid = slug(p.id, `${g}.id`); if (oids.has(oid)) throw new BadRequest(`${g}.id`, 'two options share an id'); oids.add(oid)
       if (!['person', 'unit', 'flat'].includes(p.basis as string)) throw new BadRequest(`${g}.basis`, 'unknown price type')
-      return { id: oid, name: text(p.name, `${g}.name`, SL.name)!, note: text(p.note, `${g}.note`, SL.note, true) ?? '', price: int(p.price, `${g}.price`, 0, SL.price), basis: p.basis as PriceBasis,
+      if (!['arrival', 'departure', 'both'].includes((p.leg ?? 'arrival') as string)) throw new BadRequest(`${g}.leg`, 'unknown trip')
+      return { id: oid, leg: (p.leg ?? 'arrival') as TransferLeg, name: text(p.name, `${g}.name`, SL.name)!, note: text(p.note, `${g}.note`, SL.note, true) ?? '', price: int(p.price, `${g}.price`, 0, SL.price), basis: p.basis as PriceBasis,
         unitLabel: text(p.unitLabel, `${g}.unitLabel`, SL.unitLabel, true) ?? '', maxQty: int(p.maxQty ?? 1, `${g}.maxQty`, 1, SL.maxQty),
         includes: arr(p.includes ?? [], `${g}.includes`, SL.includes).map((z, k) => text(z, `${g}.includes[${k}]`, SL.include)!) }
     })
     return { id, kind: s.kind as ServiceKind, name: text(s.name, `${f}.name`, SL.name)!, tagline: text(s.tagline, `${f}.tagline`, SL.tagline, true) ?? '', description: text(s.description, `${f}.description`, SL.description, true) ?? '',
-      photo: picture(s.photo, `${f}.photo`), visible: bool(s.visible, `${f}.visible`), askDate: bool(s.askDate, `${f}.askDate`), askTime: bool(s.askTime, `${f}.askTime`), detailLabel: text(s.detailLabel, `${f}.detailLabel`, 40, true) ?? '', options }
+      photo: picture(s.photo, `${f}.photo`), visible: bool(s.visible, `${f}.visible`), askDate: bool(s.askDate, `${f}.askDate`), askTime: bool(s.askTime, `${f}.askTime`), detailLabel: text(s.detailLabel, `${f}.detailLabel`, 40, true) ?? '', options,
+      airports: arr(s.airports ?? [], `${f}.airports`, SL.airports).map((z, k) => text(z, `${f}.airports[${k}]`, SL.airport)!) }
   })
   return { services }
 }

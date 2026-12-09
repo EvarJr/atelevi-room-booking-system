@@ -1,7 +1,7 @@
 // The two pieces of text staff paste into Messenger: the quotation, and the Room booking form.
 // Plain text only, so it looks the same in any chat.
 import { fmtLong, fmtShort, fmtWeekday } from '@atelevi/domain/dates'
-import type { ExtraLine } from '@atelevi/domain/services'
+import { describeExtra, type ExtraLine } from '@atelevi/domain/services'
 import type { Contact, QuoteOk, RoomSelection } from '@atelevi/domain/types'
 
 const peso = (n: number) => '₱' + Math.round(n).toLocaleString('en-US')
@@ -57,8 +57,8 @@ const runs = (amounts: number[]) => {
 /** One extra service in the short style: "Transfer: Arrival pickup  1,500 x 2 vans  Dec 20 2:30 PM". */
 const extraText = (l: ExtraLine) => {
   const how = l.basis === 'person' ? ` ${num(l.price)} x ${l.qty} pax` : l.basis === 'unit' ? ` ${num(l.price)} x ${plural(l.qty, l.unitLabel || 'unit')}` : ` ${num(l.price)}`
-  const when = [l.date && fmtShort(l.date), l.time && clockText(l.time)].filter(Boolean).join(' ')
-  return `${l.service}: ${l.option}${how}${when ? `  ${when}` : ''}${l.detail ? `  (${l.detailLabel}: ${l.detail})` : ''}`
+  const when = describeExtra(l, fmtShort, clockText, false).join('; ')
+  return `${l.service}: ${l.option}${how}${when ? `  ${when}` : ''}`
 }
 const clockText = (hhmm: string) => { const [h, m] = hhmm.split(':').map(Number); return `${h % 12 || 12}:${String(m).padStart(2, '0')} ${h < 12 ? 'AM' : 'PM'}` }
 

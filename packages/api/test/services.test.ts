@@ -21,8 +21,8 @@ beforeEach(async () => {
   cookie = await signIn('mara@gmail.com')
 })
 
-const opt = (o: object = {}) => ({ id: 'arrival', name: 'Arrival pickup', note: '', price: 1500, basis: 'unit', unitLabel: 'van', maxQty: 4, includes: [], ...o })
-const svc = (o: object = {}) => ({ id: 'transfer', kind: 'transfer', name: 'Transfer', tagline: '', description: '', photo: '', visible: true, askDate: true, askTime: true, detailLabel: 'Flight', options: [opt()], ...o })
+const opt = (o: object = {}) => ({ id: 'arrival', name: 'Arrival pickup', note: '', price: 1500, basis: 'unit', leg: 'arrival', unitLabel: 'van', maxQty: 4, includes: [], ...o })
+const svc = (o: object = {}) => ({ id: 'transfer', kind: 'transfer', name: 'Transfer', tagline: '', description: '', photo: '', visible: true, askDate: true, askTime: true, detailLabel: '', airports: ['Caticlan Airport'], options: [opt()], ...o })
 const inq = (o: object = {}) => ({ idempotencyKey: 'k-' + Math.random(), checkIn: '2026-12-20', checkOut: '2026-12-22', rooms: [{ roomId: 'twin', adults: 2 }], shownTotal: 3600, ...o })
 
 describe('the services catalog', () => {
@@ -51,7 +51,7 @@ describe('the services catalog', () => {
 
 describe('an inquiry with extra services', () => {
   beforeEach(async () => { await call('PUT', '/api/admin/services', { services: [svc()] }) })
-  const pick = (o: object = {}) => ({ serviceId: 'transfer', optionId: 'arrival', qty: 2, date: '2026-12-20', time: '14:30', detail: '5J 123', ...o })
+  const pick = (o: object = {}) => ({ serviceId: 'transfer', optionId: 'arrival', qty: 2, date: '2026-12-20', time: '14:30', airport: 'Caticlan Airport', flight: '5J 123', ...o })
 
   it('prices them on the server and stores them with the inquiry', async () => {
     const r = await call('POST', '/api/inquiries', inq({ extras: [pick()], shownTotal: 3600 + 3000 }), '')
@@ -59,7 +59,7 @@ describe('an inquiry with extra services', () => {
     const b = await r.json()
     expect(b.total).toBe(6600); expect(b.quote.total).toBe(3600); expect(b.quote.extras.total).toBe(3000)
     const list = await (await call('GET', '/api/staff/inquiries')).json()
-    expect(list.inquiries[0].quote.extras.lines[0]).toMatchObject({ service: 'Transfer', option: 'Arrival pickup', qty: 2, amount: 3000, time: '14:30', detail: '5J 123' })
+    expect(list.inquiries[0].quote.extras.lines[0]).toMatchObject({ service: 'Transfer', option: 'Arrival pickup', qty: 2, amount: 3000, time: '14:30', flight: '5J 123' })
   })
   it('a total that leaves out the extras is a price change', async () => {
     const r = await call('POST', '/api/inquiries', inq({ extras: [pick()], shownTotal: 3600 }), '')

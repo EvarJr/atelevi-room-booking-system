@@ -1,7 +1,7 @@
 import { useState } from 'react'
 import { Plus, X, Check, Car, Compass, Sparkles } from 'lucide-react'
-import { fromDay, fmtWeekday, toDay } from '@atelevi/domain/dates'
-import { isPackage, optionTotal, suggestedQty, type ExtraLine, type ExtraPick, type Service, type ServiceOption } from '@atelevi/domain/services'
+import { fromDay, fmtShort, fmtWeekday, toDay } from '@atelevi/domain/dates'
+import { describeExtra, isPackage, optionTotal, suggestedQty, type ExtraLine, type ExtraPick, type Service, type ServiceOption } from '@atelevi/domain/services'
 import { services, extrasOf, paxOf } from '../state'
 import { search, patchSearch } from '../state'
 import type { RoomSelection } from '@atelevi/domain/types'
@@ -12,7 +12,11 @@ const KIND_ICON = { transfer: Car, activity: Compass, other: Sparkles } as const
 const priceText = (o: ServiceOption) => o.basis === 'person' ? t('{price} per person', { price: peso(o.price) }) : o.basis === 'unit' ? t('{price} per {unit}', { price: peso(o.price), unit: o.unitLabel || t('unit') }) : t('{price} for the group', { price: peso(o.price) })
 export const clock = (hhmm: string) => { const [h, m] = hhmm.split(':').map(Number); return `${h % 12 || 12}:${String(m).padStart(2, '0')} ${h < 12 ? 'AM' : 'PM'}` }
 
-interface Draft { optionId: string; qty: number; date: string; time: string; detail: string }
+interface Draft {
+  optionId: string; qty: number; persons: number; date: string; time: string; detail: string
+  airport: string; flight: string; date2: string; time2: string; airport2: string; flight2: string
+  adults: number; kids45: number; kids3: number; foreignIds: number
+}
 
 /** "Add to your stay": the services a super admin offers. Prices are fixed; staff confirm availability in the chat. */
 export function ExtrasPanel({ selection }: { selection: RoomSelection[] }) {
@@ -46,7 +50,7 @@ export function ExtrasPanel({ selection }: { selection: RoomSelection[] }) {
                 {mine.map((l) => (
                   <li key={`${l.optionId}/${l.date ?? ''}`}>
                     <Check size={15} />
-                    <span><b>{l.option}</b>{l.date && ` · ${fmtWeekday(l.date)}`}{l.time && ` · ${clock(l.time)}`}{l.basis === 'unit' && l.qty > 1 && ` · ${l.qty} ${l.unitLabel || t('unit')}s`}{l.basis === 'person' && ` · ${l.qty} ${t('pax')}`}{l.detail && <small>{l.detailLabel}: {l.detail}</small>}</span>
+                    <span><b>{l.option}</b>{describeExtra(l, fmtShort, clock).map((x) => <small key={x}>{x}</small>)}</span>
                     <strong>{peso(l.amount)}</strong>
                     <button type="button" className="icon-btn" aria-label={t('Remove {name}', { name: l.option })} onClick={() => remove(l)}><X size={16} /></button>
                   </li>
@@ -63,11 +67,18 @@ export function ExtrasPanel({ selection }: { selection: RoomSelection[] }) {
 }
 
 function ExtraForm({ service: sv, pax, dates, onAdd }: { service: Service; pax: number; dates: string[]; onAdd: (p: ExtraPick) => void }) {
-  const [d, setD] = useState<Draft>({ optionId: '', qty: 1, date: dates[0], time: '', detail: '' })
+  const q = search.get()
+  const [d, setD] = useState<Draft>({
+    optionId: '', qty: 1, persons: pax, date: dates[0], time: '', detail: '', airport: '', flight: '', date2: dates[dates.length - 1], time2: '', airport2: '', flight2: '',
+    adults: q.adults, kids45: q.kids.filter((a) => a >= 4 && a <= 5).length, kids3: q.kids.filter((a) => a <= 3).length, foreignIds: 0,
+  })
+  const set = (patch: Partial<Draft>) => setD((x) => ({ ...x, ...patch }))
   const o = sv.options.find((x) => x.id === d.optionId)
   const singles = sv.options.filter((x) => !isPackage(x)), packs = sv.options.filter(isPackage)
-  const pickOption = (x: ServiceOption) => setD({ ...d, optionId: x.id, qty: suggestedQty(x, pax) })
-  const need = !o ? t('Choose one option first.') : sv.askDate && !d.date ? t('Choose a date.') : ''
+  const transfer = sv.kind === 'transfer', both = transfer && o?.leg === 'both'
+  const pickOption = (x: ServiceOption) => set({ optionId: x.id, qty: suggestedQty(x, pax), date: transfer && x.leg === 'departure' ? dates[dates.length - 1] : dates[0] })
+  const need = !o ? t('Choose one option first.') : sv.askDate && !d.date ? t('Choose a date.') : transfer && sv.airports.length && (!d.airport || (both && !d.airport2)) ? t('Choose the airport.') : ''
+  const total = o ? optionTotal(o, o.basis === 'person' ? d.persons : pax, d.qty) : 0
   const row = (x: ServiceOption) => (
     <label className={`extra-opt ${d.optionId === x.id ? 'is-on' : ''}`} key={x.id}>
       <input type="radio" name={`opt-${sv.id}`} checked={d.optionId === x.id} onChange={() => pickOption(x)} />
@@ -75,26 +86,72 @@ function ExtraForm({ service: sv, pax, dates, onAdd }: { service: Service; pax: 
       <span className="extra-opt__price">{priceText(x)}</span>
     </label>
   )
+  const dateSel = (value: string, on: (v: string) => void, label = t('Date')) => <label className="input-label">{label}<select value={value} onChange={(e) => on(e.target.value)}>{dates.map((x) => <option key={x} value={x}>{fmtWeekday(x)}</option>)}</select></label>
+  const airportField = (value: string, on: (v: string) => void) => sv.airports.length
+    ? <label className="input-label">{t('Airport')}<select value={value} onChange={(e) => on(e.target.value)}><option value="">{t('Choose…')}</option>{sv.airports.map((a) => <option key={a}>{a}</option>)}</select></label>
+    : <label className="input-label">{t('Airport')}<input value={value} maxLength={40} onChange={(e) => on(e.target.value)} /></label>
+  const num = (label: string, key: 'adults' | 'kids45' | 'kids3' | 'foreignIds') => <label className="input-label">{label}<input type="number" inputMode="numeric" min={0} max={50} value={d[key]} onChange={(e) => set({ [key]: Math.max(0, Math.min(50, Math.round(Number(e.target.value) || 0))) } as Partial<Draft>)} /></label>
+  const stepper = (label: string, value: number, min: number, max: number, on: (n: number) => void) => (
+    <label className="input-label">{label}
+      <span className="stepper-inline"><button type="button" aria-label={t('Fewer')} disabled={value <= min} onClick={() => on(value - 1)}>−</button><b aria-live="polite">{value}</b><button type="button" aria-label={t('More')} disabled={value >= max} onClick={() => on(value + 1)}>+</button></span>
+    </label>
+  )
+  const build = (): ExtraPick => ({
+    serviceId: sv.id, optionId: d.optionId,
+    ...(o!.basis === 'unit' ? { qty: d.qty } : {}), ...(o!.basis === 'person' && sv.kind === 'activity' && d.persons !== pax ? { persons: d.persons } : {}),
+    ...(sv.askDate ? { date: d.date } : {}), ...(sv.askTime && d.time ? { time: d.time } : {}),
+    ...(transfer ? { airport: d.airport, ...(d.flight.trim() ? { flight: d.flight.trim() } : {}), adults: d.adults, kids45: d.kids45, kids3: d.kids3, foreignIds: d.foreignIds,
+      ...(both ? { date2: d.date2, ...(d.time2 ? { time2: d.time2 } : {}), airport2: d.airport2, ...(d.flight2.trim() ? { flight2: d.flight2.trim() } : {}) } : {}) } : {}),
+    ...(!transfer && sv.detailLabel && d.detail.trim() ? { detail: d.detail.trim() } : {}),
+  })
+  const c = search.use()
   return (
     <div className="extra-form">
       {sv.description && <p className="muted-note">{sv.description}</p>}
       {singles.length > 0 && <div className="extra-group" role="radiogroup" aria-label={sv.name}>{packs.length > 0 && <h4>{t('Single options')}</h4>}{singles.map(row)}</div>}
       {packs.length > 0 && <div className="extra-group" role="radiogroup" aria-label={`${sv.name} ${t('packages')}`}><h4>{t('Packages')}</h4>{packs.map(row)}</div>}
       {o && (
-        <div className="extra-fields">
-          {sv.askDate && <label className="input-label">{t('Date')}<select value={d.date} onChange={(e) => setD({ ...d, date: e.target.value })}>{dates.map((x) => <option key={x} value={x}>{fmtWeekday(x)}</option>)}</select></label>}
-          {sv.askTime && <label className="input-label">{t('Time (optional)')}<input type="time" value={d.time} onChange={(e) => setD({ ...d, time: e.target.value })} /></label>}
-          {o.basis === 'unit' && (
-            <label className="input-label">{t('How many {unit}s', { unit: o.unitLabel || t('unit') })}
-              <span className="stepper-inline"><button type="button" aria-label={t('Fewer')} disabled={d.qty <= 1} onClick={() => setD({ ...d, qty: d.qty - 1 })}>−</button><b aria-live="polite">{d.qty}</b><button type="button" aria-label={t('More')} disabled={d.qty >= o.maxQty} onClick={() => setD({ ...d, qty: d.qty + 1 })}>+</button></span>
-            </label>
+        <>
+          {(transfer || sv.kind === 'activity') && <p className="muted-note extra-who">{t('Lead guest')}: <b>{c.contactName || '—'}</b> · CP#: <b>{c.contactPhone || '—'}</b> · Email: <b>{c.contactEmail || '—'}</b>{!(c.contactName && c.contactPhone) && <small> {t('Fill in the Room booking form so we do not have to ask again.')}</small>}</p>}
+          {transfer ? (
+            <>
+              <fieldset className="extra-leg"><legend>{o.leg === 'departure' ? t('Departure (return flight)') : t('Arrival')}</legend>
+                <div className="extra-fields">
+                  {airportField(d.airport, (v) => set({ airport: v }))}
+                  <label className="input-label">{t('Flight #')} <span className="opt">({t('optional')})</span><input value={d.flight} maxLength={20} onChange={(e) => set({ flight: e.target.value })} /></label>
+                  {dateSel(d.date, (v) => set({ date: v }))}
+                  <label className="input-label">{t('Time (optional)')}<input type="time" value={d.time} onChange={(e) => set({ time: e.target.value })} /></label>
+                </div>
+              </fieldset>
+              {both && (
+                <fieldset className="extra-leg"><legend>{t('Departure (return flight)')}</legend>
+                  <div className="extra-fields">
+                    {airportField(d.airport2, (v) => set({ airport2: v }))}
+                    <label className="input-label">{t('Flight #')} <span className="opt">({t('optional')})</span><input value={d.flight2} maxLength={20} onChange={(e) => set({ flight2: e.target.value })} /></label>
+                    {dateSel(d.date2, (v) => set({ date2: v }))}
+                    <label className="input-label">{t('Time (optional)')}<input type="time" value={d.time2} onChange={(e) => set({ time2: e.target.value })} /></label>
+                  </div>
+                </fieldset>
+              )}
+              <fieldset className="extra-leg"><legend>{t('Who is travelling')}</legend>
+                <div className="extra-fields extra-fields--4">{num(t('Adults'), 'adults')}{num(t('Kids (4-5 years old)'), 'kids45')}{num(t('Kids below 3'), 'kids3')}{num(t('Foreign ID holders'), 'foreignIds')}</div>
+              </fieldset>
+              {o.basis === 'unit' && <div className="extra-fields">{stepper(t('How many {unit}s', { unit: o.unitLabel || t('unit') }), d.qty, 1, o.maxQty, (n) => set({ qty: n }))}</div>}
+            </>
+          ) : (
+            <div className="extra-fields">
+              {sv.askDate && dateSel(d.date, (v) => set({ date: v }))}
+              {sv.askTime && <label className="input-label">{t('Time (optional)')}<input type="time" value={d.time} onChange={(e) => set({ time: e.target.value })} /></label>}
+              {o.basis === 'person' && sv.kind === 'activity' && stepper(t('No. of person'), d.persons, 1, pax, (n) => set({ persons: n }))}
+              {o.basis === 'unit' && stepper(t('How many {unit}s', { unit: o.unitLabel || t('unit') }), d.qty, 1, o.maxQty, (n) => set({ qty: n }))}
+              {sv.detailLabel && <label className="input-label extra-wide">{sv.detailLabel} <span className="opt">({t('optional')})</span><input value={d.detail} maxLength={80} onChange={(e) => set({ detail: e.target.value })} /></label>}
+            </div>
           )}
-          {sv.detailLabel && <label className="input-label extra-wide">{sv.detailLabel} <span className="opt">({t('optional')})</span><input value={d.detail} maxLength={80} onChange={(e) => setD({ ...d, detail: e.target.value })} /></label>}
-        </div>
+        </>
       )}
       <div className="extra-foot">
-        <span>{o ? <>{t('Adds')} <strong>{peso(optionTotal(o, pax, d.qty))}</strong>{o.basis === 'person' && <small> · {pax} {t('pax')}</small>}</> : need}</span>
-        <Button disabled={Boolean(need)} onClick={() => onAdd({ serviceId: sv.id, optionId: d.optionId, ...(o!.basis === 'unit' ? { qty: d.qty } : {}), ...(sv.askDate ? { date: d.date } : {}), ...(sv.askTime && d.time ? { time: d.time } : {}), ...(sv.detailLabel && d.detail.trim() ? { detail: d.detail.trim() } : {}) })}>{t('Add to my stay')}</Button>
+        <span>{o ? <>{t('Adds')} <strong>{peso(total)}</strong>{o.basis === 'person' && <small> · {d.persons} {t('pax')}</small>}</> : need}{o && need && <small className="extra-need"> {need}</small>}</span>
+        <Button disabled={Boolean(need)} onClick={() => onAdd(build())}>{t('Add to my stay')}</Button>
       </div>
     </div>
   )

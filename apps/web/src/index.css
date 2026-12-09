@@ -1572,3 +1572,9 @@ body:has(.gt-row--drag) { cursor: grabbing; user-select: none; }
 .extras-sum { margin: 12px 0 0; font-size: .9rem; color: var(--ink-600); }
 .price-sub { display: flex; justify-content: space-between; padding: 8px 0; border-top: 1px dashed var(--line); margin-top: 6px; color: var(--ink-600); font-size: .9rem; }
 @media (max-width: 560px) { .extra-fields { grid-template-columns: 1fr; } .extra-opt { flex-wrap: wrap; } .extra-opt__price { width: 100%; text-align: left; padding-left: 28px; } }
+.extra-leg { border: 1px solid var(--line); border-radius: 12px; padding: 4px 12px 12px; margin: 0; min-width: 0; }
+.extra-leg legend { padding: 0 6px; font-weight: 700; font-size: .85rem; color: var(--ocean-700); }
+.extra-fields--4 { grid-template-columns: repeat(4, minmax(0, 1fr)); }
+.extra-who { margin: 0; } .extra-who small { display: block; color: #a05a00; }
+.extra-need { color: #a05a00; }
+@media (max-width: 560px) { .extra-fields--4 { grid-template-columns: 1fr 1fr; } }
