@@ -96,7 +96,7 @@ export const staffApi = {
   publishPrices: (settings: Settings, note: string) => call<{ version: number }>('POST', '/api/admin/prices/publish', { settings, note }),
   restorePrices: (version: number) => call<{ version: number }>('POST', '/api/admin/prices/restore', { version }),
   reports: (days: number) => call<Reports>('GET', `/api/admin/reports?days=${days}`),
-  log: () => call<{ log: LogRow[] }>('GET', '/api/admin/log'),
+  log: (limit = 500) => call<{ log: LogRow[] }>('GET', `/api/admin/log?limit=${limit}`),
   editPerson: (id: string, patch: { displayName?: string; username?: string; email?: string; active?: boolean; newPassword?: string }) => call<{ person: Person }>('PATCH', `/api/admin/people/${id}`, patch),
 }
 

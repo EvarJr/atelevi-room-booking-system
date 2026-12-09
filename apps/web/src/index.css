@@ -1531,3 +1531,12 @@ body:has(.gt-row--drag) { cursor: grabbing; user-select: none; }
 .preflight__row--ok i { color: #15803d; } .preflight__row--block i, .preflight__row--block b { color: #b91c1c; }
 .preflight__row--warn { background: #fff9ec; border-radius: 10px; padding: 8px 10px; }
 .preflight__row input[type=checkbox] { width: 20px; height: 20px; margin-top: 2px; flex: none; }
+
+/* Change log filters */
+.log-cond { display: flex; gap: 8px; flex-wrap: wrap; align-items: center; }
+.log-cond select, .log-cond input { min-height: 42px; border-radius: 10px; border: 1px solid var(--line); padding: 0 10px; background: #fff; font: inherit; min-width: 0; }
+.log-cond input { flex: 1 1 180px; }
+.log-join { display: inline-flex; margin: 8px 0; border: 1px solid var(--line); border-radius: var(--pill); overflow: hidden; }
+.log-join button { border: 0; background: #fff; padding: 6px 14px; font-size: .74rem; font-weight: 800; cursor: pointer; }
+.log-join button.active { background: var(--ocean-600); color: #fff; }
+.log-sentence { margin-top: 10px; }

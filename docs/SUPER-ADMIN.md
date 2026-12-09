@@ -231,3 +231,13 @@ Dp 3,300 (50%)
 ```
 
 Rate x nights for the pax in the room (adults plus extra persons, kids' ages after the +), a line for the extra-person fee, a line for any kid who pays, the total, and the down payment (50% of the total). With several rooms each room name heads its lines. Promo discounts and added charges appear above the total. You can still edit the text before copying, and "Include the booking form" adds the form under it. The down payment percentage is a single setting in the code (`DOWNPAYMENT_PERCENT`).
+
+## Change log filters (AND, OR, XOR)
+
+Change log → **Add a filter**. Each filter picks a field (Who, What, Target, Any text, When), "is" or "is not", and a value. Between two filters choose how they combine:
+
+- **AND**: the row must meet both.
+- **OR**: either one is enough.
+- **XOR**: exactly one of the two, not both.
+
+Filters are read from left to right, so "A OR B AND C" means "(A or B) and C". A plain-English line under the filters shows how it is being read, and the heading tells how many rows match. A filter with nothing picked yet is ignored. The log now loads the latest 500 actions so the filters have more to work with.

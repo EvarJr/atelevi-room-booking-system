@@ -156,7 +156,7 @@ export class SupabaseRepository implements Repository {
     return Object.entries(by).map(([day, hits]) => ({ day, hits }))
   }
   async listAudit(limit: number) {
-    const rows = await this.req(`audit_log?select=id,action,target,detail,at,profiles(display_name)&order=id.desc&limit=${Math.min(200, Math.max(1, limit))}`) as { id: number; action: string; target: string | null; detail: unknown; at: string; profiles: { display_name: string } | null }[]
+    const rows = await this.req(`audit_log?select=id,action,target,detail,at,profiles(display_name)&order=id.desc&limit=${Math.min(500, Math.max(1, limit))}`) as { id: number; action: string; target: string | null; detail: unknown; at: string; profiles: { display_name: string } | null }[]
     return rows.map((r) => ({ id: r.id, at: Date.parse(r.at), by: r.profiles?.display_name ?? null, action: r.action, target: r.target, detail: r.detail }))
   }
 

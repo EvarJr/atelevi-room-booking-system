@@ -581,7 +581,7 @@ export function staffRoutes(deps: Deps, now: () => number) {
           note: all.length >= 500 ? 'Showing the latest 500 inquiries.' : null,
         })
       }
-      if (path === '/api/admin/log' && req.method === 'GET') return json({ log: await repo.listAudit(100) })
+      if (path === '/api/admin/log' && req.method === 'GET') return json({ log: await repo.listAudit(Math.min(500, Math.max(1, Number(url.searchParams.get('limit')) || 100))) })
 
       // ---------- prices: a draft, then publish as a new version ----------
       if (path === '/api/admin/prices' && req.method === 'GET') {
