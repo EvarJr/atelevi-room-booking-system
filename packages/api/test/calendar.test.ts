@@ -69,6 +69,8 @@ describe('Google Calendar sync', () => {
     expect(staffRoomName('Ground floor, left', 'Twin Room', 'Ground floor')).toBe('Ground floor, left · Twin Room')
     expect(staffRoomName('Rm 1', 'Twin Room', '2nd floor')).toBe('Rm 1 · Twin Room · 2nd floor')
     expect(staffRoomName('Twin Room', 'Twin Room', '')).toBe('Twin Room')
+    expect(staffRoomName('Rm 1', 'Twin Room', '2nd floor', 'ROOM 1 (4TH FLOOR)')).toBe('Rm 1 · Twin Room · 2nd floor · ROOM 1 (4TH FLOOR)')
+    expect(staffRoomName('Rm 1', 'Twin Room', '2nd floor', 'ROOM 1 (2ND FLOOR)')).toBe('Rm 1 · Twin Room · ROOM 1 (2ND FLOOR)') // the sheet name already says the floor
     expect(staffRoomName(undefined, 'Family', undefined)).toBe('Family')
     await repo.putSetting('room_meta', { twin: { label: 'Rm 1' } }, null as never); await repo.putSetting('room_content', [{ id: 'twin', name: 'Twin Room', floorNote: '2nd floor' }], null as never)
     await book('n1', 'BQ-NM01', '2026-12-20', '2026-12-22')
