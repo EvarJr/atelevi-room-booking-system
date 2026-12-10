@@ -20,7 +20,9 @@ export interface SheetStatus {
   /** dates the calendar has been prepared for (script feed only); anything outside is not in the sheet yet */
   coverage: { from: string; to: string }[]
 }
-export interface ParsedSheet { blocks: { roomId: string; checkIn: string; checkOut: string }[]; rows: number; unmatched: string[]; bad: { line: number; reason: string }[]; seen: { name: string; roomId: string | null; also: string[] }[]; coverage: { from: string; to: string }[] }
+/** One stay as written in the staff sheet, kept apart per family. Staff only: it carries the guest details written in the cells. */
+export interface SheetStay { roomId: string; checkIn: string; checkOut: string; note: string }
+export interface ParsedSheet { blocks: { roomId: string; checkIn: string; checkOut: string }[]; stays: SheetStay[]; rows: number; unmatched: string[]; bad: { line: number; reason: string }[]; seen: { name: string; roomId: string | null; also: string[] }[]; coverage: { from: string; to: string }[] }
 
 const key = (s: string) => s.toLowerCase().replace(/[^a-z0-9]+/g, ' ').trim()
 
@@ -100,6 +102,7 @@ export function parseDate(raw: string, order: 'mdy' | 'dmy'): string | null {
 const HEAD = {
   room: ['room', 'rooms', 'unit', 'room name', 'room no', 'room number'],
   in: ['check in', 'checkin', 'check in date', 'arrival', 'arrive', 'from', 'start'],
+  details: ['details', 'detail', 'note', 'notes', 'guest', 'guests'],
   out: ['check out', 'checkout', 'check out date', 'departure', 'depart', 'to', 'end'],
 }
 
@@ -110,9 +113,9 @@ export function parseSheet(csv: string, rooms: { id: string; name: string }[], c
   if (hi < 0) throw new Error('The first rows need the column names Room, Check-in and Check-out.')
   const head = rows[hi].map(key)
   const col = (names: string[]) => head.findIndex((h) => names.includes(h))
-  const cRoom = col(HEAD.room), cIn = col(HEAD.in), cOut = col(HEAD.out)
+  const cRoom = col(HEAD.room), cIn = col(HEAD.in), cOut = col(HEAD.out), cNote = col(HEAD.details)
   const match = makeMatcher(rooms, cfg.names)
-  const out: ParsedSheet = { blocks: [], rows: 0, unmatched: [], bad: [], seen: [], coverage: [] }
+  const out: ParsedSheet = { blocks: [], stays: [], rows: 0, unmatched: [], bad: [], seen: [], coverage: [] }
   const labels: string[] = [], seenKeys = new Set<string>()
   const register = (name: string) => { const k = norm(name); if (!seenKeys.has(k)) { seenKeys.add(k); labels.push(name) } }
   const per: Record<string, [string, string][]> = {}
@@ -130,6 +133,7 @@ export function parseSheet(csv: string, rooms: { id: string; name: string }[], c
     register(name)
     const id = match(name); if (!id) continue
     ;(per[id] ??= []).push([ci, co])
+    out.stays.push({ roomId: id, checkIn: ci, checkOut: co, note: cNote >= 0 ? (r[cNote] ?? '').replace(/\s+/g, ' ').trim().slice(0, 140) : '' })
   }
   // one clean list per room: overlapping or touching stays become a single block (the database allows no overlaps from the sheet)
   for (const [roomId, list] of Object.entries(per)) {
@@ -182,6 +186,7 @@ export async function syncSheet(repo: Repository, fetcher: typeof fetch, nowMs: 
     status.rows = parsed.rows; status.unmatched = parsed.unmatched; status.bad = parsed.bad.slice(0, 20); status.sheetRooms = parsed.seen.slice(0, 200); status.coverage = parsed.coverage.slice(0, 40)
     if (status.listsAllRooms) { const used = new Set(parsed.seen.map((x) => x.roomId)); status.missingInSheet = rooms.filter((r) => !used.has(r.id)) }
     status.applied = await repo.replaceSheetBlocks(parsed.blocks)
+    await repo.putSetting('sheet_stays', parsed.stays, null) // per family, for the staff calendar only
     status.ok = true
   } catch (e) { status.error = e instanceof Error ? e.message : 'The sheet could not be read.' }
   await repo.putSetting('sheet_status', status, null)

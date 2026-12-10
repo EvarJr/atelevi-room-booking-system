@@ -30,13 +30,19 @@ describe('Google Calendar sync', () => {
     expect(JSON.stringify(sent[0])).not.toContain('Maria'); // the free-text request is never sent
     expect(JSON.stringify(await repo.setting('calendar_status', null))).not.toContain('cal-secret')
   })
-  it('also sends the stays kept in the booking sheet, (the sheet has no guest detail)', async () => {
-    await repo.replaceSheetBlocks([{ roomId: 'twin', checkIn: '2026-12-10', checkOut: '2026-12-14' }, { roomId: 'twin-b', checkIn: '2026-11-01', checkOut: '2026-11-03' }])
+  it('also sends the stays kept in the booking sheet, one event per family with the details written in the sheet', async () => {
+    await repo.putSetting('sheet_stays', [
+      { roomId: 'twin', checkIn: '2026-12-10', checkOut: '2026-12-14', note: 'ERIKA MAE CABANDA 10 PAX RM 1& 2' },
+      { roomId: 'twin', checkIn: '2026-12-14', checkOut: '2026-12-16', note: 'DULCE ARPON 4 PAX' },
+      { roomId: 'twin-b', checkIn: '2026-12-10', checkOut: '2026-12-14', note: 'ERIKA MAE CABANDA 10 PAX RM 1& 2' },
+      { roomId: 'twin-b', checkIn: '2026-12-18', checkOut: '2026-12-19', note: '' },
+      { roomId: 'twin-b', checkIn: '2026-11-01', checkOut: '2026-11-03', note: 'OLD' },
+    ], null as never)
     await book('k1', 'BQ-AAAA', '2026-12-20', '2026-12-22')
     const ev = (await collectEvents(repo, TODAY)).events
-    expect(ev.map((e) => e.title)).toEqual(['Twin · Sheet', 'Twin · 2 PAX · BQ-AAAA'])  // the finished sheet stay is left out
-    await repo.replaceSheetBlocks([])
-    expect((await collectEvents(repo, TODAY)).events).toHaveLength(1)           // a stay removed from the sheet leaves the calendar
+    expect(ev.map((e) => e.title).sort()).toEqual(['DULCE ARPON 4 PAX · Twin', 'ERIKA MAE CABANDA 10 PAX RM 1& 2 · Twin', 'ERIKA MAE CABANDA 10 PAX RM 1& 2 · Twin B', 'Twin B · Sheet', 'Twin · 2 PAX · BQ-AAAA'])
+    expect(new Set(ev.map((e) => e.key)).size).toBe(ev.length)
+    expect(ev.find((e) => e.title.startsWith('DULCE'))!.description).toContain('Details: DULCE ARPON 4 PAX')
   })
   it('shows the lead guest, pax and rooms like the staff sheet, with the details in the description', async () => {
     const i = await repo.createInquiry({ idempotencyKey: 'n1', refCode: 'BQ-NAME', checkIn: '2026-12-20', checkOut: '2026-12-23', adults: 3, kids: [8], rooms: [{ roomId: 'twin', adults: 2 }, { roomId: 'twin-b', adults: 1 }], request: 'late arrival', quote, priceVersion: 3, contact: { name: 'Erika Mae Cabanda', phone: '0917', email: 'e@x.com' } })

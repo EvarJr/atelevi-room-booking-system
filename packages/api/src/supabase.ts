@@ -73,10 +73,6 @@ export class SupabaseRepository implements Repository {
     const n = await this.req('rpc/replace_sheet_blocks', { method: 'POST', body: JSON.stringify({ p: blocks.map((b) => ({ room_id: b.roomId, check_in: b.checkIn, check_out: b.checkOut })) }) })
     return Number(n) || 0
   }
-  async sheetBlocks(fromDay: string): Promise<ClosedNight[]> {
-    const rows = await this.req(`availability_blocks?select=room_id,check_in,check_out&source=eq.sheet&check_out=gt.${fromDay}&order=check_in&limit=5000`) as { room_id: string; check_in: string; check_out: string }[]
-    return rows.map((r) => ({ roomId: r.room_id, checkIn: r.check_in, checkOut: r.check_out }))
-  }
   async splitReady() { try { await this.req('inquiry_rooms?select=stay_from&limit=1'); return true } catch { return false } }
   async roomInUse(id: string, today: string) {
     const open = ['New', 'Replied', 'Positive inquiry', 'Booked'].map((x) => DB_STATUS[x as keyof typeof DB_STATUS]).join(',')

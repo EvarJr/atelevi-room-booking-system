@@ -1,14 +1,14 @@
 /**
  * Atelevi availability feed.
  * Reads the staff booking calendar (dates down the side, rooms across the top, coloured cells = booked)
- * and serves it to the booking site as a plain list: Room, Check-in, Check-out.
+ * and serves it to the booking site as a plain list: Room, Check-in, Check-out and the Details written in those cells (guest name, pax).
  * The site never writes to your sheet, and this script never changes it.
  *
  * SET UP: see docs/SUPER-ADMIN.md ("Connect your booking calendar"). Change SECRET below first, and nothing else:
  * the other settings are chosen on the site (Rooms > Availability spreadsheet) and sent with each request.
  * The values below are only the defaults used when the site sends nothing.
  */
-var SCRIPT_VERSION = 'feed-2026-12-08-d'; // shown in the ?debug=1 page, so you can tell which code is live
+var SCRIPT_VERSION = 'feed-2026-12-11-a'; // shown in the ?debug=1 page, so you can tell which code is live
 
 var CONFIG = {
   SECRET: 'CHANGE-THIS-TO-A-LONG-RANDOM-TEXT',
@@ -86,16 +86,19 @@ function extractStays(grid, baseYear, cfg) {
     if (past) return; // a month that is over closes nothing and needs no rooms
     // 4. booked cells -> runs of nights per room
     rooms.forEach(function (room) {
-      var runStart = null, last = null;
+      var runStart = null, last = null, note = '';
       var close = function () {
         if (runStart === null) return;
         var out = cfg.CHECKOUT_ROW_INCLUDED && last > runStart ? last : addDays_(last, 1);
-        stays.push({ room: room.name, checkIn: runStart, checkOut: out }); runStart = null; last = null;
+        stays.push({ room: room.name, checkIn: runStart, checkOut: out, note: note }); runStart = null; last = null; note = '';
       };
       cells.forEach(function (x) {
-        var booked = isBooked(colorAt(x.row, room.col)) || (cfg.TEXT_WITHOUT_COLOR_COUNTS && valueAt(x.row, room.col) !== '');
-        if (booked && runStart !== null && addDays_(last, 1) === x.iso) last = x.iso;
-        else { close(); if (booked) { runStart = x.iso; last = x.iso; } }
+        var text = valueAt(x.row, room.col);
+        var booked = isBooked(colorAt(x.row, room.col)) || (cfg.TEXT_WITHOUT_COLOR_COUNTS && text !== '');
+        // a new name written inside a run of coloured days is a different family: it starts its own stay
+        var other = booked && runStart !== null && note && text && text !== note;
+        if (booked && runStart !== null && addDays_(last, 1) === x.iso && !other) { last = x.iso; if (!note) note = text; }
+        else { close(); if (booked) { runStart = x.iso; last = x.iso; note = text; } }
       });
       close();
     });
@@ -142,10 +145,10 @@ function build_(cfg) {
 /** The list the site reads. Rooms with no bookings are listed with blank dates, and "@covered" rows say which dates the calendar has been prepared for. */
 function feedLines_(res) {
   var seen = {}; res.stays.forEach(function (s) { seen[s.room] = true; });
-  var empty = []; res.blocks.forEach(function (b) { b.rooms.forEach(function (r) { if (!seen[r]) { seen[r] = true; empty.push([r, '', '']); } }); });
-  var covered = res.blocks.filter(function (b) { return !b.past; }).map(function (b) { return ['@covered', b.firstDate, addDays_(b.lastDate, 1)]; });
-  var rows = res.stays.map(function (s) { return [s.room, s.checkIn, s.checkOut]; }).concat(empty).concat(covered);
-  return ['Room,Check-in,Check-out'].concat(rows.map(function (row) { return row.map(csvCell_).join(','); }));
+  var empty = []; res.blocks.forEach(function (b) { b.rooms.forEach(function (r) { if (!seen[r]) { seen[r] = true; empty.push([r, '', '', '']); } }); });
+  var covered = res.blocks.filter(function (b) { return !b.past; }).map(function (b) { return ['@covered', b.firstDate, addDays_(b.lastDate, 1), '']; });
+  var rows = res.stays.map(function (s) { return [s.room, s.checkIn, s.checkOut, s.note || '']; }).concat(empty).concat(covered);
+  return ['Room,Check-in,Check-out,Details'].concat(rows.map(function (row) { return row.map(csvCell_).join(','); }));
 }
 
 function doGet(e) {

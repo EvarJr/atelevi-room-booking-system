@@ -21,7 +21,6 @@ export class MemoryRepository implements Repository {
     this.blocks = [...this.blocks.filter((b) => (b as { source?: string }).source !== 'sheet'), ...blocks.map((b) => ({ ...b, source: 'sheet' }))]
     return blocks.length
   }
-  async sheetBlocks(fromDay: string) { return this.blocks.filter((b) => (b as { source?: string }).source === 'sheet' && b.checkOut > fromDay) }
   async splitReady() { return true }
   async roomInUse(id: string, today: string) {
     return this.inquiries.filter((i) => ['New', 'Replied', 'Positive inquiry', 'Booked'].includes(i.status) && i.checkOut >= today && i.rooms.some((r) => r.roomId === id)).length

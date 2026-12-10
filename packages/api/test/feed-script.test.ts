@@ -2,7 +2,7 @@ import { createRequire } from 'node:module'
 import { describe, expect, it } from 'vitest'
 import { parseSheet } from '../src/sheet'
 
-const { extractStays, feedLines_, CONFIG } = createRequire(import.meta.url)('../../../docs/apps-script/availability-feed.gs') as { extractStays: (g: any, y: number, c: any) => { stays: { room: string; checkIn: string; checkOut: string }[]; blocks: any[] }; feedLines_: (r: any) => string[]; CONFIG: any }
+const { extractStays, feedLines_, CONFIG } = createRequire(import.meta.url)('../../../docs/apps-script/availability-feed.gs') as { extractStays: (g: any, y: number, c: any) => { stays: { room: string; checkIn: string; checkOut: string; note: string }[]; blocks: any[] }; feedLines_: (r: any) => string[]; CONFIG: any }
 
 // A small copy of the real calendar: floor labels on top, header row, then DEC. 1 ... DEC. 31 down the side.
 // Orange cells are bookings. "ROOM 5" exists on two floors. Guest names sit in the first row of each orange block (merged).
@@ -33,12 +33,14 @@ function calendar() {
 describe('the booking-calendar script', () => {
   const r = extractStays(calendar(), 2026, CONFIG)
   const of = (room: string) => r.stays.filter((s) => s.room === room).map((s) => [s.checkIn, s.checkOut])
+  const noted = (room: string) => r.stays.filter((s) => s.room === room).map((s) => [s.checkIn, s.checkOut, s.note])
   it('finds the block, its rooms and their floors', () => {
     expect(r.blocks).toHaveLength(1); expect(r.blocks[0].firstDate).toBe('2026-12-01'); expect(r.blocks[0].lastDate).toBe('2026-12-31')
     expect(r.blocks[0].rooms).toEqual(['ROOM 1 (2ND FLOOR)', 'room 5 (2ND FLOOR)', 'ROOM 6 (4TH FLOOR)', 'ROOM 5 (4TH FLOOR)'])
   })
   it('turns coloured rows into stays; the last coloured row is the last night', () => {
-    expect(of('ROOM 1 (2ND FLOOR)')).toEqual([['2026-12-07', '2026-12-10'], ['2026-12-20', '2026-12-25']]) // 20-21 and 22-24 join: same room, back to back
+    expect(of('ROOM 1 (2ND FLOOR)')).toEqual([['2026-12-07', '2026-12-10'], ['2026-12-20', '2026-12-22'], ['2026-12-22', '2026-12-25']]) // back to back, but two families: Rhiz and Belinda stay apart
+    expect(noted('ROOM 1 (2ND FLOOR)').map((x) => x[2])).toEqual(['Jomar 2pax', 'Rhiz', 'Belinda']) // the guest details written in the cells
     expect(of('room 5 (2ND FLOOR)')).toEqual([['2026-12-05', '2026-12-06']])
   })
   it('keeps two rooms called ROOM 5 apart, and runs to the end of the month', () => {
@@ -47,11 +49,11 @@ describe('the booking-calendar script', () => {
   it('ignores writing without colour unless asked', () => {
     expect(of('ROOM 6 (4TH FLOOR)')).toEqual([])
     const t = extractStays(calendar(), 2026, { ...CONFIG, TEXT_WITHOUT_COLOR_COUNTS: true }).stays.filter((s) => s.room === 'ROOM 6 (4TH FLOOR)')
-    expect(t).toEqual([{ room: 'ROOM 6 (4TH FLOOR)', checkIn: '2026-12-12', checkOut: '2026-12-13' }])
+    expect(t).toEqual([{ room: 'ROOM 6 (4TH FLOOR)', checkIn: '2026-12-12', checkOut: '2026-12-13', note: 'Need change hotel' }])
   })
   it('can treat the last coloured row as the leaving day', () => {
     const o = extractStays(calendar(), 2026, { ...CONFIG, CHECKOUT_ROW_INCLUDED: true }).stays.filter((s) => s.room === 'ROOM 1 (2ND FLOOR)')
-    expect(o[0]).toEqual({ room: 'ROOM 1 (2ND FLOOR)', checkIn: '2026-12-07', checkOut: '2026-12-09' })
+    expect(o[0]).toEqual({ room: 'ROOM 1 (2ND FLOOR)', checkIn: '2026-12-07', checkOut: '2026-12-09', note: 'Jomar 2pax' })
   })
   it('can count only the colours you name', () => {
     const only = extractStays(calendar(), 2026, { ...CONFIG, BOOKED_COLORS: ['#00ffff'] })
@@ -70,8 +72,9 @@ describe('the booking-calendar script', () => {
   })
   it('lists rooms with no bookings, and the dates the calendar has been prepared for', () => {
     const res = extractStays(calendar(), 2026, { ...CONFIG, TODAY: '2026-12-05' }); const lines = feedLines_(res)
-    expect(lines[0]).toBe('Room,Check-in,Check-out'); expect(lines).toContain('"ROOM 6 (4TH FLOOR)",,'.replace(/"/g, '')) // no bookings: blank dates
-    expect(lines).toContain('@covered,2026-12-01,2027-01-01')
+    expect(lines[0]).toBe('Room,Check-in,Check-out,Details'); expect(lines).toContain('ROOM 6 (4TH FLOOR),,,') // no bookings: blank dates
+    expect(lines).toContain('@covered,2026-12-01,2027-01-01,')
+    expect(lines).toContain('ROOM 1 (2ND FLOOR),2026-12-07,2026-12-10,Jomar 2pax')
   })
   it('adapts when a new month is filled in: it is found with no change to the script', () => {
     const g = calendar(); const g2 = { ...g, values: g.values.map((r: string[]) => [...r, '', '', '', '', '', '', '', '']), backgrounds: g.backgrounds.map((r: string[]) => [...r, ...Array(8).fill(W)]) }
@@ -81,7 +84,7 @@ describe('the booking-calendar script', () => {
     g2.backgrounds[2 + 10][11] = O; g2.backgrounds[2 + 11][11] = O
     const out = extractStays(g2, 2027, { ...CONFIG, TODAY: '2027-01-15' })
     const feb = out.blocks.find((b: any) => b.firstDate === '2027-02-01'); expect(feb.lastDate).toBe('2027-02-28'); expect(feb.rooms).toEqual(['ROOM 1', 'ROOM 2'])
-    expect(out.stays.filter((x) => x.room === 'ROOM 1')).toEqual([{ room: 'ROOM 1', checkIn: '2027-02-10', checkOut: '2027-02-12' }])
+    expect(out.stays.filter((x) => x.room === 'ROOM 1')).toEqual([{ room: 'ROOM 1', checkIn: '2027-02-10', checkOut: '2027-02-12', note: '' }])
   })
   it('hands the site a list it can read, matched by the room names above', () => {
     const csv = ['Room,Check-in,Check-out', ...r.stays.map((s) => `"${s.room}",${s.checkIn},${s.checkOut}`)].join('\n')
@@ -102,8 +105,8 @@ describe('a spacer column between rooms', () => {
     for (let d = 3; d <= 5; d++) bgs[2 + d][4] = O   // BIG ROOM nights 3 to 5
     for (let d = 11; d <= 12; d++) bgs[2 + d][5] = O // B1 nights 11 and 12
     const r = extractStays({ name: '2026', values, backgrounds: bgs, merges: [] }, 2026, CONFIG)
-    expect(r.stays.filter((s) => s.room === 'BIG ROOM')).toEqual([{ room: 'BIG ROOM', checkIn: '2026-12-03', checkOut: '2026-12-06' }])
-    expect(r.stays.filter((s) => s.room === 'B1(2-3pax)')).toEqual([{ room: 'B1(2-3pax)', checkIn: '2026-12-11', checkOut: '2026-12-13' }])
+    expect(r.stays.filter((s) => s.room === 'BIG ROOM')).toEqual([{ room: 'BIG ROOM', checkIn: '2026-12-03', checkOut: '2026-12-06', note: '' }])
+    expect(r.stays.filter((s) => s.room === 'B1(2-3pax)')).toEqual([{ room: 'B1(2-3pax)', checkIn: '2026-12-11', checkOut: '2026-12-13', note: '' }])
     expect(r.stays.some((s) => s.room === '')).toBe(false) // the unnamed spacer is never a room
   })
 })

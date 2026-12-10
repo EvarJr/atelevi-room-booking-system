@@ -44,8 +44,17 @@ export async function collectEvents(repo: Repository, todayIso: string): Promise
     if (page.length < 500) break
     before = page[page.length - 1].createdAt
   }
-  // the stays staff keep in the booking sheet are on the calendars too (the sheet has no guest details to show)
-  for (const b of await repo.sheetBlocks(todayIso)) events.push({ key: `sheet:${b.roomId}:${b.checkIn}:${b.checkOut}`, roomId: b.roomId, title: `${name.get(b.roomId) ?? b.roomId} · Sheet`, from: b.checkIn, to: b.checkOut })
+  // the stays kept in the booking sheet, one event per family and room, with the details written in its cells
+  const sheetStays = await repo.setting<{ roomId: string; checkIn: string; checkOut: string; note?: string }[]>('sheet_stays', [])
+  sheetStays.forEach((b, n) => {
+    if (b.checkOut <= todayIso) return
+    const room = name.get(b.roomId) ?? b.roomId, note = (b.note ?? '').trim()
+    events.push({
+      key: `sheet:${b.roomId}:${b.checkIn}:${b.checkOut}:${n}`, roomId: b.roomId, from: b.checkIn, to: b.checkOut,
+      title: note ? `${note} · ${room}` : `${room} · Sheet`,
+      description: [note ? `Details: ${note}` : '', `Room: ${room}`, `Stay: ${b.checkIn} to ${b.checkOut}`, 'From the booking sheet'].filter(Boolean).join('\n'),
+    })
+  })
   events.sort((a, b) => (a.from < b.from ? -1 : a.from > b.from ? 1 : a.key < b.key ? -1 : 1))
   return { rooms, events }
 }

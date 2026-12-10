@@ -37,5 +37,5 @@ The calendars keep their last good state and the site tries again every minute.
 ## What goes on the calendars
 
 - Every inquiry marked **Booked**, titled with the room and the reference code.
-- Every stay kept in the **booking sheet** (the one the site reads), titled "Room · Sheet". It follows the sheet: a stay you take out of the sheet leaves the calendar on the next update.
+- Every stay kept in the **booking sheet** (the one the site reads), one event per family and room, titled with what is written in the sheet cells, like `ERIKA MAE CABANDA 10 PAX RM 1& 2 · Twin Room`. This needs the newest `docs/apps-script/availability-feed.gs` (it reads the cell text). Two families back to back in one room stay two events. A stay with nothing written in its cells is titled "Room · Sheet". It follows the sheet: a stay you take out of the sheet leaves the calendar on the next update.
 - Past stays are left out. Phone, email and notes are never sent.

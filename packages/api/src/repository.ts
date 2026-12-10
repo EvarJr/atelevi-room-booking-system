@@ -50,8 +50,6 @@ export interface Repository {
   livePrices(): Promise<{ version: number; settings: Settings }>
   rooms(): Promise<PublicRoom[]>
   closedNights(from: string, to: string): Promise<ClosedNight[]>
-  /** The booked stays that came from the staff booking sheet and have not ended. */
-  sheetBlocks(fromDay: string): Promise<ClosedNight[]>
   /** id and name of every room (the sheet is matched against these) */
   roomNames(): Promise<{ id: string; name: string }[]>
   /** Replaces every closed night that came from the sheet, all at once. Returns how many blocks are now stored. */
