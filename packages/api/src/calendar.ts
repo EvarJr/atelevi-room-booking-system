@@ -51,7 +51,7 @@ export async function collectEvents(repo: Repository, todayIso: string): Promise
         events.push({
           key: `${i.id}:${r.roomId}${r.from ? ':' + r.from : ''}`, roomId: r.roomId, from, to,
           title: guest ? `${guest} · ${pax} PAX · ${roomsText}` : `${roomsText} · ${pax} PAX · ${i.refCode}`,
-          description: [guest ? `Guest: ${guest}` : '', `Pax: ${i.adults} adult${i.adults > 1 ? 's' : ''}${kids}`, `Room: ${roomsText}`, `Stay: ${from} to ${to} (${nights} night${nights > 1 ? 's' : ''})`, `Ref: ${i.refCode}`].filter(Boolean).join('\n'),
+          description: numbered([guest ? `Guest: ${guest}` : '', `Pax: ${i.adults} adult${i.adults > 1 ? 's' : ''}${kids}`, `Room: ${roomsText}`, `Stay: ${from} to ${to} (${nights} night${nights > 1 ? 's' : ''})`, `Ref: ${i.refCode}`]),
         })
       }
     }
@@ -69,7 +69,7 @@ export async function collectEvents(repo: Repository, todayIso: string): Promise
     events.push({
       key: `sheet:${b.roomId}:${b.checkIn}:${b.checkOut}:${n}`, roomId: b.roomId, from: b.checkIn, to: b.checkOut,
       title: note ? `${note} · ${room}` : `${room} · Sheet`,
-      description: [note ? `Details: ${note}` : '', `Room: ${room}`, `Stay: ${b.checkIn} to ${b.checkOut}`, 'From the booking sheet'].filter(Boolean).join('\n'),
+      description: numbered([note ? `Details: ${note}` : '', `Room: ${room}`, `Stay: ${b.checkIn} to ${b.checkOut}`, 'From the booking sheet']),
     })
   })
   events.sort((a, b) => (a.from < b.from ? -1 : a.from > b.from ? 1 : a.key < b.key ? -1 : 1))
@@ -77,6 +77,8 @@ export async function collectEvents(repo: Repository, todayIso: string): Promise
 }
 
 interface Stay { room: string; order: number; from: string; to: string; who: string; pax: string; ref: string }
+/** Lines as a numbered list with a blank line between them. */
+const numbered = (lines: string[]) => lines.filter(Boolean).map((x, n) => `${n + 1}. ${x}`).join('\n\n')
 const nextDay = (iso: string) => new Date(Date.parse(iso) + 86_400_000).toISOString().slice(0, 10)
 
 /** For housekeeping and the front office: one "Check-out" and one "Check-in" event on each day, listing the rooms, whoever is still staying in other rooms. A room that is left and filled again the same day is marked. */
@@ -96,7 +98,7 @@ export function movesOf(stays: Stay[], todayIso: string): CalendarEvent[] {
       const first = kind === 'out'
         ? (urgent.length ? `URGENT, clean first (new guest arrives today): ${urgent.join(', ')}` : 'No rush: no new guest arrives in these rooms today.')
         : (urgent.length ? `Rooms still being cleaned (guest leaves today): ${urgent.join(', ')}` : 'All rooms are free: nobody is leaving them today.')
-      const bullet = (x: Stay) => `• ${line(x)}` + (hot(x) ? (kind === 'out' ? '\n   ⚠ URGENT: new guest arrives today' : '\n   ⚠ Guest leaves this room today') : '')
+      const bullet = (x: Stay, n: number) => `${n + 1}. ${line(x)}` + (hot(x) ? (kind === 'out' ? '\n    ⚠ URGENT: new guest arrives today' : '\n    ⚠ Guest leaves this room today') : '')
       out.push({
         key: `move:${kind}:${d}`, roomId: '', from: d, to: nextDay(d),
         title: `${kind === 'out' ? 'Check-out' : 'Check-in'} (${rooms.length}) · ${rooms.join(', ')}`,

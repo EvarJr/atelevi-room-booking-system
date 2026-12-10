@@ -51,7 +51,7 @@ describe('Google Calendar sync', () => {
     const ev = (await collectEvents(repo, TODAY)).events
     expect(ev).toHaveLength(2)
     expect(ev[0].title).toBe('ERIKA MAE CABANDA · 4 PAX · Twin & Twin B')
-    expect(ev[0].description).toBe('Guest: ERIKA MAE CABANDA\nPax: 3 adults, 1 kid (age 8)\nRoom: Twin & Twin B\nStay: 2026-12-20 to 2026-12-23 (3 nights)\nRef: BQ-NAME')
+    expect(ev[0].description).toBe('1. Guest: ERIKA MAE CABANDA\n\n2. Pax: 3 adults, 1 kid (age 8)\n\n3. Room: Twin & Twin B\n\n4. Stay: 2026-12-20 to 2026-12-23 (3 nights)\n\n5. Ref: BQ-NAME')
     expect(JSON.stringify(ev)).not.toContain('0917'); expect(JSON.stringify(ev)).not.toContain('late arrival') // phone, email and notes stay out
   })
   it('lists each day\'s check-outs and check-ins for housekeeping and the front office, marking a same-day turnover', async () => {
@@ -61,7 +61,7 @@ describe('Google Calendar sync', () => {
     const { moves, events } = await collectEvents(repo, TODAY)
     expect(moves.map((m) => [m.from, m.title])).toEqual([['2026-12-06', 'Check-out (1) · Twin B'], ['2026-12-08', 'Check-in (1) · Twin'], ['2026-12-10', 'Check-in (1) · Twin B'], ['2026-12-12', 'Check-out (1) · Twin'], ['2026-12-12', 'Check-in (1) · Twin'], ['2026-12-14', 'Check-out (1) · Twin'], ['2026-12-20', 'Check-out (1) · Twin B']])
     expect(moves.every((m) => m.to > m.from && m.roomId === '')).toBe(true)
-    expect(moves.find((m) => m.key === 'move:out:2026-12-12')!.description).toMatch(/^URGENT, clean first \(new guest arrives today\): Twin\n\nRooms to clean on 2026-12-12:\n\n• Twin · /); expect(moves.find((m) => m.key === 'move:in:2026-12-12')!.description).toContain('Guest leaves this room today')
+    expect(moves.find((m) => m.key === 'move:out:2026-12-12')!.description).toMatch(/^URGENT, clean first \(new guest arrives today\): Twin\n\nRooms to clean on 2026-12-12:\n\n1. Twin · /); expect(moves.find((m) => m.key === 'move:in:2026-12-12')!.description).toContain('Guest leaves this room today')
     expect(events.every((e) => e.roomId !== '')).toBe(true) // the room calendars never get the arrival list
     await syncCalendar(repo, target, NOW, TODAY, fetcher); expect(sent[0].moves).toHaveLength(7)
   })
