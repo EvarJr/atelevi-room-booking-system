@@ -328,3 +328,16 @@ When it is on and **no room is free for a guest's whole stay**, the booking page
 - The rooms of a room by room inquiry cannot be edited by staff. Ask the guest to send a new inquiry and cancel the old one.
 - The Google Calendar shows one event per room, with that room's own dates.
 - **One-time database step:** run `supabase/migrations/0011_split_stays.sql` in the Supabase SQL editor before turning this on. The switch tells you if it is missing.
+
+## Write bookings into the spreadsheet
+
+Off by default. Turn it on under **Rooms → the spreadsheet tab → Write bookings into the sheet**.
+
+When staff mark an inquiry **Booked**, the site fills the room's cells in your booking sheet for those nights: the guest's name, pax and the reference code (for example `ERIKA MAE CABANDA 10 PAX · BQ-AB12`), in the booked colour, merged like your other bookings. If the inquiry is moved back out of Booked, the entry is taken out again.
+
+- A cell that already has writing or a booked colour is **never changed**. The booking is listed on the card instead ("The sheet already has … on …").
+- Only entries that carry a `BQ-` reference are ever removed. Your own writing is never touched.
+- A month that is not set up in the sheet yet (no date rows) cannot be written. Add the month first.
+- The Google Calendar shows such a booking once, not twice.
+- It needs the newest `docs/apps-script/availability-feed.gs`, **published as a new version** (Deploy → Manage deployments → pencil → New version). The same link and secret are used.
+- Phone, email and notes are never written to the sheet.

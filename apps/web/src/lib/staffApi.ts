@@ -26,6 +26,7 @@ export interface InquiryRow {
   /** The Room booking form the guest filled in on the review page, if they did. Staff only. */
   contact?: import('@atelevi/domain/types').Contact | null
 }
+export interface SheetWriteStatus { at: number; ok: boolean; bookings: number; written: number; present: number; removed: number; problems: { ref: string; room: string; detail: string }[]; error: string | null }
 export interface CalendarStatus { at: number; ok: boolean; events: number; created: number; updated: number; removed: number; pending: number; error: string | null }
 export interface BackupStatus { at: number; ok: boolean; tabs: { name: string; rows: number }[]; error: string | null }
 export interface SheetConfig { url: string; dateOrder: 'mdy' | 'dmy'; names: Record<string, string>; checkout: 'night' | 'leave'; textCounts: boolean; tabs: string; colors: string }
@@ -70,6 +71,9 @@ export const staffApi = {
   summary: () => call<{ counts: Record<string, number>; waiting: number; needsRoom: number; arriving: number }>('GET', '/api/staff/inquiries/summary'),
   split: () => call<{ split: { on: boolean; minNights: number }; ready: boolean }>('GET', '/api/admin/split'),
   saveSplit: (b: { on: boolean; minNights: number }) => call<{ ok: true; split: { on: boolean; minNights: number } }>('PUT', '/api/admin/split', b),
+  sheetWrite: () => call<{ on: boolean; status: SheetWriteStatus | null }>('GET', '/api/admin/sheet-write'),
+  setSheetWrite: (on: boolean) => call<{ ok: true; on: boolean }>('PUT', '/api/admin/sheet-write', { on }),
+  runSheetWrite: () => call<{ on: boolean; status: SheetWriteStatus | null }>('POST', '/api/admin/sheet-write/run'),
   calendar: () => call<{ configured: boolean; status: CalendarStatus | null }>('GET', '/api/admin/calendar'),
   runCalendar: () => call<{ configured: boolean; status: CalendarStatus | null }>('POST', '/api/admin/calendar/run'),
   backup: () => call<{ configured: boolean; status: BackupStatus | null }>('GET', '/api/admin/backup'),

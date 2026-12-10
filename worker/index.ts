@@ -1,6 +1,6 @@
 // Cloudflare Worker entry. Only /api/* runs this code; every other request is served straight from the built site
 // (see wrangler.toml). All the logic lives in @atelevi/api.
-import { backupIfDue, createHandler, memoryLimiter, scriptMailer, sessionAuth, SupabaseRepository, supabaseIdentity, syncSheet, syncCalendar, turnstileVerifier } from '@atelevi/api'
+import { backupIfDue, createHandler, memoryLimiter, scriptMailer, sessionAuth, SupabaseRepository, supabaseIdentity, syncSheet, syncCalendar, syncSheetWrites, turnstileVerifier } from '@atelevi/api'
 import { todayIso } from '@atelevi/domain/dates'
 
 interface Env {
@@ -39,6 +39,8 @@ export default {
     ctx.waitUntil(syncSheet(repo, fetch, Date.now(), todayIso()).catch((e) => console.error('sheet sync', e instanceof Error ? e.message : e)))
     // every minute: booked rooms into Google Calendar (does nothing when nothing changed)
     ctx.waitUntil(syncCalendar(repo, calendarTarget(env), Date.now(), todayIso()).catch((e) => console.error('calendar sync', e instanceof Error ? e.message : e)))
+    // every minute: bookings staff marked Booked, written into the spreadsheet (only when a super admin switched it on)
+    ctx.waitUntil(syncSheetWrites(repo, fetch, Date.now(), todayIso()).catch((e) => console.error('sheet write', e instanceof Error ? e.message : e)))
     // once a night (03:00 Philippine time): a readable copy of the data into the private backup sheet
     ctx.waitUntil(backupIfDue(repo, backupTarget(env), Date.now()).catch((e) => console.error('backup', e instanceof Error ? e.message : e)))
   },

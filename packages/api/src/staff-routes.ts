@@ -3,7 +3,7 @@ import type { Closure } from './closures'
 import { ProfileTaken, type Profile } from './repository'
 import { canEditInquiry, LOCKED } from './inquiry-access'
 import { groupOf, Preflight, roomsToChoose } from './preflight'
-import { BadRequest, servicesBody, splitBody, googleBody, imageBody, inquiryListQuery, loginBody, maintenanceBody, meBody, passwordBody, personCreateBody, newRoomBody, closuresBody, roomMetaBody, unitsBody, roomContentBody, selectionBody, assignRoomsBody, messengerNameBody, bookedByBody, settingsBody, sheetBody, siteBody, personPatchBody, resendBody, verifyBody } from './validate'
+import { BadRequest, servicesBody, splitBody, sheetWriteBody, googleBody, imageBody, inquiryListQuery, loginBody, maintenanceBody, meBody, passwordBody, personCreateBody, newRoomBody, closuresBody, roomMetaBody, unitsBody, roomContentBody, selectionBody, assignRoomsBody, messengerNameBody, bookedByBody, settingsBody, sheetBody, siteBody, personPatchBody, resendBody, verifyBody } from './validate'
 import { clearCookie, CODE_MINUTES, CODE_TRIES, codeHash, hasEmail, LOCK_MINUTES, LOCK_TRIES, maskEmail, newCode, passwordProblem, placeholderEmail, randomToken, safeEqual, sessionCookie, SESSION_HOURS, sha256, shownEmail } from './staff'
 import { AvailabilityService } from '@atelevi/domain/availability'
 import { PricingService } from '@atelevi/domain/pricing'
@@ -13,6 +13,7 @@ import { DEFAULT_CATALOG, repriceExtras, type Catalog } from '@atelevi/domain/se
 import { readSplit, SPLIT_DEFAULT } from '@atelevi/domain/split'
 import { DEFAULT_SHEET, syncSheet, type SheetConfig, type SheetStatus } from './sheet'
 import { runBackup, type BackupStatus } from './backup'
+import { syncSheetWrites, type SheetWriteSettings, type SheetWriteStatus } from './sheetwrite'
 import { syncCalendar, type CalendarStatus } from './calendar'
 import { err, json } from './http'
 import type { Deps, Staff } from './handler'
@@ -590,6 +591,21 @@ export function staffRoutes(deps: Deps, now: () => number) {
         const status = await syncCalendar(repo, deps.calendar, now(), todayIso(now()), deps.fetcher, true)
         await repo.audit(self.id, 'calendar.run', status?.ok ? 'ok' : 'failed', { events: status?.events ?? 0 })
         return json({ configured: true, status })
+      }
+      // booked rooms written into the staff spreadsheet (switch, status, "Write now")
+      if (path === '/api/admin/sheet-write' && req.method === 'GET') return json({ on: (await repo.setting<SheetWriteSettings>('sheet_write', { on: false })).on === true, status: await repo.setting<SheetWriteStatus | null>('sheet_write_status', null) })
+      if (path === '/api/admin/sheet-write' && req.method === 'PUT') {
+        const b = sheetWriteBody(await body(req))
+        await repo.putSetting('sheet_write', b, self.id)
+        await repo.audit(self.id, b.on ? 'sheetwrite.on' : 'sheetwrite.off', 'Bookings written to the spreadsheet')
+        return json({ ok: true, on: b.on })
+      }
+      if (path === '/api/admin/sheet-write/run' && req.method === 'POST') {
+        const last = await repo.setting<SheetWriteStatus | null>('sheet_write_status', null)
+        if (last && now() - last.at < 15_000) return err(429, 'slow-down', { message: 'The sheet was just updated. Wait a moment.' })
+        const status = await syncSheetWrites(repo, deps.fetcher ?? fetch, now(), todayIso(now()), true)
+        await repo.audit(self.id, 'sheetwrite.run', status?.ok ? 'ok' : 'failed', { written: status?.written ?? 0 })
+        return json({ on: (await repo.setting<SheetWriteSettings>('sheet_write', { on: false })).on === true, status })
       }
       if (path === '/api/admin/maintenance' && req.method === 'GET') return json(await repo.setting('maintenance', { on: false, message: '' }))
       if (path === '/api/admin/maintenance' && req.method === 'PUT') {

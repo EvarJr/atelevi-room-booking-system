@@ -21,10 +21,11 @@ export function fingerprint(v: unknown): string {
 export async function collectEvents(repo: Repository, todayIso: string): Promise<{ rooms: { id: string; name: string }[]; events: CalendarEvent[] }> {
   const rooms = await repo.roomNames()
   const name = new Map(rooms.map((r) => [r.id, r.name]))
-  const events: CalendarEvent[] = []
+  const events: CalendarEvent[] = [], booked = new Set<string>()
   for (let before: number | undefined; ;) {
     const page = await repo.listInquiries({ status: 'Booked', limit: 500, before })
     for (const i of page) {
+      booked.add(i.refCode)
       if (i.checkOut <= todayIso) continue
       const guest = (i.contact?.name || i.messengerName || '').trim().toUpperCase().slice(0, 60)
       const pax = i.adults + i.kids.length
@@ -48,6 +49,7 @@ export async function collectEvents(repo: Repository, todayIso: string): Promise
   const sheetStays = await repo.setting<{ roomId: string; checkIn: string; checkOut: string; note?: string }[]>('sheet_stays', [])
   sheetStays.forEach((b, n) => {
     if (b.checkOut <= todayIso) return
+    if ([...(b.note ?? '').matchAll(/\bBQ-[A-Z0-9]+\b/g)].some((m) => booked.has(m[0]))) return // written by this site: the booking already has its own event
     const room = name.get(b.roomId) ?? b.roomId, note = (b.note ?? '').trim()
     events.push({
       key: `sheet:${b.roomId}:${b.checkIn}:${b.checkOut}:${n}`, roomId: b.roomId, from: b.checkIn, to: b.checkOut,

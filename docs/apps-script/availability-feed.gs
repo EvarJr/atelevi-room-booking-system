@@ -2,13 +2,14 @@
  * Atelevi availability feed.
  * Reads the staff booking calendar (dates down the side, rooms across the top, coloured cells = booked)
  * and serves it to the booking site as a plain list: Room, Check-in, Check-out and the Details written in those cells (guest name, pax).
- * The site never writes to your sheet, and this script never changes it.
+ * The site only reads your sheet, unless a super admin switches on "Write bookings into the sheet": then it fills in the booked
+ * rooms' cells (name, pax, reference) and never changes a cell that already has something in it.
  *
  * SET UP: see docs/SUPER-ADMIN.md ("Connect your booking calendar"). Change SECRET below first, and nothing else:
  * the other settings are chosen on the site (Rooms > Availability spreadsheet) and sent with each request.
  * The values below are only the defaults used when the site sends nothing.
  */
-var SCRIPT_VERSION = 'feed-2026-12-11-a'; // shown in the ?debug=1 page, so you can tell which code is live
+var SCRIPT_VERSION = 'feed-2026-12-11-b'; // shown in the ?debug=1 page, so you can tell which code is live
 
 var CONFIG = {
   SECRET: 'CHANGE-THIS-TO-A-LONG-RANDOM-TEXT',
@@ -64,7 +65,7 @@ function extractStays(grid, baseYear, cfg) {
     if (dy < 1 || dy > 31) continue;
     (byCol[c] = byCol[c] || []).push({ row: r, month: mo, day: dy });
   }
-  var stays = [], blocks = [];
+  var stays = [], blocks = [], layouts = [];
   Object.keys(byCol).forEach(function (key) {
     var dc = +key, cells = byCol[key]; if (cells.length < 10) return;
     // dates with the year worked out (a month that goes back, like Dec then Jan, is the next year)
@@ -84,6 +85,7 @@ function extractStays(grid, baseYear, cfg) {
     var lastDate = cells[cells.length - 1].iso, past = !!cfg.TODAY && lastDate < cfg.TODAY;
     blocks.push({ dateCol: dc, firstDate: cells[0].iso, lastDate: lastDate, past: past, rooms: past ? [] : rooms.map(function (x) { return x.name; }) });
     if (past) return; // a month that is over closes nothing and needs no rooms
+    layouts.push({ dateCol: dc, cells: cells, rooms: rooms, grid: grid, valueAt: valueAt, colorAt: colorAt, isBooked: isBooked }); // where bookings can be written (writeBookings_)
     // 4. booked cells -> runs of nights per room
     rooms.forEach(function (room) {
       var runStart = null, last = null, note = '';
@@ -103,7 +105,7 @@ function extractStays(grid, baseYear, cfg) {
       close();
     });
   });
-  return { stays: stays, blocks: blocks };
+  return { stays: stays, blocks: blocks, layouts: layouts };
 }
 
 function yearOfTab_(name) { var m = String(name).match(/(20\d\d)(?!.*20\d\d)/); return m ? +m[1] : null; }
@@ -128,9 +130,11 @@ function settingsFrom_(p) {
   return cfg;
 }
 
+function openSource_() { return CONFIG.SOURCE_SHEET_ID ? SpreadsheetApp.openById(CONFIG.SOURCE_SHEET_ID) : SpreadsheetApp.getActiveSpreadsheet(); }
+
 function build_(cfg) {
   var out = { stays: [], blocks: [], tabs: [] };
-  var ss = CONFIG.SOURCE_SHEET_ID ? SpreadsheetApp.openById(CONFIG.SOURCE_SHEET_ID) : SpreadsheetApp.getActiveSpreadsheet();
+  var ss = openSource_();
   out.source = ss.getName();
   ss.getSheets().forEach(function (sh) {
     var name = sh.getName(); var year = yearOfTab_(name);
@@ -165,4 +169,110 @@ function doGet(e) {
   return ContentService.createTextOutput(body).setMimeType(ContentService.MimeType.CSV);
 }
 
-if (typeof module !== 'undefined') module.exports = { extractStays: extractStays, feedLines_: feedLines_, CONFIG: CONFIG };
+// ---------- bookings written into the sheet ----------
+// The site (when a super admin switches it on) sends the bookings staff marked Booked: { bookings: [{ref, room, checkIn, checkOut, text}], remove: [ref, ...] }.
+// For each one the room's cells for those nights get the text and the booked colour, like staff do by hand. A cell that already has
+// anything in it is never overwritten: that booking is reported back as a conflict. Only cells holding a BQ- reference are ever cleared.
+var WRITE_COLOR = '#ff9900';
+
+function setCells_(l, col, rows, text, color) {
+  var g = l.grid, first = rows[0];
+  var ms = g.merges; // changed in place: the readers in extractStays hold this same list
+  for (var i = ms.length - 1; i >= 0; i--) { var m = ms[i]; if (m.col === col && rows.some(function (r) { return r >= m.row && r < m.row + m.rows; })) ms.splice(i, 1); }
+  rows.forEach(function (r) { g.values[r][col] = text; g.backgrounds[r][col] = color; });
+  if (text !== '' && rows.length > 1) ms.push({ row: first, col: col, rows: rows.length, cols: 1 });
+}
+
+function runsOf_(rows) { // [3,4,5,9] -> [[3,4,5],[9]]
+  var out = [], cur = [];
+  rows.slice().sort(function (a, b) { return a - b; }).forEach(function (r) { if (cur.length && r !== cur[cur.length - 1] + 1) { out.push(cur); cur = []; } cur.push(r); });
+  if (cur.length) out.push(cur);
+  return out;
+}
+
+function writeBookings_(ss, body, cfg) {
+  var layouts = [];
+  ss.getSheets().forEach(function (sh) {
+    var name = sh.getName(), year = yearOfTab_(name);
+    if (cfg.TABS.length ? cfg.TABS.indexOf(name) < 0 : year === null) return;
+    extractStays(readGrid_(sh), year || new Date().getFullYear(), cfg).layouts.forEach(function (l) { l.sheet = sh; layouts.push(l); });
+  });
+  var color = (cfg.BOOKED_COLORS && cfg.BOOKED_COLORS[0]) || WRITE_COLOR;
+  var found = function (ref) { // every place this reference is written now
+    var out = [];
+    layouts.forEach(function (l, k) { l.rooms.forEach(function (room) {
+      var rows = l.cells.filter(function (x) { return l.valueAt(x.row, room.col).indexOf(ref) >= 0; }).map(function (x) { return x.row; });
+      if (rows.length) out.push({ k: k, l: l, col: room.col, rows: rows });
+    }); });
+    return out;
+  };
+  var clear = function (f) {
+    runsOf_(f.rows).forEach(function (run) {
+      var rg = f.l.sheet.getRange(run[0] + 1, f.col + 1, run.length, 1); rg.breakApart(); rg.clearContent(); rg.setBackground(null);
+      setCells_(f.l, f.col, run, '', '');
+    });
+  };
+
+  var removed = [], results = [];
+  (body.remove || []).forEach(function (ref) { if (/^BQ-[A-Z0-9]+$/.test(ref)) { found(ref).forEach(clear); removed.push(ref); } });
+
+  (body.bookings || []).forEach(function (b) {
+    var say = function (status, detail) { results.push({ ref: b.ref, room: b.room, status: status, detail: detail || '' }); };
+    if (!/^BQ-[A-Z0-9]+$/.test(String(b.ref))) return say('bad', 'Not a booking reference.');
+    var hasRoom = layouts.some(function (l) { return l.rooms.some(function (r) { return r.name === b.room; }); });
+    if (!hasRoom) return say('no-room', 'The sheet has no column for ' + b.room + '.');
+    var lastDay = cfg.CHECKOUT_ROW_INCLUDED ? b.checkOut : addDays_(b.checkOut, -1);
+    var cells = [], missing = null; // { k, l, col, row, iso }
+    for (var d = b.checkIn; d <= lastDay && !missing; d = addDays_(d, 1)) {
+      var hit = null;
+      layouts.forEach(function (l, k) {
+        if (hit) return;
+        var room = l.rooms.filter(function (r) { return r.name === b.room; })[0]; if (!room) return;
+        var cell = l.cells.filter(function (x) { return x.iso === d; })[0]; if (cell) hit = { k: k, l: l, col: room.col, row: cell.row, iso: d };
+      });
+      if (hit) cells.push(hit); else missing = d;
+    }
+    if (missing) return say('no-dates', 'The sheet has no row for ' + missing + ' yet. Add that month to the sheet first.');
+
+    var want = {}; cells.forEach(function (c) { want[c.k + ':' + c.col + ':' + c.row] = c; });
+    var have = {}; found(b.ref).forEach(function (f) { f.rows.forEach(function (r) { have[f.k + ':' + f.col + ':' + r] = f; }); });
+    var same = Object.keys(want).length === Object.keys(have).length && Object.keys(want).every(function (key) { return have[key] && cells.filter(function (c) { return c.k + ':' + c.col + ':' + c.row === key; })[0].l.valueAt(want[key].row, want[key].col) === b.text; });
+    if (same) return say('present');
+    found(b.ref).forEach(clear); // the dates, room or guest changed: take the old entry out first
+
+    for (var i = 0; i < cells.length; i++) {
+      var c = cells[i], v = c.l.valueAt(c.row, c.col), bg = c.l.colorAt(c.row, c.col);
+      if (v !== '' || c.l.isBooked(bg)) return say('conflict', 'The sheet already has ' + (v !== '' ? '"' + v.slice(0, 40) + '"' : 'a coloured cell') + ' on ' + c.iso + '. Nothing was changed.');
+    }
+    // group by sheet column and contiguous rows, then write
+    var groups = {};
+    cells.forEach(function (c) { var key = c.k + ':' + c.col; (groups[key] = groups[key] || { l: c.l, col: c.col, rows: [] }).rows.push(c.row); });
+    Object.keys(groups).forEach(function (key) {
+      var g = groups[key];
+      runsOf_(g.rows).forEach(function (run) {
+        var rg = g.l.sheet.getRange(run[0] + 1, g.col + 1, run.length, 1);
+        if (run.length > 1) { rg.breakApart(); rg.merge(); }
+        rg.setValue(b.text); rg.setBackground(color); rg.setHorizontalAlignment('center'); rg.setVerticalAlignment('middle'); rg.setWrap(true);
+        setCells_(g.l, g.col, run, b.text, color);
+      });
+    });
+    say('written');
+  });
+  return { ok: true, results: results, removed: removed };
+}
+
+function json_(o) { return ContentService.createTextOutput(JSON.stringify(o)).setMimeType(ContentService.MimeType.JSON); }
+
+function doPost(e) {
+  var p = (e && e.parameter) || {};
+  if (!CONFIG.SECRET || CONFIG.SECRET.indexOf('CHANGE-THIS') === 0 || p.key !== CONFIG.SECRET) return ContentService.createTextOutput('forbidden');
+  var lock = LockService.getScriptLock();
+  try {
+    if (!lock.tryLock(20000)) return json_({ ok: false, error: 'The sheet is busy. Try again in a minute.' });
+    return json_(writeBookings_(openSource_(), JSON.parse(e.postData.contents), settingsFrom_(p)));
+  } catch (err) {
+    return json_({ ok: false, error: 'script error: ' + String(err && err.message || err).slice(0, 160) });
+  } finally { try { lock.releaseLock(); } catch (x) { /* not held */ } }
+}
+
+if (typeof module !== 'undefined') module.exports = { extractStays: extractStays, feedLines_: feedLines_, writeBookings_: writeBookings_, CONFIG: CONFIG };

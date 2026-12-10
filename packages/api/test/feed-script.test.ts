@@ -2,7 +2,7 @@ import { createRequire } from 'node:module'
 import { describe, expect, it } from 'vitest'
 import { parseSheet } from '../src/sheet'
 
-const { extractStays, feedLines_, CONFIG } = createRequire(import.meta.url)('../../../docs/apps-script/availability-feed.gs') as { extractStays: (g: any, y: number, c: any) => { stays: { room: string; checkIn: string; checkOut: string; note: string }[]; blocks: any[] }; feedLines_: (r: any) => string[]; CONFIG: any }
+const { extractStays, feedLines_, writeBookings_, CONFIG } = createRequire(import.meta.url)('../../../docs/apps-script/availability-feed.gs') as { extractStays: (g: any, y: number, c: any) => { stays: { room: string; checkIn: string; checkOut: string; note: string }[]; blocks: any[] }; feedLines_: (r: any) => string[]; writeBookings_: (ss: any, body: any, cfg: any) => { ok: boolean; results: { ref: string; status: string; detail: string }[]; removed: string[] }; CONFIG: any }
 
 // A small copy of the real calendar: floor labels on top, header row, then DEC. 1 ... DEC. 31 down the side.
 // Orange cells are bookings. "ROOM 5" exists on two floors. Guest names sit in the first row of each orange block (merged).
@@ -108,5 +108,72 @@ describe('a spacer column between rooms', () => {
     expect(r.stays.filter((s) => s.room === 'BIG ROOM')).toEqual([{ room: 'BIG ROOM', checkIn: '2026-12-03', checkOut: '2026-12-06', note: '' }])
     expect(r.stays.filter((s) => s.room === 'B1(2-3pax)')).toEqual([{ room: 'B1(2-3pax)', checkIn: '2026-12-11', checkOut: '2026-12-13', note: '' }])
     expect(r.stays.some((s) => s.room === '')).toBe(false) // the unnamed spacer is never a room
+  })
+})
+
+
+describe('writing bookings into the sheet', () => {
+  // a pretend spreadsheet: `real` is what Google holds; the script reads copies and edits it only through ranges
+  const make = () => {
+    const real = calendar(), copy = () => JSON.parse(JSON.stringify(real))
+    const sheet = {
+      getName: () => '2026',
+      getDataRange: () => { const c = copy(); return { getDisplayValues: () => c.values, getBackgrounds: () => c.backgrounds, getMergedRanges: () => c.merges.map((m: any) => ({ getRow: () => m.row + 1, getColumn: () => m.col + 1, getNumRows: () => m.rows, getNumColumns: () => m.cols })) } },
+      getRange: (r: number, c: number, nr: number) => {
+        const rows = Array.from({ length: nr }, (_, i) => r - 1 + i), col = c - 1
+        const self: any = {
+          merge: () => { real.merges.push({ row: rows[0], col, rows: nr, cols: 1 }); return self },
+          breakApart: () => { real.merges = real.merges.filter((m: any) => !(m.col === col && rows.some((x) => x >= m.row && x < m.row + m.rows))); return self },
+          clearContent: () => { rows.forEach((x) => { real.values[x][col] = '' }); return self },
+          setValue: (v: string) => { real.values[rows[0]][col] = v; return self },
+          setBackground: (b: string | null) => { rows.forEach((x) => { real.backgrounds[x][col] = b ?? '#ffffff' }); return self },
+          setHorizontalAlignment: () => self, setVerticalAlignment: () => self, setWrap: () => self,
+        }
+        return self
+      },
+    }
+    return { real, ss: { getSheets: () => [sheet] } }
+  }
+  const send = (ss: any, bookings: any[], remove: string[] = []) => writeBookings_(ss, { bookings, remove }, CONFIG)
+  const dec = (d: number) => `2026-12-${String(d).padStart(2, '0')}`
+  const bk = (o: object = {}) => ({ ref: 'BQ-AB12', room: 'ROOM 6 (4TH FLOOR)', checkIn: dec(2), checkOut: dec(5), text: 'ERIKA MAE 3 PAX · BQ-AB12', ...o })
+
+  it('fills the room\'s cells for the nights: one merged, coloured block with the name, pax and reference', () => {
+    const { real, ss } = make()
+    expect(send(ss, [bk()]).results).toEqual([{ ref: 'BQ-AB12', room: 'ROOM 6 (4TH FLOOR)', status: 'written', detail: '' }])
+    expect(real.values[2 + 2][4]).toBe('ERIKA MAE 3 PAX · BQ-AB12'); expect(real.backgrounds[2 + 2][4]).toBe('#ff9900'); expect(real.backgrounds[2 + 4][4]).toBe('#ff9900'); expect(real.backgrounds[2 + 5][4]).toBe('#ffffff')
+    expect(real.merges.some((m: any) => m.row === 2 + 2 && m.col === 4 && m.rows === 3)).toBe(true)
+    // and the site reads it back as a stay with that note
+    const again = extractStays(real, 2026, CONFIG).stays.filter((s) => s.room === 'ROOM 6 (4TH FLOOR)')
+    expect(again).toEqual([{ room: 'ROOM 6 (4TH FLOOR)', checkIn: dec(2), checkOut: dec(5), note: 'ERIKA MAE 3 PAX · BQ-AB12' }])
+  })
+  it('never overwrites: a room that is already filled in is reported and left alone', () => {
+    const { real, ss } = make(); const before = JSON.stringify(real)
+    const r = send(ss, [bk({ room: 'ROOM 1 (2ND FLOOR)', checkIn: dec(6), checkOut: dec(9) })]).results[0]
+    expect(r.status).toBe('conflict'); expect(r.detail).toContain('Jomar'); expect(JSON.stringify(real)).toBe(before)
+  })
+  it('does nothing the second time, and moves the entry when the dates change', () => {
+    const { real, ss } = make(); send(ss, [bk()])
+    expect(send(ss, [bk()]).results[0].status).toBe('present')
+    expect(send(ss, [bk({ checkIn: dec(10), checkOut: dec(12) })]).results[0].status).toBe('written')
+    expect(real.backgrounds[2 + 2][4]).toBe('#ffffff'); expect(real.values[2 + 2][4]).toBe('')   // the old nights are free again
+    expect(real.values[2 + 10][4]).toContain('BQ-AB12')
+  })
+  it('takes a cancelled booking out, and only ever clears BQ- references (never staff writing)', () => {
+    const { real, ss } = make(); send(ss, [bk()])
+    const r = send(ss, [], ['BQ-AB12', 'Jomar 2pax'])
+    expect(r.removed).toEqual(['BQ-AB12']); expect(real.values[2 + 2][4]).toBe(''); expect(real.values[2 + 7][2]).toBe('Jomar 2pax')
+  })
+  it('says so when the room or the dates are not in the sheet', () => {
+    const { ss } = make()
+    expect(send(ss, [bk({ room: 'ROOM 99' })]).results[0].status).toBe('no-room')
+    expect(send(ss, [bk({ checkIn: '2027-02-02', checkOut: '2027-02-04' })]).results[0].status).toBe('no-dates')
+    expect(send(ss, [bk({ ref: 'not a ref' })]).results[0].status).toBe('bad')
+  })
+  it('keeps two bookings in one room apart, back to back', () => {
+    const { real, ss } = make()
+    send(ss, [bk(), bk({ ref: 'BQ-ZZ99', checkIn: dec(5), checkOut: dec(8), text: 'DULCE 4 PAX · BQ-ZZ99' })])
+    const s = extractStays(real, 2026, CONFIG).stays.filter((x) => x.room === 'ROOM 6 (4TH FLOOR)')
+    expect(s.map((x) => [x.checkIn, x.checkOut, x.note.slice(0, 5)])).toEqual([[dec(2), dec(5), 'ERIKA'], [dec(5), dec(8), 'DULCE']])
   })
 })

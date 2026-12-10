@@ -117,6 +117,11 @@ export function servicesBody(b: unknown): Catalog {
   return { services }
 }
 
+export function sheetWriteBody(b: unknown) {
+  const o = obj(b, 'body'); only(o, ['on'])
+  return { on: bool(o.on, 'on') }
+}
+
 export function splitBody(b: unknown) {
   const o = obj(b, 'body'); only(o, ['on', 'minNights'])
   return { on: bool(o.on, 'on'), minNights: int(o.minNights ?? 2, 'minNights', 1, SPLIT_LIMITS.minNights) }
