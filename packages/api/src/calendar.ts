@@ -18,9 +18,18 @@ export function fingerprint(v: unknown): string {
   return h.toString(36) + ':' + s.length
 }
 
+/** What staff call a room on the calendars: admin label + room name + floor, each said once ("Ground floor" is not repeated when the label already says it). */
+export function staffRoomName(label: string | undefined, name: string, floor: string | undefined): string {
+  const parts = [label, name, floor].map((x) => (x ?? '').replace(/\s+/g, ' ').trim()).filter(Boolean)
+  const low = parts.map((x) => x.toLowerCase())
+  return parts.filter((_, i) => !low.some((q, j) => j !== i && q.includes(low[i]) && (q.length > low[i].length || j < i))).join(' · ')
+}
+
 /** One event per booked room, for stays that have not finished: bookings marked Booked in the CRM, and the stays kept in the booking sheet. */
 export async function collectEvents(repo: Repository, todayIso: string): Promise<{ rooms: { id: string; name: string }[]; events: CalendarEvent[]; moves: CalendarEvent[] }> {
-  const rooms = await repo.roomNames()
+  const content = await repo.setting<{ id: string; name?: string; floor?: string; floorNote?: string }[]>('room_content', [])
+  const meta = await repo.setting<Record<string, { label?: string }>>('room_meta', {})
+  const rooms = (await repo.roomNames()).map((r) => { const c = content.find((x) => x.id === r.id); return { id: r.id, name: staffRoomName(meta[r.id]?.label, c?.name || r.name, c?.floorNote || c?.floor) } })
   const name = new Map(rooms.map((r) => [r.id, r.name]))
   const events: CalendarEvent[] = [], booked = new Set<string>(), stays: Stay[] = []
   for (let before: number | undefined; ;) {

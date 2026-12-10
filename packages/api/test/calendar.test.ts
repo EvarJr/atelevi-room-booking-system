@@ -1,5 +1,6 @@
 import { beforeEach, describe, expect, it } from 'vitest'
 import { MemoryRepository, syncCalendar, collectEvents } from '../src'
+import { staffRoomName } from '../src/calendar'
 import type { Settings } from '@atelevi/domain/types'
 
 const settings = { version: 3, rooms: [{ id: 'twin', capacity: 2, maxExtra: 1, extraFee: 300, rates: { 1: 1500, 2: 1800 }, units: ['twin-b'] }], seasons: [], kidRules: [], stayRules: [], promos: [], charges: [] } as unknown as Settings
@@ -63,6 +64,17 @@ describe('Google Calendar sync', () => {
     expect(moves.find((m) => m.key === 'move:out:2026-12-12')!.description).toContain('clean first'); expect(moves.find((m) => m.key === 'move:in:2026-12-12')!.description).toContain('leaves this room today')
     expect(events.every((e) => e.roomId !== '')).toBe(true) // the room calendars never get the arrival list
     await syncCalendar(repo, target, NOW, TODAY, fetcher); expect(sent[0].moves).toHaveLength(7)
+  })
+  it('names each room admin label + room name + floor, without saying anything twice', async () => {
+    expect(staffRoomName('Ground floor, left', 'Twin Room', 'Ground floor')).toBe('Ground floor, left · Twin Room')
+    expect(staffRoomName('Rm 1', 'Twin Room', '2nd floor')).toBe('Rm 1 · Twin Room · 2nd floor')
+    expect(staffRoomName('Twin Room', 'Twin Room', '')).toBe('Twin Room')
+    expect(staffRoomName(undefined, 'Family', undefined)).toBe('Family')
+    await repo.putSetting('room_meta', { twin: { label: 'Rm 1' } }, null as never); await repo.putSetting('room_content', [{ id: 'twin', name: 'Twin Room', floorNote: '2nd floor' }], null as never)
+    await book('n1', 'BQ-NM01', '2026-12-20', '2026-12-22')
+    const c = await collectEvents(repo, TODAY)
+    expect(c.rooms.map((r) => r.name)).toEqual(['Rm 1 · Twin Room · 2nd floor', 'Twin B']); expect(c.events[0].title).toBe('Rm 1 · Twin Room · 2nd floor · 2 PAX · BQ-NM01')
+    expect(c.moves[0].title).toBe('Check-in (1) · Rm 1 · Twin Room · 2nd floor')
   })
   it('skips finished stays', async () => {
     await book('k1', 'BQ-OLD1', '2026-11-01', '2026-11-03'); await book('k2', 'BQ-LIVE', '2026-12-05', '2026-12-08', 'twin-b')

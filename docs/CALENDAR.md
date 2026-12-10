@@ -2,7 +2,7 @@
 
 Every room that is **Booked** in the system appears in Google Calendar, and the calendars update by themselves (about a minute) when a booking is made, moved, given another room, or cancelled.
 
-- One calendar per room: **Atelevi · Twin Room**, **Atelevi · Family Room**, and so on.
+- One calendar per room, named like staff call the room: **admin label · room name · floor** (for example *Atelevi · Rm 1 · Twin Room · 2nd floor*). The admin label is set in Rooms, the floor is the room's Floor note. Anything that repeats is said once, and empty parts are left out. Change them in Rooms and the calendars rename on the next update; the same name is used in the event titles.
 - One calendar with everything: **Atelevi · All rooms**.
 - One calendar for the daily work: **Atelevi · Check-ins & check-outs**. Each day has up to two events: **Check-out (3) · Room 1, Room 3, Room 5** (rooms for housekeeping to clean) and **Check-in (2) · Room 2, Room 4** (guests the front office prepares for). Open an event for the list with guest, pax and reference. It shows only the day a guest arrives or leaves, not the days in between. A room left and filled again the same day is marked "clean first". Share this one with housekeeping and the front office.
 - Each stay is an all-day event titled **Room · reference** (for example *Twin Room · BQ-AB12*), from check-in to the morning of check-out. The check-out day stays free, like on the guest calendar.
