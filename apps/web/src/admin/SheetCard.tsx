@@ -171,7 +171,7 @@ export function SheetCard() {
         {status && (
           <div className="sheet-status" aria-live="polite">
             {status.ok
-              ? <Notice tone="info" title={`Connected. Last checked ${timeAgo(status.at)}.`}>{status.rows} row{status.rows === 1 ? '' : 's'} read; {status.applied} booked period{status.applied === 1 ? '' : 's'} now closed for guests.</Notice>
+              ? <Notice tone="info" title={`Connected. Last checked ${timeAgo(status.at)}.`}>{status.rows} row{status.rows === 1 ? '' : 's'} read; {status.applied} booked period{status.applied === 1 ? '' : 's'} now closed for guests.{status.detailed && (status.detailed.withDetails > 0 ? ` Guest details found for ${status.detailed.withDetails} of ${status.detailed.stays} upcoming stays (shown on the Google Calendar).` : ' No guest details found in the sheet yet: update the availability feed script (Details column) so the Google Calendar can show them.')}</Notice>
               : <Notice tone="danger" title={status.error ?? 'The sheet could not be read.'}>The dates from the last good check are still in use. Last tried {timeAgo(status.at)}.</Notice>}
             {status.bad.length > 0 && <Notice tone="danger" title="Some rows could not be used">{status.bad.map((b) => `Row ${b.line}: ${b.reason}`).join('; ')}</Notice>}
           </div>

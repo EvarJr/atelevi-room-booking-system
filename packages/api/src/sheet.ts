@@ -11,7 +11,7 @@ export interface SheetConfig {
   colors: string                // comma separated hex colours that mean booked; empty = any colour
 }
 export interface SheetStatus {
-  at: number; ok: boolean; rows: number; applied: number; unmatched: string[]; bad: { line: number; reason: string }[]; error: string | null
+  at: number; ok: boolean; rows: number; applied: number; /** stays that came with guest details written in the sheet, out of all upcoming stays (for the calendar) */ detailed?: { withDetails: number; stays: number }; unmatched: string[]; bad: { line: number; reason: string }[]; error: string | null
   /** every room the sheet lists, and the system room it matched (null = no room in the system yet) */
   sheetRooms: { name: string; roomId: string | null; also?: string[] }[]
   /** system rooms the sheet never mentions, so their dates are never closed. Only set when the sheet lists all its rooms. */
@@ -186,6 +186,7 @@ export async function syncSheet(repo: Repository, fetcher: typeof fetch, nowMs: 
     status.rows = parsed.rows; status.unmatched = parsed.unmatched; status.bad = parsed.bad.slice(0, 20); status.sheetRooms = parsed.seen.slice(0, 200); status.coverage = parsed.coverage.slice(0, 40)
     if (status.listsAllRooms) { const used = new Set(parsed.seen.map((x) => x.roomId)); status.missingInSheet = rooms.filter((r) => !used.has(r.id)) }
     status.applied = await repo.replaceSheetBlocks(parsed.blocks)
+    status.detailed = { withDetails: parsed.stays.filter((x) => x.note).length, stays: parsed.stays.length }
     await repo.putSetting('sheet_stays', parsed.stays, null) // per family, for the staff calendar only
     status.ok = true
   } catch (e) { status.error = e instanceof Error ? e.message : 'The sheet could not be read.' }
