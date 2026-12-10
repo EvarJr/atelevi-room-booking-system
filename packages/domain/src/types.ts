@@ -26,7 +26,8 @@ export interface Settings {
 }
 
 /** `chosen`: staff picked which real room (floor) this guest gets, among identical rooms. Set only by staff. */
-export interface RoomSelection { roomId: string; adults: number; extra?: number; kids?: number[]; chosen?: boolean }
+/** `from`, `to` and `slot`: only for a split stay. The room is used from `from` up to the morning of `to`, inside the stay. `slot` numbers the room the guests asked for: the entries of one slot are the rooms they move through, one after another. Missing on a normal booking, where the room is used for the whole stay. */
+export interface RoomSelection { roomId: string; adults: number; extra?: number; kids?: number[]; chosen?: boolean; from?: string; to?: string; slot?: number }
 export interface QuoteRequest { checkIn: string; checkOut: string; rooms: RoomSelection[]; promoCode?: string }
 
 export interface QuoteLine { roomId: string; date: string; kind: 'room' | 'kid'; amount: number; adults?: number; extra?: number; seasonName?: string

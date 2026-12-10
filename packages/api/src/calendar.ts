@@ -26,7 +26,7 @@ export async function collectEvents(repo: Repository, todayIso: string): Promise
     const page = await repo.listInquiries({ status: 'Booked', limit: 500, before })
     for (const i of page) {
       if (i.checkOut <= todayIso) continue
-      for (const r of i.rooms) events.push({ key: `${i.id}:${r.roomId}`, roomId: r.roomId, title: `${name.get(r.roomId) ?? r.roomId} · ${i.refCode}`, from: i.checkIn, to: i.checkOut })
+      for (const r of i.rooms) { const from = r.from ?? i.checkIn, to = r.to ?? i.checkOut; if (to <= todayIso) continue; events.push({ key: `${i.id}:${r.roomId}${r.from ? ':' + r.from : ''}`, roomId: r.roomId, title: `${name.get(r.roomId) ?? r.roomId} · ${i.refCode}`, from, to }) } // a split stay: one event per room and its own nights
     }
     if (page.length < 500) break
     before = page[page.length - 1].createdAt

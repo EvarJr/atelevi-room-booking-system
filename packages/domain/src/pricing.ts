@@ -26,10 +26,13 @@ export class PricingService {
     const fail = (reason: string, detail?: string | number): Quote => ({ ok: false, reason, detail, settingsVersion: s.version })
     if (!(nights >= 1)) return fail('dates')
     if (!sel.rooms || sel.rooms.length === 0) return fail('no-rooms')
-    const seen = new Set<string>()
+    const seen = new Set<string>(), taken = new Set<string>()
     for (const r of sel.rooms) {
-      if (seen.has(r.roomId)) return fail('duplicate-room', r.roomId)
-      seen.add(r.roomId)
+      const a = r.from ?? sel.checkIn, b = r.to ?? sel.checkOut
+      if (a < sel.checkIn || b > sel.checkOut || toDay(b) - toDay(a) < 1) return fail('segment-dates', r.roomId)
+      const key = `${r.roomId}|${a}|${b}`
+      if (taken.has(key)) return fail('duplicate-room', r.roomId)
+      taken.add(key); seen.add(r.roomId)
     }
 
     // minimum stay: the strictest rule that applies to any selected room and the check-in date
@@ -49,7 +52,7 @@ export class PricingService {
       if (!(adults >= 1) || adults > room.capacity) return fail('capacity', r.roomId)
       if (extra < 0 || extra > room.maxExtra) return fail('extra-limit', r.roomId)
       if (room.maxKids != null && (r.kids || []).length > room.maxKids) return fail('kids-limit', r.roomId)
-      for (let d = toDay(sel.checkIn); d < toDay(sel.checkOut); d++) {
+      for (let d = toDay(r.from ?? sel.checkIn); d < toDay(r.to ?? sel.checkOut); d++) {
         const date = fromDay(d)
         const season = this.seasonFor(date)
         const table = (season && season.rates && season.rates[room.id]) || room.rates
@@ -88,7 +91,8 @@ export class PricingService {
 
     // charges: percent ones use the price after the promo, and never compound on each other
     const base = subtotal - discount
-    const people = sel.rooms.reduce((a, r) => a + r.adults + (r.extra || 0), 0)
+    // person-nights: each guest counts for every night they stay, wherever they sleep
+    const personNights = sel.rooms.reduce((a, r) => a + (r.adults + (r.extra || 0)) * (toDay(r.to ?? sel.checkOut) - toDay(r.from ?? sel.checkIn)), 0)
     const charges: QuoteCharge[] = []
     for (const c of s.charges || []) {
       if (c.active === false) continue
@@ -97,7 +101,7 @@ export class PricingService {
         amount = c.mode === 'added' ? divRound(base * bps(c.value), 10000) : base - divRound(base * 10000, 10000 + bps(c.value))
       } else {
         const per = c.per || 'stay'
-        amount = c.value * (per === 'night' ? nights : per === 'person' ? people * nights : 1)
+        amount = c.value * (per === 'night' ? nights : per === 'person' ? personNights : 1)
       }
       charges.push({ id: c.id, name: c.name, mode: c.mode, amount })
     }

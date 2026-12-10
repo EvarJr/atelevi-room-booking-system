@@ -3,13 +3,14 @@ import type { Closure } from './closures'
 import { ProfileTaken, type Profile } from './repository'
 import { canEditInquiry, LOCKED } from './inquiry-access'
 import { groupOf, Preflight, roomsToChoose } from './preflight'
-import { BadRequest, servicesBody, googleBody, imageBody, inquiryListQuery, loginBody, maintenanceBody, meBody, passwordBody, personCreateBody, newRoomBody, closuresBody, roomMetaBody, unitsBody, roomContentBody, selectionBody, assignRoomsBody, messengerNameBody, bookedByBody, settingsBody, sheetBody, siteBody, personPatchBody, resendBody, verifyBody } from './validate'
+import { BadRequest, servicesBody, splitBody, googleBody, imageBody, inquiryListQuery, loginBody, maintenanceBody, meBody, passwordBody, personCreateBody, newRoomBody, closuresBody, roomMetaBody, unitsBody, roomContentBody, selectionBody, assignRoomsBody, messengerNameBody, bookedByBody, settingsBody, sheetBody, siteBody, personPatchBody, resendBody, verifyBody } from './validate'
 import { clearCookie, CODE_MINUTES, CODE_TRIES, codeHash, hasEmail, LOCK_MINUTES, LOCK_TRIES, maskEmail, newCode, passwordProblem, placeholderEmail, randomToken, safeEqual, sessionCookie, SESSION_HOURS, sha256, shownEmail } from './staff'
 import { AvailabilityService } from '@atelevi/domain/availability'
 import { PricingService } from '@atelevi/domain/pricing'
 import type { BookedMap, InquiryStatus, RoomSelection, Settings } from '@atelevi/domain/types'
 import { toDay, todayIso } from '@atelevi/domain/dates'
 import { DEFAULT_CATALOG, repriceExtras, type Catalog } from '@atelevi/domain/services'
+import { readSplit, SPLIT_DEFAULT } from '@atelevi/domain/split'
 import { DEFAULT_SHEET, syncSheet, type SheetConfig, type SheetStatus } from './sheet'
 import { runBackup, type BackupStatus } from './backup'
 import { syncCalendar, type CalendarStatus } from './calendar'
@@ -243,6 +244,7 @@ export function staffRoutes(deps: Deps, now: () => number) {
       const cur = await repo.inquiryView(asg[1]); if (!cur) return json404()
       if (!canEditInquiry(self, cur.inquiry.bookedBy)) return err(LOCKED.status, LOCKED.code, { message: LOCKED.message })
       if (cur.inquiry.status === 'Booked') return err(409, 'booked', { message: 'This inquiry is booked. Move it back to Replied first, then change the room.' })
+      if (cur.inquiry.selection.some((r) => r.slot != null)) return err(409, 'split', { message: 'This guest booked room by room, so the rooms cannot be changed here. Ask the guest to send a new inquiry, then mark this one Cancelled.' })
       const i = cur.inquiry, { version, settings } = await repo.livePrices()
       if (ids.length !== i.selection.length) return err(400, 'rooms', { message: 'Pick a room for every line.' })
       const booked: BookedMap = {}
@@ -276,6 +278,7 @@ export function staffRoutes(deps: Deps, now: () => number) {
       const cur = await repo.inquiryView(sel[1]); if (!cur) return json404()
       if (!canEditInquiry(self, cur.inquiry.bookedBy)) return err(LOCKED.status, LOCKED.code, { message: LOCKED.message })
       if (cur.inquiry.status === 'Booked') return err(409, 'booked', { message: 'This inquiry is booked. Move it back to Replied first, then change the selection.' })
+      if (cur.inquiry.selection.some((r) => r.slot != null)) return err(409, 'split', { message: 'This guest booked room by room, so the rooms cannot be changed here. Ask the guest to send a new inquiry, then mark this one Cancelled.' })
       if (Date.parse(b.checkOut) - Date.parse(b.checkIn) > 60 * 86_400_000) return err(400, 'dates', { message: 'That stay is longer than 60 nights.' })
       const { version, settings } = await repo.livePrices()
       const quote = new PricingService(settings).quote({ checkIn: b.checkIn, checkOut: b.checkOut, rooms: b.rooms, promoCode: cur.inquiry.promoCode ?? undefined })
@@ -373,6 +376,15 @@ export function staffRoutes(deps: Deps, now: () => number) {
         await repo.putSetting('contact', b.contact, self.id)
         await repo.audit(self.id, 'site.edit', 'Hotel details, contact and map')
         return json({ ok: true })
+      }
+      // room by room booking (split stays): on or off, and the shortest stay in one room
+      if (path === '/api/admin/split' && req.method === 'GET') return json({ split: readSplit(await repo.setting('split_stay', SPLIT_DEFAULT)), ready: await repo.splitReady() })
+      if (path === '/api/admin/split' && req.method === 'PUT') {
+        const b = splitBody(await body(req))
+        if (b.on && !(await repo.splitReady())) return err(409, 'needs-migration', { message: 'Run the database step 0011_split_stays.sql in Supabase first, then turn this on.' })
+        await repo.putSetting('split_stay', b, self.id)
+        await repo.audit(self.id, 'split.edit', 'Room by room booking', { on: b.on, minNights: b.minNights })
+        return json({ ok: true, split: b })
       }
       if (path === '/api/admin/services' && req.method === 'GET') return json(await repo.setting<Catalog>('services', DEFAULT_CATALOG))
       if (path === '/api/admin/services' && req.method === 'PUT') {

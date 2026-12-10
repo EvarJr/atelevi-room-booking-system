@@ -21,6 +21,7 @@ export class MemoryRepository implements Repository {
     this.blocks = [...this.blocks.filter((b) => (b as { source?: string }).source !== 'sheet'), ...blocks.map((b) => ({ ...b, source: 'sheet' }))]
     return blocks.length
   }
+  async splitReady() { return true }
   async roomInUse(id: string, today: string) {
     return this.inquiries.filter((i) => ['New', 'Replied', 'Positive inquiry', 'Booked'].includes(i.status) && i.checkOut >= today && i.rooms.some((r) => r.roomId === id)).length
   }
@@ -39,11 +40,13 @@ export class MemoryRepository implements Repository {
     const row = this.inquiries.find((i) => i.id === id)
     if (!row) return null
     if (status === 'Booked') {
-      const clash = row.rooms.some((r) => this.blocks.some((b) => b.roomId === r.roomId && toDay(b.checkIn) < toDay(row.checkOut) && toDay(row.checkIn) < toDay(b.checkOut)))
+      const span = (r: { from?: string; to?: string }) => ({ checkIn: r.from ?? row.checkIn, checkOut: r.to ?? row.checkOut })
+      const clash = row.rooms.some((r) => { const x = span(r); return this.blocks.some((b) => b.roomId === r.roomId && toDay(b.checkIn) < toDay(x.checkOut) && toDay(x.checkIn) < toDay(b.checkOut)) })
       if (clash) throw new RoomAlreadyBooked()
-      for (const r of row.rooms) this.blocks.push({ roomId: r.roomId, checkIn: row.checkIn, checkOut: row.checkOut })
+      for (const r of row.rooms) this.blocks.push({ roomId: r.roomId, ...span(r) })
     } else if (row.status === 'Booked') {
-      this.blocks = this.blocks.filter((b) => !(row.rooms.some((r) => r.roomId === b.roomId) && b.checkIn === row.checkIn && b.checkOut === row.checkOut))
+      const mine = row.rooms.map((r) => ({ roomId: r.roomId, checkIn: r.from ?? row.checkIn, checkOut: r.to ?? row.checkOut }))
+      this.blocks = this.blocks.filter((b) => !mine.some((m) => m.roomId === b.roomId && m.checkIn === b.checkIn && m.checkOut === b.checkOut))
     }
     this.events.push({ inquiryId: id, from: row.status, to: status, note: note ?? null, at: Date.now(), by: this.profiles.find((p) => p.id === actorId)?.displayName ?? null })
     row.status = status
@@ -112,7 +115,7 @@ export class MemoryRepository implements Repository {
   async listAudit(limit: number) { return this.auditLog.slice(-limit).reverse().map((a, i) => ({ id: i, at: Date.now(), by: this.profiles.find((p) => p.id === a.actorId)?.displayName ?? null, action: a.action, target: a.target, detail: a.detail ?? null })) }
 
   private view(i: StoredInquiry): InquiryView {
-    return { id: i.id, refCode: i.refCode, status: i.status, checkIn: i.checkIn, checkOut: i.checkOut, adults: i.adults, kids: i.kids, rooms: i.rooms.map((r) => ({ roomId: r.roomId, adults: r.adults })), selection: i.rooms, total: i.quote.total, request: i.request ?? null, createdAt: i.createdAt, promoCode: i.promoCode ?? null, quote: i.quote, messengerName: i.messengerName ?? null, contact: i.contact ?? null, bookedBy: i.bookedBy ?? null }
+    return { id: i.id, refCode: i.refCode, status: i.status, checkIn: i.checkIn, checkOut: i.checkOut, adults: i.adults, kids: i.kids, rooms: i.rooms.map((r) => ({ roomId: r.roomId, ...(r.slot != null ? { from: r.from, to: r.to } : {}), adults: r.adults })), selection: i.rooms, total: i.quote.total, request: i.request ?? null, createdAt: i.createdAt, promoCode: i.promoCode ?? null, quote: i.quote, messengerName: i.messengerName ?? null, contact: i.contact ?? null, bookedBy: i.bookedBy ?? null }
   }
   async setMessengerName(id: string, name: string | null, actorId: string) {
     const i = this.inquiries.find((x) => x.id === id); if (!i) return false

@@ -1,6 +1,7 @@
 // Strict input checks: every field has a type and range, unknown fields are rejected.
 import type { InquiryStatus, RoomSelection } from '@atelevi/domain/types'
 import { sheetUrlOk } from './sheet'
+import { SPLIT_LIMITS } from '@atelevi/domain/split'
 import { SERVICE_LIMITS as SL, type Catalog, type ExtraPick, type PriceBasis, type ServiceKind, type TransferFees, type TransferLeg } from '@atelevi/domain/services'
 
 export class BadRequest extends Error { constructor(public field: string, msg: string) { super(msg) } }
@@ -28,12 +29,14 @@ const text = (v: unknown, field: string, max: number, optional = false) => {
 }
 
 export function rooms(v: unknown): RoomSelection[] {
-  if (!Array.isArray(v) || v.length < 1 || v.length > 10) throw new BadRequest('rooms', 'expected 1 to 10 rooms')
+  if (!Array.isArray(v) || v.length < 1 || v.length > 24) throw new BadRequest('rooms', 'expected 1 to 24 rooms')
   return v.map((r, i) => {
-    const o = obj(r, `rooms[${i}]`); only(o, ['roomId', 'adults', 'extra', 'kids'])
+    const o = obj(r, `rooms[${i}]`); only(o, ['roomId', 'adults', 'extra', 'kids', 'from', 'to', 'slot'])
+    if (o.slot == null && (o.from != null || o.to != null)) throw new BadRequest(`rooms[${i}].slot`, 'a room with its own nights needs a slot')
     const kids = o.kids == null ? [] : o.kids
     if (!Array.isArray(kids) || kids.length > 10) throw new BadRequest(`rooms[${i}].kids`, 'expected up to 10 ages')
-    return { roomId: text(o.roomId, `rooms[${i}].roomId`, 40)!, adults: int(o.adults, `rooms[${i}].adults`, 1, 20), extra: int(o.extra ?? 0, `rooms[${i}].extra`, 0, 10), kids: kids.map((k, j) => int(k, `rooms[${i}].kids[${j}]`, 0, 17)) }
+    return { roomId: text(o.roomId, `rooms[${i}].roomId`, 40)!, adults: int(o.adults, `rooms[${i}].adults`, 1, 20), extra: int(o.extra ?? 0, `rooms[${i}].extra`, 0, 10), kids: kids.map((k, j) => int(k, `rooms[${i}].kids[${j}]`, 0, 17)),
+      ...(o.slot == null ? {} : { slot: int(o.slot, `rooms[${i}].slot`, 0, SPLIT_LIMITS.chains - 1), from: date(o.from, `rooms[${i}].from`), to: date(o.to, `rooms[${i}].to`) }) }
   })
 }
 
@@ -112,6 +115,11 @@ export function servicesBody(b: unknown): Catalog {
       ...(s.kind === 'transfer' && s.fees ? { fees: feesBody(s.fees, `${f}.fees`) } : {}) }
   })
   return { services }
+}
+
+export function splitBody(b: unknown) {
+  const o = obj(b, 'body'); only(o, ['on', 'minNights'])
+  return { on: bool(o.on, 'on'), minNights: int(o.minNights ?? 2, 'minNights', 1, SPLIT_LIMITS.minNights) }
 }
 
 export function quoteBody(b: unknown) {

@@ -59,6 +59,31 @@ export class AvailabilityService {
     return out
   }
 
+  /** One real room per entry, each for its own nights, never the same real room on nights that overlap. Null when an entry has no free room. For a normal booking this is `placeAll`. */
+  placeRanges(items: { roomId: string; from: number; to: number }[]): string[] | null {
+    const used = new Map<string, Range[]>(), out: string[] = []
+    for (const it of items) {
+      const free = this.freeUnits(it.roomId, it.from, it.to).filter((id) => !(used.get(id) ?? []).some(([s, e]) => s < it.to && it.from < e))
+      if (free.length === 0) return null
+      const pick = free.includes(it.roomId) ? it.roomId : free[0]
+      used.set(pick, [...(used.get(pick) ?? []), [it.from, it.to]]); out.push(pick)
+    }
+    return out
+  }
+  /** The real room's free run: it is free from `from` up to (not including) the returned day, at most `limit`. Returns `from` when it is taken that night. */
+  freeUntil(unitId: string, from: number, limit: number): number {
+    let end = limit
+    for (const [s, e] of this.raw[unitId] || []) { if (e <= from) continue; if (s <= from) return from; end = Math.min(end, s) }
+    return Math.max(from, end)
+  }
+  /** The same availability with more nights taken (for example the rooms a guest has already picked for another room of the same stay). */
+  withTaken(extra: { roomId: string; from: number; to: number }[]): AvailabilityService {
+    const merged: BookedMap = {}
+    for (const [k, v] of Object.entries(this.raw)) merged[k] = v.map((r) => [...r] as Range)
+    for (const x of extra) (merged[x.roomId] ??= []).push([x.from, x.to])
+    return new AvailabilityService(this.rooms, merged)
+  }
+
   /** A card with identical rooms is free only when one real room is free for the whole stay (a guest stays in one room). Otherwise it shows the real room with the longest free run. */
   roomStatus(roomId: string, checkIn: number, checkOut: number): RoomStatus {
     const lead = this.rooms.find((x) => x.id === roomId)

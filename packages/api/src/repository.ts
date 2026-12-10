@@ -26,7 +26,7 @@ export interface StaffSession { tokenHash: string; profileId: string; createdAt:
 export interface Challenge { id: string; profileId: string; codeHash: string; attempts: number; expiresAt: number }
 export interface InquiryView {
   id: string; refCode: string; status: InquiryStatus; checkIn: string; checkOut: string; adults: number; kids: number[]
-  rooms: { roomId: string; adults: number }[]; total: number; request: string | null; createdAt: number; promoCode: string | null
+  rooms: { roomId: string; adults: number; from?: string; to?: string }[]; total: number; request: string | null; createdAt: number; promoCode: string | null
   quote: QuoteOk
   /** what the guest picked, with extra persons and kids per room; rebuilt from the quote for older inquiries */
   selection: RoomSelection[]
@@ -56,6 +56,8 @@ export interface Repository {
   replaceSheetBlocks(blocks: { roomId: string; checkIn: string; checkOut: string }[]): Promise<number>
   /** How many open inquiries (new, replied, positive or booked, not yet past) include this room. */
   roomInUse(id: string, today: string): Promise<number>
+  /** Can the database keep a room for only some nights of a stay (migration 0011 applied)? Split stays are only switched on when it can. */
+  splitReady(): Promise<boolean>
   /** Removes a room for good. Returns false when old inquiries still point at it: the row then stays, archived and hidden, so their history keeps its room. */
   deleteRoom(id: string): Promise<boolean>
   /** Stores a new room (sorted last). Prices and guest-facing details are saved separately. */
