@@ -103,7 +103,7 @@ export function MaintenancePage() {
       <div className="maint-card">
         <img className="maint-logo" src={st.hotel.logo || '/assets/atelevi-logo.png'} alt="" width={72} height={72} />
         <BeachBuddy />
-        <h1>{st.hotel.name}</h1>
+        <h1>Atelevi Travel &amp; Tours Services</h1>
         <h2>{t('We’re making improvements')}</h2>
         <p>{t(st.maintenance.message)}</p>
         {st.maintenance.eta && <p className="muted-note">{t('Expected back:')} {st.maintenance.eta}</p>}
