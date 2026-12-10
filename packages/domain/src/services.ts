@@ -207,15 +207,17 @@ export const upgradeOptions = (): ServiceOption[] => [
 ]
 export const DEFAULT_TRANSFER_FEES: TransferFees = { lateAfter: '19:00', lateFee: 300, foreignIdFee: 150 }
 
-/** The standard transfer variants: round trip and one way from each arrival point to the hotel, priced per person for each age group. The prices are samples for the super admin to edit. */
-export const transferVariants = (): ServiceOption[] => [...['Caticlan Airport', 'Caticlan Port', 'Kalibo Airport'].flatMap((from) => {
-  const slug = from.toLowerCase().replace(/\s+/g, '-'), kalibo = from.startsWith('Kalibo')
-  const bands = (adult: number): AgeBand[] => defaultAgeBands(adult).map((b) => ({ ...b, price: b.id === 'adults' ? adult : b.id === 'kids-4-5' ? Math.round(adult / 2) : 0 }))
-  return [
-    { id: `${slug}-roundtrip`, name: `Round trip: ${from} to hotel`, note: 'Pickup and return', price: 0, basis: 'age' as const, leg: 'both' as const, ages: bands(kalibo ? 2400 : 400), unitLabel: '', maxQty: 1, includes: [] },
-    { id: `${slug}-oneway`, name: `One way: ${from} to hotel`, note: 'Pickup only', price: 0, basis: 'age' as const, leg: 'arrival' as const, ages: bands(kalibo ? 1200 : 200), unitLabel: '', maxQty: 1, includes: [] },
-  ]
-}),
+/** The standard transfer variants, per pick-up point: a round trip, a one way arrival and a one way departure, each priced per person for every age group, then the upgrades. The prices are samples for the super admin to edit. */
+export const transferVariants = (): ServiceOption[] => [
+  ...[{ name: 'Caticlan', slug: 'caticlan', adult: 400 }, { name: 'Port', slug: 'port', adult: 400 }, { name: 'Kalibo', slug: 'kalibo', adult: 2400 }].flatMap(({ name, slug, adult }) => {
+    const bands = (a: number): AgeBand[] => defaultAgeBands(a).map((b) => ({ ...b, price: b.id === 'adults' ? a : b.id === 'kids-4-5' ? Math.round(a / 2) : 0 }))
+    const one = { note: '', price: 0, basis: 'age' as const, unitLabel: '', maxQty: 1, includes: [] as string[] }
+    return [
+      { ...one, id: `${slug}-roundtrip`, name: `${name} Roundtrip`, note: 'Pickup and return', leg: 'both' as const, ages: bands(adult) },
+      { ...one, id: `${slug}-oneway-arrival`, name: `${name} One way (Arrival)`, note: 'To the hotel', leg: 'arrival' as const, ages: bands(adult / 2) },
+      { ...one, id: `${slug}-oneway-departure`, name: `${name} One way (Departure)`, note: 'From the hotel', leg: 'departure' as const, ages: bands(adult / 2) },
+    ]
+  }),
   ...upgradeOptions(),
 ]
 

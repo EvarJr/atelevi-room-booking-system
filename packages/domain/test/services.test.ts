@@ -86,14 +86,14 @@ describe('priceExtras', () => {
 
 import { transferVariants } from '../src/services'
 describe('standard transfer variants', () => {
-  it('has a round trip and a one way from each point, priced per age group', () => {
+  it('has a round trip, an arrival and a departure for each point, priced per age group', () => {
     const v = transferVariants()
-    expect(v.map((o) => o.name)).toEqual(expect.arrayContaining(['Round trip: Caticlan Airport to hotel', 'One way: Caticlan Port to hotel', 'Round trip: Kalibo Airport to hotel']))
-    expect(v).toHaveLength(9)
+    expect(v.map((o) => o.name)).toEqual(expect.arrayContaining(['Caticlan Roundtrip', 'Port One way (Arrival)', 'Kalibo One way (Departure)']))
+    expect(v).toHaveLength(12)
     expect(v.filter((o) => !o.upgrade).every((o) => o.basis === 'age' && o.ages.length === 3)).toBe(true)
     expect(v.filter((o) => o.upgrade).map((o) => [o.price, o.capacity])).toEqual([[750, 10], [2500, 50], [4000, 25]])
-    expect(new Set(v.map((o) => o.id)).size).toBe(9)
-    expect(v.find((o) => o.id === 'caticlan-airport-roundtrip')?.leg).toBe('both')
+    expect(new Set(v.map((o) => o.id)).size).toBe(12)
+    expect(v.find((o) => o.id === 'caticlan-roundtrip')?.leg).toBe('both')
   })
 })
 
