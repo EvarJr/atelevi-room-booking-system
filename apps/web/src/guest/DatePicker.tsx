@@ -1,6 +1,7 @@
 import { useEffect, useMemo, useRef, useState } from 'react'
 import { ChevronLeft, ChevronRight, X } from 'lucide-react'
-import { app, availability, visibleRooms } from '../state'
+import { app, availability, booking, search, visibleRooms } from '../state'
+import { splitOptions } from '@atelevi/domain/split'
 import { addDays, fmtMonth, fmtRange, fromDay, nightsBetween, todayIso, toDay } from '@atelevi/domain/dates'
 import { Button } from '../ui'
 import { activeLang, nightsText, t } from '../i18n'
@@ -18,9 +19,18 @@ export function DatePicker({ checkIn, checkOut, onApply, onClose, finishRef, roo
   const rooms = visibleRooms(st).filter((r) => !roomId || r.id === roomId)
   const root = useRef<HTMLDivElement>(null)
   const av = useMemo(() => availability(st), [st])
+  const cfg = booking.use(), guests = search.use()
 
   // how many rooms are taken on a given night (from the sheet plus rooms staff marked Booked)
   const takenCount = (iso: string) => rooms.filter((r) => av.isBookedOn(r.id, toDay(iso))).length
+
+  // Room by room booking: a stay no single room can hold is still bookable when rooms can follow each other.
+  const free = (x: string, y: string) => rooms.some((r) => av.roomStatus(r.id, toDay(x), toDay(y)).status === 'available')
+  const movable = (x: string, y: string) => {
+    if (!cfg.on || roomId || free(x, y)) return false
+    const maxHere = Math.max(1, ...st.published.rooms.map((r) => r.capacity + r.maxExtra)), n = Math.max(1, Math.ceil(guests.adults / maxHere))
+    return splitOptions(av, st.published.rooms, { adults: Math.ceil(guests.adults / n), kids: Math.ceil(guests.kids.length / n) }, x, y, cfg.minNights).length > 0
+  }
 
   const click = (iso: string) => {
     if (!a || (a && b)) { setA(iso); setB(''); return }
@@ -40,6 +50,7 @@ export function DatePicker({ checkIn, checkOut, onApply, onClose, finishRef, roo
   const minAll = st.published.stayRules.filter((r) => r.scope === 'all' && (!r.from || a >= r.from) && (!r.to || a <= r.to)).reduce((m, r) => Math.max(m, r.nights), 0)
   const nights = a && b ? nightsBetween(a, b) : 0
   const short = nights > 0 && nights < minAll
+  const needsMove = !!a && !!b && movable(a, b)
 
   // Closing in any way (clicking outside, the X, another box) applies a complete choice.
   // A half-picked stay is left as it was and the box just closes.
@@ -77,13 +88,15 @@ export function DatePicker({ checkIn, checkOut, onApply, onClose, finishRef, roo
             // a fully booked night cannot start a stay, but its morning can still be a check-out.
             // While picking the check-out, a day only counts if one room is free for every night of the stay (check-in to the night before it).
             const picking = !!a && !b && iso > a
-            const unreachable = picking && !rooms.some((r) => av.roomStatus(r.id, toDay(a), toDay(iso)).status === 'available')
+            const move = picking && !free(a, iso) && movable(a, iso)
+            const unreachable = picking && !free(a, iso) && !move
             const blocked = past || unreachable || (full && (!a || !!b || iso <= a))
             const cls = [
               iso === a || iso === b ? 'selected' : '',
               a && b && iso > a && iso < b ? 'range' : '',
               full ? 'booked' : n > 0 ? 'partial' : '',
               unreachable ? 'unreachable' : '',
+              move ? 'move' : '',
               iso === today ? 'today' : '',
             ].join(' ')
             return <button key={iso} type="button" className={cls} disabled={blocked} onClick={() => click(iso)} aria-label={`${iso}${full ? (roomId ? ', ' + t('booked') : ', ' + t('fully booked')) : unreachable ? ', ' + t('cannot check out on this day') : n ? ', ' + t('some rooms booked') : ''}`} aria-pressed={iso === a || iso === b}>{i + 1}</button>
@@ -104,7 +117,8 @@ export function DatePicker({ checkIn, checkOut, onApply, onClose, finishRef, roo
         <button type="button" className="icon-button" aria-label={t('Next month')} disabled={view >= monthStart(addDays(today, 540))} onClick={() => setView(nextMonth(view, 1))}><ChevronRight /></button>
       </div>
       <div className="dp-months">{month(view)}<div className="dp-second">{month(nextMonth(view, 1))}</div></div>
-      <div className="legend">{!roomId && <span><i className="legend-partial" /> {t('Some rooms booked')}</span>}<span><i className="legend-booked" /> {roomId ? t('Booked') : t('All rooms booked')}</span><span><i className="legend-selected" /> {t('Your stay')}</span></div>
+      <div className="legend">{!roomId && <span><i className="legend-partial" /> {t('Some rooms booked')}</span>}{cfg.on && !roomId && <span><i className="legend-move" /> {t('Needs a room change')}</span>}<span><i className="legend-booked" /> {roomId ? t('Booked') : t('All rooms booked')}</span><span><i className="legend-selected" /> {t('Your stay')}</span></div>
+      {needsMove && <p className="dp-move"><b>{t('You will change rooms during this stay.')}</b> {t('No single room is free for all these nights, so we will show you the rooms to move between. Days marked with a dot need a room change.')}</p>}
       {short && <p className="dp-warn">{t('These dates need at least {n} nights.', { n: minAll })}</p>}
       <div className="calendar-foot">
         <strong>{nights ? `${fmtRange(a, b)} · ${nightsText(nights)}` : t('No dates yet')}</strong>

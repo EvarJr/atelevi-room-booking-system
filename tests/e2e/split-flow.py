@@ -34,6 +34,16 @@ with sync_playwright() as p:
     g.reload(); g.wait_for_selector('.split-stay', timeout=8000)
     check('on: offered when nothing is free for the whole stay', 'No single room is free' in g.inner_text('.split-stay'))
     check('first rooms offered', names[1] in g.inner_text('.split-stay') or names[0] in g.inner_text('.split-stay'), g.inner_text('.split-stay'))
+    # the calendar tells the guest right away that this stay needs a room change
+    g.goto(B + '/'); g.reload(); g.wait_for_selector('text=Search rooms')
+    g.get_by_role('button', name='Check-in').click(); g.wait_for_timeout(400)
+    g.locator(f'.calendar-grid button[aria-label^="{a}"]').click()
+    out = g.locator(f'.calendar-grid button[aria-label^="{b}"]')
+    check('a day that needs a room change can be picked', out.is_enabled() and 'move' in (out.get_attribute('class') or ''))
+    out.click(); g.wait_for_selector('.dp-move', timeout=3000)
+    check('the calendar says right away that rooms change', 'change rooms' in g.inner_text('.dp-move'))
+    g.evaluate("([a, b]) => sessionStorage.setItem('atelevi-search-v1', JSON.stringify({ checkIn: a, checkOut: b, adults: 1, guestsSeen: true }))", [a, b])
+    g.goto(B + '/#/results'); g.reload(); g.wait_for_selector('.split-stay', timeout=8000)
     # first room: the one free at the start (names[0] is free a..mid, names[1] mid..b)
     opt = g.locator('.split-option', has_text=names[0]).first
     opt.locator('button').last.click()  # stay until the end of its free run

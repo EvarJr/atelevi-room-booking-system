@@ -1591,3 +1591,8 @@ body:has(.gt-row--drag) { cursor: grabbing; user-select: none; }
 .split-steps { list-style: none; padding: 0; margin: 0; display: grid; gap: 6px; }
 .split-steps li { display: grid; gap: 2px; } .split-piece { display: inline-flex; gap: 6px; align-items: center; font-size: .9rem; }
 .split-count { justify-self: start; } .split-done { display: grid; gap: 10px; }
+.calendar-grid button.move { position: relative; }
+.calendar-grid button.move::after, .legend-move::after { content: ''; position: absolute; bottom: 5px; left: 50%; width: 5px; height: 5px; margin-left: -2.5px; border-radius: 50%; background: var(--ocean-700); }
+.legend-move { position: relative; display: inline-block; width: 14px; height: 14px; border-radius: 50%; background: var(--sand-100, #fdf3dc); vertical-align: middle; }
+.dp-move { margin: 8px 0 0; padding: 10px 12px; border-radius: var(--radius-sm); background: var(--ocean-50); color: var(--ocean-700); font-size: .85rem; display: grid; gap: 2px; }
+.dp-move b { font-weight: 700; }
