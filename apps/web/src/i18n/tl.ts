@@ -1,5 +1,7 @@
 /** Tagalog for the guest site. The English text is the key; a missing entry just stays in English. */
 export const TL: Record<string, string> = {
+  "Stay in this room until": "Tumuloy sa kuwartong ito hanggang",
+  "For {guests}. Each stay in one room is at least {nights}, except the last one.": "Para sa {guests}. Bawat tuloy sa isang kuwarto ay hindi bababa sa {nights}, maliban sa huli.",
   "Needs a room change": "Kailangan lumipat ng kuwarto",
   "No single room is free for all these nights, so we will show you the rooms to move between. Days marked with a dot need a room change.": "Walang iisang kuwartong bakante para sa lahat ng gabing ito, kaya ipapakita namin ang mga kuwartong lilipatan. Ang mga araw na may tuldok ay kailangan ng paglipat ng kuwarto.",
   "You will change rooms during this stay.": "Lilipat ka ng kuwarto sa pananatili mong ito.",

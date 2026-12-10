@@ -1596,3 +1596,10 @@ body:has(.gt-row--drag) { cursor: grabbing; user-select: none; }
 .legend-move { position: relative; display: inline-block; width: 14px; height: 14px; border-radius: 50%; background: var(--sand-100, #fdf3dc); vertical-align: middle; }
 .dp-move { margin: 8px 0 0; padding: 10px 12px; border-radius: var(--radius-sm); background: var(--ocean-50); color: var(--ocean-700); font-size: .85rem; display: grid; gap: 2px; }
 .dp-move b { font-weight: 700; }
+
+.split-card { background: #fff; }
+.split-ends { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; margin-top: 10px; }
+.split-ends small { flex-basis: 100%; color: var(--ink-600); }
+.split-end { display: grid; text-align: left; gap: 1px; padding: 8px 12px; border-radius: var(--radius-sm); border: 1px solid var(--ocean-700); background: #fff; color: var(--ocean-700); cursor: pointer; min-width: 120px; }
+.split-end:hover, .split-end:focus-visible { background: var(--ocean-50); }
+.split-end span { color: var(--ink-600); font-size: .78rem; }

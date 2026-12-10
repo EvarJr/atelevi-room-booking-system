@@ -1,11 +1,12 @@
 import { useMemo, useState } from 'react'
-import { ArrowRight, Check, Minus, Plus, Repeat2, Undo2 } from 'lucide-react'
-import { app, availability, booking, checkSelection, guestRoomName, patchSearch, search } from '../state'
+import { ArrowRight, BedDouble, Check, Minus, Plus, Repeat2, Undo2, Users } from 'lucide-react'
+import { app, availability, booking, checkSelection, guestRoomName, patchSearch, pricing, search } from '../state'
 import { fmtRange, fmtShort, toDay } from '@atelevi/domain/dates'
 import { splitOptions } from '@atelevi/domain/split'
 import { SPLIT_LIMITS } from '@atelevi/domain/split'
 import type { RoomSelection } from '@atelevi/domain/types'
-import { Button, Notice, go, peso } from '../ui'
+import { Button, Notice, Photo, go, peso } from '../ui'
+import { RoomDetail } from './RoomDetail'
 import { guestsCount, nightsText, t } from '../i18n'
 
 const dayLabel = fmtShort
@@ -22,6 +23,7 @@ export function SplitStay() {
   const maxCount = Math.min(s.adults, SPLIT_LIMITS.chains)
   const [asked, setAsked] = useState(minCount)
   const count = Math.min(maxCount, Math.max(minCount, asked))
+  const [detail, setDetail] = useState<string | null>(null)
 
   // who sleeps in each room: adults shared evenly, kids shared out one by one
   const parties = Array.from({ length: count }, (_, k) => ({ n: Math.floor(s.adults / count) + (k < s.adults % count ? 1 : 0), kids: s.kids.filter((_, i) => i % count === k) }))
@@ -73,15 +75,34 @@ export function SplitStay() {
       {slot >= 0 && (
         <div className="split-pick">
           <h3>{count > 1 ? t('Room {n}: pick a room from {date}', { n: slot + 1, date: dayLabel(endOf(slot)) }) : t('Pick a room from {date}', { date: dayLabel(endOf(slot)) })}</h3>
-          <p>{t('For {guests}. Each stay in one room is at least {n} nights, except the last one.', { guests: guestsCount(parties[slot].n + parties[slot].kids.length), n: cfg.minNights })}</p>
+          <p>{t('For {guests}. Each stay in one room is at least {nights}, except the last one.', { guests: guestsCount(parties[slot].n + parties[slot].kids.length), nights: nightsText(cfg.minNights) })}</p>
           {options.length === 0 && <Notice tone="danger" title={t('Nothing is free to continue from {date}', { date: dayLabel(endOf(slot)) })}>{t('Go back one step, try other dates, or message us on Messenger.')}</Notice>}
-          {options.map((o) => (
-            <div className="split-option" key={o.roomId}>
-              <b>{name(o.roomId)}</b>
-              <span>{t('Stay until')}</span>
-              <span className="free-runs">{o.ends.map((e) => <button key={e} className="chip-link" onClick={() => add(o.roomId, e)}>{dayLabel(e)}{e === s.checkOut ? ` ${t('(check-out)')}` : ''}</button>)}</span>
-            </div>
-          ))}
+          {options.map((o) => {
+            const info = st.rooms.find((r) => r.id === o.roomId), room = rooms.find((r) => r.id === o.roomId)!, from = endOf(slot), n = parties[slot].n
+            const priceTo = (to: string) => { const q = pricing(st).quote({ checkIn: from, checkOut: to, rooms: [{ roomId: o.roomId, adults: Math.min(n, room.capacity), extra: Math.max(0, n - room.capacity), kids: parties[slot].kids }], promoCode: s.promo || undefined }); return q.ok ? q.total : null }
+            return (
+              <article key={o.roomId} className="room-card split-card">
+                <div className="room-photo room-photo--click" onClick={() => setDetail(o.roomId)}><Photo src={info?.photos[0]} focus={info?.focus?.[0]} alt={t('{name} room', { name: name(o.roomId) })} /></div>
+                <div className="room-info">
+                  <div>
+                    <button className="room-title room-title--click" onClick={() => setDetail(o.roomId)} aria-label={t('See details of {name}', { name: name(o.roomId) })}><h3>{name(o.roomId)}</h3>{info?.floorNote && <span>{info.floorNote}</span>}</button>
+                    <p>{info?.tagline}</p>
+                    <div className="room-meta"><span><Users size={16} /> {t('Sleeps {n}', { n: room.capacity })}</span>{room.maxExtra > 0 && <span><BedDouble size={16} /> {t('Up to {n} extra', { n: room.maxExtra })}</span>}</div>
+                  </div>
+                  <div className="split-ends">
+                    <small>{t('Stay in this room until')}</small>
+                    {o.ends.map((e) => { const price = priceTo(e); return (
+                      <button key={e} className="split-end" onClick={() => add(o.roomId, e)}>
+                        <b>{dayLabel(e)}{e === s.checkOut ? ` ${t('(check-out)')}` : ''}</b>
+                        <span>{nightsText(toDay(e) - toDay(from))}{price != null ? ` · ${peso(price)}` : ''}</span>
+                      </button>
+                    ) })}
+                  </div>
+                  <div className="room-actions"><Button variant="ghost" onClick={() => setDetail(o.roomId)}>{t('Details')}</Button></div>
+                </div>
+              </article>
+            )
+          })}
         </div>
       )}
 
@@ -91,6 +112,7 @@ export function SplitStay() {
             <Button className="cta-twitch" onClick={() => go('/review')}>{t('Review and send')} <ArrowRight size={18} /></Button></div>
         : <Notice tone="danger" title={t('A room is no longer free')}>{t('Undo the last room and pick again.')}</Notice>)}
       
+      {detail && <RoomDetail roomId={detail} selected={false} onSelect={() => setDetail(null)} onClose={() => setDetail(null)} />}
     </section>
   )
 }

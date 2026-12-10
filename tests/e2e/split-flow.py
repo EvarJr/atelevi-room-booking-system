@@ -45,11 +45,11 @@ with sync_playwright() as p:
     g.evaluate("([a, b]) => sessionStorage.setItem('atelevi-search-v1', JSON.stringify({ checkIn: a, checkOut: b, adults: 1, guestsSeen: true }))", [a, b])
     g.goto(B + '/#/results'); g.reload(); g.wait_for_selector('.split-stay', timeout=8000)
     # first room: the one free at the start (names[0] is free a..mid, names[1] mid..b)
-    opt = g.locator('.split-option', has_text=names[0]).first
-    opt.locator('button').last.click()  # stay until the end of its free run
+    opt = g.locator('.split-card', has_text=names[0]).first
+    opt.locator('.split-end').last.click()  # stay until the end of its free run
     g.wait_for_selector('.split-steps')
     check('then the rest is suggested from that day', 'Pick a room from' in g.inner_text('.split-stay') and names[1] in g.inner_text('.split-stay'), g.inner_text('.split-stay'))
-    g.locator('.split-option', has_text=names[1]).first.locator('button').last.click()
+    g.locator('.split-card', has_text=names[1]).first.locator('.split-end').last.click()
     g.wait_for_selector('.split-done', timeout=5000)
     check('the stay is covered and priced', '₱' in g.inner_text('.split-done'))
     g.get_by_role('button', name=re.compile('Review and send')).first.click(); g.wait_for_url('**/review', timeout=5000)
