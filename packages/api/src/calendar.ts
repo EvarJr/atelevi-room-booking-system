@@ -6,7 +6,7 @@
 import type { Repository } from './repository'
 
 export interface CalendarTarget { url: string; secret: string }
-export interface CalendarEvent { key: string; roomId: string; title: string; description?: string; from: string; to: string }
+export interface CalendarEvent { key: string; roomId: string; title: string; description?: string; from: string; to: string; color?: 'in' | 'out' }
 export interface CalendarStatus { at: number; ok: boolean; events: number; created: number; updated: number; removed: number; pending: number; error: string | null; hash: string | null }
 
 const RESEND_MS = 6 * 3600_000 // even when nothing changed, send again now and then so a hand-deleted event comes back
@@ -100,7 +100,7 @@ export function movesOf(stays: Stay[], todayIso: string): CalendarEvent[] {
         : (urgent.length ? `Rooms still being cleaned (guest leaves today): ${urgent.join(', ')}` : 'All rooms are free: nobody is leaving them today.')
       const bullet = (x: Stay, n: number) => `${n + 1}. ${line(x)}` + (hot(x) ? (kind === 'out' ? '\n    ⚠ URGENT: new guest arrives today' : '\n    ⚠ Guest leaves this room today') : '')
       out.push({
-        key: `move:${kind}:${d}`, roomId: '', from: d, to: nextDay(d),
+        key: `move:${kind}:${d}`, roomId: '', from: d, to: nextDay(d), color: kind,
         title: `${kind === 'out' ? 'Check-out' : 'Check-in'} (${rooms.length}) · ${rooms.join(', ')}`,
         description: [first, `${kind === 'out' ? 'Rooms to clean' : 'Guests arriving'} on ${d}:`, ...l.map(bullet)].join('\n\n'),
       })

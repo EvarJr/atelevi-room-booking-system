@@ -16,6 +16,9 @@ var TAG = 'atelevi';
 var ALL = '*';
 var MAX_MS = 4.5 * 60 * 1000; // stop before Google's 6 minute limit and finish on the next minute
 
+// colours of the daily lists: check-ins blue, check-outs red, so they tell apart at a glance
+function colorOf(v) { return v.color === 'in' ? CalendarApp.EventColor.BLUE : v.color === 'out' ? CalendarApp.EventColor.RED : ''; }
+
 function out(o) { return ContentService.createTextOutput(JSON.stringify(o)).setMimeType(ContentService.MimeType.JSON); }
 function secret() { return PropertiesService.getScriptProperties().getProperty('CALENDAR_SECRET'); }
 function ids() { return JSON.parse(PropertiesService.getScriptProperties().getProperty('CALENDARS') || '{}'); }
@@ -67,9 +70,9 @@ function sync(body) {
       var ev = have[v.key], s = day(v.from), e = day(v.to);
       if (!ev) {
         if (Date.now() - t0 > MAX_MS) { pending++; return; }
-        var made = cal.createAllDayEvent(v.title, s, e, { description: v.description || '' }); made.setTag(TAG, v.key); created++;
-      } else if (ev.getTitle() !== v.title || (ev.getDescription() || '') !== (v.description || '') || !ev.isAllDayEvent() || fmt(ev.getAllDayStartDate()) !== v.from || fmt(ev.getAllDayEndDate()) !== v.to) {
-        ev.setTitle(v.title); ev.setDescription(v.description || ''); ev.setAllDayDates(s, e); updated++;
+        var made = cal.createAllDayEvent(v.title, s, e, { description: v.description || '' }); made.setTag(TAG, v.key); if (v.color) made.setColor(colorOf(v)); created++;
+      } else if (ev.getTitle() !== v.title || (ev.getDescription() || '') !== (v.description || '') || (v.color && ev.getColor() !== colorOf(v)) || !ev.isAllDayEvent() || fmt(ev.getAllDayStartDate()) !== v.from || fmt(ev.getAllDayEndDate()) !== v.to) {
+        ev.setTitle(v.title); ev.setDescription(v.description || ''); ev.setAllDayDates(s, e); if (v.color) ev.setColor(colorOf(v)); updated++;
       }
     });
     Object.keys(have).forEach(function (k) { if (!wanted[k]) { have[k].deleteEvent(); removed++; } });
