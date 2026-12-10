@@ -74,3 +74,17 @@ describe('room by room booking', () => {
     expect(r.status).toBe(409); expect((await r.json()).error).toBe('split')
   })
 })
+
+describe('room by room with identical rooms and several rooms', () => {
+  it('two requested rooms may both start in the same room type, each on its own real room', async () => {
+    const s2 = { ...settings, rooms: [{ ...settings.rooms[0], units: ['a2'] }, { ...settings.rooms[1], units: ['b2'] }] }
+    const r2 = [...rooms, { id: 'a2', name: 'A room', floorNote: null, description: null, capacity: 2, maxExtra: 1 }, { id: 'b2', name: 'B room', floorNote: null, description: null, capacity: 2, maxExtra: 1 }]
+    repo = new MemoryRepository({ version: 3, settings: s2 as never }, r2.map((r) => ({ ...r })))
+    handle = createHandler({ repo, now: () => NOW, allow: () => true, turnstile: async () => true, auth: sessionAuth(repo, () => NOW), identity })
+    await repo.putSetting('split_stay', { on: true, minNights: 2 }, null as never)
+    const rs = [...chain(0, 'a', 'b'), ...chain(1, 'a2', 'b2')]
+    const r = await call('POST', '/api/inquiries', inq({ rooms: rs }), '')
+    expect(r.status).toBe(201)
+    expect(repo.inquiries[0].rooms.map((x) => x.roomId).sort()).toEqual(['a', 'a2', 'b', 'b2'])
+  })
+})

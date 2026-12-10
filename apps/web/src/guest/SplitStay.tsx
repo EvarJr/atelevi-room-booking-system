@@ -37,8 +37,8 @@ export function SplitStay() {
   const options = slot >= 0 ? splitOptions(av.withTaken(taken), rooms, { adults: parties[slot].n, kids: parties[slot].kids.length }, endOf(slot), s.checkOut, cfg.minNights) : []
   const name = (id: string) => guestRoomName(st, id)
 
-  const add = (roomId: string, to: string) => {
-    const room = rooms.find((r) => r.id === roomId)!, n = parties[slot].n
+  const add = (lead: string, unit: string, to: string) => {
+    const room = rooms.find((r) => r.id === lead)!, n = parties[slot].n, roomId = unit // the real room, so two guests of one room type never share it
     const piece: RoomSelection = { roomId, adults: Math.min(n, room.capacity), extra: Math.max(0, n - room.capacity), kids: parties[slot].kids, from: endOf(slot), to, slot }
     patchSearch({ chain: [...s.chain, piece] })
   }
@@ -92,7 +92,7 @@ export function SplitStay() {
                   <div className="split-ends">
                     <small>{t('Stay in this room until')}</small>
                     {o.ends.map((e) => { const price = priceTo(e); return (
-                      <button key={e} className="split-end" onClick={() => add(o.roomId, e)}>
+                      <button key={e} className="split-end" onClick={() => add(o.roomId, o.unit, e)}>
                         <b>{dayLabel(e)}{e === s.checkOut ? ` ${t('(check-out)')}` : ''}</b>
                         <span>{nightsText(toDay(e) - toDay(from))}{price != null ? ` · ${peso(price)}` : ''}</span>
                       </button>
