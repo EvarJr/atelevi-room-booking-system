@@ -1,11 +1,11 @@
 // Booked rooms in Google Calendar, through a small Google Apps Script web app (docs/apps-script/calendar-sync.gs).
 // Staff see one calendar per room and one "All rooms" calendar. The site is the source of truth: the script makes the calendars match
 // the list sent here, so a booking that is changed or cancelled moves or disappears, and nothing is ever read back.
-// Guest names are never sent: an event is titled with the room and the inquiry reference code.
+// The calendars are for staff only, so an event shows the lead guest, the pax and the rooms, like the booking sheet.
 import type { Repository } from './repository'
 
 export interface CalendarTarget { url: string; secret: string }
-export interface CalendarEvent { key: string; roomId: string; title: string; from: string; to: string }
+export interface CalendarEvent { key: string; roomId: string; title: string; description?: string; from: string; to: string }
 export interface CalendarStatus { at: number; ok: boolean; events: number; created: number; updated: number; removed: number; pending: number; error: string | null; hash: string | null }
 
 const RESEND_MS = 6 * 3600_000 // even when nothing changed, send again now and then so a hand-deleted event comes back
@@ -26,7 +26,20 @@ export async function collectEvents(repo: Repository, todayIso: string): Promise
     const page = await repo.listInquiries({ status: 'Booked', limit: 500, before })
     for (const i of page) {
       if (i.checkOut <= todayIso) continue
-      for (const r of i.rooms) { const from = r.from ?? i.checkIn, to = r.to ?? i.checkOut; if (to <= todayIso) continue; events.push({ key: `${i.id}:${r.roomId}${r.from ? ':' + r.from : ''}`, roomId: r.roomId, title: `${name.get(r.roomId) ?? r.roomId} · ${i.refCode}`, from, to }) } // a split stay: one event per room and its own nights
+      const guest = (i.contact?.name || i.messengerName || '').trim().toUpperCase().slice(0, 60)
+      const pax = i.adults + i.kids.length
+      for (const r of i.rooms) {
+        const from = r.from ?? i.checkIn, to = r.to ?? i.checkOut; if (to <= todayIso) continue
+        // a normal booking lists all its rooms, like the staff sheet ("10 PAX, RM 1 & 2"); a room by room piece lists its own room
+        const roomsText = (r.from ? [r.roomId] : [...new Set(i.rooms.map((x) => x.roomId))]).map((id) => name.get(id) ?? id).join(' & ')
+        const nights = Math.round((Date.parse(to) - Date.parse(from)) / 86_400_000)
+        const kids = i.kids.length ? `, ${i.kids.length} kid${i.kids.length > 1 ? 's' : ''} (age ${i.kids.join(', ')})` : ''
+        events.push({
+          key: `${i.id}:${r.roomId}${r.from ? ':' + r.from : ''}`, roomId: r.roomId, from, to,
+          title: guest ? `${guest} · ${pax} PAX · ${roomsText}` : `${roomsText} · ${pax} PAX · ${i.refCode}`,
+          description: [guest ? `Guest: ${guest}` : '', `Pax: ${i.adults} adult${i.adults > 1 ? 's' : ''}${kids}`, `Room: ${roomsText}`, `Stay: ${from} to ${to} (${nights} night${nights > 1 ? 's' : ''})`, `Ref: ${i.refCode}`].filter(Boolean).join('\n'),
+        })
+      }
     }
     if (page.length < 500) break
     before = page[page.length - 1].createdAt

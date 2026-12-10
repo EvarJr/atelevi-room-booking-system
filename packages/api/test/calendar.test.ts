@@ -18,7 +18,7 @@ const book = async (key: string, ref: string, from: string, to: string, roomId =
 beforeEach(() => { repo = new MemoryRepository({ version: 3, settings }, rooms); sent = []; reply = ok() })
 
 describe('Google Calendar sync', () => {
-  it('sends booked rooms only, titled with room and reference, never a guest name', async () => {
+  it('sends booked rooms only; without a lead guest name the title has the room, pax and reference', async () => {
     await book('k1', 'BQ-AAAA', '2026-12-20', '2026-12-22')
     const open = await repo.createInquiry({ idempotencyKey: 'k2', refCode: 'BQ-BBBB', checkIn: '2026-12-25', checkOut: '2026-12-27', adults: 2, kids: [], rooms: [{ roomId: 'twin', adults: 2 }], request: undefined, quote, priceVersion: 3 })
     expect(open.status).toBe('New')
@@ -26,20 +26,30 @@ describe('Google Calendar sync', () => {
     expect(s!.ok).toBe(true); expect(sent).toHaveLength(1)
     expect(sent[0].secret).toBe('cal-secret-1'); expect(sent[0].from).toBe(TODAY)
     expect(sent[0].rooms.map((r: any) => r.id)).toEqual(['twin', 'twin-b'])
-    expect(sent[0].events).toEqual([expect.objectContaining({ roomId: 'twin', title: 'Twin · BQ-AAAA', from: '2026-12-20', to: '2026-12-22' })])
-    expect(JSON.stringify(sent[0])).not.toContain('Maria'); expect(JSON.stringify(await repo.setting('calendar_status', null))).not.toContain('cal-secret')
+    expect(sent[0].events).toEqual([expect.objectContaining({ roomId: 'twin', title: 'Twin · 2 PAX · BQ-AAAA', from: '2026-12-20', to: '2026-12-22' })])
+    expect(JSON.stringify(sent[0])).not.toContain('Maria'); // the free-text request is never sent
+    expect(JSON.stringify(await repo.setting('calendar_status', null))).not.toContain('cal-secret')
   })
-  it('also sends the stays kept in the booking sheet, without any guest detail', async () => {
+  it('also sends the stays kept in the booking sheet, (the sheet has no guest detail)', async () => {
     await repo.replaceSheetBlocks([{ roomId: 'twin', checkIn: '2026-12-10', checkOut: '2026-12-14' }, { roomId: 'twin-b', checkIn: '2026-11-01', checkOut: '2026-11-03' }])
     await book('k1', 'BQ-AAAA', '2026-12-20', '2026-12-22')
     const ev = (await collectEvents(repo, TODAY)).events
-    expect(ev.map((e) => e.title)).toEqual(['Twin · Sheet', 'Twin · BQ-AAAA'])  // the finished sheet stay is left out
+    expect(ev.map((e) => e.title)).toEqual(['Twin · Sheet', 'Twin · 2 PAX · BQ-AAAA'])  // the finished sheet stay is left out
     await repo.replaceSheetBlocks([])
     expect((await collectEvents(repo, TODAY)).events).toHaveLength(1)           // a stay removed from the sheet leaves the calendar
   })
+  it('shows the lead guest, pax and rooms like the staff sheet, with the details in the description', async () => {
+    const i = await repo.createInquiry({ idempotencyKey: 'n1', refCode: 'BQ-NAME', checkIn: '2026-12-20', checkOut: '2026-12-23', adults: 3, kids: [8], rooms: [{ roomId: 'twin', adults: 2 }, { roomId: 'twin-b', adults: 1 }], request: 'late arrival', quote, priceVersion: 3, contact: { name: 'Erika Mae Cabanda', phone: '0917', email: 'e@x.com' } })
+    await repo.setStatus(i.id, 'Booked', 'x')
+    const ev = (await collectEvents(repo, TODAY)).events
+    expect(ev).toHaveLength(2)
+    expect(ev[0].title).toBe('ERIKA MAE CABANDA · 4 PAX · Twin & Twin B')
+    expect(ev[0].description).toBe('Guest: ERIKA MAE CABANDA\nPax: 3 adults, 1 kid (age 8)\nRoom: Twin & Twin B\nStay: 2026-12-20 to 2026-12-23 (3 nights)\nRef: BQ-NAME')
+    expect(JSON.stringify(ev)).not.toContain('0917'); expect(JSON.stringify(ev)).not.toContain('late arrival') // phone, email and notes stay out
+  })
   it('skips finished stays', async () => {
     await book('k1', 'BQ-OLD1', '2026-11-01', '2026-11-03'); await book('k2', 'BQ-LIVE', '2026-12-05', '2026-12-08', 'twin-b')
-    expect((await collectEvents(repo, TODAY)).events.map((e) => e.title)).toEqual(['Twin B · BQ-LIVE']) // a guest staying now is still shown
+    expect((await collectEvents(repo, TODAY)).events.map((e) => e.title)).toEqual(['Twin B · 2 PAX · BQ-LIVE']) // a guest staying now is still shown
   })
   it('does nothing when nothing changed, and sends again when a booking changes or is cancelled', async () => {
     const i = await book('k1', 'BQ-AAAA', '2026-12-20', '2026-12-22')

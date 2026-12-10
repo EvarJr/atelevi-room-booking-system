@@ -5,7 +5,7 @@ Every room that is **Booked** in the system appears in Google Calendar, and the 
 - One calendar per room: **Atelevi · Twin Room**, **Atelevi · Family Room**, and so on.
 - One calendar with everything: **Atelevi · All rooms**.
 - Each stay is an all-day event titled **Room · reference** (for example *Twin Room · BQ-AB12*), from check-in to the morning of check-out. The check-out day stays free, like on the guest calendar.
-- **Guest names are never sent.** Staff open the inquiry by its reference code.
+- **Events read like the booking sheet:** `ERIKA MAE CABANDA · 10 PAX · Twin & Family`. The details of the event also list the pax split, the rooms, the dates and the reference code. The lead guest is the name from the Room booking form, or the Messenger name staff wrote on the inquiry; with neither, the title has the room, pax and reference code. Phone, email and notes are never sent. Share the calendars only with staff.
 - It is one way: the system writes to the calendars, it never reads them. Events you add yourself are never touched or removed. To block a room, keep using the staff sheet or Closed dates.
 
 ## Setup (about 10 minutes, free)
@@ -38,4 +38,4 @@ The calendars keep their last good state and the site tries again every minute.
 
 - Every inquiry marked **Booked**, titled with the room and the reference code.
 - Every stay kept in the **booking sheet** (the one the site reads), titled "Room · Sheet". It follows the sheet: a stay you take out of the sheet leaves the calendar on the next update.
-- Past stays are left out. Guest names are never sent.
+- Past stays are left out. Phone, email and notes are never sent.

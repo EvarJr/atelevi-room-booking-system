@@ -200,7 +200,7 @@ export function CalendarCard() {
       {s && (s.ok
         ? <p className="muted-note">Last update {timeAgo(s.at)}: {s.events} booked {s.events === 1 ? 'room' : 'rooms'} on the calendars{s.created + s.updated + s.removed > 0 ? ` (${s.created} added, ${s.updated} changed, ${s.removed} removed)` : ''}{s.pending > 0 ? '. A large update is still finishing and will continue every minute.' : '.'}</p>
         : <Notice tone="danger" title={`The last update (${timeAgo(s.at)}) did not finish`}>{s.error ?? 'Unknown problem.'} The calendars keep their last good state and the site tries again every minute.</Notice>)}
-      <p className="muted-note">Only staff you share the calendars with can see them. Events show the room and the reference code, never the guest’s name.</p>
+      <p className="muted-note">Only staff you share the calendars with can see them. Events show the lead guest, the pax and the rooms, like the booking sheet. Phone, email and notes are never sent.</p>
     </Card>
   )
 }

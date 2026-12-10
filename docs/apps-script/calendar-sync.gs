@@ -5,7 +5,7 @@
  *   - one calendar per room, named "Atelevi · <room name>"
  *   - one calendar named "Atelevi · All rooms" with every booked room
  * Each stay is an all-day event "Room · BQ-AB12" from check-in to the morning of check-out (the check-out day stays free).
- * Guest names are never sent. Events this script made carry a hidden tag, so it never touches events you add yourself.
+ * Events show the lead guest, pax and rooms (these calendars are for staff only). Events this script made carry a hidden tag, so it never touches events you add yourself.
  * Changed or cancelled bookings move or disappear on their own. Nothing is read back into the site.
  *
  * Setup: see docs/CALENDAR.md. Set the script's time zone to Asia/Manila (Project Settings).
@@ -64,9 +64,9 @@ function sync(body) {
       var ev = have[v.key], s = day(v.from), e = day(v.to);
       if (!ev) {
         if (Date.now() - t0 > MAX_MS) { pending++; return; }
-        var made = cal.createAllDayEvent(v.title, s, e); made.setTag(TAG, v.key); created++;
-      } else if (ev.getTitle() !== v.title || !ev.isAllDayEvent() || fmt(ev.getAllDayStartDate()) !== v.from || fmt(ev.getAllDayEndDate()) !== v.to) {
-        ev.setTitle(v.title); ev.setAllDayDates(s, e); updated++;
+        var made = cal.createAllDayEvent(v.title, s, e, { description: v.description || '' }); made.setTag(TAG, v.key); created++;
+      } else if (ev.getTitle() !== v.title || (ev.getDescription() || '') !== (v.description || '') || !ev.isAllDayEvent() || fmt(ev.getAllDayStartDate()) !== v.from || fmt(ev.getAllDayEndDate()) !== v.to) {
+        ev.setTitle(v.title); ev.setDescription(v.description || ''); ev.setAllDayDates(s, e); updated++;
       }
     });
     Object.keys(have).forEach(function (k) { if (!wanted[k]) { have[k].deleteEvent(); removed++; } });
