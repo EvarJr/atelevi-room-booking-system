@@ -101,7 +101,7 @@ export function movesOf(stays: Stay[], todayIso: string): CalendarEvent[] {
       const bullet = (x: Stay, n: number) => `${n + 1}. ${line(x)}` + (hot(x) ? (kind === 'out' ? '\n    ⚠ URGENT: new guest arrives today' : '\n    ⚠ Guest leaves this room today') : '')
       out.push({
         key: `move:${kind}:${d}`, roomId: '', from: d, to: nextDay(d), color: kind,
-        title: `${kind === 'out' ? 'Check-out' : 'Check-in'} (${rooms.length}) · ${rooms.join(', ')}`,
+        title: `${kind === 'out' ? '🔴 Check-out' : '🔵 Check-in'} (${rooms.length}) · ${rooms.join(', ')}`,
         description: [first, `${kind === 'out' ? 'Rooms to clean' : 'Guests arriving'} on ${d}:`, ...l.map(bullet)].join('\n\n'),
       })
     }

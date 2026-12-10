@@ -59,7 +59,7 @@ describe('Google Calendar sync', () => {
     await book('m4', 'BQ-M004', '2026-12-01', '2026-12-06', 'twin-b') // leaves today: still needs cleaning
     await book('m5', 'BQ-M005', '2026-11-01', '2026-11-03') // finished
     const { moves, events } = await collectEvents(repo, TODAY)
-    expect(moves.map((m) => [m.from, m.title])).toEqual([['2026-12-06', 'Check-out (1) · Twin B'], ['2026-12-08', 'Check-in (1) · Twin'], ['2026-12-10', 'Check-in (1) · Twin B'], ['2026-12-12', 'Check-out (1) · Twin'], ['2026-12-12', 'Check-in (1) · Twin'], ['2026-12-14', 'Check-out (1) · Twin'], ['2026-12-20', 'Check-out (1) · Twin B']])
+    expect(moves.map((m) => [m.from, m.title])).toEqual([['2026-12-06', '🔴 Check-out (1) · Twin B'], ['2026-12-08', '🔵 Check-in (1) · Twin'], ['2026-12-10', '🔵 Check-in (1) · Twin B'], ['2026-12-12', '🔴 Check-out (1) · Twin'], ['2026-12-12', '🔵 Check-in (1) · Twin'], ['2026-12-14', '🔴 Check-out (1) · Twin'], ['2026-12-20', '🔴 Check-out (1) · Twin B']])
     expect(moves.every((m) => m.to > m.from && m.roomId === '')).toBe(true); expect(moves.map((m) => m.color)).toEqual(['out', 'in', 'in', 'out', 'in', 'out', 'out']) // out and in get their own colour
     expect(moves.find((m) => m.key === 'move:out:2026-12-12')!.description).toMatch(/^URGENT, clean first \(new guest arrives today\): Twin\n\nRooms to clean on 2026-12-12:\n\n1. Twin · /); expect(moves.find((m) => m.key === 'move:in:2026-12-12')!.description).toContain('Guest leaves this room today')
     expect(events.every((e) => e.roomId !== '')).toBe(true) // the room calendars never get the arrival list
@@ -74,7 +74,7 @@ describe('Google Calendar sync', () => {
     await book('n1', 'BQ-NM01', '2026-12-20', '2026-12-22')
     const c = await collectEvents(repo, TODAY)
     expect(c.rooms.map((r) => r.name)).toEqual(['Rm 1 · Twin Room · 2nd floor', 'Twin B']); expect(c.events[0].title).toBe('Rm 1 · Twin Room · 2nd floor · 2 PAX · BQ-NM01')
-    expect(c.moves[0].title).toBe('Check-in (1) · Rm 1 · Twin Room · 2nd floor')
+    expect(c.moves[0].title).toBe('🔵 Check-in (1) · Rm 1 · Twin Room · 2nd floor')
   })
   it('skips finished stays', async () => {
     await book('k1', 'BQ-OLD1', '2026-11-01', '2026-11-03'); await book('k2', 'BQ-LIVE', '2026-12-05', '2026-12-08', 'twin-b')
