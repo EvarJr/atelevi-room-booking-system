@@ -29,6 +29,14 @@ describe('Google Calendar sync', () => {
     expect(sent[0].events).toEqual([expect.objectContaining({ roomId: 'twin', title: 'Twin · BQ-AAAA', from: '2026-12-20', to: '2026-12-22' })])
     expect(JSON.stringify(sent[0])).not.toContain('Maria'); expect(JSON.stringify(await repo.setting('calendar_status', null))).not.toContain('cal-secret')
   })
+  it('also sends the stays kept in the booking sheet, without any guest detail', async () => {
+    await repo.replaceSheetBlocks([{ roomId: 'twin', checkIn: '2026-12-10', checkOut: '2026-12-14' }, { roomId: 'twin-b', checkIn: '2026-11-01', checkOut: '2026-11-03' }])
+    await book('k1', 'BQ-AAAA', '2026-12-20', '2026-12-22')
+    const ev = (await collectEvents(repo, TODAY)).events
+    expect(ev.map((e) => e.title)).toEqual(['Twin · Sheet', 'Twin · BQ-AAAA'])  // the finished sheet stay is left out
+    await repo.replaceSheetBlocks([])
+    expect((await collectEvents(repo, TODAY)).events).toHaveLength(1)           // a stay removed from the sheet leaves the calendar
+  })
   it('skips finished stays', async () => {
     await book('k1', 'BQ-OLD1', '2026-11-01', '2026-11-03'); await book('k2', 'BQ-LIVE', '2026-12-05', '2026-12-08', 'twin-b')
     expect((await collectEvents(repo, TODAY)).events.map((e) => e.title)).toEqual(['Twin B · BQ-LIVE']) // a guest staying now is still shown

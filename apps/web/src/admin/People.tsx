@@ -193,7 +193,7 @@ export function CalendarCard() {
   }
   const s: CalendarStatus | null | undefined = state?.status
   return (
-    <Card title="Google Calendar" sub="Every booked room appears on its own calendar and on an “All rooms” calendar, and moves or disappears when the booking changes." action={state?.configured ? <Button variant="secondary" onClick={() => void run()} disabled={busy}><CalendarDays size={16} /> {busy ? 'Updating…' : 'Update now'}</Button> : undefined}>
+    <Card title="Google Calendar" sub="Every booked room, including the stays kept in the booking sheet, appears on its own calendar and on an “All rooms” calendar, and moves or disappears when the booking changes." action={state?.configured ? <Button variant="secondary" onClick={() => void run()} disabled={busy}><CalendarDays size={16} /> {busy ? 'Updating…' : 'Update now'}</Button> : undefined}>
       {error && <Notice tone="danger" title={error} />}
       {state && !state.configured && <Notice tone="info" title="Google Calendar is not connected yet">Follow the steps in docs/CALENDAR.md (about 10 minutes, free), then come back and press Update now.</Notice>}
       {state?.configured && !s && <p className="muted-note">Connected. Nothing has been sent yet. Press Update now, or wait about a minute.</p>}

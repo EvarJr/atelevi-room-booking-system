@@ -32,3 +32,10 @@ The card shows the reason under "did not finish":
 - *script error*: open **Executions** in Apps Script to see why.
 - *the calendar script did not accept it (302 / 401 / 403)*: the web app is not set to **Anyone**, or the URL is the old one after a new deployment.
 The calendars keep their last good state and the site tries again every minute.
+
+
+## What goes on the calendars
+
+- Every inquiry marked **Booked**, titled with the room and the reference code.
+- Every stay kept in the **booking sheet** (the one the site reads), titled "Room · Sheet". It follows the sheet: a stay you take out of the sheet leaves the calendar on the next update.
+- Past stays are left out. Guest names are never sent.

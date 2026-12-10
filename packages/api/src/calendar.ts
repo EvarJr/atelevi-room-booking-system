@@ -17,7 +17,7 @@ export function fingerprint(v: unknown): string {
   return h.toString(36) + ':' + s.length
 }
 
-/** One event per booked room, for stays that have not finished. */
+/** One event per booked room, for stays that have not finished: bookings marked Booked in the CRM, and the stays kept in the booking sheet. */
 export async function collectEvents(repo: Repository, todayIso: string): Promise<{ rooms: { id: string; name: string }[]; events: CalendarEvent[] }> {
   const rooms = await repo.roomNames()
   const name = new Map(rooms.map((r) => [r.id, r.name]))
@@ -31,6 +31,8 @@ export async function collectEvents(repo: Repository, todayIso: string): Promise
     if (page.length < 500) break
     before = page[page.length - 1].createdAt
   }
+  // the stays staff keep in the booking sheet are on the calendars too (the sheet has no guest details to show)
+  for (const b of await repo.sheetBlocks(todayIso)) events.push({ key: `sheet:${b.roomId}:${b.checkIn}:${b.checkOut}`, roomId: b.roomId, title: `${name.get(b.roomId) ?? b.roomId} · Sheet`, from: b.checkIn, to: b.checkOut })
   events.sort((a, b) => (a.from < b.from ? -1 : a.from > b.from ? 1 : a.key < b.key ? -1 : 1))
   return { rooms, events }
 }
