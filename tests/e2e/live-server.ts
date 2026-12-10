@@ -50,6 +50,13 @@ createServer(async (req, res) => {
     for (const id of ['unit-b', 'unit-c']) repo.roomList.push({ ...base, id, name: base.name + ' ' + id })
     lead.units = ['unit-b', 'unit-c']; res.end('ok'); return
   }
+  if (url.pathname === '/__test/split-scene') { // no room free for the whole stay, but two rooms that together cover it
+    const a = url.searchParams.get('from')!, b = url.searchParams.get('to')!, m = url.searchParams.get('mid')!
+    const blocks = (repo as unknown as { blocks: { roomId: string; checkIn: string; checkOut: string }[] }).blocks
+    blocks.length = 0
+    rooms.forEach((r, n) => { if (n >= 2) blocks.push({ roomId: r.id, checkIn: a, checkOut: b }); else if (n === 0) blocks.push({ roomId: r.id, checkIn: m, checkOut: b }); else blocks.push({ roomId: r.id, checkIn: a, checkOut: m }) })
+    repo.settings['split_stay'] = { on: url.searchParams.get('on') === '1', minNights: 2 }; res.end(JSON.stringify({ rooms: rooms.slice(0, 2).map((r) => r.name) })); return
+  }
   if (url.pathname === '/__test/seed-inquiry') {
     const r = await handle(new Request('http://x/api/inquiries', { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ idempotencyKey: 'seed-' + Date.now(), checkIn: '2027-03-10', checkOut: '2027-03-12', rooms: [{ roomId: rooms[1].id, adults: 1 }], turnstileToken: 'ok', request: 'Late arrival please' }) }))
     res.setHeader('content-type', 'application/json'); res.end(await r.text()); return

@@ -4,6 +4,7 @@ import { app, LIVE, moveRoom, setHotel, updateRoom } from '../state'
 import { addIdenticalRooms, addRoom, deleteRoom, duplicateRoom, setUnits, uploadPicture } from '../lib/siteSync'
 import { ApiError, staffApi } from '../lib/staffApi'
 import { ClosedDatesCard } from './ClosedDates'
+import { SplitStayCard } from './SplitStay'
 import { loadSheetNames, sheetNames, withSheet } from '../lib/sheetNames'
 import { loadRoomMeta, roomMeta, saveRoomMeta } from '../lib/roomMeta'
 import { dropDraft, hasDraft, readDraft, useDraft, writeDraft } from '../lib/drafts'
@@ -151,7 +152,7 @@ export function RoomsAdmin() {
     if (e.key === 'ArrowDown' && i < list.length - 1) moveRoom(id, list[i + 2]?.id ?? (st.rooms[st.rooms.findIndex((r) => r.id === list[i + 1].id) + 1]?.id ?? null))
     window.setTimeout(() => document.querySelector<HTMLElement>(`[data-room-id="${id}"] .drag-handle`)?.focus(), 0)
   }
-  const [tab, setTab] = useTab<'rooms' | 'sheet' | 'closed'>('rooms', 'rooms', ['rooms', 'sheet', 'closed'])
+  const [tab, setTab] = useTab<'rooms' | 'sheet' | 'closed' | 'split'>('rooms', 'rooms', ['rooms', 'sheet', 'closed', 'split'])
   const [copying, setCopying] = useState<string | null>(null)
   const [deleting, setDeleting] = useState<string | null>(null)
   const [labelling, setLabelling] = useState(() => hasDraft('label-rooms'))
@@ -167,6 +168,7 @@ export function RoomsAdmin() {
         { id: 'rooms', label: 'Rooms', hint: `${st.rooms.length} in total` },
         { id: 'sheet', label: 'Availability sheet', hint: 'Your booking spreadsheet' },
         { id: 'closed', label: 'Closed dates', hint: 'Block stretches of the calendar' },
+        { id: 'split', label: 'Room by room', hint: 'Let guests move between rooms' },
       ]} />}
       {(!LIVE || tab === 'rooms') && <TabPanel id="rooms"><Card title="Rooms" sub="What guests see about each room. Prices and capacity are set in Pricing." className="table-card" action={<span className="row-actions"><Button variant="secondary" onClick={() => setLabelling(true)}>Label rooms</Button><Button onClick={() => setAdding(true)}>Add room</Button></span>}>
         {(cats.length > 0 || st.rooms.length > 8) && (
@@ -210,6 +212,7 @@ export function RoomsAdmin() {
       </Card></TabPanel>}
       {LIVE && tab === 'sheet' && <TabPanel id="sheet"><SheetCard /></TabPanel>}
       {LIVE && tab === 'closed' && <TabPanel id="closed"><ClosedDatesCard /></TabPanel>}
+      {LIVE && tab === 'split' && <TabPanel id="split"><SplitStayCard /></TabPanel>}
       {copying && <CopyChoice id={copying} onClose={() => setCopying(null)} onDone={(nid) => { setCopying(null); if (nid) setEditing(nid) }} />}
       {labelling && <LabelRooms onClose={() => setLabelling(false)} />}
       {adding && <AddRoom onClose={() => setAdding(false)} onAdded={(id) => { setAdding(false); setEditing(id) }} />}

@@ -13,7 +13,7 @@ export interface Person { id: string; name: string; username: string; email: str
 export interface PreflightItem { id: string; level: 'ok' | 'warn' | 'block'; label: string; detail: string }
 export interface InquiryRow {
   id: string; refCode: string; status: InquiryStatus; checkIn: string; checkOut: string; adults: number; kids: number[]
-  rooms: { roomId: string; adults: number }[]; selection: RoomSelection[]; total: number; request: string | null; createdAt: number; promoCode: string | null; quote: QuoteOk
+  rooms: { roomId: string; adults: number; from?: string; to?: string }[]; selection: RoomSelection[]; total: number; request: string | null; createdAt: number; promoCode: string | null; quote: QuoteOk
   /** Written by staff to remember the guest. Never shown to guests. */
   messengerName?: string | null
   /** The admin handling this inquiry. Only they and super admins can edit it; everyone signed in can view it. */
@@ -68,6 +68,8 @@ export const staffApi = {
   preflight: (id: string) => call<{ items: PreflightItem[] }>('GET', `/api/staff/inquiries/${id}/preflight`),
   assignRooms: (id: string, rooms: string[]) => call<{ inquiry: InquiryRow; events: InquiryEvent[] }>('PUT', `/api/staff/inquiries/${id}/rooms`, { rooms }),
   summary: () => call<{ counts: Record<string, number>; waiting: number; needsRoom: number; arriving: number }>('GET', '/api/staff/inquiries/summary'),
+  split: () => call<{ split: { on: boolean; minNights: number }; ready: boolean }>('GET', '/api/admin/split'),
+  saveSplit: (b: { on: boolean; minNights: number }) => call<{ ok: true; split: { on: boolean; minNights: number } }>('PUT', '/api/admin/split', b),
   calendar: () => call<{ configured: boolean; status: CalendarStatus | null }>('GET', '/api/admin/calendar'),
   runCalendar: () => call<{ configured: boolean; status: CalendarStatus | null }>('POST', '/api/admin/calendar/run'),
   backup: () => call<{ configured: boolean; status: BackupStatus | null }>('GET', '/api/admin/backup'),

@@ -1,14 +1,15 @@
 import { useMemo, useState } from 'react'
 import { ArrowLeft, ArrowRight, BedDouble, Check, ChevronUp, CircleHelp, Clock3, Minus, Plus, Sparkles, Users } from 'lucide-react'
-import { app, availability, changeSameRoom, checkSelection, guestRoomName, leadRoom, nightsOf, patchSearch, pricing, removeRoom, sameRoom, search, suggestSplit, toggleRoom, visibleRooms } from '../state'
+import { app, availability, booking, changeSameRoom, checkSelection, guestRoomName, leadRoom, nightsOf, patchSearch, pricing, removeRoom, sameRoom, search, suggestSplit, toggleRoom, visibleRooms } from '../state'
 import { fmtRange, fromDay, toDay } from '@atelevi/domain/dates'
 import { Button, Notice, Photo, go, peso } from '../ui'
 import { SearchPanel } from './SearchPanel'
 import { RoomDetail } from './RoomDetail'
+import { SplitStay } from './SplitStay'
 import { extraText, guestsCount, kidsText, nightsText, roomsText, t } from '../i18n'
 
 export function ResultsPage() {
-  const st = app.use(), s = search.use()
+  const st = app.use(), s = search.use(), cfg = booking.use()
   const [detail, setDetail] = useState<string | null>(null)
   const [onlyFree, setOnlyFree] = useState(true)
   const [lowFloor, setLowFloor] = useState(false)
@@ -122,6 +123,7 @@ export function ResultsPage() {
         </aside>
 
         <section className="room-list" aria-label={t('Rooms')}>
+          {cfg.on && !cards.some((c) => c.status.status === 'available') && <SplitStay />}
           {!anyFitsAlone && s.adults > 1 && <div className="group-banner"><Users /><div><strong>{t('Your group needs more than one room.')}</strong><span>{t('Select several rooms below. We will suggest how to split your guests, and you can change it.')}</span></div></div>}
           {s.selected.length > 0 && remaining > 0 && <div className="group-banner"><Users /><div><strong>{t('{guests} still need a room.', { guests: remaining === 1 ? t('1 more guest') : t('{n} more guests', { n: remaining }) })}</strong><span>{t('Rooms that can hold them are listed first, cheapest first.')}</span></div></div>}
           {shown.length === 0 && (

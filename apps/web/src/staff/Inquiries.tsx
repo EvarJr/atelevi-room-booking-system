@@ -77,7 +77,7 @@ export function StaffInquiries() {
           <button className="table-row" key={i.id} onClick={() => setOpen(i.id)}>
             <span><strong>{i.refCode}</strong>{i.messengerName && <small className="row-sub messenger-name">{i.messengerName}</small>}{!!i.roomsToChoose && <small className="row-sub need-room-tag"><DoorOpen size={12} /> Choose room</small>}{i.bookedByName && <small className="row-sub booked-by-tag"><UserCheck size={12} /> {i.bookedByName}</small>}</span>
             <span>{fmtRange(i.checkIn, i.checkOut)}{!['Lost', 'Cancelled'].includes(i.status) && i.checkOut >= today && <small className="row-sub row-when">Arrives {whenIs(i.checkIn, today)}</small>}<small className="row-sub">{i.quote.nights} night{i.quote.nights > 1 ? 's' : ''}, {i.adults} adult{i.adults > 1 ? 's' : ''}{i.kids.length ? `, ${i.kids.length} kid${i.kids.length > 1 ? 's' : ''}` : ''}</small></span>
-            <span>{i.rooms.map((r) => roomName(r.roomId)).join(', ')}</span>
+            <span>{i.rooms.map((r) => roomName(r.roomId)).join(i.rooms.some((r) => r.from) ? ' → ' : ', ')}</span>
             <span><strong>{peso(i.total + (i.quote.extras?.total ?? 0))}</strong>{i.quote.extras && i.quote.extras.lines.length > 0 && <small className="row-sub">+ {i.quote.extras.lines.length} extra{i.quote.extras.lines.length > 1 ? 's' : ''}</small>}</span>
             <span><span className={statusClass(i.status)}>{i.status}</span></span>
             <span>{timeAgo(i.createdAt)}{i.status === 'New' && Date.now() - i.createdAt > 2 * 3_600_000 && <small className="row-sub row-late">Waiting {Math.floor((Date.now() - i.createdAt) / 3_600_000)}h</small>}</span>
@@ -129,8 +129,8 @@ function InquiryDetail({ id, ids, onGo, onClose, onChanged, roomName }: { id: st
   const today = todayIso(Date.now())
   const q = data?.inquiry.quote
   const canEdit = data?.inquiry.canEdit !== false // the server says who may edit; tagged to another admin means view only
-  const group = (roomId: string) => {
-    const lines = q!.lines.filter((l) => l.roomId === roomId)
+  const group = (roomId: string, piece?: number) => {
+    const lines = q!.lines.filter((l) => l.roomId === roomId && (piece == null || l.piece == null || l.piece === piece))
     return { room: lines.filter((l) => l.kind === 'room').reduce((a, l) => a + l.amount, 0), kids: lines.filter((l) => l.kind === 'kid').reduce((a, l) => a + l.amount, 0) }
   }
   const step = data ? nextStep(data.inquiry, today) : null
@@ -156,7 +156,7 @@ function InquiryDetail({ id, ids, onGo, onClose, onChanged, roomName }: { id: st
           <div className="inq-cols">
             <div className="inq-col inq-col--do">
               <BookedBy inquiry={data.inquiry} onChanged={(r) => { setData(r); onChanged() }} />
-              {data.inquiry.status !== 'Booked' && <RoomChoice inquiry={data.inquiry} disabled={!canEdit} onSaved={(r) => { setData(r); onChanged() }} />}
+              {data.inquiry.status !== 'Booked' && !data.inquiry.selection.some((x) => x.slot != null) && <RoomChoice inquiry={data.inquiry} disabled={!canEdit} onSaved={(r) => { setData(r); onChanged() }} />}
               <section className="inq-status-card" aria-label="Status">
                 <strong>Status</strong>
                 <div className="status-pills inq-status" role="radiogroup" aria-label="Change status">
@@ -189,11 +189,12 @@ function InquiryDetail({ id, ids, onGo, onClose, onChanged, roomName }: { id: st
           </div>
             </div>
             <div className="inq-col inq-col--info">
-              <SelectionEditor inquiry={data.inquiry} locked={data.inquiry.status === 'Booked' || !canEdit} onSaved={() => { void refresh(); onChanged(); void refreshNeedRoom() }} />
+              {data.inquiry.selection.some((x) => x.slot != null) && <Notice tone="info" title="Room by room stay">The guest moves between rooms: {chainText(data.inquiry.rooms, roomName)}. To change the rooms, ask the guest to send a new inquiry and cancel this one.</Notice>}
+              {!data.inquiry.selection.some((x) => x.slot != null) && <SelectionEditor inquiry={data.inquiry} locked={data.inquiry.status === 'Booked' || !canEdit} onSaved={() => { void refresh(); onChanged(); void refreshNeedRoom() }} />}
               <div className="price-list">
-            {data.inquiry.rooms.map((r) => { const g = group(r.roomId); return (
-              <div key={r.roomId}>
-                <div className="price-line"><span>{roomName(r.roomId)}<small>{r.adults} adult{r.adults > 1 ? 's' : ''}</small></span><strong>{peso(g.room)}</strong></div>
+            {data.inquiry.rooms.map((r, n) => { const g = group(r.roomId, r.from ? n : undefined); return (
+              <div key={`${r.roomId}-${r.from ?? ''}-${n}`}>
+                <div className="price-line"><span>{roomName(r.roomId)}<small>{r.from ? `${fmtRange(r.from, r.to!)} · ` : ''}{r.adults} adult{r.adults > 1 ? 's' : ''}</small></span><strong>{peso(g.room)}</strong></div>
                 {g.kids > 0 && <div className="price-line"><span>Kids in {roomName(r.roomId)}</span><strong>{peso(g.kids)}</strong></div>}
               </div>
             ) })}
@@ -331,3 +332,6 @@ function MessengerName({ inquiry, onSaved, disabled }: { inquiry: InquiryRow; on
     </form>
   )
 }
+
+/** "Twin 3 Jan – 7 Jan, then Family 7 Jan – 10 Jan" for a stay that moves between rooms. */
+const chainText = (rooms: { roomId: string; from?: string; to?: string }[], name: (id: string) => string) => rooms.filter((r) => r.from).map((r) => `${name(r.roomId)} ${fmtRange(r.from!, r.to!)}`).join(', then ')

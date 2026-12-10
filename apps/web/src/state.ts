@@ -2,9 +2,10 @@ import { createStore } from './lib/store'
 import { t } from './i18n'
 import { seedAdmins, seedAudit, seedBooked, seedInquiries, seedRooms, seedSettings, seedVersions } from './data/seed'
 import { addDays, nightsBetween, todayIso, toDay } from '@atelevi/domain/dates'
+import { guestsOf, readSplit, splitProblem, SPLIT_DEFAULT, type SplitSettings } from '@atelevi/domain/split'
 import { AvailabilityService, overlaps, splitKids } from '@atelevi/domain/availability'
 import { PricingService } from '@atelevi/domain/pricing'
-import { postInquiry, getServices } from './lib/api'
+import { postInquiry, getServices, getBooking } from './lib/api'
 import { DEFAULT_HIGHLIGHTS, type Highlight } from '@atelevi/domain/highlights'
 import { DEFAULT_EXPLORE, type Explore } from '@atelevi/domain/explore'
 import { DEFAULT_CATALOG, emptyCatalog, guestCatalog, priceExtras, type Catalog, type ExtraPick, type ExtrasQuote } from '@atelevi/domain/services'
@@ -62,6 +63,8 @@ export const resetDemo = () => { app.set(fresh()); search.set(freshSearch()) }
 export interface Search {
   checkIn: string; checkOut: string; adults: number; kids: number[]; promo: string
   selected: string[]; split: Record<string, { adults: number; extra: number }>
+  /** Room by room booking: the pieces the guest has chosen so far (each room for its own nights, one slot per requested room). Empty = the normal booking. */
+  chain: RoomSelection[]
   note: string; firstName: string; /** the optional Room booking form */ contactName: string; contactPhone: string; contactEmail: string; lastCode: string | null
   /** The extra services the guest added on the review page (ids and their own answers; prices come from the catalog). */
   extras: ExtraPick[]
@@ -75,14 +78,15 @@ export interface Search {
 // Live starts with no dates and 2 adults, so the page can guide the guest. The demo keeps its fixed sample stay.
 const freshSearch = (): Search => ({
   checkIn: LIVE ? '' : '2026-12-18', checkOut: LIVE ? '' : '2026-12-21',
-  adults: LIVE ? 2 : 3, kids: LIVE ? [] : [8], promo: '', selected: [], split: {},
+  adults: LIVE ? 2 : 3, kids: LIVE ? [] : [8], promo: '', selected: [], split: {}, chain: [],
   note: '', firstName: '', contactName: '', contactPhone: '', contactEmail: '', lastCode: null, extras: [], idem: null, sent: null, guestsSeen: !LIVE, tipsOff: false,
 })
 export const search = createStore<Search>(freshSearch(), {
   key: 'atelevi-search-v1', storage: 'session',
   revive: (saved, base) => (!saved.checkIn || saved.checkIn < todayIso() ? { ...base, tipsOff: saved.tipsOff ?? false } : { ...base, ...saved }),
 })
-export const patchSearch = (p: Partial<Search>) => search.set((s) => ({ ...s, ...p }))
+/** Changing the stay or the guests drops a half-built room by room choice, since it no longer fits. */
+export const patchSearch = (p: Partial<Search>) => search.set((s) => ({ ...s, ...p, ...(!('chain' in p) && (['checkIn', 'checkOut', 'adults', 'kids'] as const).some((k) => k in p) ? { chain: [] } : {}) }))
 
 // ---------- derived ----------
 const idsOf = (rooms: { id: string }[]) => rooms.map((r) => r.id)
@@ -130,6 +134,7 @@ export function changeSameRoom(roomId: string, delta: 1 | -1) {
 /** Split chosen rooms into per-room guests. Kids stay with the room that has the most adults, and move on to the next
  *  room when a room's kid limit is reached. */
 export function buildSelection(st: AppState, s: Search): RoomSelection[] {
+  if (s.chain.length) return s.chain
   const sel = s.selected.filter((id) => s.split[id])
   const order = sel.slice().sort((a, b) => s.split[b].adults - s.split[a].adults)
   const shared = splitKids(s.kids, order.map((id) => ({ id, maxKids: leadRoom(st, id)?.maxKids })))
@@ -141,10 +146,13 @@ export type Check = { ok: true; quote: QuoteOk; selection: RoomSelection[] } | {
 export function checkSelection(st: AppState, s: Search): Check {
   const selection = buildSelection(st, s)
   if (selection.length === 0) return { ok: false, reason: 'no-rooms' }
-  const placed = selection.reduce((n, r) => n + r.adults + (r.extra || 0), 0)
-  if (placed !== s.adults) return { ok: false, reason: 'guest-mismatch' }
+  const g = guestsOf(selection)
+  if (g.adults + g.extra !== s.adults) return { ok: false, reason: 'guest-mismatch' }
   const av = availability(st)
-  if (!av.placeAll(selection.map((r) => r.roomId), toDay(s.checkIn), toDay(s.checkOut))) return { ok: false, reason: 'room-unavailable' }
+  if (s.chain.length) {
+    if (!booking.get().on || splitProblem(selection, s.checkIn, s.checkOut, booking.get().minNights)) return { ok: false, reason: 'split-invalid' }
+    if (!av.placeRanges(selection.map((r) => ({ roomId: r.roomId, from: toDay(r.from!), to: toDay(r.to!) })))) return { ok: false, reason: 'room-unavailable' }
+  } else if (!av.placeAll(selection.map((r) => r.roomId), toDay(s.checkIn), toDay(s.checkOut))) return { ok: false, reason: 'room-unavailable' }
   const quote = pricing(st).quote({ checkIn: s.checkIn, checkOut: s.checkOut, rooms: selection, promoCode: s.promo || undefined })
   if (!quote.ok) return { ok: false, reason: quote.reason, quote }
   return { ok: true, quote, selection }
@@ -225,7 +233,15 @@ function newCode(st: AppState): string {
 // ---------- extra services (transfers, activities) ----------
 /** What guests can add. Live: loaded from the server, hidden services never arrive. The demo shows the sample catalog. */
 export const services = createStore<Catalog>(LIVE ? emptyCatalog() : guestCatalog({ services: DEFAULT_CATALOG.services.map((s) => ({ ...s, visible: true })) }))
-export const paxOf = (sel: RoomSelection[]) => sel.reduce((n, r) => n + r.adults + (r.extra ?? 0) + (r.kids?.length ?? 0), 0)
+export const paxOf = (sel: RoomSelection[]) => { const g = guestsOf(sel); return g.adults + g.extra + g.kids.length }
+
+// ---------- room by room booking (split stays) ----------
+/** Whether guests may move between rooms during one stay, and the shortest stay in one room. Off until a super admin turns it on. */
+export const booking = createStore<SplitSettings>(SPLIT_DEFAULT)
+export async function loadBooking() {
+  if (!LIVE) return
+  try { booking.set(readSplit((await getBooking()).split)) } catch { /* stays off */ }
+}
 /** The guest's extras, priced with the same code the server uses. A pick that no longer fits (the dates changed, a service was hidden) is left out. */
 export function extrasOf(s: Pick<Search, 'checkIn' | 'checkOut' | 'extras'>, sel: RoomSelection[], cat: Catalog = services.get()): ExtrasQuote | undefined {
   if (!s.extras.length) return undefined

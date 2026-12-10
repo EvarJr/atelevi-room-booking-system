@@ -316,3 +316,15 @@ Services and the Transfers & activities tab edit the same saved list, so a chang
 ## Google Calendar (Maintenance)
 
 Booked rooms are copied to Google Calendar: one calendar per room plus **Atelevi · All rooms**, titled "Room · reference", with no guest names. It updates about every minute when a booking is made, changed or cancelled. Press **Update now** on the Maintenance page to refresh at once. Set it up with `docs/CALENDAR.md`.
+
+## Room by room booking (stay in more than one room)
+
+Off by default. Turn it on under **Rooms → Room by room**.
+
+When it is on and **no room is free for a guest's whole stay**, the booking page offers a stay in more than one room: the guest picks a room for the first nights, the page then shows what is free from that day, and so on until check-out. A guest asking for several rooms picks each room's nights on its own. When any room is free for the whole stay, nothing changes for the guest.
+
+- **Shortest stay in one room** (default 2 nights) is set on the same tab. The last room of a stay may be shorter.
+- Staff see each room with its own nights in the inquiry. Marking it **Booked** closes each room only for its own nights, so the other nights stay open for other guests.
+- The rooms of a room by room inquiry cannot be edited by staff. Ask the guest to send a new inquiry and cancel the old one.
+- The Google Calendar shows one event per room, with that room's own dates.
+- **One-time database step:** run `supabase/migrations/0011_split_stays.sql` in the Supabase SQL editor before turning this on. The switch tells you if it is missing.

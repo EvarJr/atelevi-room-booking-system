@@ -64,7 +64,7 @@ export function splitProblem(sel: RoomSelection[], checkIn: string, checkOut: st
       const [a, b] = segDays(p, checkIn, checkOut)
       if (a !== at || b <= a) return 'gap'
       if (b - a < minNights && b !== toDay(checkOut)) return 'too-short'
-      if (p.adults !== parts[0].adults || (p.extra ?? 0) !== (parts[0].extra ?? 0) || (p.kids ?? []).join() !== (parts[0].kids ?? []).join()) return 'guests'
+      if (p.adults + (p.extra ?? 0) !== parts[0].adults + (parts[0].extra ?? 0) || (p.kids ?? []).join() !== (parts[0].kids ?? []).join()) return 'guests'
       at = b; void i
     }
     if (at !== toDay(checkOut)) return 'gap'

@@ -15,7 +15,7 @@ export function buildMessage(q: Inquiry, rooms: RoomInfo[], hotelName: string): 
     const parts = [adultsText(r.adults)]
     if (r.extra) parts.push(extraText(r.extra))
     if (r.kids?.length) parts.push(`${kidsText(r.kids.length)} (${t('age')} ${r.kids.join(', ')})`)
-    return `- ${name(r.roomId)}: ${parts.join(', ')}`
+    return `- ${name(r.roomId)}${r.slot != null ? ` (${fmtRange(r.from!, r.to!)})` : ''}: ${parts.join(', ')}`
   })
   return [
     t("Hi! I'd like to inquire about {hotel}.", { hotel: hotelName }),

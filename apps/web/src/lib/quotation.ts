@@ -8,8 +8,8 @@ const peso = (n: number) => '₱' + Math.round(n).toLocaleString('en-US')
 const plural = (n: number, w: string) => `${n} ${w}${n === 1 ? '' : 's'}`
 
 /** Group the engine's night-by-night lines into one readable line per room. */
-export function groupRoom(q: QuoteOk, roomId: string) {
-  const mine = q.lines.filter((l) => l.roomId === roomId)
+export function groupRoom(q: QuoteOk, roomId: string, piece?: number) {
+  const mine = q.lines.filter((l) => l.roomId === roomId && (piece == null || l.piece == null || l.piece === piece))
   const nightly = mine.filter((l) => l.kind === 'room')
   const segs: { amount: number; n: number; season?: string }[] = []
   for (const l of nightly) {
@@ -75,7 +75,7 @@ export function buildQuotation(i: QuoteSource, roomName: (id: string) => string,
   const q = i.quote, many = i.selection.length > 1
   // the engine writes one run of lines per selected room, each starting on the check-in night; match them by position, not by room id (identical rooms are priced as their listing)
   const chunks: QuoteOk['lines'][] = []
-  for (const l of q.lines) { if (l.kind === 'room' && l.date === q.lines[0].date) chunks.push([]); chunks[chunks.length - 1]?.push(l) }
+  for (const l of q.lines) { if (l.kind === 'room' && (l.piece != null ? l.piece === chunks.length : l.date === q.lines[0].date)) chunks.push([]); chunks[chunks.length - 1]?.push(l) }
   const blocks = i.selection.map((r, n) => {
     const mine = chunks[n] ?? []
     const room = mine.filter((l) => l.kind === 'room'), kids = mine.filter((l) => l.kind === 'kid')
@@ -88,7 +88,7 @@ export function buildQuotation(i: QuoteSource, roomName: (id: string) => string,
       ...extra.map((x) => `${num(x.amount)} x ${plural(x.n, 'night')}  extra ${r.extra}`),
       ...runs(room.map((l) => kids.filter((k) => k.date === l.date).reduce((t, k) => t + k.amount, 0))).filter((x) => x.amount > 0).map((x) => `${num(x.amount)} x ${plural(x.n, 'night')}  kid${(r.kids ?? []).length > 1 ? 's' : ''}`),
     ]
-    return many ? [roomName(r.roomId), ...lines] : lines
+    return many || r.slot != null ? [`${roomName(r.roomId)}${r.slot != null ? ` ${fmtShort(r.from!)} - ${fmtShort(r.to!)}` : ''}`, ...lines] : lines
   })
   const ex = q.extras?.lines ?? [], grand = q.total + (q.extras?.total ?? 0)
   const dp = Math.round(grand * DOWNPAYMENT_PERCENT / 100) // the down payment covers the extra services too

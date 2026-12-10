@@ -1,7 +1,7 @@
 import { useState } from 'react'
 import { ArrowLeft, ArrowRight, Check, Clock3, MessageCircle, ShieldCheck, Sparkles } from 'lucide-react'
 import { app, extrasOf, grandTotal, checkSelection, contactOf, contactProblem, guestRoomName, leadRoom, nightsOf, patchSearch, pricing, search, sendInquiry, type Check as CheckResult } from '../state'
-import { fmtRange, fmtWeekday } from '@atelevi/domain/dates'
+import { fmtRange, fmtWeekday, toDay } from '@atelevi/domain/dates'
 import { describeExtra, howWithFees } from '@atelevi/domain/services'
 import { Button, Modal, Notice, Photo, go, peso, toast } from '../ui'
 import { turnstileEnabled, useTurnstile } from './Turnstile'
@@ -90,18 +90,18 @@ export function ReviewPage() {
                 <div><small>{t('Check-out')}</small><strong>{fmtWeekday(s.checkOut)}</strong><span>{t('Before 11:00 AM')}</span></div>
               </div>
               <p className="stay-sub">{nightsText(nights)} · {guestsText(s.adults, s.kids)}</p>
-              <div className="selection-head"><h3>{t('Your selection')}</h3><span>{roomsText(check.selection.length)} · {guestsText(check.selection.reduce((n, r) => n + r.adults + (r.extra ?? 0), 0), s.kids)}</span></div>
+              <div className="selection-head"><h3>{t('Your selection')}</h3><span>{roomsText(check.selection.length)} · {guestsText(s.adults, s.kids)}</span></div>
               {check.selection.map((r, i) => {
                 const info = st.rooms.find((x) => x.id === leadRoom(st, r.roomId)?.id) ?? st.rooms.find((x) => x.id === r.roomId)!
-                const g = groupRoom(q, r.roomId)
-                const parts = [adultsText(r.adults)]
+                const g = groupRoom(q, r.roomId, r.slot != null ? i : undefined)
+                const parts = r.slot != null ? [`${fmtRange(r.from!, r.to!)} (${nightsText(toDay(r.to!) - toDay(r.from!))})`, adultsText(r.adults)] : [adultsText(r.adults)]
                 if (r.extra) parts.push(extraText(r.extra))
                 if (r.kids?.length) parts.push(`${kidsText(r.kids.length)} (${t('age')} ${r.kids.join(', ')})`)
                 return (
-                  <div className="chosen-room" key={r.roomId}>
+                  <div className="chosen-room" key={`${r.roomId}-${r.from ?? ''}-${i}`}>
                     <Photo src={info.photos[0]} focus={info.focus?.[0]} zoom={false} alt="" />
                     <div className="chosen-room__info"><strong>{check.selection.length > 1 ? `${i + 1}. ` : ''}{info.name}</strong><span>{parts.join(', ')}</span><small>{info.floorNote}</small></div>
-                    <div className="chosen-room__price"><strong>{peso(g.roomTotal + g.kidTotal)}</strong><small>{nightsText(nights)}</small></div>
+                    <div className="chosen-room__price"><strong>{peso(g.roomTotal + g.kidTotal)}</strong><small>{nightsText(r.slot != null ? toDay(r.to!) - toDay(r.from!) : nights)}</small></div>
                   </div>
                 )
               })}
@@ -133,11 +133,11 @@ export function ReviewPage() {
 
           <aside className="price-panel panel">
             <span className="eyebrow">{t('Price breakdown')}</span><h2>{t('Your total')}</h2>
-            {check.selection.map((r) => {
-              const g = groupRoom(q, r.roomId)
+            {check.selection.map((r, i) => {
+              const g = groupRoom(q, r.roomId, r.slot != null ? i : undefined)
               return (
-                <div key={r.roomId}>
-                  <div className="price-line"><span>{roomName(r.roomId)}<small>{g.segs.map((x) => `${peso(x.amount)} × ${nightsText(x.n)}${x.season ? ` (${x.season})` : ''}`).join(', ')}</small>{g.extra > 0 && <small>{t('Includes {extra}', { extra: extraText(g.extra) })}</small>}</span><strong>{peso(g.roomTotal)}</strong></div>
+                <div key={`${r.roomId}-${r.from ?? ''}-${i}`}>
+                  <div className="price-line"><span>{roomName(r.roomId)}{r.slot != null ? ` · ${fmtRange(r.from!, r.to!)}` : ''}<small>{g.segs.map((x) => `${peso(x.amount)} × ${nightsText(x.n)}${x.season ? ` (${x.season})` : ''}`).join(', ')}</small>{g.extra > 0 && <small>{t('Includes {extra}', { extra: extraText(g.extra) })}</small>}</span><strong>{peso(g.roomTotal)}</strong></div>
                   {r.kids && r.kids.length > 0 && <div className="price-line"><span>{t('Kids in {name}', { name: roomName(r.roomId) })}<small>{t('Age')} {r.kids.join(', ')}{g.kidTotal === 0 ? `: ${t('stay free')}` : ''}</small></span><strong>{g.kidTotal ? peso(g.kidTotal) : t('Free')}</strong></div>}
                 </div>
               )

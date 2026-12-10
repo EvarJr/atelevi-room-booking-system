@@ -45,7 +45,8 @@ export class PricingService {
     if (nights < need) return fail('min-stay', need)
 
     const lines: QuoteLine[] = []
-    for (const r of sel.rooms) {
+    for (const [pieceNo, r] of sel.rooms.entries()) {
+      const pc = r.slot != null ? { piece: pieceNo } : {}
       const room = s.rooms.find((x) => x.id === r.roomId) ?? s.rooms.find((x) => x.units?.includes(r.roomId)) // an identical unit is priced as its listing
       if (!room) return fail('unknown-room', r.roomId)
       const adults = r.adults, extra = r.extra || 0
@@ -62,12 +63,12 @@ export class PricingService {
         if (table[priced] == null) return fail('no-rate', r.roomId + ':' + priced)
         const mult = 10000 + (season && season.percent ? bps(season.percent) : 0)
         const roomLine = divRound((table[priced] + extra * fee) * mult, 10000)
-        lines.push({ roomId: room.id, date, kind: 'room', amount: roomLine, adults, extra, seasonName: season?.name, ...(extra ? { extraAmount: roomLine - divRound(table[priced] * mult, 10000) } : {}) })
+        lines.push({ ...pc, roomId: room.id, date, kind: 'room', amount: roomLine, adults, extra, seasonName: season?.name, ...(extra ? { extraAmount: roomLine - divRound(table[priced] * mult, 10000) } : {}) })
         for (const age of r.kids || []) {
           const rule = (s.kidRules || []).find((k) => age >= k.from && age <= k.to)
           if (!rule || rule.type === 'free') continue
           const amt = rule.type === 'fixed' ? (rule.value || 0) : divRound(table[lo] * mult * bps(rule.value || 0), 100000000)
-          lines.push({ roomId: room.id, date, kind: 'kid', amount: amt })
+          lines.push({ ...pc, roomId: room.id, date, kind: 'kid', amount: amt })
         }
       }
     }
