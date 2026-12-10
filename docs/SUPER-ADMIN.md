@@ -312,3 +312,7 @@ A new Transfer service starts with nine variants, each priced per person for eve
 - **Content**: Hotel & contact, Home page and Explore page only.
 
 Services and the Transfers & activities tab edit the same saved list, so a change made on one page shows on the other. Either page's Save button saves everything on it. A new option starts at ₱0: set its price in Pricing before showing the service.
+
+## Google Calendar (Maintenance)
+
+Booked rooms are copied to Google Calendar: one calendar per room plus **Atelevi · All rooms**, titled "Room · reference", with no guest names. It updates about every minute when a booking is made, changed or cancelled. Press **Update now** on the Maintenance page to refresh at once. Set it up with `docs/CALENDAR.md`.

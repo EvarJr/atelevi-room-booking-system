@@ -1,0 +1,56 @@
+import { beforeEach, describe, expect, it } from 'vitest'
+import { MemoryRepository, syncCalendar, collectEvents } from '../src'
+import type { Settings } from '@atelevi/domain/types'
+
+const settings = { version: 3, rooms: [{ id: 'twin', capacity: 2, maxExtra: 1, extraFee: 300, rates: { 1: 1500, 2: 1800 }, units: ['twin-b'] }], seasons: [], kidRules: [], stayRules: [], promos: [], charges: [] } as unknown as Settings
+const rooms = [{ id: 'twin', name: 'Twin', floorNote: null, description: null, capacity: 2, maxExtra: 1 }, { id: 'twin-b', name: 'Twin B', floorNote: null, description: null, capacity: 2, maxExtra: 1 }]
+const target = { url: 'https://script.google.com/macros/s/X/exec', secret: 'cal-secret-1' }
+const NOW = Date.parse('2026-12-06T04:00:00Z'), TODAY = '2026-12-06'
+const quote = { ok: true, nights: 2, lines: [], total: 3600, settingsVersion: 3 } as never
+
+let repo: MemoryRepository, sent: any[], reply: () => Response
+const fetcher = (async (_u: string, init: RequestInit) => { sent.push(JSON.parse(String(init.body))); return reply() }) as unknown as typeof fetch
+const ok = (o = {}) => () => new Response(JSON.stringify({ ok: true, created: 1, updated: 0, removed: 0, pending: 0, ...o }), { status: 200 })
+const book = async (key: string, ref: string, from: string, to: string, roomId = 'twin', name = 'Maria Cruz') => {
+  const i = await repo.createInquiry({ idempotencyKey: key, refCode: ref, checkIn: from, checkOut: to, adults: 2, kids: [], rooms: [{ roomId, adults: 2 }], request: name, quote, priceVersion: 3 })
+  await repo.setStatus(i.id, 'Booked', 'x'); return i
+}
+beforeEach(() => { repo = new MemoryRepository({ version: 3, settings }, rooms); sent = []; reply = ok() })
+
+describe('Google Calendar sync', () => {
+  it('sends booked rooms only, titled with room and reference, never a guest name', async () => {
+    await book('k1', 'BQ-AAAA', '2026-12-20', '2026-12-22')
+    const open = await repo.createInquiry({ idempotencyKey: 'k2', refCode: 'BQ-BBBB', checkIn: '2026-12-25', checkOut: '2026-12-27', adults: 2, kids: [], rooms: [{ roomId: 'twin', adults: 2 }], request: undefined, quote, priceVersion: 3 })
+    expect(open.status).toBe('New')
+    const s = await syncCalendar(repo, target, NOW, TODAY, fetcher)
+    expect(s!.ok).toBe(true); expect(sent).toHaveLength(1)
+    expect(sent[0].secret).toBe('cal-secret-1'); expect(sent[0].from).toBe(TODAY)
+    expect(sent[0].rooms.map((r: any) => r.id)).toEqual(['twin', 'twin-b'])
+    expect(sent[0].events).toEqual([expect.objectContaining({ roomId: 'twin', title: 'Twin · BQ-AAAA', from: '2026-12-20', to: '2026-12-22' })])
+    expect(JSON.stringify(sent[0])).not.toContain('Maria'); expect(JSON.stringify(await repo.setting('calendar_status', null))).not.toContain('cal-secret')
+  })
+  it('skips finished stays', async () => {
+    await book('k1', 'BQ-OLD1', '2026-11-01', '2026-11-03'); await book('k2', 'BQ-LIVE', '2026-12-05', '2026-12-08', 'twin-b')
+    expect((await collectEvents(repo, TODAY)).events.map((e) => e.title)).toEqual(['Twin B · BQ-LIVE']) // a guest staying now is still shown
+  })
+  it('does nothing when nothing changed, and sends again when a booking changes or is cancelled', async () => {
+    const i = await book('k1', 'BQ-AAAA', '2026-12-20', '2026-12-22')
+    await syncCalendar(repo, target, NOW, TODAY, fetcher); expect(await syncCalendar(repo, target, NOW + 60_000, TODAY, fetcher)).toBeNull(); expect(sent).toHaveLength(1)
+    await repo.setStatus(i.id, 'Replied', 'x')   // cancelled: it must disappear from the calendar
+    await syncCalendar(repo, target, NOW + 120_000, TODAY, fetcher); expect(sent).toHaveLength(2); expect(sent[1].events).toEqual([])
+    expect(await syncCalendar(repo, target, NOW + 6 * 3600_000 + 180_000, TODAY, fetcher)).not.toBeNull() // sent again every few hours
+  })
+  it('reports a refusal or failure, keeps the last state, and retries the next minute', async () => {
+    await book('k1', 'BQ-AAAA', '2026-12-20', '2026-12-22')
+    reply = () => new Response(JSON.stringify({ ok: false, error: 'wrong secret' }), { status: 200 })
+    const s = await syncCalendar(repo, target, NOW, TODAY, fetcher); expect(s!.ok).toBe(false); expect(s!.error).toContain('wrong secret')
+    reply = ok(); expect((await syncCalendar(repo, target, NOW + 60_000, TODAY, fetcher))!.ok).toBe(true)
+  })
+  it('keeps going until the script says it is finished', async () => {
+    await book('k1', 'BQ-AAAA', '2026-12-20', '2026-12-22')
+    reply = ok({ pending: 4 }); await syncCalendar(repo, target, NOW, TODAY, fetcher)
+    expect((await syncCalendar(repo, target, NOW + 60_000, TODAY, fetcher))).not.toBeNull()
+    reply = ok(); await syncCalendar(repo, target, NOW + 120_000, TODAY, fetcher); expect(await syncCalendar(repo, target, NOW + 180_000, TODAY, fetcher)).toBeNull()
+  })
+  it('is off when no script is connected', async () => { expect(await syncCalendar(repo, undefined, NOW, TODAY, fetcher)).toBeNull(); expect(sent).toHaveLength(0) })
+})

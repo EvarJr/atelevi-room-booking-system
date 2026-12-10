@@ -26,6 +26,7 @@ export interface InquiryRow {
   /** The Room booking form the guest filled in on the review page, if they did. Staff only. */
   contact?: import('@atelevi/domain/types').Contact | null
 }
+export interface CalendarStatus { at: number; ok: boolean; events: number; created: number; updated: number; removed: number; pending: number; error: string | null }
 export interface BackupStatus { at: number; ok: boolean; tabs: { name: string; rows: number }[]; error: string | null }
 export interface SheetConfig { url: string; dateOrder: 'mdy' | 'dmy'; names: Record<string, string>; checkout: 'night' | 'leave'; textCounts: boolean; tabs: string; colors: string }
 export interface SheetStatus { at: number; ok: boolean; rows: number; applied: number; unmatched: string[]; bad: { line: number; reason: string }[]; error: string | null; sheetRooms?: { name: string; roomId: string | null; also?: string[] }[]; missingInSheet?: { id: string; name: string }[]; listsAllRooms?: boolean; coverage?: { from: string; to: string }[] }
@@ -67,6 +68,8 @@ export const staffApi = {
   preflight: (id: string) => call<{ items: PreflightItem[] }>('GET', `/api/staff/inquiries/${id}/preflight`),
   assignRooms: (id: string, rooms: string[]) => call<{ inquiry: InquiryRow; events: InquiryEvent[] }>('PUT', `/api/staff/inquiries/${id}/rooms`, { rooms }),
   summary: () => call<{ counts: Record<string, number>; waiting: number; needsRoom: number; arriving: number }>('GET', '/api/staff/inquiries/summary'),
+  calendar: () => call<{ configured: boolean; status: CalendarStatus | null }>('GET', '/api/admin/calendar'),
+  runCalendar: () => call<{ configured: boolean; status: CalendarStatus | null }>('POST', '/api/admin/calendar/run'),
   backup: () => call<{ configured: boolean; status: BackupStatus | null }>('GET', '/api/admin/backup'),
   runBackup: () => call<{ configured: boolean; status: BackupStatus }>('POST', '/api/admin/backup/run'),
   setMessengerName: (id: string, name: string) => call<{ ok: true; messengerName: string | null }>('PUT', `/api/staff/inquiries/${id}/messenger-name`, { name }),

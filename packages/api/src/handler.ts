@@ -12,6 +12,7 @@ import { DEFAULT_CATALOG, guestCatalog, priceExtras, type Catalog } from '@atele
 import type { Identity } from './identity'
 import type { Mailer } from './mailer'
 import type { BackupTarget } from './backup'
+import type { CalendarTarget } from './calendar'
 import { err, json } from './http'
 import { Preflight } from './preflight'
 import { staffRoutes } from './staff-routes'
@@ -27,6 +28,7 @@ export interface Deps {
   mailer?: Mailer     // sends the sign-in codes
   fetcher?: typeof fetch // outgoing requests (the staff sheet); tests pass a fake
   googleStart?: (origin: string) => string // where to send a super admin to sign in with Google
+  calendar?: CalendarTarget // the Google Calendar script (see docs/CALENDAR.md); unset means no calendar sync
   backup?: BackupTarget // the backup sheet's script (see docs/BACKUP.md); unset means backups are off
 }
 

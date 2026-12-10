@@ -12,6 +12,7 @@ import { toDay, todayIso } from '@atelevi/domain/dates'
 import { DEFAULT_CATALOG, repriceExtras, type Catalog } from '@atelevi/domain/services'
 import { DEFAULT_SHEET, syncSheet, type SheetConfig, type SheetStatus } from './sheet'
 import { runBackup, type BackupStatus } from './backup'
+import { syncCalendar, type CalendarStatus } from './calendar'
 import { err, json } from './http'
 import type { Deps, Staff } from './handler'
 
@@ -566,6 +567,16 @@ export function staffRoutes(deps: Deps, now: () => number) {
         if (last && now() - last.at < 20_000) return err(429, 'slow-down', { message: 'A backup just ran. Wait a moment.' })
         const status = await runBackup(repo, deps.backup, now(), deps.fetcher)
         await repo.audit(self.id, 'backup.run', status.ok ? 'ok' : 'failed', { tabs: status.tabs.length })
+        return json({ configured: true, status })
+      }
+      // booked rooms in Google Calendar: status, and "Update now"
+      if (path === '/api/admin/calendar' && req.method === 'GET') return json({ configured: !!deps.calendar, status: await repo.setting<CalendarStatus | null>('calendar_status', null) })
+      if (path === '/api/admin/calendar/run' && req.method === 'POST') {
+        if (!deps.calendar) return err(409, 'not-configured', { message: 'Google Calendar is not connected yet. Follow docs/CALENDAR.md, then try again.' })
+        const last = await repo.setting<CalendarStatus | null>('calendar_status', null)
+        if (last && now() - last.at < 15_000) return err(429, 'slow-down', { message: 'The calendar was just updated. Wait a moment.' })
+        const status = await syncCalendar(repo, deps.calendar, now(), todayIso(now()), deps.fetcher, true)
+        await repo.audit(self.id, 'calendar.run', status?.ok ? 'ok' : 'failed', { events: status?.events ?? 0 })
         return json({ configured: true, status })
       }
       if (path === '/api/admin/maintenance' && req.method === 'GET') return json(await repo.setting('maintenance', { on: false, message: '' }))

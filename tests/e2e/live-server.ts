@@ -26,12 +26,14 @@ const identity: Identity = {
 }
 const mailer: Mailer = { async send(m) { mails.push(m) } }
 void repo.createProfile({ username: 'mara', displayName: 'Mara Santos', email: 'mara@gmail.com', role: 'super', authUserId: null, mustChangePassword: false })
+let lastCalendar: unknown = null
 const handle = createHandler({
   repo, now: () => Date.now(), allow: () => true,
   turnstile: async (t) => botOk && t !== 'bad',
   auth: sessionAuth(repo), identity, mailer,
   backup: { url: 'https://script.google.com/macros/s/TEST/exec', secret: 'test-backup-secret' },
-  fetcher: (async (_u: unknown, init?: RequestInit) => init?.method === 'POST' ? new Response(JSON.stringify({ ok: true, rows: 1 })) : new Response('Room,Check-in,Check-out,Notes\nTwin Room,2027-04-01,2027-04-05,x\nGarden,2027-04-02,2027-04-03,\nPenthouse,2027-04-02,2027-04-03,\nCabana,2027-04-10,2027-04-11,\n@covered,2027-03-01,2027-04-30\n@covered,2027-06-01,2027-07-01')) as unknown as typeof fetch, // the staff sheet
+  calendar: { url: 'https://script.google.com/macros/s/CAL/exec', secret: 'test-calendar-secret' },
+  fetcher: (async (_u: unknown, init?: RequestInit) => { if (init?.method === 'POST' && String(init.body).includes('"events"')) lastCalendar = JSON.parse(String(init.body)); return init?.method === 'POST' ? new Response(JSON.stringify({ ok: true, rows: 1 })) : new Response('Room,Check-in,Check-out,Notes\nTwin Room,2027-04-01,2027-04-05,x\nGarden,2027-04-02,2027-04-03,\nPenthouse,2027-04-02,2027-04-03,\nCabana,2027-04-10,2027-04-11,\n@covered,2027-03-01,2027-04-30\n@covered,2027-06-01,2027-07-01') }) as unknown as typeof fetch, // the staff sheet
   googleStart: (origin) => `${origin}/__test/google`,
 })
 const MIME: Record<string, string> = { '.html': 'text/html', '.js': 'text/javascript', '.css': 'text/css', '.svg': 'image/svg+xml' }
@@ -52,6 +54,8 @@ createServer(async (req, res) => {
     const r = await handle(new Request('http://x/api/inquiries', { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ idempotencyKey: 'seed-' + Date.now(), checkIn: '2027-03-10', checkOut: '2027-03-12', rooms: [{ roomId: rooms[1].id, adults: 1 }], turnstileToken: 'ok', request: 'Late arrival please' }) }))
     res.setHeader('content-type', 'application/json'); res.end(await r.text()); return
   }
+  if (url.pathname === '/__test/set-status') { const i = repo.inquiries[repo.inquiries.length - 1]; if (url.searchParams.get('to') === 'Booked') (repo as unknown as { blocks: unknown[] }).blocks = []; await repo.setStatus(i.id, url.searchParams.get('to') as never, 'test'); res.end('ok'); return }
+  if (url.pathname === '/__test/lastcalendar') { res.setHeader('content-type', 'application/json'); res.end(JSON.stringify(lastCalendar)); return }
   if (url.pathname === '/__test/inquiries') { res.setHeader('content-type', 'application/json'); res.end(JSON.stringify(repo.inquiries)); return }
   if (url.pathname.startsWith('/api/')) {
     const chunks: Buffer[] = []; for await (const c of req) chunks.push(c as Buffer)

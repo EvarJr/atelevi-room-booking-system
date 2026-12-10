@@ -1,6 +1,6 @@
 import { useEffect, useMemo, useState } from 'react'
-import { Download, Eye, KeyRound, MessageCircle, Plus, RefreshCw, ShieldCheck, Wrench } from 'lucide-react'
-import { ApiError, staffApi, type BackupStatus } from '../lib/staffApi'
+import { CalendarDays, Download, Eye, KeyRound, MessageCircle, Plus, RefreshCw, ShieldCheck, Wrench } from 'lucide-react'
+import { ApiError, staffApi, type BackupStatus, type CalendarStatus } from '../lib/staffApi'
 import { addAdmin, app, markRead, resetDemo, setMaintenance, syncNow, toggleAdmin, signOut } from '../state'
 import { timeAgo } from '@atelevi/domain/dates'
 import { Button, Modal, Notice, Switch, go, statusClass, toast } from '../ui'
@@ -177,6 +177,30 @@ export function BackupCard() {
       {state?.configured && !s && <p className="muted-note">Connected. No backup has run yet. Press Back up now, or wait for 3 AM.</p>}
       {s && <p className={s.ok ? 'muted-note' : ''}>{s.ok ? `Last backup ${timeAgo(s.at)}: ${s.tabs.length} tabs, ${s.tabs.find((t) => t.name === 'Inquiries')?.rows ?? 0} inquiries.` : <Notice tone="danger" title={`The last backup (${timeAgo(s.at)}) did not finish`}>{s.error}</Notice>}</p>}
       <p className="muted-note">Only super admins see this. The sheet holds guest requests and Messenger names, so share it with the owners only. It is a copy to read, not something the site restores from.</p>
+    </Card>
+  )
+}
+
+/** Booked rooms in Google Calendar: one calendar per room and one for all rooms, updated by the site about every minute. */
+export function CalendarCard() {
+  const [state, setState] = useState<{ configured: boolean; status: CalendarStatus | null } | null>(null), [busy, setBusy] = useState(false), [error, setError] = useState('')
+  useEffect(() => { staffApi.calendar().then(setState).catch(() => setError('Could not check the calendar. Try again in a moment.')) }, [])
+  const run = async () => {
+    setBusy(true); setError('')
+    try { const r = await staffApi.runCalendar(); setState(r); toast(r.status?.ok ? 'Calendar updated' : 'The calendar did not update. See the message under the button.') }
+    catch (e) { setError(e instanceof ApiError ? e.text : 'Could not update the calendar. Try again.') }
+    finally { setBusy(false) }
+  }
+  const s: CalendarStatus | null | undefined = state?.status
+  return (
+    <Card title="Google Calendar" sub="Every booked room appears on its own calendar and on an “All rooms” calendar, and moves or disappears when the booking changes." action={state?.configured ? <Button variant="secondary" onClick={() => void run()} disabled={busy}><CalendarDays size={16} /> {busy ? 'Updating…' : 'Update now'}</Button> : undefined}>
+      {error && <Notice tone="danger" title={error} />}
+      {state && !state.configured && <Notice tone="info" title="Google Calendar is not connected yet">Follow the steps in docs/CALENDAR.md (about 10 minutes, free), then come back and press Update now.</Notice>}
+      {state?.configured && !s && <p className="muted-note">Connected. Nothing has been sent yet. Press Update now, or wait about a minute.</p>}
+      {s && (s.ok
+        ? <p className="muted-note">Last update {timeAgo(s.at)}: {s.events} booked {s.events === 1 ? 'room' : 'rooms'} on the calendars{s.created + s.updated + s.removed > 0 ? ` (${s.created} added, ${s.updated} changed, ${s.removed} removed)` : ''}{s.pending > 0 ? '. A large update is still finishing and will continue every minute.' : '.'}</p>
+        : <Notice tone="danger" title={`The last update (${timeAgo(s.at)}) did not finish`}>{s.error ?? 'Unknown problem.'} The calendars keep their last good state and the site tries again every minute.</Notice>)}
+      <p className="muted-note">Only staff you share the calendars with can see them. Events show the room and the reference code, never the guest’s name.</p>
     </Card>
   )
 }

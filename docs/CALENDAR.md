@@ -1,0 +1,34 @@
+# Google Calendar for booked rooms
+
+Every room that is **Booked** in the system appears in Google Calendar, and the calendars update by themselves (about a minute) when a booking is made, moved, given another room, or cancelled.
+
+- One calendar per room: **Atelevi · Twin Room**, **Atelevi · Family Room**, and so on.
+- One calendar with everything: **Atelevi · All rooms**.
+- Each stay is an all-day event titled **Room · reference** (for example *Twin Room · BQ-AB12*), from check-in to the morning of check-out. The check-out day stays free, like on the guest calendar.
+- **Guest names are never sent.** Staff open the inquiry by its reference code.
+- It is one way: the system writes to the calendars, it never reads them. Events you add yourself are never touched or removed. To block a room, keep using the staff sheet or Closed dates.
+
+## Setup (about 10 minutes, free)
+1. Sign in to the Google account that should **own** the calendars (a shared hotel account is best, not a personal one).
+2. Go to script.google.com, **New project**. Name it **Atelevi calendar**. Delete the sample code and paste all of `docs/apps-script/calendar-sync.gs`.
+3. **Project Settings**: set the time zone to **(GMT+08:00) Asia/Manila**.
+4. **Project Settings > Script properties > Add script property**: name `CALENDAR_SECRET`, value a long random text (20 or more characters). Keep a copy.
+5. **Deploy > New deployment > Web app**. Execute as: **Me**. Who has access: **Anyone**. Press Deploy, allow the permissions Google asks for (it asks to manage your calendars), and copy the web app URL.
+6. In Cloudflare (Worker > Settings > Variables and Secrets, type **Secret**) add `CALENDAR_SCRIPT_URL` (that URL) and `CALENDAR_SCRIPT_SECRET` (the same value as `CALENDAR_SECRET`).
+7. In the dashboard open **Maintenance > Google Calendar > Update now**. The calendars are created in your Google account (look under "My calendars" in Google Calendar) and your booked rooms appear.
+8. **Share the calendars with your staff:** in Google Calendar, next to each Atelevi calendar choose **Settings and sharing > Share with specific people**. Sharing only **Atelevi · All rooms** is enough for most staff.
+
+If you change the script later, use **Deploy > Manage deployments > Edit > New version** so the web app link stays the same.
+
+## Good to know
+- A first run with many bookings finishes over a few minutes. The card says so.
+- If someone deletes a system event by hand, it comes back at the next full refresh (every few hours), or press **Update now**. Deleting it does not cancel the booking: change the booking status in Inquiries.
+- Renaming a room renames its calendar. A deleted room's calendar is left in your Google account for you to delete.
+- Google limits how many events a script can create each day (thousands), far more than a guest house needs.
+
+## If something goes wrong
+The card shows the reason under "did not finish":
+- *wrong secret*: the two secrets differ. Make `CALENDAR_SECRET` and `CALENDAR_SCRIPT_SECRET` the same.
+- *script error*: open **Executions** in Apps Script to see why.
+- *the calendar script did not accept it (302 / 401 / 403)*: the web app is not set to **Anyone**, or the URL is the old one after a new deployment.
+The calendars keep their last good state and the site tries again every minute.

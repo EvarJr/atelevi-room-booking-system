@@ -1,0 +1,75 @@
+/**
+ * Atelevi: booked rooms in Google Calendar.
+ *
+ * The site sends the list of booked rooms; this script makes the calendars match it:
+ *   - one calendar per room, named "Atelevi · <room name>"
+ *   - one calendar named "Atelevi · All rooms" with every booked room
+ * Each stay is an all-day event "Room · BQ-AB12" from check-in to the morning of check-out (the check-out day stays free).
+ * Guest names are never sent. Events this script made carry a hidden tag, so it never touches events you add yourself.
+ * Changed or cancelled bookings move or disappear on their own. Nothing is read back into the site.
+ *
+ * Setup: see docs/CALENDAR.md. Set the script's time zone to Asia/Manila (Project Settings).
+ */
+
+var TAG = 'atelevi';
+var ALL = '*';
+var MAX_MS = 4.5 * 60 * 1000; // stop before Google's 6 minute limit and finish on the next minute
+
+function out(o) { return ContentService.createTextOutput(JSON.stringify(o)).setMimeType(ContentService.MimeType.JSON); }
+function secret() { return PropertiesService.getScriptProperties().getProperty('CALENDAR_SECRET'); }
+function ids() { return JSON.parse(PropertiesService.getScriptProperties().getProperty('CALENDARS') || '{}'); }
+function saveIds(m) { PropertiesService.getScriptProperties().setProperty('CALENDARS', JSON.stringify(m)); }
+
+function doGet() { return ContentService.createTextOutput('Atelevi calendar sync is deployed.'); }
+
+function doPost(e) {
+  var lock = LockService.getScriptLock();
+  try {
+    var body = JSON.parse(e.postData.contents);
+    if (!secret() || body.secret !== secret()) return out({ ok: false, error: 'wrong secret' });
+    if (!lock.tryLock(20000)) return out({ ok: true, created: 0, updated: 0, removed: 0, pending: 1 }); // another run is busy; the site tries again
+    return out(sync(body));
+  } catch (err) {
+    return out({ ok: false, error: 'script error: ' + String(err && err.message || err).slice(0, 160) });
+  } finally { try { lock.releaseLock(); } catch (x) { /* not held */ } }
+}
+
+function tz() { return Session.getScriptTimeZone(); }
+function day(s) { return Utilities.parseDate(s, tz(), 'yyyy-MM-dd'); }
+function fmt(d) { return Utilities.formatDate(d, tz(), 'yyyy-MM-dd'); }
+
+/** The calendar for a room (or for all rooms), created on first use and renamed when the room is renamed. */
+function calendarFor(map, id, name) {
+  var cal = map[id] ? CalendarApp.getCalendarById(map[id]) : null;
+  if (!cal) { cal = CalendarApp.createCalendar(name, { timeZone: tz() }); map[id] = cal.getId(); saveIds(map); }
+  else if (cal.getName() !== name) cal.setName(name);
+  return cal;
+}
+
+function sync(body) {
+  var t0 = Date.now(), map = ids();
+  var created = 0, updated = 0, removed = 0, pending = 0;
+  var from = day(body.from), far = new Date(from.getTime() + 800 * 86400000);
+  var rooms = body.rooms || [], events = body.events || [];
+  var targets = rooms.map(function (r) { return { id: r.id, name: 'Atelevi · ' + r.name, want: events.filter(function (v) { return v.roomId === r.id; }) }; });
+  targets.push({ id: ALL, name: 'Atelevi · All rooms', want: events });
+
+  targets.forEach(function (t) {
+    if (Date.now() - t0 > MAX_MS) { pending += t.want.length || 1; return; }
+    var cal = calendarFor(map, t.id, t.name), have = {};
+    cal.getEvents(from, far).forEach(function (ev) { var k = ev.getTag(TAG); if (k) { if (have[k]) { ev.deleteEvent(); removed++; } else have[k] = ev; } });
+    var wanted = {};
+    t.want.forEach(function (v) {
+      wanted[v.key] = true;
+      var ev = have[v.key], s = day(v.from), e = day(v.to);
+      if (!ev) {
+        if (Date.now() - t0 > MAX_MS) { pending++; return; }
+        var made = cal.createAllDayEvent(v.title, s, e); made.setTag(TAG, v.key); created++;
+      } else if (ev.getTitle() !== v.title || !ev.isAllDayEvent() || fmt(ev.getAllDayStartDate()) !== v.from || fmt(ev.getAllDayEndDate()) !== v.to) {
+        ev.setTitle(v.title); ev.setAllDayDates(s, e); updated++;
+      }
+    });
+    Object.keys(have).forEach(function (k) { if (!wanted[k]) { have[k].deleteEvent(); removed++; } });
+  });
+  return { ok: true, created: created, updated: updated, removed: removed, pending: pending };
+}
