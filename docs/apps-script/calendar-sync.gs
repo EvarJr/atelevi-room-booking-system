@@ -4,6 +4,7 @@
  * The site sends the list of booked rooms; this script makes the calendars match it:
  *   - one calendar per room, named "Atelevi · <room name>"
  *   - one calendar named "Atelevi · All rooms" with every booked room
+ *   - one calendar named "Atelevi · Check-ins & check-outs": each day lists the rooms to clean (check-out) and the guests arriving (check-in)
  * Each stay is an all-day event "Room · BQ-AB12" from check-in to the morning of check-out (the check-out day stays free).
  * Events show the lead guest, pax and rooms (these calendars are for staff only). Events this script made carry a hidden tag, so it never touches events you add yourself.
  * Changed or cancelled bookings move or disappear on their own. Nothing is read back into the site.
@@ -53,6 +54,8 @@ function sync(body) {
   var rooms = body.rooms || [], events = body.events || [];
   var targets = rooms.map(function (r) { return { id: r.id, name: 'Atelevi · ' + r.name, want: events.filter(function (v) { return v.roomId === r.id; }) }; });
   targets.push({ id: ALL, name: 'Atelevi · All rooms', want: events });
+  // one "Check-out" and one "Check-in" event per day, for housekeeping and the front office
+  targets.push({ id: '#moves', name: 'Atelevi · Check-ins & check-outs', want: body.moves || [] });
 
   targets.forEach(function (t) {
     if (Date.now() - t0 > MAX_MS) { pending += t.want.length || 1; return; }

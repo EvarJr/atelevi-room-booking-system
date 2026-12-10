@@ -1,6 +1,7 @@
 // Booked rooms in Google Calendar, through a small Google Apps Script web app (docs/apps-script/calendar-sync.gs).
 // Staff see one calendar per room and one "All rooms" calendar. The site is the source of truth: the script makes the calendars match
 // the list sent here, so a booking that is changed or cancelled moves or disappears, and nothing is ever read back.
+// A third calendar lists each day's check-outs and check-ins for housekeeping and the front office.
 // The calendars are for staff only, so an event shows the lead guest, the pax and the rooms, like the booking sheet.
 import type { Repository } from './repository'
 
@@ -18,19 +19,22 @@ export function fingerprint(v: unknown): string {
 }
 
 /** One event per booked room, for stays that have not finished: bookings marked Booked in the CRM, and the stays kept in the booking sheet. */
-export async function collectEvents(repo: Repository, todayIso: string): Promise<{ rooms: { id: string; name: string }[]; events: CalendarEvent[] }> {
+export async function collectEvents(repo: Repository, todayIso: string): Promise<{ rooms: { id: string; name: string }[]; events: CalendarEvent[]; moves: CalendarEvent[] }> {
   const rooms = await repo.roomNames()
   const name = new Map(rooms.map((r) => [r.id, r.name]))
-  const events: CalendarEvent[] = [], booked = new Set<string>()
+  const events: CalendarEvent[] = [], booked = new Set<string>(), stays: Stay[] = []
   for (let before: number | undefined; ;) {
     const page = await repo.listInquiries({ status: 'Booked', limit: 500, before })
     for (const i of page) {
       booked.add(i.refCode)
-      if (i.checkOut <= todayIso) continue
+      if (i.checkOut < todayIso) continue
       const guest = (i.contact?.name || i.messengerName || '').trim().toUpperCase().slice(0, 60)
       const pax = i.adults + i.kids.length
       for (const r of i.rooms) {
-        const from = r.from ?? i.checkIn, to = r.to ?? i.checkOut; if (to <= todayIso) continue
+        const from = r.from ?? i.checkIn, to = r.to ?? i.checkOut; if (to < todayIso) continue
+        const kidsNote = i.kids.length ? `, ${i.kids.length} kid${i.kids.length > 1 ? 's' : ''} (age ${i.kids.join(', ')})` : ''
+        stays.push({ room: name.get(r.roomId) ?? r.roomId, order: rooms.findIndex((x) => x.id === r.roomId), from, to, who: guest, pax: `${pax} PAX${kidsNote}`, ref: i.refCode })
+        if (to <= todayIso) continue // leaves today: only the check-out list needs it
         // a normal booking lists all its rooms, like the staff sheet ("10 PAX, RM 1 & 2"); a room by room piece lists its own room
         const roomsText = (r.from ? [r.roomId] : [...new Set(i.rooms.map((x) => x.roomId))]).map((id) => name.get(id) ?? id).join(' & ')
         const nights = Math.round((Date.parse(to) - Date.parse(from)) / 86_400_000)
@@ -48,9 +52,11 @@ export async function collectEvents(repo: Repository, todayIso: string): Promise
   // the stays kept in the booking sheet, one event per family and room, with the details written in its cells
   const sheetStays = await repo.setting<{ roomId: string; checkIn: string; checkOut: string; note?: string }[]>('sheet_stays', [])
   sheetStays.forEach((b, n) => {
-    if (b.checkOut <= todayIso) return
+    if (b.checkOut < todayIso) return
     if ([...(b.note ?? '').matchAll(/\bBQ-[A-Z0-9]+\b/g)].some((m) => booked.has(m[0]))) return // written by this site: the booking already has its own event
     const room = name.get(b.roomId) ?? b.roomId, note = (b.note ?? '').trim()
+    stays.push({ room, order: rooms.findIndex((x) => x.id === b.roomId), from: b.checkIn, to: b.checkOut, who: note, pax: '', ref: '' })
+    if (b.checkOut <= todayIso) return
     events.push({
       key: `sheet:${b.roomId}:${b.checkIn}:${b.checkOut}:${n}`, roomId: b.roomId, from: b.checkIn, to: b.checkOut,
       title: note ? `${note} · ${room}` : `${room} · Sheet`,
@@ -58,19 +64,46 @@ export async function collectEvents(repo: Repository, todayIso: string): Promise
     })
   })
   events.sort((a, b) => (a.from < b.from ? -1 : a.from > b.from ? 1 : a.key < b.key ? -1 : 1))
-  return { rooms, events }
+  return { rooms, events, moves: movesOf(stays, todayIso) }
+}
+
+interface Stay { room: string; order: number; from: string; to: string; who: string; pax: string; ref: string }
+const nextDay = (iso: string) => new Date(Date.parse(iso) + 86_400_000).toISOString().slice(0, 10)
+
+/** For housekeeping and the front office: one "Check-out" and one "Check-in" event on each day, listing the rooms, whoever is still staying in other rooms. A room that is left and filled again the same day is marked. */
+export function movesOf(stays: Stay[], todayIso: string): CalendarEvent[] {
+  const days = new Map<string, { ins: Stay[]; outs: Stay[] }>()
+  const at = (d: string) => { let v = days.get(d); if (!v) days.set(d, (v = { ins: [], outs: [] })); return v }
+  for (const s of stays) { if (s.from >= todayIso) at(s.from).ins.push(s); if (s.to >= todayIso) at(s.to).outs.push(s) }
+  const out: CalendarEvent[] = []
+  const line = (s: Stay, flag: string) => [s.room, s.who, s.pax, s.ref].filter(Boolean).join(' · ') + flag
+  for (const [d, v] of [...days].sort((a, b) => (a[0] < b[0] ? -1 : 1))) {
+    const sort = (l: Stay[]) => l.slice().sort((a, b) => a.order - b.order || a.room.localeCompare(b.room))
+    const group = (kind: 'in' | 'out', list: Stay[], other: Stay[]) => {
+      if (!list.length) return
+      const l = sort(list), again = new Set(other.map((x) => x.room))
+      const rooms = [...new Set(l.map((x) => x.room))]
+      out.push({
+        key: `move:${kind}:${d}`, roomId: '', from: d, to: nextDay(d),
+        title: `${kind === 'out' ? 'Check-out' : 'Check-in'} (${rooms.length}) · ${rooms.join(', ')}`,
+        description: [kind === 'out' ? `Rooms to clean on ${d}` : `Guests arriving on ${d}`, ...l.map((x) => line(x, again.has(x.room) ? (kind === 'out' ? '  ← new guest arrives today, clean first' : '  ← guest leaves this room today') : ''))].join('\n'),
+      })
+    }
+    group('out', v.outs, v.ins); group('in', v.ins, v.outs)
+  }
+  return out
 }
 
 /** Send the booked rooms and remember how it went. The old calendars stay as they were if this fails. */
 export async function syncCalendar(repo: Repository, target: CalendarTarget | undefined, nowMs: number, todayIso: string, f: typeof fetch = (i, n) => fetch(i, n), force = false): Promise<CalendarStatus | null> {
   if (!target?.url || !target.secret) return null
-  const { rooms, events } = await collectEvents(repo, todayIso)
-  const hash = fingerprint({ rooms, events })
+  const { rooms, events, moves } = await collectEvents(repo, todayIso)
+  const hash = fingerprint({ rooms, events, moves })
   const last = await repo.setting<CalendarStatus | null>('calendar_status', null)
   if (!force && last?.ok && last.hash === hash && nowMs - last.at < RESEND_MS) return null
   const status: CalendarStatus = { at: nowMs, ok: false, events: events.length, created: 0, updated: 0, removed: 0, pending: 0, error: null, hash: null }
   try {
-    const res = await f(target.url.trim(), { method: 'POST', headers: { 'content-type': 'text/plain;charset=utf-8' }, body: JSON.stringify({ secret: target.secret.trim(), from: todayIso, rooms, events }), redirect: 'follow', signal: AbortSignal.timeout(25_000) })
+    const res = await f(target.url.trim(), { method: 'POST', headers: { 'content-type': 'text/plain;charset=utf-8' }, body: JSON.stringify({ secret: target.secret.trim(), from: todayIso, rooms, events, moves }), redirect: 'follow', signal: AbortSignal.timeout(25_000) })
     const out = (await res.json().catch(() => ({}))) as { ok?: boolean; error?: string; created?: number; updated?: number; removed?: number; pending?: number }
     if (!res.ok || out.ok !== true) throw new Error(out.error ? String(out.error).slice(0, 200) : `the calendar script did not accept it (${res.status})`)
     Object.assign(status, { ok: true, created: out.created ?? 0, updated: out.updated ?? 0, removed: out.removed ?? 0, pending: out.pending ?? 0 })

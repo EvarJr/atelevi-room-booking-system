@@ -53,6 +53,17 @@ describe('Google Calendar sync', () => {
     expect(ev[0].description).toBe('Guest: ERIKA MAE CABANDA\nPax: 3 adults, 1 kid (age 8)\nRoom: Twin & Twin B\nStay: 2026-12-20 to 2026-12-23 (3 nights)\nRef: BQ-NAME')
     expect(JSON.stringify(ev)).not.toContain('0917'); expect(JSON.stringify(ev)).not.toContain('late arrival') // phone, email and notes stay out
   })
+  it('lists each day\'s check-outs and check-ins for housekeeping and the front office, marking a same-day turnover', async () => {
+    await book('m1', 'BQ-M001', '2026-12-08', '2026-12-12', 'twin', 'Ana'); await book('m2', 'BQ-M002', '2026-12-12', '2026-12-14', 'twin'); await book('m3', 'BQ-M003', '2026-12-10', '2026-12-20', 'twin-b')
+    await book('m4', 'BQ-M004', '2026-12-01', '2026-12-06', 'twin-b') // leaves today: still needs cleaning
+    await book('m5', 'BQ-M005', '2026-11-01', '2026-11-03') // finished
+    const { moves, events } = await collectEvents(repo, TODAY)
+    expect(moves.map((m) => [m.from, m.title])).toEqual([['2026-12-06', 'Check-out (1) · Twin B'], ['2026-12-08', 'Check-in (1) · Twin'], ['2026-12-10', 'Check-in (1) · Twin B'], ['2026-12-12', 'Check-out (1) · Twin'], ['2026-12-12', 'Check-in (1) · Twin'], ['2026-12-14', 'Check-out (1) · Twin'], ['2026-12-20', 'Check-out (1) · Twin B']])
+    expect(moves.every((m) => m.to > m.from && m.roomId === '')).toBe(true)
+    expect(moves.find((m) => m.key === 'move:out:2026-12-12')!.description).toContain('clean first'); expect(moves.find((m) => m.key === 'move:in:2026-12-12')!.description).toContain('leaves this room today')
+    expect(events.every((e) => e.roomId !== '')).toBe(true) // the room calendars never get the arrival list
+    await syncCalendar(repo, target, NOW, TODAY, fetcher); expect(sent[0].moves).toHaveLength(7)
+  })
   it('skips finished stays', async () => {
     await book('k1', 'BQ-OLD1', '2026-11-01', '2026-11-03'); await book('k2', 'BQ-LIVE', '2026-12-05', '2026-12-08', 'twin-b')
     expect((await collectEvents(repo, TODAY)).events.map((e) => e.title)).toEqual(['Twin B · 2 PAX · BQ-LIVE']) // a guest staying now is still shown

@@ -4,6 +4,7 @@ Every room that is **Booked** in the system appears in Google Calendar, and the 
 
 - One calendar per room: **Atelevi · Twin Room**, **Atelevi · Family Room**, and so on.
 - One calendar with everything: **Atelevi · All rooms**.
+- One calendar for the daily work: **Atelevi · Check-ins & check-outs**. Each day has up to two events: **Check-out (3) · Room 1, Room 3, Room 5** (rooms for housekeeping to clean) and **Check-in (2) · Room 2, Room 4** (guests the front office prepares for). Open an event for the list with guest, pax and reference. It shows only the day a guest arrives or leaves, not the days in between. A room left and filled again the same day is marked "clean first". Share this one with housekeeping and the front office.
 - Each stay is an all-day event titled **Room · reference** (for example *Twin Room · BQ-AB12*), from check-in to the morning of check-out. The check-out day stays free, like on the guest calendar.
 - **Events read like the booking sheet:** `ERIKA MAE CABANDA · 10 PAX · Twin & Family`. The details of the event also list the pax split, the rooms, the dates and the reference code. The lead guest is the name from the Room booking form, or the Messenger name staff wrote on the inquiry; with neither, the title has the room, pax and reference code. Phone, email and notes are never sent. Share the calendars only with staff.
 - It is one way: the system writes to the calendars, it never reads them. Events you add yourself are never touched or removed. To block a room, keep using the staff sheet or Closed dates.
