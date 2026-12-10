@@ -1603,3 +1603,10 @@ body:has(.gt-row--drag) { cursor: grabbing; user-select: none; }
 .split-end { display: grid; text-align: left; gap: 1px; padding: 8px 12px; border-radius: var(--radius-sm); border: 1px solid var(--ocean-700); background: #fff; color: var(--ocean-700); cursor: pointer; min-width: 120px; }
 .split-end:hover, .split-end:focus-visible { background: var(--ocean-50); }
 .split-end span { color: var(--ink-600); font-size: .78rem; }
+
+/* maintenance page */
+.maint-logo { width: 72px; height: 72px; object-fit: contain; justify-self: center; }
+.beach-buddy { width: min(320px, 100%); height: auto; justify-self: center; border-radius: 18px; }
+.beach-buddy .bb-bob { animation: bb-bob 3.2s ease-in-out infinite; transform-origin: 160px 150px; }
+@keyframes bb-bob { 0%, 100% { transform: translateY(0) rotate(-1deg); } 50% { transform: translateY(-3px) rotate(1deg); } }
+@media (prefers-reduced-motion: reduce) { .beach-buddy .bb-bob { animation: none; } }

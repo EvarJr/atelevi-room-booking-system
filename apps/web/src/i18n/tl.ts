@@ -1,5 +1,6 @@
 /** Tagalog for the guest site. The English text is the key; a missing entry just stays in English. */
 export const TL: Record<string, string> = {
+  "A smiling guest relaxing on the beach under a striped umbrella": "Isang nakangiting bisitang nagpapahinga sa dalampasigan sa ilalim ng may guhit na payong",
   "Stay in this room until": "Tumuloy sa kuwartong ito hanggang",
   "For {guests}. Each stay in one room is at least {nights}, except the last one.": "Para sa {guests}. Bawat tuloy sa isang kuwarto ay hindi bababa sa {nights}, maliban sa huli.",
   "Needs a room change": "Kailangan lumipat ng kuwarto",

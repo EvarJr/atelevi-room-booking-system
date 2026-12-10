@@ -1,4 +1,4 @@
-import { ChevronDown, MapPin, MessageCircle, Sparkles, Star, Waves } from 'lucide-react'
+import { ChevronDown, MapPin, MessageCircle, Sparkles, Star } from 'lucide-react'
 import type { Chip } from '@atelevi/domain/explore'
 import { iconOf } from '../lib/highlightIcons'
 import { app, LIVE } from '../state'
@@ -54,12 +54,55 @@ export function PrivacyPage() {
   )
 }
 
+/** A cheerful emoji-style guest chilling under a red and white striped umbrella while the site is being fixed. Drawn here, so it loads with the page. */
+function BeachBuddy() {
+  return (
+    <svg className="beach-buddy" viewBox="0 0 320 200" role="img" aria-label={t('A smiling guest relaxing on the beach under a striped umbrella')}>
+      <defs>
+        <clipPath id="bb-canopy"><path d="M40 82 Q160 -18 280 82 Z" /></clipPath>
+        <clipPath id="bb-face"><circle cx="0" cy="0" r="30" /></clipPath>
+      </defs>
+      <rect width="320" height="200" rx="18" fill="#dff1f5" />
+      <circle cx="270" cy="38" r="20" fill="#ffd45e" />
+      <path d="M0 128 Q40 116 80 128 T160 128 T240 128 T320 128 V150 H0 Z" fill="#8fd0dc" />
+      <path d="M0 140 Q40 130 80 140 T160 140 T240 140 T320 140 V160 H0 Z" fill="#6bbfce" />
+      <path d="M0 158 Q160 140 320 158 V200 H0 Z" fill="#f3dfae" />
+      <rect x="157" y="60" width="6" height="120" rx="3" fill="#b9854e" transform="rotate(8 160 120)" />
+      <g transform="rotate(8 160 120)">
+        <path d="M40 82 Q160 -18 280 82 Z" fill="#fff" />
+        <g clipPath="url(#bb-canopy)" fill="#e0262f">
+          <path d="M40 82 L70 82 L130 6 L108 8 Z" /><path d="M96 82 L126 82 L170 -6 L148 -6 Z" transform="translate(-6 0)" />
+          <path d="M150 82 L180 82 L194 -6 L172 -6 Z" /><path d="M204 82 L234 82 L222 0 L200 0 Z" /><path d="M258 82 L284 82 L250 14 L232 20 Z" />
+        </g>
+        <path d="M40 82 Q64 94 90 82 Q116 94 140 82 Q164 94 190 82 Q216 94 240 82 Q262 94 280 82" fill="#fff" stroke="#e0262f" strokeWidth="3" />
+      </g>
+      <rect x="92" y="150" width="150" height="14" rx="7" fill="#e0262f" /><rect x="92" y="150" width="150" height="14" rx="7" fill="none" />
+      <path d="M118 150 h14 v14 h-14 Z M160 150 h14 v14 h-14 Z M202 150 h14 v14 h-14 Z" fill="#fff" />
+      <g className="bb-bob">
+        <ellipse cx="166" cy="146" rx="46" ry="9" fill="#2a7f94" opacity=".25" />
+        <rect x="186" y="116" width="56" height="26" rx="13" fill="#f4b73e" transform="rotate(-8 214 129)" />
+        <g transform="translate(130 106)">
+          <circle r="30" fill="#ffcf3f" /><path d="M-28 6 Q0 36 28 6" fill="none" stroke="#e5a516" strokeWidth="0" />
+          <rect x="-26" y="-12" width="22" height="14" rx="6" fill="#222" /><rect x="4" y="-12" width="22" height="14" rx="6" fill="#222" /><rect x="-4" y="-9" width="8" height="3" fill="#222" />
+          <path d="M-14 -9 l6 0 M12 -9 l6 0" stroke="#fff" strokeWidth="2" strokeLinecap="round" opacity=".6" />
+          <path d="M-14 10 Q0 24 14 10 Q0 14 -14 10 Z" fill="#7a2230" /><path d="M-14 10 Q0 24 14 10" fill="none" stroke="#7a2230" strokeWidth="3" strokeLinecap="round" />
+          <path d="M-4 17 Q0 27 6 17" fill="#ff6f7c" />
+          <circle cx="-22" cy="8" r="5" fill="#ff9a7a" opacity=".6" /><circle cx="22" cy="8" r="5" fill="#ff9a7a" opacity=".6" />
+        </g>
+        <g transform="translate(254 112)"><path d="M0 0 h22 l-4 30 h-14 Z" fill="#ff8a3d" /><path d="M0 0 h22 l-1 6 h-20 Z" fill="#ffd45e" /><path d="M14 0 L22 -16" stroke="#e0262f" strokeWidth="3" strokeLinecap="round" /><circle cx="25" cy="-19" r="5" fill="#fff" stroke="#e0262f" strokeWidth="2" /></g>
+      </g>
+      <text x="22" y="186" fontSize="14" fill="#9b7a2c">🐚</text><text x="292" y="190" fontSize="14">🦀</text>
+    </svg>
+  )
+}
+
 export function MaintenancePage() {
   const st = app.use()
   return (
     <main className="maint">
       <div className="maint-card">
-        <span className="success-icon maint-icon"><Waves /></span>
+        <img className="maint-logo" src={st.hotel.logo || '/assets/atelevi-logo.png'} alt="" width={72} height={72} />
+        <BeachBuddy />
         <h1>{st.hotel.name}</h1>
         <h2>{t('We’re making improvements')}</h2>
         <p>{t(st.maintenance.message)}</p>
