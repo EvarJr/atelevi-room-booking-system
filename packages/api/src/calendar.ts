@@ -85,17 +85,22 @@ export function movesOf(stays: Stay[], todayIso: string): CalendarEvent[] {
   const at = (d: string) => { let v = days.get(d); if (!v) days.set(d, (v = { ins: [], outs: [] })); return v }
   for (const s of stays) { if (s.from >= todayIso) at(s.from).ins.push(s); if (s.to >= todayIso) at(s.to).outs.push(s) }
   const out: CalendarEvent[] = []
-  const line = (s: Stay, flag: string) => [s.room, s.who, s.pax, s.ref].filter(Boolean).join(' · ') + flag
+  const line = (s: Stay) => [s.room, s.who, s.pax, s.ref].filter(Boolean).join(' · ')
   for (const [d, v] of [...days].sort((a, b) => (a[0] < b[0] ? -1 : 1))) {
     const sort = (l: Stay[]) => l.slice().sort((a, b) => a.order - b.order || a.room.localeCompare(b.room))
     const group = (kind: 'in' | 'out', list: Stay[], other: Stay[]) => {
       if (!list.length) return
-      const l = sort(list), again = new Set(other.map((x) => x.room))
-      const rooms = [...new Set(l.map((x) => x.room))]
+      const again = new Set(other.map((x) => x.room)), hot = (x: Stay) => again.has(x.room)
+      const l = sort(list).sort((x, y) => Number(hot(y)) - Number(hot(x))) // rooms with a same-day turnover first
+      const rooms = [...new Set(l.map((x) => x.room))], urgent = [...new Set(l.filter(hot).map((x) => x.room))]
+      const first = kind === 'out'
+        ? (urgent.length ? `URGENT, clean first (new guest arrives today): ${urgent.join(', ')}` : 'No rush: no new guest arrives in these rooms today.')
+        : (urgent.length ? `Rooms still being cleaned (guest leaves today): ${urgent.join(', ')}` : 'All rooms are free: nobody is leaving them today.')
+      const bullet = (x: Stay) => `• ${line(x)}` + (hot(x) ? (kind === 'out' ? '\n   ⚠ URGENT: new guest arrives today' : '\n   ⚠ Guest leaves this room today') : '')
       out.push({
         key: `move:${kind}:${d}`, roomId: '', from: d, to: nextDay(d),
         title: `${kind === 'out' ? 'Check-out' : 'Check-in'} (${rooms.length}) · ${rooms.join(', ')}`,
-        description: [kind === 'out' ? `Rooms to clean on ${d}` : `Guests arriving on ${d}`, ...l.map((x) => line(x, again.has(x.room) ? (kind === 'out' ? '  ← new guest arrives today, clean first' : '  ← guest leaves this room today') : ''))].join('\n'),
+        description: [first, `${kind === 'out' ? 'Rooms to clean' : 'Guests arriving'} on ${d}:`, ...l.map(bullet)].join('\n\n'),
       })
     }
     group('out', v.outs, v.ins); group('in', v.ins, v.outs)

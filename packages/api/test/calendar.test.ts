@@ -61,7 +61,7 @@ describe('Google Calendar sync', () => {
     const { moves, events } = await collectEvents(repo, TODAY)
     expect(moves.map((m) => [m.from, m.title])).toEqual([['2026-12-06', 'Check-out (1) · Twin B'], ['2026-12-08', 'Check-in (1) · Twin'], ['2026-12-10', 'Check-in (1) · Twin B'], ['2026-12-12', 'Check-out (1) · Twin'], ['2026-12-12', 'Check-in (1) · Twin'], ['2026-12-14', 'Check-out (1) · Twin'], ['2026-12-20', 'Check-out (1) · Twin B']])
     expect(moves.every((m) => m.to > m.from && m.roomId === '')).toBe(true)
-    expect(moves.find((m) => m.key === 'move:out:2026-12-12')!.description).toContain('clean first'); expect(moves.find((m) => m.key === 'move:in:2026-12-12')!.description).toContain('leaves this room today')
+    expect(moves.find((m) => m.key === 'move:out:2026-12-12')!.description).toMatch(/^URGENT, clean first \(new guest arrives today\): Twin\n\nRooms to clean on 2026-12-12:\n\n• Twin · /); expect(moves.find((m) => m.key === 'move:in:2026-12-12')!.description).toContain('Guest leaves this room today')
     expect(events.every((e) => e.roomId !== '')).toBe(true) // the room calendars never get the arrival list
     await syncCalendar(repo, target, NOW, TODAY, fetcher); expect(sent[0].moves).toHaveLength(7)
   })
