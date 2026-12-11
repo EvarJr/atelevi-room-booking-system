@@ -69,8 +69,14 @@ export function GridCard() {
 export function RoomGridLink({ roomId }: { roomId: string }) {
   const [cfg, setCfg] = useState<GridConfig | null>(null), [status, setStatus] = useState<GridStatus | null>(null), [busy, setBusy] = useState(false), [error, setError] = useState('')
   const st = app.use()
-  useEffect(() => { staffApi.grid().then((r) => { setCfg(r.config); setStatus(r.status) }).catch(() => setError('Could not load the second spreadsheet.')) }, [])
-  if (error) return <p className="muted-note">{error}</p>
+  useEffect(() => {
+    staffApi.grid().then(async (r) => {
+      setCfg(r.config); setStatus(r.status)
+      // the list of room texts is filled by a read; if this one predates it, read now
+      if (r.config.url && !r.status?.seen) { setBusy(true); try { setStatus((await staffApi.syncGrid()).status) } catch { /* the card below says what to do */ } finally { setBusy(false) } }
+    }).catch(() => setError('Could not load the second spreadsheet.'))
+  }, [])
+  if (error && !cfg) return <p className="muted-note">{error}</p>
   if (!cfg) return null
   if (!cfg.url) return <p className="muted-note">Connect the second spreadsheet first (Rooms, then Availability sheet) and this room can be linked to how it writes the room.</p>
   const seen = status?.seen ?? []
@@ -87,15 +93,23 @@ export function RoomGridLink({ roomId }: { roomId: string }) {
   }
   const add = (t: string) => void apply((a) => ({ ...a, [t]: roomId }))
   const remove = (t: string) => void apply((a) => { const rest = { ...a }; if (rest[t] === roomId) delete rest[t]; else rest[t] = ''; return rest })
-  const choices = seen.filter((x) => !mine.has(x.token))
   return (
     <Field label="Room in the second spreadsheet" hint="Choose how that sheet writes this room. A text already used by another room can't be picked here; remove it from that room first. Other rooms are never changed.">
       <div className="sheet-link">
-        {[...mine].length > 0 && <ul className="conflict-list">{[...mine].map((t) => <li key={t}><code>{t}</code> <Button variant="ghost" disabled={busy} onClick={() => remove(t)}>Remove</Button></li>)}</ul>}
-        <select aria-label="Add a way the second spreadsheet writes this room" value="" disabled={busy || !choices.length} onChange={(e) => e.target.value && add(e.target.value)}>
-          <option value="">{choices.length ? 'Add a room from the second sheet…' : status?.ok ? 'Nothing else to add' : 'Read the second sheet first'}</option>
-          {choices.map((x) => <option key={x.token} value={x.token} disabled={!!x.roomId}>{x.token} ({x.count}×){x.roomId ? ` · already ${nameOf(x.roomId)}` : ''}</option>)}
-        </select>
+        {error && <p className="muted-note">{error}</p>}
+        {seen.length === 0
+          ? <p className="muted-note">{busy ? 'Reading the second sheet…' : status?.ok ? 'The second sheet has no room texts yet.' : 'The second sheet has not been read yet. Press Read now on its card.'}</p>
+          : <div className="option-list">
+              {seen.map((x) => {
+                const taken = !!x.roomId && x.roomId !== roomId, on = mine.has(x.token)
+                return (
+                  <label key={x.token} className={`option ${on ? 'option--on' : ''}`} style={taken ? { opacity: 0.5, cursor: 'not-allowed' } : undefined}>
+                    <input type="checkbox" checked={on} disabled={busy || taken} onChange={() => (on ? remove(x.token) : add(x.token))} />
+                    <span className="option__open"><strong>{x.token}</strong> <small>{x.count}× in the sheet{taken ? ` · already ${nameOf(x.roomId)}` : ''}</small></span>
+                  </label>
+                )
+              })}
+            </div>}
         <small>{busy ? 'Reading the second sheet…' : mine.size ? `Linked to: ${[...mine].join('; ')}` : 'Not linked yet, so its stays in that sheet are not matched to this room.'}</small>
       </div>
     </Field>
