@@ -30,11 +30,24 @@ const gapsOf = (c: { from: string; to: string }[]) => c.slice(1).map((x, i) => (
 
 /** A line at the top of Rooms when the sheet has gained a room the system does not have (for example a new month with a new room). */
 export function SheetAlert() {
-  const st = app.use(); const [status, setStatus] = useState<SheetStatus | null>(null)
-  useEffect(() => { staffApi.sheet().then((r) => setStatus(r.status)).catch(() => undefined) }, [st.rooms.length])
+  const st = app.use(); const [status, setStatus] = useState<SheetStatus | null>(null), [names, setNames] = useState<Record<string, string>>({})
+  useEffect(() => { staffApi.sheet().then((r) => { setStatus(r.status); setNames(r.config.names ?? {}) }).catch(() => undefined) }, [st.rooms.length])
   const missing = (status?.sheetRooms ?? []).filter((x) => !x.roomId).length
-  if (!status?.ok || !missing) return null
-  return <Notice tone="danger" title={`${missing} room${missing === 1 ? '' : 's'} in your spreadsheet ${missing === 1 ? 'has' : 'have'} no room here yet`}>Guests cannot book {missing === 1 ? 'it' : 'them'} until you create {missing === 1 ? 'it' : 'them'}. Open "Availability spreadsheet" below and press "Create the missing rooms".</Notice>
+  // one spreadsheet name linked to more than one room (for example a copy that kept its original's link)
+  const canon = (l: string) => l.toLowerCase().replace(/[^a-z0-9]+/g, ' ').trim().replace(/\b(?:rms?|rooms?)\s*(?=\d)/g, 'room ').replace(/\s+/g, ' ')
+  const owners = new Map<string, { label: string; ids: string[] }>()
+  for (const [id, v] of Object.entries(names)) for (const l of v.split(';')) { const k = canon(l); if (!k) continue; const o = owners.get(k) ?? { label: l.trim(), ids: [] }; if (!o.ids.includes(id)) o.ids.push(id); owners.set(k, o) }
+  const shared = [...owners.values()].filter((o) => o.ids.length > 1 && o.ids.every((id) => st.rooms.some((r) => r.id === id)))
+  return (
+    <>
+      {shared.length > 0 && (
+        <Notice tone="warning" title={`${shared.length} spreadsheet name${shared.length === 1 ? ' is' : 's are'} linked to more than one room`}>
+          {shared.map((o) => `${o.label}: ${o.ids.map((id) => st.rooms.find((r) => r.id === id)?.name ?? id).join(' and ')}`).join('. ')}. The booking sheet can only mean one of them. Open each room's Setup tab and keep the name on the right room only.
+        </Notice>
+      )}
+      {status?.ok && missing > 0 && <Notice tone="danger" title={`${missing} room${missing === 1 ? '' : 's'} in your spreadsheet ${missing === 1 ? 'has' : 'have'} no room here yet`}>Guests cannot book {missing === 1 ? 'it' : 'them'} until you create {missing === 1 ? 'it' : 'them'}. Open "Availability spreadsheet" below and press "Create the missing rooms".</Notice>}
+    </>
+  )
 }
 
 /** Pick which room in the spreadsheet this room is (or type a name that is not in the list). */
