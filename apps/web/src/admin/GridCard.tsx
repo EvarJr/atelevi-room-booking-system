@@ -91,6 +91,16 @@ export function RoomGridLink({ roomId }: { roomId: string }) {
       await staffApi.saveGrid(next); setCfg(next); const r = await staffApi.syncGrid(); setStatus(r.status); toast('Saved. The second sheet was read again.') }
     catch (e) { setError(e instanceof ApiError ? e.text : 'Could not save.') } finally { setBusy(false) }
   }
+  const [typed, setTyped] = useState(''), [typedMsg, setTypedMsg] = useState('')
+  /** A text the list does not have (a room nobody has booked yet): same reading as the Worker, and never one another room already has. */
+  const typeIn = () => {
+    const t = norm(typed)
+    if (!t) return
+    const owner = cfg.aliases[t] || seen.find((x) => x.token === t)?.roomId
+    if (owner && owner !== roomId) { setTypedMsg(`“${t}” is already ${nameOf(owner)}. Remove it from that room first.`); return }
+    if (mine.has(t)) { setTypedMsg(`“${t}” is already linked to this room.`); return }
+    setTyped(''); setTypedMsg(''); add(t)
+  }
   const add = (t: string) => void apply((a) => ({ ...a, [t]: roomId }))
   const remove = (t: string) => void apply((a) => { const rest = { ...a }; if (rest[t] === roomId) delete rest[t]; else rest[t] = ''; return rest })
   return (
@@ -110,6 +120,11 @@ export function RoomGridLink({ roomId }: { roomId: string }) {
                 )
               })}
             </div>}
+        <form className="sheet-link__type" onSubmit={(e) => { e.preventDefault(); typeIn() }}>
+          <input aria-label="Type how the second spreadsheet writes this room" value={typed} maxLength={60} disabled={busy} placeholder="Not in the list? Type it, like room 4" onChange={(e) => { setTyped(e.target.value); setTypedMsg('') }} />
+          <Button type="submit" variant="secondary" disabled={busy || !typed.trim()}>Add</Button>
+        </form>
+        {typedMsg && <p className="muted-note">{typedMsg}</p>}
         <small>{busy ? 'Reading the second sheet…' : mine.size ? `Linked to: ${[...mine].join('; ')}` : 'Not linked yet, so its stays in that sheet are not matched to this room.'}</small>
       </div>
     </Field>
