@@ -168,6 +168,16 @@ export function feedUrl(cfg: SheetConfig): string {
 }
 
 /** Fetch the sheet and replace the closed nights. On any failure the last good dates stay in place. */
+/** Overlapping blocks of one room become one (a source may not double-cover a room). */
+export function mergeBlocks(blocks: { roomId: string; checkIn: string; checkOut: string }[]) {
+  const out: { roomId: string; checkIn: string; checkOut: string }[] = []
+  for (const b of [...blocks].sort((a, c) => (a.roomId < c.roomId ? -1 : a.roomId > c.roomId ? 1 : a.checkIn < c.checkIn ? -1 : a.checkIn > c.checkIn ? 1 : 0))) {
+    const last = out[out.length - 1]
+    if (last && last.roomId === b.roomId && b.checkIn < last.checkOut) { if (b.checkOut > last.checkOut) last.checkOut = b.checkOut } else out.push({ ...b })
+  }
+  return out
+}
+
 export async function syncSheet(repo: Repository, fetcher: typeof fetch, nowMs: number, todayIso: string): Promise<SheetStatus | null> {
   const cfg = { ...DEFAULT_SHEET, ...(await repo.setting<Partial<SheetConfig>>('sheet', {})) }
   if (!cfg.url) return null
@@ -185,7 +195,13 @@ export async function syncSheet(repo: Repository, fetcher: typeof fetch, nowMs: 
     const parsed = parseSheet(text, rooms, cfg, todayIso)
     status.rows = parsed.rows; status.unmatched = parsed.unmatched; status.bad = parsed.bad.slice(0, 20); status.sheetRooms = parsed.seen.slice(0, 200); status.coverage = parsed.coverage.slice(0, 40)
     if (status.listsAllRooms) { const used = new Set(parsed.seen.map((x) => x.roomId)); status.missingInSheet = rooms.filter((r) => !used.has(r.id)) }
-    status.applied = await repo.replaceSheetBlocks(parsed.blocks)
+    // when switched on, the second spreadsheet's stays close dates for guests too (they join the sheet's blocks, merged per room)
+    let blocks = parsed.blocks
+    if ((await repo.setting<{ close?: boolean }>('grid', {})).close) {
+      const g = (await repo.setting<{ roomId: string; checkIn: string; checkOut: string }[]>('grid_stays', [])).filter((x) => x.checkOut > todayIso)
+      blocks = mergeBlocks([...blocks, ...g.map((x) => ({ roomId: x.roomId, checkIn: x.checkIn, checkOut: x.checkOut }))])
+    }
+    status.applied = await repo.replaceSheetBlocks(blocks)
     status.detailed = { withDetails: parsed.stays.filter((x) => x.note).length, stays: parsed.stays.length }
     await repo.putSetting('sheet_stays', parsed.stays, null) // per family, for the staff calendar only
     status.ok = true

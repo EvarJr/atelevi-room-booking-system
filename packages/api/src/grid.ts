@@ -10,6 +10,8 @@ export interface GridConfig {
   lastDay: 'leave' | 'night'
   /** how a room is written in the boxes -> the system room ('' = not a room, ignore). Keys are the room text in lower case, like "room 1". */
   aliases: Record<string, string>
+  /** also close these dates for guests on the site, like the first sheet does */
+  close: boolean
 }
 export interface GridStay { roomId: string; checkIn: string; checkOut: string; name: string; pax: number | null }
 export interface GridStatus {
@@ -21,7 +23,7 @@ export interface GridStatus {
   coverage: { from: string; to: string }[]
   error: string | null
 }
-export const DEFAULT_GRID: GridConfig = { url: '', lastDay: 'leave', aliases: {} }
+export const DEFAULT_GRID: GridConfig = { url: '', lastDay: 'leave', aliases: {}, close: false }
 
 const key = (s: string) => s.toLowerCase().replace(/[^a-z0-9]+/g, ' ').trim()
 const PAX = /(\d+)\s*(?:pax|persons?|guests?|ppl|people|adults?)\b/i

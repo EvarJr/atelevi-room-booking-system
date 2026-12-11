@@ -105,6 +105,16 @@ describe('syncing', () => {
     s = await syncSheet(repo, reply('Room,Check-in,Check-out\nFamily Room,2026-12-11,2026-12-13'), 0, today)
     expect((await repo.closedNights('2026-12-01', '2027-01-01')).map((b) => b.roomId)).toEqual(['family'])
   })
+  it('also closes the dates of the second spreadsheet, merged with the sheet, only when switched on', async () => {
+    const repo = mk(); await repo.putSetting('sheet', { ...DEFAULT_SHEET, url: URL_OK }, null)
+    await repo.putSetting('grid_stays', [{ roomId: 'twin', checkIn: '2026-12-11', checkOut: '2026-12-15', name: 'X', pax: 2 }, { roomId: 'family', checkIn: '2026-12-20', checkOut: '2026-12-22', name: 'Y', pax: 2 }], null)
+    const feed = reply('Room,Check-in,Check-out\nTwin Room,2026-12-10,2026-12-12')
+    await syncSheet(repo, feed, 0, today)
+    expect((await repo.closedNights('2026-12-01', '2027-01-01')).map((b) => `${b.roomId}:${b.checkIn}`)).toEqual(['twin:2026-12-10']) // off: the second sheet only compares
+    await repo.putSetting('grid', { close: true }, null)
+    await syncSheet(repo, feed, 0, today)
+    expect((await repo.closedNights('2026-12-01', '2027-01-01')).map((b) => `${b.roomId}:${b.checkIn}:${b.checkOut}`).sort()).toEqual(['family:2026-12-20:2026-12-22', 'twin:2026-12-10:2026-12-15']) // overlapping stays become one
+  })
   it('keeps the last good dates when the sheet cannot be read', async () => {
     const repo = mk(); await repo.putSetting('sheet', { ...DEFAULT_SHEET, url: URL_OK }, null)
     await syncSheet(repo, reply('Room,Check-in,Check-out\nTwin Room,2026-12-10,2026-12-12'), 0, today)

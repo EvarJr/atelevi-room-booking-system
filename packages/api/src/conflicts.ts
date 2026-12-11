@@ -6,7 +6,7 @@ import type { SheetStatus } from './sheet'
 import type { GridStay, GridStatus } from './grid'
 
 export type Source = 'site' | 'sheet' | 'grid'
-export interface Item { src: Source; roomId: string; from: string; to: string; label: string; ref?: string }
+export interface Item { src: Source; roomId: string; from: string; to: string; label: string; ref?: string; /** the calendar event this entry became */ key?: string }
 export interface Side { src: Source; label: string; from: string; to: string }
 export interface Collision { roomId: string; room: string; from: string; to: string; a: Side; b: Side }
 export interface Difference { kind: 'missing' | 'dates'; /** where it was found */ found: Source; /** where it is missing or differs */ other: Source; roomId: string; room: string; label: string; from: string; to: string; otherFrom?: string; otherTo?: string }

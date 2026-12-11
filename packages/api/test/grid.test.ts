@@ -1,6 +1,6 @@
 import { createRequire } from 'node:module'
 import { beforeEach, describe, expect, it } from 'vitest'
-import { MemoryRepository, buildGridStays, computeConflicts, findCollisions, parseDay, parseGridCsv, roomTokens, syncGrid } from '../src'
+import { MemoryRepository, collectEvents, buildGridStays, computeConflicts, findCollisions, parseDay, parseGridCsv, roomTokens, syncGrid } from '../src'
 import type { Settings } from '@atelevi/domain/types'
 
 const { extractDays, feedLines_ } = createRequire(import.meta.url)('../../../docs/apps-script/month-grid-feed.gs') as { extractDays: (g: any) => { days: { date: string; text: string }[]; months: { from: string; to: string }[] }; feedLines_: (r: any) => string[] }
@@ -109,5 +109,38 @@ describe('the report and the sync', () => {
     expect((await syncGrid(repo, feed('Room,Check-in\nx'), NOW + 60_000, TODAY, true))!.error).toContain('month-grid')
     await repo.putSetting('grid', { url: 'https://example.com/x', lastDay: 'leave', aliases: {} }, null as never)
     expect((await syncGrid(repo, feed(csv), NOW + 300_000, TODAY, true))!.error).toContain('Apps Script')
+  })
+})
+
+describe('the Google Calendar merges the three places', () => {
+  const settings = { version: 1, rooms: [], seasons: [], kidRules: [], stayRules: [], promos: [], charges: [] } as unknown as Settings
+  const quote = { ok: true, nights: 3, lines: [], total: 4500, settingsVersion: 1 } as never
+  const TODAY = '2026-12-06'
+  let repo: MemoryRepository
+  beforeEach(async () => {
+    repo = new MemoryRepository({ version: 1, settings }, [rooms[0], rooms[1]])
+    const i = await repo.createInquiry({ idempotencyKey: 'k', refCode: 'BQ-AAAA', checkIn: '2026-12-10', checkOut: '2026-12-14', adults: 2, kids: [], rooms: [{ roomId: 'r1', adults: 2 }], request: undefined, quote, priceVersion: 1, contact: { name: 'Jomar Cikai', phone: '0917', email: 'j@x.com' } })
+    await repo.setStatus(i.id, 'Booked', 'x')
+    await repo.putSetting('grid_status', { ok: true } as never, null)
+  })
+  it('shows one booking once even when all three places have it, and adds what only the second sheet has', async () => {
+    await repo.putSetting('sheet_stays', [{ roomId: 'r1', checkIn: '2026-12-10', checkOut: '2026-12-14', note: 'JOMAR CIKAI 2 PAX' }], null)
+    await repo.putSetting('grid_stays', [{ roomId: 'r1', checkIn: '2026-12-10', checkOut: '2026-12-14', name: 'JOMAR CIKAI', pax: 2 }, { roomId: 'r2', checkIn: '2026-12-20', checkOut: '2026-12-22', name: 'KAREN M', pax: 2 }], null)
+    const { events, moves } = await collectEvents(repo, TODAY)
+    expect(events.map((e) => e.title)).toEqual(['JOMAR CIKAI · 2 PAX · Room 1', 'KAREN M · 2 PAX · Room 2'])
+    expect(events[1].description).toContain('From the second spreadsheet')
+    expect(moves.some((m) => /Room 2/.test(m.title))).toBe(true) // its arrival and departure reach housekeeping and the front office too
+  })
+  it('marks different guests in one room as a collision on both events and on the check-in list', async () => {
+    await repo.putSetting('grid_stays', [{ roomId: 'r1', checkIn: '2026-12-12', checkOut: '2026-12-15', name: 'RIZA SANTOS', pax: 3 }], null)
+    const { events, moves } = await collectEvents(repo, TODAY)
+    expect(events.map((e) => e.title)).toEqual(['⚠ COLLISION · JOMAR CIKAI · 2 PAX · Room 1', '⚠ COLLISION · RIZA SANTOS · 3 PAX · Room 1'])
+    expect(events[0].description).toMatch(/^⚠ COLLISION: the second sheet has RIZA SANTOS 3 PAX in this room \(2026-12-12 to 2026-12-15\)/)
+    expect(events[1].description).toContain('the site has JOMAR CIKAI BQ-AAAA')
+    expect(moves.find((m) => m.key === 'move:in:2026-12-12')!.title).toContain('⚠'); expect(moves.find((m) => m.key === 'move:in:2026-12-12')!.description).toContain('COLLISION')
+  })
+  it('ignores the second sheet while it is not connected', async () => {
+    await repo.putSetting('grid_status', { ok: false } as never, null); await repo.putSetting('grid_stays', [{ roomId: 'r1', checkIn: '2026-12-12', checkOut: '2026-12-15', name: 'RIZA', pax: 3 }], null)
+    expect((await collectEvents(repo, TODAY)).events).toHaveLength(1)
   })
 })

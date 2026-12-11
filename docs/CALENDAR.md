@@ -40,3 +40,7 @@ The calendars keep their last good state and the site tries again every minute.
 - Every inquiry marked **Booked**, titled with the room and the reference code.
 - Every stay kept in the **booking sheet** (the one the site reads), one event per family and room, titled with what is written in the sheet cells, like `ERIKA MAE CABANDA 10 PAX RM 1& 2 · Twin Room`. This needs the newest `docs/apps-script/availability-feed.gs` (it reads the cell text). Two families back to back in one room stay two events. A stay with nothing written in its cells is titled "Room · Sheet". It follows the sheet: a stay you take out of the sheet leaves the calendar on the next update.
 - Past stays are left out. Phone, email and notes are never sent.
+
+## Merged with the booking sheet and the second spreadsheet
+
+The calendars show the site's bookings, the stays from the booking sheet and the stays from the second spreadsheet (docs/SECOND-SHEET.md) together. A booking written in more than one place is one event. If two different guests are in one room on the same night, both events start with **⚠ COLLISION** and say who else is there, and the check-in or check-out list marks the room too.

@@ -1,6 +1,14 @@
-# Second spreadsheet (compare only)
+# Second spreadsheet
 
-For a spreadsheet laid out as a calendar: a page per month ("December 2026"), the days across the week, and each guest's name, pax and room written inside the day's box. The site **only reads** it. It never writes to it, never closes dates because of it, and the Google Calendar stays the place staff look at.
+For a spreadsheet laid out as a calendar: a page per month ("December 2026"), the days across the week, and each guest's name, pax and room written inside the day's box. The site **only reads** it and never writes to it. Its stays are merged with the site's bookings and the booking sheet, and the Google Calendar is where staff look at the result.
+
+## One merged picture
+
+Three places hold bookings: the **site** (Booked inquiries), the **booking sheet** and this **second sheet**. They are merged:
+
+- **Google Calendar.** One event per booking in *Atelevi · All rooms*, the room calendars and the *Check-ins & check-outs* lists. A booking written in more than one place is shown once (the site's entry wins, then the booking sheet's). A guest only the second sheet has still gets an event and appears in the check-in and check-out lists.
+- **Collisions.** Different guests in one room on the same night are marked on **both** events (title starts with ⚠ COLLISION, and the description says who else is in the room) and on the check-in and check-out list. The dashboard shows the same warning, so staff can open the room's calendar and see which rooms.
+- **What guests can book.** The site closes nights for guests from its own Booked inquiries and the booking sheet. The second sheet closes dates too only when you set **Close these dates for guests on the site** to Yes on its card (off by default: switch it on once you have checked its stays look right). The Google Calendar is the display of this merged list. It is never read back, because the calendar is made from these same sources, so reading it back would only repeat them.
 
 What it is used for:
 

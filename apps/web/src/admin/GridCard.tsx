@@ -5,7 +5,7 @@ import { ApiError, staffApi, type GridConfig, type GridStatus } from '../lib/sta
 import { Button, Notice, toast } from '../ui'
 import { Card, Field } from './kit'
 
-const EMPTY: GridConfig = { url: '', lastDay: 'leave', aliases: {} }
+const EMPTY: GridConfig = { url: '', lastDay: 'leave', aliases: {}, close: false }
 
 /** Super admin: connect the second spreadsheet (a calendar page per month). It is only read, and compared with the site and the first sheet. */
 export function GridCard() {
@@ -21,11 +21,14 @@ export function GridCard() {
   const setAlias = (token: string, id: string) => { const next = { ...cfg, aliases: { ...cfg.aliases, [token]: id } }; setCfg(next); void run(next) }
   const dirty = JSON.stringify(cfg) !== JSON.stringify(saved)
   return (
-    <Card title="Second spreadsheet (compare only)" sub="A spreadsheet with a calendar page per month and each guest's name, pax and room in the day boxes. It is read only: the site never changes it. It is compared with the site's bookings and the booking sheet, and you are warned about room collisions." action={cfg.url ? <Button variant="secondary" disabled={busy} onClick={() => void run()}>{busy ? 'Reading…' : dirty ? 'Save and read' : 'Read now'}</Button> : undefined}>
+    <Card title="Second spreadsheet" sub="A spreadsheet with a calendar page per month and each guest's name, pax and room in the day boxes. It is read only: the site never changes it. Its stays are merged with the site's bookings and the booking sheet on the Google Calendar, and you are warned about room collisions." action={cfg.url ? <Button variant="secondary" disabled={busy} onClick={() => void run()}>{busy ? 'Reading…' : dirty ? 'Save and read' : 'Read now'}</Button> : undefined}>
       {error && <Notice tone="danger" title={error} />}
       {ready && <>
         <Field label="Script link" hint="From the Apps Script inside that spreadsheet: Deploy, then the web app URL, with ?key=YOUR-SECRET at the end. The script runs as your own Google account, so the sheet can stay private."><input value={cfg.url} maxLength={600} placeholder="https://script.google.com/macros/s/…/exec?key=…" onChange={(e) => setCfg({ ...cfg, url: e.target.value.trim() })} /></Field>
         <Field label="The last day a guest is written in the boxes is"><select value={cfg.lastDay} onChange={(e) => setCfg({ ...cfg, lastDay: e.target.value as 'leave' | 'night' })}><option value="leave">The day the guest leaves (check-out day)</option><option value="night">The guest's last night</option></select></Field>
+        <Field label="Close these dates for guests on the site" hint="Off: the second sheet is only compared and shown on the Google Calendar. On: the nights it lists are also not offered to guests, like the booking sheet. Turn it on after you have checked that its stays look right.">
+          <select value={cfg.close ? 'on' : 'off'} onChange={(e) => setCfg({ ...cfg, close: e.target.value === 'on' })}><option value="off">No, only compare</option><option value="on">Yes, also close the dates</option></select>
+        </Field>
         {!cfg.url && <p className="muted-note">Not connected. Follow docs/SECOND-SHEET.md, paste the link here, and press Save and read.</p>}
         {dirty && cfg.url && <p className="muted-note">Press Save and read to use these changes.</p>}
         {status && (status.ok
