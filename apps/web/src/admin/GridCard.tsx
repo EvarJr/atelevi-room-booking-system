@@ -12,10 +12,32 @@ const norm = (s: string) => s.toLowerCase().replace(/[^a-z0-9]+/g, ' ').trim().r
 
 const EMPTY: GridConfig = { url: '', lastDay: 'leave', aliases: {}, close: false }
 
+/** Choose one or more rooms for a text of the second sheet (a booking written once can cover several rooms). */
+function RoomsPicker({ value, rooms, label, onApply, disabled, none = true }: { value: string[]; rooms: { id: string; label: string }[]; label: string; onApply: (ids: string[]) => void; disabled?: boolean; none?: boolean }) {
+  const [draft, setDraft] = useState(value), [open, setOpen] = useState(false)
+  const names = value.map((id) => rooms.find((r) => r.id === id)?.label).filter(Boolean)
+  const same = draft.slice().sort().join() === value.slice().sort().join()
+  return (
+    <details className="rooms-picker" open={open} onToggle={(e) => { const o = (e.currentTarget as HTMLDetailsElement).open; setOpen(o); if (o) setDraft(value) }}>
+      <summary aria-label={label}>{names.length ? names.join(' + ') : 'Choose rooms…'}</summary>
+      <div className="rooms-picker__list">
+        {rooms.map((r) => (
+          <label key={r.id} className="rooms-picker__row"><input type="checkbox" checked={draft.includes(r.id)} disabled={disabled} onChange={() => setDraft((d) => (d.includes(r.id) ? d.filter((x) => x !== r.id) : [...d, r.id]))} /><span>{r.label}</span></label>
+        ))}
+      </div>
+      <div className="rooms-picker__actions">
+        <Button variant="secondary" disabled={disabled || !draft.length || same} onClick={() => { setOpen(false); onApply(draft) }}>Use {draft.length > 1 ? `these ${draft.length} rooms` : 'this room'}</Button>
+        {none && <Button variant="ghost" disabled={disabled} onClick={() => { setOpen(false); onApply([]) }}>Not a room</Button>}
+      </div>
+    </details>
+  )
+}
+
 /** Super admin: connect the second spreadsheet (a calendar page per month). It is only read, and compared with the site and the first sheet. */
 export function GridCard() {
   const st = app.use(), meta = roomMeta.use(), sheet = sheetNames.use()
   const nameOf = (r: { id: string; name: string; floor?: string; floorNote?: string }) => fullRoomName(r, meta[r.id]?.label, sheet[r.id])
+  const roomOpts = st.rooms.map((r) => ({ id: r.id, label: nameOf(r) }))
   const [cfg, setCfg] = useState<GridConfig>(EMPTY), [status, setStatus] = useState<GridStatus | null>(null), [saved, setSaved] = useState(EMPTY), [busy, setBusy] = useState(false), [error, setError] = useState(''), [ready, setReady] = useState(false)
   useEffect(() => { staffApi.grid().then((r) => { setCfg(r.config); setSaved(r.config); setStatus(r.status); setReady(true) }).catch(() => setError('Could not load this. Try again in a moment.')) }, [])
   const fail = (e: unknown) => setError(e instanceof ApiError ? e.text : 'Could not do that. Try again.')
@@ -25,7 +47,7 @@ export function GridCard() {
     try { await save(next); const r = await staffApi.syncGrid(); setStatus(r.status); toast(r.status?.ok ? 'Second sheet read' : 'The second sheet could not be read. See the message below.') } catch (e) { fail(e) } finally { setBusy(false) }
   }
   const setAlias = (token: string, id: string) => { const next = { ...cfg, aliases: { ...cfg.aliases, [token]: id } }; setCfg(next); void run(next) }
-  const [newText, setNewText] = useState(''), [newRoom, setNewRoom] = useState('')
+  const [newText, setNewText] = useState(''), [newRooms, setNewRooms] = useState<string[]>([])
   const dirty = JSON.stringify(cfg) !== JSON.stringify(saved)
   return (
     <Card title="Second spreadsheet" sub="A spreadsheet with a calendar page per month and each guest's name, pax and room in the day boxes. It is read only: the site never changes it. Its stays are merged with the site's bookings and the booking sheet on the Google Calendar, and you are warned about room collisions." action={cfg.url ? <Button variant="secondary" disabled={busy} onClick={() => void run()}>{busy ? 'Reading…' : dirty ? 'Save and read' : 'Read now'}</Button> : undefined}>
@@ -47,11 +69,7 @@ export function GridCard() {
             <ul className="conflict-list">
               {status.unmatched.map((u) => (
                 <li key={u.token}><code>{u.token}</code> ({u.count}×, for example “{u.sample}”){' '}
-                  <select aria-label={`Room for ${u.token}`} value="" onChange={(e) => e.target.value !== '' && setAlias(u.token, e.target.value === '__none' ? '' : e.target.value)}>
-                    <option value="">Choose a room…</option>
-                    {st.rooms.map((r) => <option key={r.id} value={r.id}>{nameOf(r)}</option>)}
-                    <option value="__none">Not a room</option>
-                  </select>
+                  <RoomsPicker label={`Rooms for ${u.token}`} value={[]} rooms={roomOpts} disabled={busy} onApply={(ids) => setAlias(u.token, ids.join(','))} />
                 </li>
               ))}
             </ul>
@@ -73,12 +91,10 @@ export function GridCard() {
                 ))}
               </li>
             ))}</ul>
-            <form className="sheet-link__type" onSubmit={(e) => { e.preventDefault(); const t = norm(newText); if (t && newRoom) { setNewText(''); setAlias(t, newRoom === '__none' ? '' : newRoom) } }}>
+            <form className="sheet-link__type" onSubmit={(e) => { e.preventDefault(); const t = norm(newText); if (t && newRooms.length) { setNewText(''); setNewRooms([]); setAlias(t, newRooms.join(',')) } }}>
                <input aria-label="A room text to add" value={newText} maxLength={60} placeholder="Click a part above, or type it" onChange={(e) => setNewText(e.target.value)} />
-              <select aria-label="Room for that text" value={newRoom} onChange={(e) => setNewRoom(e.target.value)}>
-                <option value="">Choose a room…</option>{st.rooms.map((r) => <option key={r.id} value={r.id}>{nameOf(r)}</option>)}<option value="__none">Not a room</option>
-              </select>
-              <Button type="submit" variant="secondary" disabled={busy || !newText.trim() || !newRoom}>Add</Button>
+              <RoomsPicker label="Rooms for that text" value={newRooms} rooms={roomOpts} disabled={busy} none={false} onApply={(ids) => setNewRooms(ids)} />
+              <Button type="submit" variant="secondary" disabled={busy || !newText.trim() || !newRooms.length}>Add</Button>
             </form>
           </details>
         )}
@@ -88,11 +104,7 @@ export function GridCard() {
             <ul className="conflict-list">
               {status.seen!.map((x) => (
                 <li key={x.token}><code>{x.token}</code> ({x.count}×){' '}
-                  <select aria-label={`Room for ${x.token}`} value={x.ignored ? '__none' : (x.roomId ?? '')} disabled={busy} onChange={(e) => setAlias(x.token, e.target.value === '__none' ? '' : e.target.value)}>
-                    {!x.roomId && !x.ignored && <option value="">Not matched yet</option>}
-                    {st.rooms.map((r) => <option key={r.id} value={r.id}>{nameOf(r)}{status.seen && x.roomId === r.id && !(x.token in cfg.aliases) ? ' (matched by name)' : ''}</option>)}
-                    <option value="__none">Not a room</option>
-                  </select>
+                  <RoomsPicker label={`Rooms for ${x.token}`} value={x.ignored ? [] : (x.roomIds ?? (x.roomId ? [x.roomId] : []))} rooms={roomOpts} disabled={busy} onApply={(ids) => setAlias(x.token, ids.join(','))} />{!(x.token in cfg.aliases) && x.roomId ? <small> matched by name</small> : null}{x.ignored ? <small> not a room</small> : null}
                 </li>
               ))}
             </ul>
@@ -101,7 +113,7 @@ export function GridCard() {
         {Object.keys(cfg.aliases).length > 0 && (
           <details className="muted-note"><summary>Rooms you matched by hand ({Object.keys(cfg.aliases).length})</summary>
             <ul className="conflict-list">{Object.entries(cfg.aliases).map(([t, id]) => (
-              <li key={t}><code>{t}</code> → {id ? (() => { const r = st.rooms.find((x) => x.id === id); return r ? nameOf(r) : id })() : 'not a room'}{' '}<Button variant="ghost" onClick={() => { const { [t]: _x, ...rest } = cfg.aliases; const next = { ...cfg, aliases: rest }; setCfg(next); void run(next) }}>Remove</Button></li>
+              <li key={t}><code>{t}</code> → {id ? id.split(',').map((one) => { const r = st.rooms.find((x) => x.id === one); return r ? nameOf(r) : one }).join(' + ') : 'not a room'}{' '}<Button variant="ghost" onClick={() => { const { [t]: _x, ...rest } = cfg.aliases; const next = { ...cfg, aliases: rest }; setCfg(next); void run(next) }}>Remove</Button></li>
             ))}</ul>
           </details>
         )}
@@ -127,7 +139,8 @@ export function RoomGridLink({ roomId }: { roomId: string }) {
   if (!cfg) return null
   if (!cfg.url) return <p className="muted-note">Connect the second spreadsheet first (Rooms, then Availability sheet) and this room can be linked to how it writes the room.</p>
   const seen = status?.seen ?? []
-  const mine = new Set([...seen.filter((x) => x.roomId === roomId).map((x) => x.token), ...Object.entries(cfg.aliases).filter(([, id]) => id === roomId).map(([t]) => t)])
+  const idsOf = (v?: string | null) => (v ? v.split(',').filter(Boolean) : [])
+  const mine = new Set([...seen.filter((x) => (x.roomIds ?? (x.roomId ? [x.roomId] : [])).includes(roomId)).map((x) => x.token), ...Object.entries(cfg.aliases).filter(([, v]) => idsOf(v).includes(roomId)).map(([t]) => t)])
   const nameOf = (id: string | null) => { const r = st.rooms.find((x) => x.id === id); return r ? fullRoomName(r, meta[r.id]?.label, sheet[r.id]) : '' }
   const apply = async (change: (a: Record<string, string>) => Record<string, string>) => {
     setBusy(true); setError('')
@@ -142,13 +155,13 @@ export function RoomGridLink({ roomId }: { roomId: string }) {
   const typeIn = () => {
     const t = norm(typed)
     if (!t) return
-    const owner = cfg.aliases[t] || seen.find((x) => x.token === t)?.roomId
-    if (owner && owner !== roomId) { setTypedMsg(`“${t}” is already ${nameOf(owner)}. Remove it from that room first.`); return }
+    const owners = idsOf(cfg.aliases[t]).length ? idsOf(cfg.aliases[t]) : idsOf(seen.find((x) => x.token === t)?.roomIds?.join(',') ?? seen.find((x) => x.token === t)?.roomId)
+    if (owners.length && !owners.includes(roomId)) { setTypedMsg(`“${t}” is already ${owners.map(nameOf).join(' + ')}. Remove it from that room first.`); return }
     if (mine.has(t)) { setTypedMsg(`“${t}” is already linked to this room.`); return }
     setTyped(''); setTypedMsg(''); add(t)
   }
   const add = (t: string) => void apply((a) => ({ ...a, [t]: roomId }))
-  const remove = (t: string) => void apply((a) => { const rest = { ...a }; if (rest[t] === roomId) delete rest[t]; else rest[t] = ''; return rest })
+  const remove = (t: string) => void apply((a) => { const rest = { ...a }; const others = idsOf(rest[t]).filter((x) => x !== roomId); if (rest[t] && others.length) rest[t] = others.join(','); else if (rest[t] === roomId) delete rest[t]; else rest[t] = ''; return rest })
   return (
     <Field label="Room in the second spreadsheet" hint="Choose how that sheet writes this room. A text already used by another room can't be picked here; remove it from that room first. Other rooms are never changed.">
       <div className="sheet-link">
@@ -157,11 +170,11 @@ export function RoomGridLink({ roomId }: { roomId: string }) {
           ? <p className="muted-note">{busy ? 'Reading the second sheet…' : status?.ok ? 'The second sheet has no room texts yet.' : 'The second sheet has not been read yet. Press Read now on its card.'}</p>
           : <div className="option-list">
               {seen.map((x) => {
-                const taken = !!x.roomId && x.roomId !== roomId, on = mine.has(x.token)
+                const xs = x.roomIds ?? (x.roomId ? [x.roomId] : []), taken = xs.length > 0 && !xs.includes(roomId), on = mine.has(x.token)
                 return (
                   <label key={x.token} className={`option ${on ? 'option--on' : ''}`} style={taken ? { opacity: 0.5, cursor: 'not-allowed' } : undefined}>
                     <input type="checkbox" checked={on} disabled={busy || taken} onChange={() => (on ? remove(x.token) : add(x.token))} />
-                    <span className="option__open"><strong>{x.token}</strong> <small>{x.count}× in the sheet{taken ? ` · already ${nameOf(x.roomId)}` : ''}{x.ignored ? ' · marked “not a room”, tick to use it here' : ''}</small></span>
+                    <span className="option__open"><strong>{x.token}</strong> <small>{x.count}× in the sheet{taken ? ` · already ${xs.map(nameOf).join(' + ')}` : ''}{x.ignored ? ' · marked “not a room”, tick to use it here' : ''}</small></span>
                   </label>
                 )
               })}

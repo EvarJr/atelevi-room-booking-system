@@ -32,7 +32,7 @@ export interface BackupStatus { at: number; ok: boolean; tabs: { name: string; r
 export interface SheetConfig { url: string; dateOrder: 'mdy' | 'dmy'; names: Record<string, string>; checkout: 'night' | 'leave'; textCounts: boolean; tabs: string; colors: string }
 export interface SheetStatus { at: number; ok: boolean; rows: number; applied: number; detailed?: { withDetails: number; stays: number }; unmatched: string[]; bad: { line: number; reason: string }[]; error: string | null; sheetRooms?: { name: string; roomId: string | null; also?: string[] }[]; missingInSheet?: { id: string; name: string }[]; listsAllRooms?: boolean; coverage?: { from: string; to: string }[] }
 export interface GridConfig { url: string; lastDay: 'leave' | 'night'; aliases: Record<string, string>; close: boolean }
-export interface GridStatus { at: number; ok: boolean; days: number; stays: number; unmatched: { token: string; count: number; sample: string }[]; seen?: { token: string; count: number; roomId: string | null; ignored?: boolean }[]; noRoom: number; noRoomList?: { date: string; line: string }[]; coverage: { from: string; to: string }[]; error: string | null }
+export interface GridStatus { at: number; ok: boolean; days: number; stays: number; unmatched: { token: string; count: number; sample: string }[]; seen?: { token: string; count: number; roomId: string | null; roomIds?: string[]; ignored?: boolean }[]; noRoom: number; noRoomList?: { date: string; line: string }[]; coverage: { from: string; to: string }[]; error: string | null }
 export type ConflictSource = 'site' | 'sheet' | 'grid'
 export interface ConflictSide { src: ConflictSource; label: string; from: string; to: string }
 export interface ConflictReport {

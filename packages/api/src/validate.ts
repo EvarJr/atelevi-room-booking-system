@@ -340,8 +340,9 @@ export function gridBody(b: unknown) {
     // typed any way ("RM-2", "Room 2"): kept the way the readers write it, so "rm 2" and "room 2" are one text
     const k = raw.toLowerCase().replace(/[^a-z0-9]+/g, ' ').trim().replace(/\b(?:rms?|rooms?)\s*(?=\d)/g, 'room ').replace(/\b(?:rms?|rooms)\b/g, 'room').replace(/\s+/g, ' ').trim()
     if (!/^[a-z0-9 ]{1,60}$/.test(k)) throw new BadRequest('aliases', 'A room text can only have letters, numbers and spaces.')
-    const id = text(v, `aliases.${k}`, 40, true) ?? ''
-    if (id && !/^[a-z0-9-]{2,40}$/.test(id)) throw new BadRequest('aliases', 'unknown room')
+    const id = text(v, `aliases.${k}`, 500, true) ?? ''
+    const ids = id ? id.split(',') : []
+    if (ids.length > 12 || ids.some((x) => !/^[a-z0-9-]{2,40}$/.test(x)) || new Set(ids).size !== ids.length) throw new BadRequest('aliases', 'unknown room')
     aliases[k] = id
   }
   if (o.close !== undefined && typeof o.close !== 'boolean') throw new BadRequest('close', 'expected true or false')

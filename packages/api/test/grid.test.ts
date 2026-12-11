@@ -249,3 +249,23 @@ describe('what the second sheet really writes', () => {
     expect(fixed.stays.map((x) => x.roomId).sort()).toEqual(['b4', 'big'])
   })
 })
+
+describe('one text for several rooms', () => {
+  const rooms = [{ id: 'r2', name: 'Room Two' }, { id: 'r3', name: 'Room Three' }, { id: 'big', name: 'Big Room' }]
+  it('a text linked to two rooms makes the stay in both', () => {
+    const days = [{ date: '2026-12-10', text: 'Ana Cruz\n8 PAX\nALL IN' }, { date: '2026-12-11', text: 'Ana Cruz\n8 PAX\nALL IN' }]
+    const r = buildGridStays(days, rooms, {}, { aliases: { 'all in': 'r2,r3' }, lastDay: 'leave' }, '2026-12-01')
+    expect(r.stays.map((x) => x.roomId).sort()).toEqual(['r2', 'r3'])
+    expect(r.seen[0]).toMatchObject({ token: 'all in', roomId: 'r2', roomIds: ['r2', 'r3'] })
+  })
+  it('a deleted room drops out of the list; the rest stay', () => {
+    const days = [{ date: '2026-12-10', text: 'Ana Cruz\n8 PAX\nALL IN' }]
+    const r = buildGridStays(days, [rooms[0]], {}, { aliases: { 'all in': 'r2,gone' }, lastDay: 'night' }, '2026-12-01')
+    expect(r.stays.map((x) => x.roomId)).toEqual(['r2'])
+  })
+  it('the save checks every room in the list', () => {
+    expect(gridBody({ url: '', lastDay: 'leave', aliases: { 'all in': 'r2,r3' }, close: false }).aliases).toEqual({ 'all in': 'r2,r3' })
+    expect(() => gridBody({ url: '', lastDay: 'leave', aliases: { 'all in': 'r2,r2' }, close: false })).toThrow()
+    expect(() => gridBody({ url: '', lastDay: 'leave', aliases: { 'all in': 'r2,BAD ID' }, close: false })).toThrow()
+  })
+})

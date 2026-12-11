@@ -521,7 +521,7 @@ export function staffRoutes(deps: Deps, now: () => number) {
         if (cfg.names && id in cfg.names) { const { [id]: _gone, ...rest } = cfg.names; await repo.putSetting('sheet', { ...DEFAULT_SHEET, ...cfg, names: rest }, self.id) }
         // the second spreadsheet's texts that pointed at this room become unmatched again instead of pointing at a room that is gone
         const gridCfg = await repo.setting<Partial<GridConfig>>('grid', {})
-        if (gridCfg.aliases && Object.values(gridCfg.aliases).includes(id)) await repo.putSetting('grid', { ...DEFAULT_GRID, ...gridCfg, aliases: Object.fromEntries(Object.entries(gridCfg.aliases).filter(([, v]) => v !== id)) }, self.id)
+        if (gridCfg.aliases && Object.values(gridCfg.aliases).some((v) => v.split(',').includes(id))) await repo.putSetting('grid', { ...DEFAULT_GRID, ...gridCfg, aliases: Object.fromEntries(Object.entries(gridCfg.aliases).flatMap(([t, v]) => { const rest = v.split(',').filter((x) => x && x !== id); return v && !rest.length ? [] : [[t, v ? rest.join(',') : '']] })) }, self.id)
         await repo.putSetting('room_content', (await repo.setting<Record<string, unknown>[]>('room_content', [])).filter((c) => c.id !== id), self.id)
         const meta = await repo.setting<Record<string, unknown>>('room_meta', {})
         if (id in meta) { const { [id]: _m, ...rest } = meta; await repo.putSetting('room_meta', rest, self.id) }
@@ -603,7 +603,7 @@ export function staffRoutes(deps: Deps, now: () => number) {
         if (self.role !== 'super') return err(403, 'super-only')
         const b = gridBody(await body(req))
         const known = (await repo.roomNames()).map((r) => r.id)
-        if (Object.values(b.aliases).some((id) => id && !known.includes(id))) return err(400, 'bad-request', { message: 'One of those rooms does not exist.' })
+        if (Object.values(b.aliases).some((v) => v && v.split(',').some((id) => !known.includes(id)))) return err(400, 'bad-request', { message: 'One of those rooms does not exist.' })
         await repo.putSetting('grid', b, self.id)
         await repo.audit(self.id, 'grid.edit', 'Second spreadsheet connection')
         return json({ ok: true })

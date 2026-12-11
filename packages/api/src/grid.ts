@@ -19,7 +19,7 @@ export interface GridStatus {
   /** room texts found in the boxes that match no room yet, with how often and an example line */
   unmatched: { token: string; count: number; sample: string }[]
   /** every room text found in the boxes with how often and the room it went to (null = none yet), so a room can be linked by choosing from this list */
-  seen: { token: string; count: number; roomId: string | null; ignored?: boolean }[]
+  seen: { token: string; count: number; roomId: string | null; roomIds?: string[]; ignored?: boolean }[]
   /** people listed with no room at all (nothing to compare) */
   noRoom: number
   /** a few of those people (date and what is written), so a room written in a way nothing recognises can be spotted and added */
@@ -91,8 +91,10 @@ export function buildGridStays(days: { date: string; text: string }[], rooms: { 
   let cfg = config
   // a link to a room that no longer exists is not a link
   const alive = new Set(rooms.map((r) => r.id))
-  cfg = { ...cfg, aliases: Object.fromEntries(Object.entries(cfg.aliases).filter(([, v]) => !v || alive.has(v))) }
-  const linked = new Set(Object.values(cfg.aliases).filter(Boolean))
+  // a text can mean several rooms: "id1,id2"
+  const idsOf = (v: string | undefined) => (v ? v.split(',').filter(Boolean) : [])
+  cfg = { ...cfg, aliases: Object.fromEntries(Object.entries(cfg.aliases).flatMap(([t, v]) => { if (!v) return [[t, '']]; const ok = idsOf(v).filter((i) => alive.has(i)); return ok.length ? [[t, ok.join(',')]] : [] })) }
+  const linked = new Set(Object.values(cfg.aliases).flatMap(idsOf))
   // a room's own name stands for it when no other room has the same name
   const nameOk = (r: { id: string; name: string }) => rooms.filter((x) => key(x.name) === key(r.name)).length === 1
   const match = makeMatcher(rooms, sheetNames, linked)
@@ -106,24 +108,28 @@ export function buildGridStays(days: { date: string; text: string }[], rooms: { 
   // "BIGROOM" for "Big Room": the same letters with no spaces, when only one room has them
   const squeezed = new Map<string, string | null>()
   for (const r of rooms) for (const l of [...(nameOk(r) ? [r.name] : []), ...(sheetNames[r.id] ?? '').split(';')]) { const k = key(l).replace(/ /g, ''); if (!k) continue; squeezed.set(k, squeezed.has(k) && squeezed.get(k) !== r.id ? null : r.id) }
-  const resolve = (token: string): string | null => {
-    if (token in cfg.aliases) return cfg.aliases[token] || null
-    return match(token) ?? part(token) ?? (squeezed.get(token.replace(/ /g, '')) || null)
+  const resolveAll = (token: string): string[] => {
+    if (token in cfg.aliases) return idsOf(cfg.aliases[token])
+    const one = match(token) ?? part(token) ?? (squeezed.get(token.replace(/ /g, '')) || null)
+    return one ? [one] : []
   }
+  const resolve = (token: string): string | null => resolveAll(token)[0] ?? null
   const per = new Map<string, { roomId: string; name: string; set: Set<string>; pax: number | null }>()
   const unmatched = new Map<string, { token: string; count: number; sample: string }>()
-  const seen = new Map<string, { token: string; count: number; roomId: string | null; ignored?: boolean }>()
+  const seen = new Map<string, { token: string; count: number; roomId: string | null; roomIds?: string[]; ignored?: boolean }>()
   let noRoom = 0
   const noRoomList: { date: string; line: string }[] = [], noRoomSeen = new Set<string>()
   for (const d of days) {
     for (const e of parseDay(d.text, (l) => { const ts = roomTokens(l); return ts.length > 0 && ts.every((t) => resolve(t) !== null || t in cfg.aliases) })) {
       if (!e.rooms.length) { noRoom++; if (noRoomList.length < 30 && !noRoomSeen.has(e.line)) { noRoomSeen.add(e.line); noRoomList.push({ date: d.date, line: e.line.slice(0, 120) }) } continue }
       for (const t of e.rooms) {
-        const id = resolve(t)
-        { const x = seen.get(t) ?? { token: t, count: 0, roomId: id, ...(!id && t in cfg.aliases ? { ignored: true } : {}) }; x.count++; seen.set(t, x) } // every text is listed, even one marked "not a room", so nothing is hidden
+        const ids = resolveAll(t), id = ids[0] ?? null
+        { const x = seen.get(t) ?? { token: t, count: 0, roomId: id, ...(ids.length > 1 ? { roomIds: ids } : {}), ...(!id && t in cfg.aliases ? { ignored: true } : {}) }; x.count++; seen.set(t, x) } // every text is listed, even one marked "not a room", so nothing is hidden
         if (!id) { if (!(t in cfg.aliases)) { const u = unmatched.get(t) ?? { token: t, count: 0, sample: e.line.slice(0, 80) }; u.count++; unmatched.set(t, u) } continue }
-        const k = `${id}|${e.name}`, p = per.get(k) ?? { roomId: id, name: e.name, set: new Set<string>(), pax: null }
-        p.set.add(d.date); if (e.pax !== null) p.pax = Math.max(p.pax ?? 0, e.pax); per.set(k, p)
+        for (const rid of ids) {
+          const k = `${rid}|${e.name}`, p = per.get(k) ?? { roomId: rid, name: e.name, set: new Set<string>(), pax: null }
+          p.set.add(d.date); if (e.pax !== null) p.pax = Math.max(p.pax ?? 0, e.pax); per.set(k, p)
+        }
       }
     }
   }
