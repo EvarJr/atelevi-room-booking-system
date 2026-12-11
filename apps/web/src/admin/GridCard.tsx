@@ -22,6 +22,7 @@ export function GridCard() {
     try { await save(next); const r = await staffApi.syncGrid(); setStatus(r.status); toast(r.status?.ok ? 'Second sheet read' : 'The second sheet could not be read. See the message below.') } catch (e) { fail(e) } finally { setBusy(false) }
   }
   const setAlias = (token: string, id: string) => { const next = { ...cfg, aliases: { ...cfg.aliases, [token]: id } }; setCfg(next); void run(next) }
+  const [newText, setNewText] = useState(''), [newRoom, setNewRoom] = useState('')
   const dirty = JSON.stringify(cfg) !== JSON.stringify(saved)
   return (
     <Card title="Second spreadsheet" sub="A spreadsheet with a calendar page per month and each guest's name, pax and room in the day boxes. It is read only: the site never changes it. Its stays are merged with the site's bookings and the booking sheet on the Google Calendar, and you are warned about room collisions." action={cfg.url ? <Button variant="secondary" disabled={busy} onClick={() => void run()}>{busy ? 'Reading…' : dirty ? 'Save and read' : 'Read now'}</Button> : undefined}>
@@ -57,6 +58,19 @@ export function GridCard() {
           <Notice tone="warning" title="Some texts that look like rooms are marked “not a room”">
             Their bookings are left out. {(status.seen ?? []).filter((x) => x.ignored && /^(room \d+|b ?\d+)$/.test(x.token)).map((x) => `${x.token} (${x.count}×)`).join(', ')}. Open “Check every room text” below and pick the room for each.
           </Notice>
+        )}
+        {status?.ok && (status.noRoomList?.length ?? 0) > 0 && (
+          <details className="muted-note"><summary>{status.noRoom} entr{status.noRoom === 1 ? 'y has' : 'ies have'} no room the reader could find. See examples</summary>
+            <p>If one of these shows a room written in a way the system does not know (for example “ATH FLOOR”), add it below. It is then read as that room everywhere.</p>
+            <ul className="conflict-list">{status.noRoomList!.map((x) => <li key={x.line}>{x.date}: {x.line}</li>)}</ul>
+            <form className="sheet-link__type" onSubmit={(e) => { e.preventDefault(); const t = norm(newText); if (t && newRoom) { setNewText(''); setAlias(t, newRoom === '__none' ? '' : newRoom) } }}>
+              <input aria-label="A room text to add" value={newText} maxLength={60} placeholder="The text, like ath floor" onChange={(e) => setNewText(e.target.value)} />
+              <select aria-label="Room for that text" value={newRoom} onChange={(e) => setNewRoom(e.target.value)}>
+                <option value="">Choose a room…</option>{st.rooms.map((r) => <option key={r.id} value={r.id}>{r.name}</option>)}<option value="__none">Not a room</option>
+              </select>
+              <Button type="submit" variant="secondary" disabled={busy || !newText.trim() || !newRoom}>Add</Button>
+            </form>
+          </details>
         )}
         {status?.ok && (status.seen?.length ?? 0) > 0 && (
           <details className="muted-note"><summary>Check every room text the second sheet uses ({status.seen!.length})</summary>

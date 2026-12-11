@@ -226,3 +226,14 @@ describe('nothing is hidden', () => {
     expect(buildGridStays(days, [{ id: 'r4', name: 'Family Room' }], { r4: 'ROOM 4(4TH FLOOR)' }, { aliases: {}, lastDay: 'night' }, '2026-12-01').seen[0]).toMatchObject({ token: 'room 4', roomId: 'r4' })
   })
 })
+
+describe('entries with no room are shown, so an unknown way of writing a room can be added', () => {
+  it('lists them, and an added text turns the line into a room', () => {
+    const days = [{ date: '2026-12-10', text: 'Ana Cruz\n2 PAX\nATH FLOOR' }]
+    const rooms = [{ id: 'r4', name: 'Family Room' }]
+    const a = buildGridStays(days, rooms, {}, { aliases: {}, lastDay: 'night' }, '2026-12-01')
+    expect(a.noRoom).toBe(2); expect(a.noRoomList.map((x) => x.line)).toContain('ATH FLOOR'); expect(a.noRoomList[0]).toMatchObject({ date: '2026-12-10' }); expect(a.stays).toEqual([])
+    const b = buildGridStays(days, rooms, {}, { aliases: { 'ath floor': 'r4' }, lastDay: 'night' }, '2026-12-01')
+    expect(b.stays.map((x) => [x.name, x.roomId])).toEqual([['ANA CRUZ', 'r4']])
+  })
+})

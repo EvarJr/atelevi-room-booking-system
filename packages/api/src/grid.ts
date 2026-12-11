@@ -22,6 +22,8 @@ export interface GridStatus {
   seen: { token: string; count: number; roomId: string | null; ignored?: boolean }[]
   /** people listed with no room at all (nothing to compare) */
   noRoom: number
+  /** a few of those people (date and what is written), so a room written in a way nothing recognises can be spotted and added */
+  noRoomList?: { date: string; line: string }[]
   coverage: { from: string; to: string }[]
   error: string | null
 }
@@ -108,9 +110,10 @@ export function buildGridStays(days: { date: string; text: string }[], rooms: { 
   const unmatched = new Map<string, { token: string; count: number; sample: string }>()
   const seen = new Map<string, { token: string; count: number; roomId: string | null; ignored?: boolean }>()
   let noRoom = 0
+  const noRoomList: { date: string; line: string }[] = [], noRoomSeen = new Set<string>()
   for (const d of days) {
     for (const e of parseDay(d.text, (l) => { const ts = roomTokens(l); return ts.length > 0 && ts.every((t) => resolve(t) !== null || t in cfg.aliases) })) {
-      if (!e.rooms.length) { noRoom++; continue }
+      if (!e.rooms.length) { noRoom++; if (noRoomList.length < 30 && !noRoomSeen.has(e.line)) { noRoomSeen.add(e.line); noRoomList.push({ date: d.date, line: e.line.slice(0, 120) }) } continue }
       for (const t of e.rooms) {
         const id = resolve(t)
         { const x = seen.get(t) ?? { token: t, count: 0, roomId: id, ...(!id && t in cfg.aliases ? { ignored: true } : {}) }; x.count++; seen.set(t, x) } // every text is listed, even one marked "not a room", so nothing is hidden
@@ -129,7 +132,7 @@ export function buildGridStays(days: { date: string; text: string }[], rooms: { 
     close()
   }
   stays.sort((a, b) => (a.checkIn < b.checkIn ? -1 : a.checkIn > b.checkIn ? 1 : a.roomId < b.roomId ? -1 : 1))
-  return { stays, unmatched: [...unmatched.values()].sort((a, b) => b.count - a.count).slice(0, 40), seen: [...seen.values()].sort((a, b) => (a.token < b.token ? -1 : 1)).slice(0, 150), noRoom }
+  return { stays, unmatched: [...unmatched.values()].sort((a, b) => b.count - a.count).slice(0, 40), seen: [...seen.values()].sort((a, b) => (a.token < b.token ? -1 : 1)).slice(0, 400), noRoom, noRoomList }
 }
 
 const SYNC_GAP_MS = 50_000 // the job runs every minute
@@ -140,7 +143,7 @@ export async function syncGrid(repo: Repository, fetcher: typeof fetch, nowMs: n
   if (!cfg.url) return null
   const last = await repo.setting<GridStatus | null>('grid_status', null)
   if (!force && last && nowMs - last.at < SYNC_GAP_MS) return null
-  const status: GridStatus = { at: nowMs, ok: false, days: 0, stays: 0, unmatched: [], seen: [], noRoom: 0, coverage: [], error: null }
+  const status: GridStatus = { at: nowMs, ok: false, days: 0, stays: 0, unmatched: [], seen: [], noRoom: 0, noRoomList: [], coverage: [], error: null }
   try {
     if (!cfg.url.startsWith('https://script.google.com/') || !sheetUrlOk(cfg.url)) throw new Error('Use your Apps Script web app link (https://script.google.com/...).')
     const res = await fetcher(cfg.url, { redirect: 'follow', headers: { accept: 'text/csv' }, signal: AbortSignal.timeout(10_000) })
@@ -155,7 +158,7 @@ export async function syncGrid(repo: Repository, fetcher: typeof fetch, nowMs: n
     const rooms = await repo.roomNames()
     const sheetNames = (await repo.setting<{ names?: Record<string, string> } | null>('sheet', null))?.names ?? {}
     const built = buildGridStays(days, rooms, sheetNames, cfg, todayIso)
-    Object.assign(status, { ok: true, days: days.length, stays: built.stays.length, unmatched: built.unmatched, seen: built.seen, noRoom: built.noRoom, coverage })
+    Object.assign(status, { ok: true, days: days.length, stays: built.stays.length, unmatched: built.unmatched, seen: built.seen, noRoomList: built.noRoomList, noRoom: built.noRoom, coverage })
     await repo.putSetting('grid_stays', built.stays, null)
   } catch (e) { status.error = e instanceof Error ? e.message.slice(0, 300) : 'The sheet could not be read.' }
   await repo.putSetting('grid_status', status, null)
