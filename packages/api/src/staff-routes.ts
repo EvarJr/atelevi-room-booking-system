@@ -3,7 +3,7 @@ import type { Closure } from './closures'
 import { ProfileTaken, type Profile } from './repository'
 import { canEditInquiry, LOCKED } from './inquiry-access'
 import { groupOf, Preflight, roomsToChoose } from './preflight'
-import { BadRequest, servicesBody, splitBody, sheetWriteBody, googleBody, imageBody, inquiryListQuery, loginBody, maintenanceBody, meBody, passwordBody, personCreateBody, newRoomBody, closuresBody, roomMetaBody, unitsBody, roomContentBody, selectionBody, assignRoomsBody, messengerNameBody, bookedByBody, settingsBody, sheetBody, siteBody, personPatchBody, resendBody, verifyBody } from './validate'
+import { BadRequest, gridBody, servicesBody, splitBody, sheetWriteBody, googleBody, imageBody, inquiryListQuery, loginBody, maintenanceBody, meBody, passwordBody, personCreateBody, newRoomBody, closuresBody, roomMetaBody, unitsBody, roomContentBody, selectionBody, assignRoomsBody, messengerNameBody, bookedByBody, settingsBody, sheetBody, siteBody, personPatchBody, resendBody, verifyBody } from './validate'
 import { clearCookie, CODE_MINUTES, CODE_TRIES, codeHash, hasEmail, LOCK_MINUTES, LOCK_TRIES, maskEmail, newCode, passwordProblem, placeholderEmail, randomToken, safeEqual, sessionCookie, SESSION_HOURS, sha256, shownEmail } from './staff'
 import { AvailabilityService } from '@atelevi/domain/availability'
 import { PricingService } from '@atelevi/domain/pricing'
@@ -15,6 +15,8 @@ import { DEFAULT_SHEET, syncSheet, type SheetConfig, type SheetStatus } from './
 import { runBackup, type BackupStatus } from './backup'
 import { syncSheetWrites, type SheetWriteSettings, type SheetWriteStatus } from './sheetwrite'
 import { syncCalendar, type CalendarStatus } from './calendar'
+import { DEFAULT_GRID, syncGrid, type GridConfig, type GridStatus } from './grid'
+import { refreshConflicts, type ConflictReport } from './conflicts'
 import { err, json } from './http'
 import type { Deps, Staff } from './handler'
 
@@ -591,6 +593,29 @@ export function staffRoutes(deps: Deps, now: () => number) {
         const status = await syncCalendar(repo, deps.calendar, now(), todayIso(now()), deps.fetcher, true)
         await repo.audit(self.id, 'calendar.run', status?.ok ? 'ok' : 'failed', { events: status?.events ?? 0 })
         return json({ configured: true, status })
+      }
+      // the second spreadsheet (month grid): read only, compared with the site and the first sheet
+      if (path === '/api/admin/grid' && req.method === 'GET') return json({ config: { ...DEFAULT_GRID, ...(await repo.setting<Partial<GridConfig>>('grid', {})) }, status: await repo.setting<GridStatus | null>('grid_status', null) })
+      if (path === '/api/admin/grid' && req.method === 'PUT') {
+        if (self.role !== 'super') return err(403, 'super-only')
+        const b = gridBody(await body(req))
+        const known = (await repo.roomNames()).map((r) => r.id)
+        if (Object.values(b.aliases).some((id) => id && !known.includes(id))) return err(400, 'bad-request', { message: 'One of those rooms does not exist.' })
+        await repo.putSetting('grid', b, self.id)
+        await repo.audit(self.id, 'grid.edit', 'Second spreadsheet connection')
+        return json({ ok: true })
+      }
+      if (path === '/api/admin/grid/sync' && req.method === 'POST') {
+        if (!deps.allow(`${self.id}:grid`)) return err(429, 'slow-down')
+        const status = await syncGrid(repo, deps.fetcher ?? fetch, now(), todayIso(now()), true)
+        const report = await refreshConflicts(repo, now(), todayIso(now()), true)
+        return json({ status, report })
+      }
+      // room collisions and differences between the site, the first sheet and the second spreadsheet (every staff member sees these)
+      if (path === '/api/admin/conflicts' && req.method === 'GET') return json({ report: await repo.setting<ConflictReport | null>('conflicts', null) })
+      if (path === '/api/admin/conflicts/check' && req.method === 'POST') {
+        if (!deps.allow(`${self.id}:conflicts`)) return err(429, 'slow-down')
+        return json({ report: await refreshConflicts(repo, now(), todayIso(now()), true) })
       }
       // booked rooms written into the staff spreadsheet (switch, status, "Write now")
       if (path === '/api/admin/sheet-write' && req.method === 'GET') return json({ on: (await repo.setting<SheetWriteSettings>('sheet_write', { on: false })).on === true, status: await repo.setting<SheetWriteStatus | null>('sheet_write_status', null) })

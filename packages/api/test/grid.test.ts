@@ -1,0 +1,113 @@
+import { createRequire } from 'node:module'
+import { beforeEach, describe, expect, it } from 'vitest'
+import { MemoryRepository, buildGridStays, computeConflicts, findCollisions, parseDay, parseGridCsv, roomTokens, syncGrid } from '../src'
+import type { Settings } from '@atelevi/domain/types'
+
+const { extractDays, feedLines_ } = createRequire(import.meta.url)('../../../docs/apps-script/month-grid-feed.gs') as { extractDays: (g: any) => { days: { date: string; text: string }[]; months: { from: string; to: string }[] }; feedLines_: (r: any) => string[] }
+
+const rooms = [{ id: 'r1', name: 'Room 1', floorNote: null, description: null, capacity: 2, maxExtra: 1 }, { id: 'r2', name: 'Room 2', floorNote: null, description: null, capacity: 2, maxExtra: 1 }, { id: 'b2', name: 'Standard Single', floorNote: null, description: null, capacity: 2, maxExtra: 1 }]
+const R = rooms.map((r) => ({ id: r.id, name: r.name }))
+const names = { b2: 'Standard Single B2(2-3pax) (2ND FLOOR)' }
+const cfg = { aliases: {}, lastDay: 'leave' as const }
+
+// a month page like the real one: title, weekday names, a row of day numbers, then the box of each day
+function page() {
+  const v: string[][] = Array.from({ length: 30 }, () => Array(9).fill(''))
+  v[0][1] = 'December 2026'; ;['SUNDAY', 'MONDAY', 'TUESDAY', 'WEDNESDAY', 'THURSDAY', 'FRIDAY', 'SATURDAY'].forEach((x, i) => { v[1][1 + i] = x })
+  const weeks = [[29, 30, 1, 2, 3, 4, 5], [6, 7, 8, 9, 10, 11, 12], [13, 14, 15, 16, 17, 18, 19], [20, 21, 22, 23, 24, 25, 26], [27, 28, 29, 30, 31, 1, 2]]
+  weeks.forEach((w, k) => w.forEach((d, i) => { v[2 + k * 2][1 + i] = String(d) }))
+  const box = (d: number, text: string) => { const k = weeks.findIndex((w, j) => w.includes(d) && !(j === 0 && d > 20) && !(j === 4 && d < 8)); v[3 + k * 2][1 + weeks[k].indexOf(d)] = text }
+  for (const d of [8, 9, 10]) box(d, 'Jomar Cikai\n2 PAX\nROOM 1')
+  for (const d of [9, 10, 11, 12]) box(d, `${d === 9 ? '' : ''}Hanley Blanco\n4 PAX\nB2`)
+  box(10, 'Jomar Cikai\n2 PAX\nROOM 1\n\nRiza Santos 3PAX\nRM 1 & 2')
+  box(14, 'Karen M\n2 PAX\nROOM 5')
+  v[13][1] = 'BOOKING STATUS'; v[14][1] = 'ARRIVAL'
+  return { name: 'December', values: v, merges: [] }
+}
+
+describe('month-grid script', () => {
+  it('finds the days with writing, only in the month of the page, and not the legend', () => {
+    const r = extractDays(page())
+    expect(r.months).toEqual([{ from: '2026-12-01', to: '2027-01-01' }])
+    expect(r.days.map((d) => d.date)).toEqual(['2026-12-08', '2026-12-09', '2026-12-10', '2026-12-11', '2026-12-12', '2026-12-14'])
+    expect(r.days[0].text).toBe('Jomar Cikai\n2 PAX\nROOM 1')
+    expect(r.days.some((d) => /BOOKING|ARRIVAL/.test(d.text))).toBe(false)
+  })
+  it('feeds Date,Text rows the site can read back', () => {
+    const csv = feedLines_(extractDays(page())).join('\n'), p = parseGridCsv(csv)
+    expect(p.days).toHaveLength(6); expect(p.days[0].text).toContain('ROOM 1'); expect(p.coverage).toEqual([{ from: '2026-12-01', to: '2027-01-01' }])
+  })
+})
+
+describe('reading the writing in a day box', () => {
+  it('splits guests: name, pax and room(s), whatever order pax and room come in', () => {
+    const e = parseDay('Jomar Cikai\n2 PAX\nROOM 1\n\nRiza Santos 3PAX\nRM 1 & 2\n"Hanley Blanco"\nB2\n4 PAX', (l) => l === 'B2')
+    expect(e.map((x) => [x.name, x.pax, x.rooms])).toEqual([['JOMAR CIKAI', 2, ['room 1']], ['RIZA SANTOS', 3, ['room 1', 'room 2']], ['HANLEY BLANCO', 4, ['b2']]])
+  })
+  it('writes rooms one way', () => { expect(roomTokens('ROOM 1 & 2')).toEqual(['room 1', 'room 2']); expect(roomTokens('Rm 3')).toEqual(['room 3']); expect(roomTokens('B2 / B3')).toEqual(['b2', 'b3']) })
+})
+
+describe('stays from the grid', () => {
+  const days = [['2026-12-08', 'Jomar Cikai\n2 PAX\nROOM 1'], ['2026-12-09', 'Jomar Cikai\n2 PAX\nROOM 1'], ['2026-12-10', 'Jomar Cikai\n2 PAX\nROOM 1'], ['2026-12-09', 'Hanley Blanco\n4 PAX\nB2'], ['2026-12-10', 'Hanley Blanco\n4 PAX\nB2'], ['2026-12-14', 'Karen M\n2 PAX\nROOM 5']].map(([date, text]) => ({ date, text }))
+  it('joins following days into one stay; the last listed day is the leaving day unless told otherwise', () => {
+    const r = buildGridStays(days, R, names, cfg, '2026-12-01')
+    expect(r.stays.map((s) => [s.roomId, s.checkIn, s.checkOut, s.name, s.pax])).toEqual([['r1', '2026-12-08', '2026-12-10', 'JOMAR CIKAI', 2], ['b2', '2026-12-09', '2026-12-10', 'HANLEY BLANCO', 4]])
+    expect(buildGridStays(days, R, names, { aliases: {}, lastDay: 'night' }, '2026-12-01').stays[0]).toMatchObject({ checkIn: '2026-12-08', checkOut: '2026-12-11' })
+  })
+  it('lists room texts it cannot match, and lets staff say what they mean', () => {
+    const r = buildGridStays(days, R, names, cfg, '2026-12-01')
+    expect(r.unmatched).toEqual([{ token: 'room 5', count: 1, sample: 'Karen M / 2 PAX / ROOM 5' }].map((x) => expect.objectContaining({ token: x.token, count: 1 })))
+    const a = buildGridStays(days, R, names, { aliases: { 'room 5': 'r2' }, lastDay: 'leave' }, '2026-12-01')
+    expect(a.unmatched).toEqual([]); expect(a.stays.some((s) => s.roomId === 'r2' && s.name === 'KAREN M')).toBe(true)
+    expect(buildGridStays(days, R, names, { aliases: { 'room 5': '' }, lastDay: 'leave' }, '2026-12-01').unmatched).toEqual([]) // "not a room"
+  })
+  it('drops finished stays', () => { expect(buildGridStays(days, R, names, cfg, '2026-12-11').stays).toEqual([]) })
+})
+
+describe('collisions', () => {
+  const it_ = (src: 'site' | 'sheet' | 'grid', roomId: string, from: string, to: string, label: string) => ({ src, roomId, from, to, label })
+  const rn = (id: string) => id
+  it('flags two different guests in one room on the same night, not the same booking written in two places', () => {
+    const c = findCollisions([it_('site', 'r1', '2026-12-10', '2026-12-13', 'Jomar Cikai BQ-AAAA'), it_('sheet', 'r1', '2026-12-10', '2026-12-13', 'JOMAR CIKAI 2 PAX'), it_('grid', 'r1', '2026-12-12', '2026-12-15', 'RIZA SANTOS 3 PAX')], rn)
+    expect(c).toHaveLength(2) // Riza against Jomar's site entry and against Jomar's sheet entry; the two Jomar entries are one booking
+    expect(c[0]).toMatchObject({ roomId: 'r1', from: '2026-12-12', to: '2026-12-13' })
+  })
+  it('back to back is fine; another room is fine; the same name with other dates is one booking', () => {
+    expect(findCollisions([it_('site', 'r1', '2026-12-10', '2026-12-12', 'A Cruz'), it_('grid', 'r1', '2026-12-12', '2026-12-14', 'B Reyes'), it_('grid', 'r2', '2026-12-10', '2026-12-14', 'C Dela'), it_('sheet', 'r1', '2026-12-10', '2026-12-11', 'CRUZ')], rn)).toEqual([])
+  })
+  it('two unnamed entries collide unless their dates are the same', () => {
+    expect(findCollisions([it_('sheet', 'r1', '2026-12-10', '2026-12-12', ''), it_('grid', 'r1', '2026-12-10', '2026-12-12', '')], rn)).toEqual([])
+    expect(findCollisions([it_('sheet', 'r1', '2026-12-10', '2026-12-12', ''), it_('grid', 'r1', '2026-12-11', '2026-12-13', '')], rn)).toHaveLength(1)
+  })
+})
+
+describe('the report and the sync', () => {
+  const settings = { version: 1, rooms: [{ id: 'r1', capacity: 2, maxExtra: 1, extraFee: 0, rates: { 1: 1000, 2: 1500 }, units: [] }], seasons: [], kidRules: [], stayRules: [], promos: [], charges: [] } as unknown as Settings
+  const quote = { ok: true, nights: 3, lines: [], total: 4500, settingsVersion: 1 } as never
+  const NOW = Date.parse('2026-12-06T04:00:00Z'), TODAY = '2026-12-06', URL_ = 'https://script.google.com/macros/s/X/exec?key=k'
+  let repo: MemoryRepository
+  const feed = (text: string) => (async () => new Response(text, { status: 200 })) as unknown as typeof fetch
+  const csv = 'Date,Text\n2026-12-12,"Riza Santos\n3 PAX\nROOM 1"\n2026-12-13,"Riza Santos\n3 PAX\nROOM 1"\n@covered,2026-12-01 2027-01-01\n'
+  beforeEach(async () => {
+    repo = new MemoryRepository({ version: 1, settings }, [rooms[0], rooms[1]])
+    const i = await repo.createInquiry({ idempotencyKey: 'k', refCode: 'BQ-AAAA', checkIn: '2026-12-10', checkOut: '2026-12-14', adults: 2, kids: [], rooms: [{ roomId: 'r1', adults: 2 }], request: undefined, quote, priceVersion: 1, contact: { name: 'Jomar Cikai', phone: '0917', email: 'j@x.com' } })
+    await repo.setStatus(i.id, 'Booked', 'x')
+  })
+  it('reads the feed, keeps the stays, and the report shows the collision with the site booking', async () => {
+    await repo.putSetting('grid', { url: URL_, lastDay: 'leave', aliases: {} }, null as never)
+    const s = await syncGrid(repo, feed(csv), NOW, TODAY)
+    expect(s).toMatchObject({ ok: true, days: 2, stays: 1 })
+    const rep = await computeConflicts(repo, NOW, TODAY)
+    expect(rep.collisions).toHaveLength(1); expect(rep.collisions[0]).toMatchObject({ roomId: 'r1', from: '2026-12-12', to: '2026-12-13' })
+    expect(rep.differences.some((d) => d.kind === 'missing' && d.found === 'site' && d.other === 'grid')).toBe(true) // Jomar is not on the second sheet
+    expect(rep.sources).toEqual({ site: 1, sheet: 0, grid: 1 })
+  })
+  it('explains a bad link or script, and waits between reads', async () => {
+    await repo.putSetting('grid', { url: URL_, lastDay: 'leave', aliases: {} }, null as never)
+    expect((await syncGrid(repo, feed('forbidden'), NOW, TODAY))!.error).toContain('refused the key')
+    expect(await syncGrid(repo, feed(csv), NOW + 60_000, TODAY)).toBeNull()
+    expect((await syncGrid(repo, feed('Room,Check-in\nx'), NOW + 60_000, TODAY, true))!.error).toContain('month-grid')
+    await repo.putSetting('grid', { url: 'https://example.com/x', lastDay: 'leave', aliases: {} }, null as never)
+    expect((await syncGrid(repo, feed(csv), NOW + 300_000, TODAY, true))!.error).toContain('Apps Script')
+  })
+})

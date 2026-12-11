@@ -31,6 +31,15 @@ export interface CalendarStatus { at: number; ok: boolean; events: number; creat
 export interface BackupStatus { at: number; ok: boolean; tabs: { name: string; rows: number }[]; error: string | null }
 export interface SheetConfig { url: string; dateOrder: 'mdy' | 'dmy'; names: Record<string, string>; checkout: 'night' | 'leave'; textCounts: boolean; tabs: string; colors: string }
 export interface SheetStatus { at: number; ok: boolean; rows: number; applied: number; detailed?: { withDetails: number; stays: number }; unmatched: string[]; bad: { line: number; reason: string }[]; error: string | null; sheetRooms?: { name: string; roomId: string | null; also?: string[] }[]; missingInSheet?: { id: string; name: string }[]; listsAllRooms?: boolean; coverage?: { from: string; to: string }[] }
+export interface GridConfig { url: string; lastDay: 'leave' | 'night'; aliases: Record<string, string> }
+export interface GridStatus { at: number; ok: boolean; days: number; stays: number; unmatched: { token: string; count: number; sample: string }[]; noRoom: number; coverage: { from: string; to: string }[]; error: string | null }
+export type ConflictSource = 'site' | 'sheet' | 'grid'
+export interface ConflictSide { src: ConflictSource; label: string; from: string; to: string }
+export interface ConflictReport {
+  at: number; sources: { site: number; sheet: number; grid: number | null }
+  collisions: { roomId: string; room: string; from: string; to: string; a: ConflictSide; b: ConflictSide }[]
+  differences: { kind: 'missing' | 'dates'; found: ConflictSource; other: ConflictSource; roomId: string; room: string; label: string; from: string; to: string; otherFrom?: string; otherTo?: string }[]
+}
 export interface PriceVersionRow { version: number; at: number; by: string | null; note: string | null }
 export interface LogRow { id: number; at: number; by: string | null; action: string; target: string | null; detail: unknown }
 export interface SitePayload { hotel: { name: string; tagline: string; address: string; bannerOn: boolean; bannerText: string; logo: string; heroImage: string; blocks: Record<string, boolean>; highlights: import('@atelevi/domain/highlights').Highlight[]; explore: import('@atelevi/domain/explore').Explore }; contact: { messenger: string; whatsapp: string; map: { show: boolean; lat: number; lng: number } } }
@@ -101,6 +110,11 @@ export const staffApi = {
   sheet: () => call<{ config: SheetConfig; status: SheetStatus | null }>('GET', '/api/admin/sheet'),
   saveSheet: (c: SheetConfig) => call<{ ok: true }>('PUT', '/api/admin/sheet', c),
   syncSheet: () => call<{ status: SheetStatus | null }>('POST', '/api/admin/sheet/sync', {}),
+  grid: () => call<{ config: GridConfig; status: GridStatus | null }>('GET', '/api/admin/grid'),
+  saveGrid: (c: GridConfig) => call<{ ok: true }>('PUT', '/api/admin/grid', c),
+  syncGrid: () => call<{ status: GridStatus | null; report: ConflictReport | null }>('POST', '/api/admin/grid/sync', {}),
+  conflicts: () => call<{ report: ConflictReport | null }>('GET', '/api/admin/conflicts'),
+  checkConflicts: () => call<{ report: ConflictReport | null }>('POST', '/api/admin/conflicts/check', {}),
   maintenance: () => call<{ on: boolean; message?: string; returnDate?: string }>('GET', '/api/admin/maintenance'),
   setMaintenance: (b: { on: boolean; message: string; returnDate?: string }) => call<{ ok: true }>('PUT', '/api/admin/maintenance', b),
   prices: () => call<{ published: Settings; draft: Settings; versions: PriceVersionRow[] }>('GET', '/api/admin/prices'),

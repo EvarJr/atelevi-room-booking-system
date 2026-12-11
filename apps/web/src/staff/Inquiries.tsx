@@ -4,7 +4,7 @@ import type { InquiryStatus } from '@atelevi/domain/types'
 import { describeExtra, howWithFees } from '@atelevi/domain/services'
 import { fmtRange, fmtWeekday, timeAgo, todayIso } from '@atelevi/domain/dates'
 import { nextStep, whenIs } from '../lib/nextStep'
-import { app } from '../state'
+import { app, LIVE } from '../state'
 import { ApiError, staffApi, type InquiryEvent, type InquiryRow, type Person, type PreflightItem } from '../lib/staffApi'
 import { RoomChoice } from './RoomChoice'
 import { inboxSummary, needRoom, refreshNeedRoom } from './needRoom'
@@ -17,6 +17,7 @@ import { SelectionEditor } from './SelectionEditor'
 import { buildBookingForm, buildQuotation } from '../lib/quotation'
 import { buildActivityForm, buildTransferForm } from '../lib/serviceForms'
 import { copyText } from '../guest/Sent'
+import { ConflictsAlert } from '../admin/Conflicts'
 
 const STATUSES: InquiryStatus[] = ['New', 'Replied', 'Positive inquiry', 'Booked', 'Lost', 'Cancelled']
 
@@ -51,6 +52,7 @@ export function StaffInquiries() {
   const shown = onlyRoom ? rows.filter((i) => i.roomsToChoose) : rows
   return (
     <>
+      {LIVE && <ConflictsAlert />}
       <div className="attention" aria-label="What needs attention">
         {(sum.counts.New ?? 0) + sum.needsRoom + sum.arriving === 0
           ? <p className="attention__clear">All caught up. Nothing is waiting for a reply, a room or an arrival.</p>

@@ -328,6 +328,23 @@ export function newRoomBody(b: unknown) {
   return { name: text(o.name, 'name', 80)!, capacity, maxExtra, extraFee: maxExtra ? int(o.extraFee, 'extraFee', 0, 10_000_000) : 0, rate: int(o.rate, 'rate', 1, 10_000_000), sheetName: text(o.sheetName, 'sheetName', 80, true) ?? '' }
 }
 
+/** The second spreadsheet (month grid): the script link, which day of a stay is the last one written, and how rooms are written in the boxes. */
+export function gridBody(b: unknown) {
+  const o = obj(b, 'body'); only(o, ['url', 'lastDay', 'aliases'])
+  const url = text(o.url, 'url', 600, true) ?? ''
+  if (url && !(url.startsWith('https://script.google.com/') && sheetUrlOk(url))) throw new BadRequest('url', 'Use your Apps Script web app link (https://script.google.com/...).')
+  if (o.lastDay !== 'leave' && o.lastDay !== 'night') throw new BadRequest('lastDay', 'expected leave or night')
+  const a = obj(o.aliases, 'aliases'), aliases: Record<string, string> = {}
+  if (Object.keys(a).length > 200) throw new BadRequest('aliases', 'Too many.')
+  for (const [k, v] of Object.entries(a)) {
+    if (!/^[a-z0-9 ]{1,60}$/.test(k)) throw new BadRequest('aliases', 'A room text can only have letters, numbers and spaces.')
+    const id = text(v, `aliases.${k}`, 40, true) ?? ''
+    if (id && !/^[a-z0-9-]{2,40}$/.test(id)) throw new BadRequest('aliases', 'unknown room')
+    aliases[k] = id
+  }
+  return { url, lastDay: o.lastDay as 'leave' | 'night', aliases }
+}
+
 export function sheetBody(b: unknown) {
   const o = obj(b, 'body'); only(o, ['url', 'dateOrder', 'names', 'checkout', 'textCounts', 'tabs', 'colors'])
   const url = text(o.url, 'url', 600, true) ?? ''

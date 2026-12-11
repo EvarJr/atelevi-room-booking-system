@@ -1610,3 +1610,10 @@ body:has(.gt-row--drag) { cursor: grabbing; user-select: none; }
 .beach-buddy .bb-bob { animation: bb-bob 3.2s ease-in-out infinite; transform-origin: 160px 150px; }
 @keyframes bb-bob { 0%, 100% { transform: translateY(0) rotate(-1deg); } 50% { transform: translateY(-3px) rotate(1deg); } }
 @media (prefers-reduced-motion: reduce) { .beach-buddy .bb-bob { animation: none; } }
+
+/* room collisions and differences (second spreadsheet) */
+.conflict-list { margin: .5rem 0 .25rem; padding-left: 1.1rem; display: grid; gap: .45rem; font-size: .95rem; line-height: 1.4 }
+.conflict-list li { overflow-wrap: anywhere }
+.conflict-list code { background: var(--surface-2, rgba(0,0,0,.06)); padding: 0 .3em; border-radius: 4px }
+.conflict-list select { max-width: 100%; margin-top: .15rem }
+.conflict-h { margin: 1rem 0 .15rem; font-size: 1rem }
