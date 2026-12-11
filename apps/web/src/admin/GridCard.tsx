@@ -76,22 +76,25 @@ export function RoomGridLink({ roomId }: { roomId: string }) {
   const seen = status?.seen ?? []
   const mine = new Set([...seen.filter((x) => x.roomId === roomId).map((x) => x.token), ...Object.entries(cfg.aliases).filter(([, id]) => id === roomId).map(([t]) => t)])
   const nameOf = (id: string | null) => st.rooms.find((r) => r.id === id)?.name ?? ''
-  const apply = async (aliases: Record<string, string>) => {
+  const apply = async (change: (a: Record<string, string>) => Record<string, string>) => {
     setBusy(true); setError('')
-    const next = { ...cfg, aliases }
-    try { await staffApi.saveGrid(next); setCfg(next); const r = await staffApi.syncGrid(); setStatus(r.status); toast('Saved. The second sheet was read again.') }
+    try {
+      // start from the newest saved copy, so a change made on another room or on the card is never written over
+      const fresh = (await staffApi.grid()).config
+      const next = { ...fresh, aliases: change(fresh.aliases) }
+      await staffApi.saveGrid(next); setCfg(next); const r = await staffApi.syncGrid(); setStatus(r.status); toast('Saved. The second sheet was read again.') }
     catch (e) { setError(e instanceof ApiError ? e.text : 'Could not save.') } finally { setBusy(false) }
   }
-  const add = (t: string) => void apply({ ...cfg.aliases, [t]: roomId })
-  const remove = (t: string) => { const rest = { ...cfg.aliases }; if (rest[t] === roomId) delete rest[t]; else rest[t] = '' ; void apply(rest) }
+  const add = (t: string) => void apply((a) => ({ ...a, [t]: roomId }))
+  const remove = (t: string) => void apply((a) => { const rest = { ...a }; if (rest[t] === roomId) delete rest[t]; else rest[t] = ''; return rest })
   const choices = seen.filter((x) => !mine.has(x.token))
   return (
-    <Field label="Room in the second spreadsheet" hint="Choose how that sheet writes this room. Its stays then count for this room.">
+    <Field label="Room in the second spreadsheet" hint="Choose how that sheet writes this room. A text already used by another room can't be picked here; remove it from that room first. Other rooms are never changed.">
       <div className="sheet-link">
         {[...mine].length > 0 && <ul className="conflict-list">{[...mine].map((t) => <li key={t}><code>{t}</code> <Button variant="ghost" disabled={busy} onClick={() => remove(t)}>Remove</Button></li>)}</ul>}
         <select aria-label="Add a way the second spreadsheet writes this room" value="" disabled={busy || !choices.length} onChange={(e) => e.target.value && add(e.target.value)}>
           <option value="">{choices.length ? 'Add a room from the second sheet…' : status?.ok ? 'Nothing else to add' : 'Read the second sheet first'}</option>
-          {choices.map((x) => <option key={x.token} value={x.token}>{x.token} ({x.count}×){x.roomId ? ` · now ${nameOf(x.roomId)}` : ' · not matched'}</option>)}
+          {choices.map((x) => <option key={x.token} value={x.token} disabled={!!x.roomId}>{x.token} ({x.count}×){x.roomId ? ` · already ${nameOf(x.roomId)}` : ''}</option>)}
         </select>
         <small>{busy ? 'Reading the second sheet…' : mine.size ? `Linked to: ${[...mine].join('; ')}` : 'Not linked yet, so its stays in that sheet are not matched to this room.'}</small>
       </div>
