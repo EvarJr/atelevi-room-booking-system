@@ -94,6 +94,14 @@ describe('the link sent to the calendar script', () => {
   it('leaves a published sheet link alone', () => { const p = 'https://docs.google.com/spreadsheets/d/e/X/pub?output=csv'; expect(feedUrl({ ...s, url: p })).toBe(p) })
 })
 
+describe('RM and ROOM mean the same', () => {
+  it('matches a sheet label written RM 2 to a room named Room 2, and back', async () => {
+    const { makeMatcher } = await import('../src/sheet')
+    const m = makeMatcher([{ id: 'a', name: 'Room 2' }, { id: 'b', name: 'RM 3' }], {})
+    expect(m('RM 2')).toBe('a'); expect(m('Rm2')).toBe('a'); expect(m('ROOM 2 (2nd floor)')).toBe('a'); expect(m('Room 3')).toBe('b'); expect(m('ROOM3')).toBe('b'); expect(m('Rooms 9')).toBeNull()
+  })
+})
+
 describe('syncing', () => {
   const mk = () => { const repo = new MemoryRepository({ version: 1, settings: { version: 1, rooms: [], seasons: [], kidRules: [], stayRules: [], promos: [], charges: [] } as never }, rooms.map((r) => ({ ...r, floorNote: null, description: null, capacity: 2, maxExtra: 0 }))); return repo }
   const URL_OK = 'https://docs.google.com/spreadsheets/d/e/2PACX-abc/pub?output=csv'

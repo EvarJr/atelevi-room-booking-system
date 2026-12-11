@@ -2,7 +2,7 @@
 // It is only read (docs/apps-script/month-grid-feed.gs runs as a staff member, so the sheet can stay private). Its stays are compared with the
 // site's bookings and the first booking sheet (conflicts.ts); nothing from it closes dates for guests and nothing is ever written back.
 import type { Repository } from './repository'
-import { csvRows, makeMatcher, sheetUrlOk } from './sheet'
+import { canonRoom, csvRows, makeMatcher, sheetUrlOk } from './sheet'
 
 export interface GridConfig {
   url: string
@@ -25,7 +25,7 @@ export interface GridStatus {
 }
 export const DEFAULT_GRID: GridConfig = { url: '', lastDay: 'leave', aliases: {}, close: false }
 
-const key = (s: string) => s.toLowerCase().replace(/[^a-z0-9]+/g, ' ').trim()
+const key = (s: string) => canonRoom(s.toLowerCase().replace(/[^a-z0-9]+/g, ' ').trim())
 const PAX = /(\d+)(?:\s*\+\s*(\d+))?\s*(?:pax|persons?|guests?|ppl|people|adults?)\b/i
 const PAX_ONLY = /^(\d+)\s*(?:\+\s*(\d+))?$/ // "3+1" on its own line: 3 adults and 1 child
 const heads = (a: string, b?: string) => +a + (b ? +b : 0)
@@ -42,7 +42,7 @@ export function roomTokens(text: string): string[] {
     const m = /^(\D*?)\s*\d/.exec(p)
     if (m && m[1].trim()) prefix = m[1].trim()
     else if (i > 0 && /^\d/.test(p) && prefix) p = `${prefix} ${p}`
-    return key(p).replace(/^(rm|rms|rooms)\b/, 'room')
+    return key(p)
   }).filter(Boolean)
 }
 

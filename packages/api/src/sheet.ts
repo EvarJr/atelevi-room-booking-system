@@ -24,7 +24,10 @@ export interface SheetStatus {
 export interface SheetStay { roomId: string; checkIn: string; checkOut: string; note: string }
 export interface ParsedSheet { blocks: { roomId: string; checkIn: string; checkOut: string }[]; stays: SheetStay[]; rows: number; unmatched: string[]; bad: { line: number; reason: string }[]; seen: { name: string; roomId: string | null; also: string[] }[]; coverage: { from: string; to: string }[] }
 
-const key = (s: string) => s.toLowerCase().replace(/[^a-z0-9]+/g, ' ').trim()
+const rawKey = (s: string) => s.toLowerCase().replace(/[^a-z0-9]+/g, ' ').trim()
+/** "RM 2", "Rm2", "ROOM2", "Rooms 2" and "Room 2" are all the same room: "room 2". */
+export const canonRoom = (k: string) => k.replace(/\b(?:rms?|rooms?)\s*(?=\d)/g, 'room ').replace(/\b(?:rms?|rooms)\b/g, 'room').replace(/\s+/g, ' ').trim()
+const key = (s: string) => canonRoom(rawKey(s))
 
 // The same room is written a little differently from month to month: "ROOM 1", "ROOM 1 (2nd floor)",
 // "B1(2-3pax) (2ND FLOOR(building 2))". Building notes never matter; a floor note only matters to tell apart rooms that share a name.

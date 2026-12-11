@@ -188,3 +188,15 @@ describe('a tab that keeps the wrong title', () => {
     expect(extractDays(g, null).days[0].date).toBe('2026-12-08') // no month in the name: the title is used
   })
 })
+
+describe('RM 2, Rm2, ROOM2 and Room 2 are one room', () => {
+  it('reads every way of writing it', () => {
+    expect(roomTokens('RM 2')).toEqual(['room 2']); expect(roomTokens('Rm2')).toEqual(['room 2']); expect(roomTokens('ROOM2')).toEqual(['room 2']); expect(roomTokens('Rooms 3 & 4')).toEqual(['room 3', 'room 4']); expect(roomTokens('RM. 5')).toEqual(['room 5'])
+  })
+  it('matches them to rooms however the booking sheet or the system spells them', () => {
+    const rs = [{ id: 'a', name: 'Room 2' }, { id: 'b', name: 'Twin' }], nm = { b: 'RM 3 (2ND FLOOR)' }
+    const days = [{ date: '2027-02-01', text: 'ANA\n2 PAX\nRM2\n\nBEN\n2 PAX\nRoom 3' }, { date: '2027-02-02', text: 'ANA\n2 PAX\nROOM 2' }]
+    const r = buildGridStays(days, rs, nm, cfg, '2026-12-12')
+    expect(r.unmatched).toEqual([]); expect(r.stays.map((x) => [x.roomId, x.name])).toEqual([['a', 'ANA'], ['b', 'BEN']])
+  })
+})
