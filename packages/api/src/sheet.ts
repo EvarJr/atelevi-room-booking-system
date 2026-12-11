@@ -197,8 +197,9 @@ export async function syncSheet(repo: Repository, fetcher: typeof fetch, nowMs: 
     if (status.listsAllRooms) { const used = new Set(parsed.seen.map((x) => x.roomId)); status.missingInSheet = rooms.filter((r) => !used.has(r.id)) }
     // when switched on, the second spreadsheet's stays close dates for guests too (they join the sheet's blocks, merged per room)
     let blocks = parsed.blocks
-    if ((await repo.setting<{ close?: boolean }>('grid', {})).close) {
-      const g = (await repo.setting<{ roomId: string; checkIn: string; checkOut: string }[]>('grid_stays', [])).filter((x) => x.checkOut > todayIso)
+    const gs = await repo.settingsOf(['grid', 'grid_stays'])
+    if (((gs.grid ?? {}) as { close?: boolean }).close) {
+      const g = ((gs.grid_stays ?? []) as { roomId: string; checkIn: string; checkOut: string }[]).filter((x) => x.checkOut > todayIso)
       blocks = mergeBlocks([...blocks, ...g.map((x) => ({ roomId: x.roomId, checkIn: x.checkIn, checkOut: x.checkOut }))])
     }
     status.applied = await repo.replaceSheetBlocks(blocks)

@@ -63,6 +63,8 @@ export interface Repository {
   /** Stores a new room (sorted last). Prices and guest-facing details are saved separately. */
   addRoom(room: { id: string; name: string; capacity: number; maxExtra: number }): Promise<void>
   setting<T>(key: string, fallback: T): Promise<T>
+  /** Several settings in one request (the every-minute jobs read many, and each request counts against the worker's limit). Missing keys are left out. */
+  settingsOf(keys: string[]): Promise<Record<string, unknown>>
   inquiryByKey(idempotencyKey: string): Promise<StoredInquiry | null>
   createInquiry(input: NewInquiry): Promise<StoredInquiry>            // throws RefCodeTaken on a code clash
   setStatus(id: string, status: InquiryStatus, actorId: string, note?: string): Promise<StoredInquiry | null> // throws RoomAlreadyBooked

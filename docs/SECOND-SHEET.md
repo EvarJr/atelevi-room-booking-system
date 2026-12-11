@@ -15,6 +15,10 @@ What it is used for:
 - **Collisions.** If two different guests are in the same room on the same night, in any two of the three places (the site's Booked inquiries, the booking sheet, this second sheet), a red warning shows at the top of the staff dashboard and under Rooms > Availability sheet. It clears by itself a few minutes after the sheet or booking is fixed.
 - **Differences.** A booking one place has and another does not, or with other dates. Only for months the other place has pages for. Not always a problem: a booking can simply not be written everywhere yet.
 
+## How current it stays
+
+Nobody has to press anything. Once a minute the site reads the booking sheet and this second sheet, merges them with its own bookings, looks for collisions, and updates the Google Calendar. Edits show up about one to two minutes after they are made. The one slower link is the **mirror**: Google refreshes `IMPORTRANGE` copies by itself, usually within a few minutes, and nothing on our side can speed that up. Reading the original sheet directly (no mirror) would make this part faster too.
+
 ## Connect it (super admin)
 
 The sheet can stay private: the script runs as **your own Google account**.

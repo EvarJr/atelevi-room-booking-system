@@ -100,6 +100,11 @@ export class SupabaseRepository implements Repository {
     await this.req('rooms', { method: 'POST', headers: { prefer: 'return=minimal' }, body: JSON.stringify({ id: r.id, name: r.name, capacity: r.capacity, max_extra: r.maxExtra, sort_order: (last[0]?.sort_order ?? 0) + 1 }) })
   }
 
+  async settingsOf(keys: string[]): Promise<Record<string, unknown>> {
+    if (!keys.length) return {}
+    const rows = await this.req(`hotel_settings?select=key,value&key=in.(${keys.map((k) => encodeURIComponent(k)).join(',')})`) as { key: string; value: unknown }[]
+    return Object.fromEntries(rows.map((r) => [r.key, r.value]))
+  }
   async setting<T>(key: string, fallback: T): Promise<T> {
     const rows = await this.req(`hotel_settings?select=value&key=eq.${encodeURIComponent(key)}&limit=1`) as { value: T }[]
     return rows.length ? rows[0].value : fallback

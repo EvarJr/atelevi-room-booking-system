@@ -61,8 +61,9 @@ export function findDifferences(pairs: { from: Item[]; to: Item[]; other: Source
 
 /** Everything the dashboard needs: collisions across the three places, and what each place is missing. */
 export async function computeConflicts(repo: Repository, nowMs: number, todayIso: string): Promise<ConflictReport> {
+  const cfg = await repo.settingsOf(['room_content', 'sheet_stays', 'sheet_status', 'grid_status', 'grid_stays'])
   const rooms = await repo.roomNames(), names = new Map(rooms.map((r) => [r.id, r.name]))
-  const content = await repo.setting<{ id: string; name?: string }[]>('room_content', [])
+  const content = (cfg.room_content ?? []) as { id: string; name?: string }[]
   const label = new Map(content.map((c) => [c.id, c.name ?? '']))
   const roomName = (id: string) => label.get(id) || names.get(id) || id
   const site: Item[] = []
@@ -79,12 +80,12 @@ export async function computeConflicts(repo: Repository, nowMs: number, todayIso
     if (page.length < 500) break
     before = page[page.length - 1].createdAt
   }
-  const sheetStays = await repo.setting<{ roomId: string; checkIn: string; checkOut: string; note?: string }[]>('sheet_stays', [])
+  const sheetStays = (cfg.sheet_stays ?? []) as { roomId: string; checkIn: string; checkOut: string; note?: string }[]
   const sheet: Item[] = sheetStays.filter((s) => s.checkOut > todayIso).map((s) => ({ src: 'sheet', roomId: s.roomId, from: s.checkIn, to: s.checkOut, label: (s.note ?? '').trim() }))
-  const sheetStatus = await repo.setting<SheetStatus | null>('sheet_status', null)
-  const gridStatus = await repo.setting<GridStatus | null>('grid_status', null)
+  const sheetStatus = (cfg.sheet_status ?? null) as SheetStatus | null
+  const gridStatus = (cfg.grid_status ?? null) as GridStatus | null
   const gridOn = !!gridStatus?.ok
-  const grid: Item[] = gridOn ? (await repo.setting<GridStay[]>('grid_stays', [])).filter((s) => s.checkOut > todayIso).map((s) => ({ src: 'grid' as const, roomId: s.roomId, from: s.checkIn, to: s.checkOut, label: `${s.name}${s.pax ? ` ${s.pax} PAX` : ''}`.trim() })) : []
+  const grid: Item[] = gridOn ? ((cfg.grid_stays ?? []) as GridStay[]).filter((s) => s.checkOut > todayIso).map((s) => ({ src: 'grid' as const, roomId: s.roomId, from: s.checkIn, to: s.checkOut, label: `${s.name}${s.pax ? ` ${s.pax} PAX` : ''}`.trim() })) : []
   const sheetOn = !!sheetStatus?.ok
   const named = (l: Item[]) => l.filter((x) => nameWords(x.label).size > 0)
 
@@ -96,7 +97,7 @@ export async function computeConflicts(repo: Repository, nowMs: number, todayIso
   return { at: nowMs, collisions: collisions.slice(0, 100), differences: findDifferences(pairs, roomName).slice(0, 150), sources: { site: site.length, sheet: sheet.length, grid: gridOn ? grid.length : null } }
 }
 
-const GAP_MS = 150_000
+const GAP_MS = 50_000 // the job runs every minute
 /** Recompute and keep the report for the dashboard; at most every few minutes unless forced. */
 export async function refreshConflicts(repo: Repository, nowMs: number, todayIso: string, force = false): Promise<ConflictReport | null> {
   const last = await repo.setting<ConflictReport | null>('conflicts', null)

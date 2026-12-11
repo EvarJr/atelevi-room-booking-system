@@ -29,9 +29,10 @@ export function staffRoomName(label: string | undefined, name: string, floor: st
 
 /** One event per booked room, for stays that have not finished: the three places bookings live (the site's Booked inquiries, the booking sheet, the second spreadsheet), merged: a booking written in more than one place is one event, and different guests in one room are marked as a collision. */
 export async function collectEvents(repo: Repository, todayIso: string): Promise<{ rooms: { id: string; name: string }[]; events: CalendarEvent[]; moves: CalendarEvent[] }> {
-  const content = await repo.setting<{ id: string; name?: string; floor?: string; floorNote?: string }[]>('room_content', [])
-  const meta = await repo.setting<Record<string, { label?: string }>>('room_meta', {})
-  const sheetNames = (await repo.setting<{ names?: Record<string, string> } | null>('sheet', null))?.names ?? {}
+  const cfg = await repo.settingsOf(['room_content', 'room_meta', 'sheet', 'sheet_stays', 'grid_status', 'grid_stays'])
+  const content = (cfg.room_content ?? []) as { id: string; name?: string; floor?: string; floorNote?: string }[]
+  const meta = (cfg.room_meta ?? {}) as Record<string, { label?: string }>
+  const sheetNames = ((cfg.sheet ?? null) as { names?: Record<string, string> } | null)?.names ?? {}
   const rooms = (await repo.roomNames()).map((r) => { const c = content.find((x) => x.id === r.id); return { id: r.id, name: staffRoomName(meta[r.id]?.label, c?.name || r.name, c?.floorNote || c?.floor, sheetNames[r.id]) } })
   const name = new Map(rooms.map((r) => [r.id, r.name]))
   const events: CalendarEvent[] = [], stays: Stay[] = [], items: Item[] = []
@@ -64,7 +65,7 @@ export async function collectEvents(repo: Repository, todayIso: string): Promise
     before = page[page.length - 1].createdAt
   }
   // the stays kept in the booking sheet, one event per family and room, with the details written in its cells
-  const sheetStays = await repo.setting<{ roomId: string; checkIn: string; checkOut: string; note?: string }[]>('sheet_stays', [])
+  const sheetStays = (cfg.sheet_stays ?? []) as { roomId: string; checkIn: string; checkOut: string; note?: string }[]
   sheetStays.forEach((b, n) => {
     if (b.checkOut < todayIso) return
     const room = name.get(b.roomId) ?? b.roomId, note = (b.note ?? '').trim(), key = `sheet:${b.roomId}:${b.checkIn}:${b.checkOut}:${n}`
@@ -80,7 +81,7 @@ export async function collectEvents(repo: Repository, todayIso: string): Promise
     })
   })
   // the second spreadsheet (month grid): what it lists that the site and the first sheet do not already have
-  const gridStays = (await repo.setting<{ ok?: boolean } | null>('grid_status', null))?.ok ? await repo.setting<GridStay[]>('grid_stays', []) : []
+  const gridStays = ((cfg.grid_status ?? null) as { ok?: boolean } | null)?.ok ? ((cfg.grid_stays ?? []) as GridStay[]) : []
   gridStays.forEach((g, n) => {
     if (g.checkOut < todayIso) return
     const room = name.get(g.roomId) ?? g.roomId, who = g.name, pax = g.pax ? `${g.pax} PAX` : '', key = `grid:${g.roomId}:${g.checkIn}:${g.checkOut}:${n}`

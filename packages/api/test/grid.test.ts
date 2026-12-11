@@ -105,7 +105,7 @@ describe('the report and the sync', () => {
   it('explains a bad link or script, and waits between reads', async () => {
     await repo.putSetting('grid', { url: URL_, lastDay: 'leave', aliases: {} }, null as never)
     expect((await syncGrid(repo, feed('forbidden'), NOW, TODAY))!.error).toContain('refused the key')
-    expect(await syncGrid(repo, feed(csv), NOW + 60_000, TODAY)).toBeNull()
+    expect(await syncGrid(repo, feed(csv), NOW + 30_000, TODAY)).toBeNull() // read again only after about a minute
     expect((await syncGrid(repo, feed('Room,Check-in\nx'), NOW + 60_000, TODAY, true))!.error).toContain('month-grid')
     await repo.putSetting('grid', { url: 'https://example.com/x', lastDay: 'leave', aliases: {} }, null as never)
     expect((await syncGrid(repo, feed(csv), NOW + 300_000, TODAY, true))!.error).toContain('Apps Script')

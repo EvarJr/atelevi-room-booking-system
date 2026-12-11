@@ -124,9 +124,9 @@ export function buildGridStays(days: { date: string; text: string }[], rooms: { 
   return { stays, unmatched: [...unmatched.values()].sort((a, b) => b.count - a.count).slice(0, 40), noRoom }
 }
 
-const SYNC_GAP_MS = 150_000
+const SYNC_GAP_MS = 50_000 // the job runs every minute
 
-/** Read the second spreadsheet and keep its stays for the comparison. Does nothing when no link is set, and at most every few minutes unless forced. */
+/** Read the second spreadsheet and keep its stays for the comparison. Does nothing when no link is set, and at most once a minute unless forced. */
 export async function syncGrid(repo: Repository, fetcher: typeof fetch, nowMs: number, todayIso: string, force = false): Promise<GridStatus | null> {
   const cfg = { ...DEFAULT_GRID, ...(await repo.setting<Partial<GridConfig>>('grid', {})) }
   if (!cfg.url) return null
