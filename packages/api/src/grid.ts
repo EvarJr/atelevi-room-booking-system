@@ -85,9 +85,12 @@ const addDay = (iso: string, n = 1) => new Date(Date.parse(iso + 'T00:00:00Z') +
 
 /** Days -> stays: a guest in the same room on following days is one stay. */
 export function buildGridStays(days: { date: string; text: string }[], rooms: { id: string; name: string }[], sheetNames: Record<string, string>, cfg: Pick<GridConfig, 'aliases' | 'lastDay'>, today: string) {
-  const match = makeMatcher(rooms, sheetNames)
+  const linked = new Set(Object.values(cfg.aliases).filter(Boolean))
+  // a room's own name only stands for it when it is not linked elsewhere and no other room has the same name
+  const nameOk = (r: { id: string; name: string }) => !linked.has(r.id) && rooms.filter((x) => key(x.name) === key(r.name)).length === 1
+  const match = makeMatcher(rooms, sheetNames, linked)
   // a short way of writing a room ("B2", "room 1") that is part of exactly one room's longer name in the sheet ("Standard Single B2(2-3pax) (2ND FLOOR)")
-  const words = rooms.map((r) => ({ id: r.id, w: new Set([r.name, ...(sheetNames[r.id] ?? '').split(';')].flatMap((l) => key(l).split(' ').filter(Boolean))) }))
+  const words = rooms.map((r) => ({ id: r.id, w: new Set([...(nameOk(r) ? [r.name] : []), ...(sheetNames[r.id] ?? '').split(';')].flatMap((l) => key(l).split(' ').filter(Boolean))) }))
   const part = (token: string): string | null => {
     const tw = token.split(' ').filter(Boolean); if (!tw.length || !tw.some((x) => /\d/.test(x))) return null
     const hits = words.filter((x) => tw.every((t) => x.w.has(t)))
@@ -95,7 +98,7 @@ export function buildGridStays(days: { date: string; text: string }[], rooms: { 
   }
   // "BIGROOM" for "Big Room": the same letters with no spaces, when only one room has them
   const squeezed = new Map<string, string | null>()
-  for (const r of rooms) for (const l of [r.name, ...(sheetNames[r.id] ?? '').split(';')]) { const k = key(l).replace(/ /g, ''); if (!k) continue; squeezed.set(k, squeezed.has(k) && squeezed.get(k) !== r.id ? null : r.id) }
+  for (const r of rooms) for (const l of [...(nameOk(r) ? [r.name] : []), ...(sheetNames[r.id] ?? '').split(';')]) { const k = key(l).replace(/ /g, ''); if (!k) continue; squeezed.set(k, squeezed.has(k) && squeezed.get(k) !== r.id ? null : r.id) }
   const resolve = (token: string): string | null => {
     if (token in cfg.aliases) return cfg.aliases[token] || null
     return match(token) ?? part(token) ?? (squeezed.get(token.replace(/ /g, '')) || null)

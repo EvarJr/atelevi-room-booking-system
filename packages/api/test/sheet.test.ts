@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest'
 import { MemoryRepository } from '../src/memory'
-import { csvRows, DEFAULT_SHEET, feedUrl, parseDate, parseSheet, syncSheet } from '../src/sheet'
+import { csvRows, DEFAULT_SHEET, feedUrl, makeMatcher, parseDate, parseSheet, syncSheet } from '../src/sheet'
+import { buildGridStays } from '../src/grid'
 
 const rooms = [{ id: 'twin', name: 'Twin Room' }, { id: 'family', name: 'Family Room' }, { id: 'barkada', name: 'Barkada Room' }]
 const cfg = { dateOrder: 'mdy' as const, names: { barkada: 'Rm 8' } }
@@ -143,5 +144,23 @@ describe('syncing', () => {
     expect(await syncSheet(repo, spy, 0, today)).toBeNull()
     await repo.putSetting('sheet', { ...DEFAULT_SHEET, url: 'http://169.254.169.254/latest' }, null)
     expect((await syncSheet(repo, spy, 0, today))?.ok).toBe(false); expect(called).toBe(0)
+  })
+})
+
+describe('a copied room is independent of its original', () => {
+  const rooms = [{ id: 'family', name: 'Family Room' }, { id: 'family-b6', name: 'Family Room B6' }, { id: 'family-2', name: 'Family Room' }]
+  it('a linked room is matched only by its links, never by its own name', () => {
+    const m = makeMatcher(rooms, { family: 'ROOM 5', 'family-2': 'ROOM 6' })
+    expect(m('ROOM 5')).toBe('family'); expect(m('ROOM 6')).toBe('family-2')
+    expect(m('Family Room')).toBeNull() // both have links: the name belongs to neither
+  })
+  it('two unlinked rooms with the same name match neither by name; a unique name still matches', () => {
+    const m = makeMatcher([{ id: 'a', name: 'Big Room' }, { id: 'b', name: 'Family Room' }, { id: 'c', name: 'Family Room' }], {})
+    expect(m('Big Room')).toBe('a'); expect(m('Family Room')).toBeNull()
+  })
+  it('second sheet links keep a room off its own name too', () => {
+    const days = [{ date: '2026-12-10', text: 'Ana\n2 PAX\nroom 6' }, { date: '2026-12-10', text: 'Bo\n2 PAX\nFamily Room' }]
+    const r = buildGridStays(days, rooms, {}, { aliases: { 'room 6': 'family-2' }, lastDay: 'night' }, '2026-12-01')
+    expect(r.stays.map((x) => [x.name, x.roomId])).toEqual([['ANA', 'family-2']]) // "Family Room" is two rooms' name: it belongs to neither
   })
 })
