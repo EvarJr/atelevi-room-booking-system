@@ -217,3 +217,12 @@ describe('a room added to the second sheet later', () => {
     expect(r.unmatched.map((u) => u.token)).toEqual(['b12']); expect(r.stays).toEqual([])
   })
 })
+
+describe('nothing is hidden', () => {
+  it('a text marked "not a room" is still listed, flagged, and its stays stay out', () => {
+    const days = [{ date: '2026-12-10', text: 'Ana\n2 PAX\nRM 4' }]
+    const r = buildGridStays(days, [{ id: 'r4', name: 'Family Room' }], { r4: 'ROOM 4(4TH FLOOR)' }, { aliases: { 'room 4': '' }, lastDay: 'night' }, '2026-12-01')
+    expect(r.seen).toEqual([{ token: 'room 4', count: 1, roomId: null, ignored: true }]); expect(r.stays).toEqual([])
+    expect(buildGridStays(days, [{ id: 'r4', name: 'Family Room' }], { r4: 'ROOM 4(4TH FLOOR)' }, { aliases: {}, lastDay: 'night' }, '2026-12-01').seen[0]).toMatchObject({ token: 'room 4', roomId: 'r4' })
+  })
+})

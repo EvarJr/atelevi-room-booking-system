@@ -19,7 +19,7 @@ export interface GridStatus {
   /** room texts found in the boxes that match no room yet, with how often and an example line */
   unmatched: { token: string; count: number; sample: string }[]
   /** every room text found in the boxes with how often and the room it went to (null = none yet), so a room can be linked by choosing from this list */
-  seen: { token: string; count: number; roomId: string | null }[]
+  seen: { token: string; count: number; roomId: string | null; ignored?: boolean }[]
   /** people listed with no room at all (nothing to compare) */
   noRoom: number
   coverage: { from: string; to: string }[]
@@ -106,14 +106,14 @@ export function buildGridStays(days: { date: string; text: string }[], rooms: { 
   }
   const per = new Map<string, { roomId: string; name: string; set: Set<string>; pax: number | null }>()
   const unmatched = new Map<string, { token: string; count: number; sample: string }>()
-  const seen = new Map<string, { token: string; count: number; roomId: string | null }>()
+  const seen = new Map<string, { token: string; count: number; roomId: string | null; ignored?: boolean }>()
   let noRoom = 0
   for (const d of days) {
     for (const e of parseDay(d.text, (l) => { const ts = roomTokens(l); return ts.length > 0 && ts.every((t) => resolve(t) !== null || t in cfg.aliases) })) {
       if (!e.rooms.length) { noRoom++; continue }
       for (const t of e.rooms) {
         const id = resolve(t)
-        if (id || !(t in cfg.aliases)) { const x = seen.get(t) ?? { token: t, count: 0, roomId: id }; x.count++; seen.set(t, x) }
+        { const x = seen.get(t) ?? { token: t, count: 0, roomId: id, ...(!id && t in cfg.aliases ? { ignored: true } : {}) }; x.count++; seen.set(t, x) } // every text is listed, even one marked "not a room", so nothing is hidden
         if (!id) { if (!(t in cfg.aliases)) { const u = unmatched.get(t) ?? { token: t, count: 0, sample: e.line.slice(0, 80) }; u.count++; unmatched.set(t, u) } continue }
         const k = `${id}|${e.name}`, p = per.get(k) ?? { roomId: id, name: e.name, set: new Set<string>(), pax: null }
         p.set.add(d.date); if (e.pax !== null) p.pax = Math.max(p.pax ?? 0, e.pax); per.set(k, p)

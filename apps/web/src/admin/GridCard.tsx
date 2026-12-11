@@ -53,6 +53,27 @@ export function GridCard() {
             </ul>
           </Notice>
         )}
+        {status?.ok && (status.seen ?? []).some((x) => x.ignored && /^(room \d+|b ?\d+)$/.test(x.token)) && (
+          <Notice tone="warning" title="Some texts that look like rooms are marked “not a room”">
+            Their bookings are left out. {(status.seen ?? []).filter((x) => x.ignored && /^(room \d+|b ?\d+)$/.test(x.token)).map((x) => `${x.token} (${x.count}×)`).join(', ')}. Open “Check every room text” below and pick the room for each.
+          </Notice>
+        )}
+        {status?.ok && (status.seen?.length ?? 0) > 0 && (
+          <details className="muted-note"><summary>Check every room text the second sheet uses ({status.seen!.length})</summary>
+            <p>This is how each text was read. Nothing is decided without you: change any row, or choose “Not a room” for things that are not rooms.</p>
+            <ul className="conflict-list">
+              {status.seen!.map((x) => (
+                <li key={x.token}><code>{x.token}</code> ({x.count}×){' '}
+                  <select aria-label={`Room for ${x.token}`} value={x.ignored ? '__none' : (x.roomId ?? '')} disabled={busy} onChange={(e) => setAlias(x.token, e.target.value === '__none' ? '' : e.target.value)}>
+                    {!x.roomId && !x.ignored && <option value="">Not matched yet</option>}
+                    {st.rooms.map((r) => <option key={r.id} value={r.id}>{r.name}{status.seen && x.roomId === r.id && !(x.token in cfg.aliases) ? ' (matched by name)' : ''}</option>)}
+                    <option value="__none">Not a room</option>
+                  </select>
+                </li>
+              ))}
+            </ul>
+          </details>
+        )}
         {Object.keys(cfg.aliases).length > 0 && (
           <details className="muted-note"><summary>Rooms you matched by hand ({Object.keys(cfg.aliases).length})</summary>
             <ul className="conflict-list">{Object.entries(cfg.aliases).map(([t, id]) => (
@@ -115,7 +136,7 @@ export function RoomGridLink({ roomId }: { roomId: string }) {
                 return (
                   <label key={x.token} className={`option ${on ? 'option--on' : ''}`} style={taken ? { opacity: 0.5, cursor: 'not-allowed' } : undefined}>
                     <input type="checkbox" checked={on} disabled={busy || taken} onChange={() => (on ? remove(x.token) : add(x.token))} />
-                    <span className="option__open"><strong>{x.token}</strong> <small>{x.count}× in the sheet{taken ? ` · already ${nameOf(x.roomId)}` : ''}</small></span>
+                    <span className="option__open"><strong>{x.token}</strong> <small>{x.count}× in the sheet{taken ? ` · already ${nameOf(x.roomId)}` : ''}{x.ignored ? ' · marked “not a room”, tick to use it here' : ''}</small></span>
                   </label>
                 )
               })}
