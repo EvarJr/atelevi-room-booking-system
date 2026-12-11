@@ -7,7 +7,7 @@
  * SET UP: see docs/SECOND-SHEET.md. Change SECRET below first. Put this script inside the second spreadsheet (Extensions > Apps Script),
  * or put it anywhere and fill in SOURCE_SHEET_ID.
  */
-var SCRIPT_VERSION = 'grid-2026-12-12-a'; // shown in the ?debug=1 page
+var SCRIPT_VERSION = 'grid-2026-12-12-b'; // shown in the ?debug=1 page
 
 var CONFIG = {
   SECRET: 'CHANGE-THIS-TO-A-LONG-RANDOM-TEXT',
@@ -30,19 +30,19 @@ function csvCell_(v) { v = String(v); return /[",\n]/.test(v) ? '"' + v.replace(
  * Finds "December 2026" style titles, the rows of day numbers under them, and the writing in the boxes below each number.
  * Returns { days: [{date, text}], months: [{from, to}] }
  */
-function extractDays(grid) {
+function extractDays(grid, forced) { // forced: {month, year} from the tab's own name, used instead of the title written in the tab (a copied tab can keep an old title)
   var values = grid.values, merges = grid.merges || [];
   var spanOf = function (r, c) { // a merged box counts for every column it covers
     for (var i = 0; i < merges.length; i++) { var m = merges[i]; if (m.row === r && m.col === c) return m.cols; }
     return 1;
   };
-  var days = [], months = [], ctx = null, state = 'prev', last = 0;
+  var days = [], months = [], ctx = forced || null, state = 'prev', last = 0;
   var headers = []; // { row, cells: [{col, span, day}] }, in reading order, each with its month block
   for (var r = 0; r < values.length; r++) {
     var row = values[r], nums = [];
     for (var c = 0; c < row.length; c++) {
       var t = text_(row[c]), tm = TITLE.exec(t);
-      if (tm) { ctx = { month: MONTHS.indexOf(tm[1].toLowerCase()) + 1, year: +tm[2] }; state = 'prev'; last = 0; headers.push({ title: true, ctx: ctx }); }
+      if (tm) { if (!forced) ctx = { month: MONTHS.indexOf(tm[1].toLowerCase()) + 1, year: +tm[2] }; state = 'prev'; last = 0; headers.push({ title: true, ctx: ctx }); }
       else if (/^\d{1,2}$/.test(t) && +t >= 1 && +t <= 31) nums.push({ col: c, span: spanOf(r, c), day: +t });
     }
     // a week row: at least five day numbers, each one more than the one before (or starting over after the month's end)
@@ -98,12 +98,17 @@ function readGrid_(sheet) {
 
 function openSource_() { return CONFIG.SOURCE_SHEET_ID ? SpreadsheetApp.openById(CONFIG.SOURCE_SHEET_ID) : SpreadsheetApp.getActiveSpreadsheet(); }
 
+function tabMonth_(name) { // "February 2027", "Feb 2027", "FEBRUARY-2027" -> {month, year}
+  var m = /(jan|feb|mar|apr|may|jun|jul|aug|sep|oct|nov|dec)[a-z]*\.?[\s_-]*(\d{4})/i.exec(name);
+  return m ? { month: ['jan', 'feb', 'mar', 'apr', 'may', 'jun', 'jul', 'aug', 'sep', 'oct', 'nov', 'dec'].indexOf(m[1].toLowerCase()) + 1, year: +m[2] } : null;
+}
+
 function build_(tabs) {
   var out = { days: [], months: [], tabs: [] }, ss = openSource_();
   out.source = ss.getName();
   ss.getSheets().forEach(function (sh) {
     var name = sh.getName(); if (tabs.length && tabs.indexOf(name) < 0) return;
-    var r = extractDays(readGrid_(sh));
+    var r = extractDays(readGrid_(sh), tabMonth_(name)); // the tab's name decides the month when it has one
     if (!r.days.length && !r.months.length) return;
     out.tabs.push(name); out.days = out.days.concat(r.days); out.months = out.months.concat(r.months);
   });
@@ -128,4 +133,4 @@ function doGet(e) {
   return ContentService.createTextOutput(body).setMimeType(ContentService.MimeType.CSV);
 }
 
-if (typeof module !== 'undefined') module.exports = { extractDays: extractDays, feedLines_: feedLines_, CONFIG: CONFIG };
+if (typeof module !== 'undefined') module.exports = { extractDays: extractDays, tabMonth_: tabMonth_, feedLines_: feedLines_, CONFIG: CONFIG };

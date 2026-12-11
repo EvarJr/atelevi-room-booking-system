@@ -3,7 +3,7 @@ import { beforeEach, describe, expect, it } from 'vitest'
 import { MemoryRepository, collectEvents, buildGridStays, computeConflicts, findCollisions, parseDay, parseGridCsv, roomTokens, syncGrid } from '../src'
 import type { Settings } from '@atelevi/domain/types'
 
-const { extractDays, feedLines_ } = createRequire(import.meta.url)('../../../docs/apps-script/month-grid-feed.gs') as { extractDays: (g: any) => { days: { date: string; text: string }[]; months: { from: string; to: string }[] }; feedLines_: (r: any) => string[] }
+const { extractDays, feedLines_, tabMonth_ } = createRequire(import.meta.url)('../../../docs/apps-script/month-grid-feed.gs') as { tabMonth_: (n: string) => { month: number; year: number } | null; extractDays: (g: any, forced?: { month: number; year: number } | null) => { days: { date: string; text: string }[]; months: { from: string; to: string }[] }; feedLines_: (r: any) => string[] }
 
 const rooms = [{ id: 'r1', name: 'Room 1', floorNote: null, description: null, capacity: 2, maxExtra: 1 }, { id: 'r2', name: 'Room 2', floorNote: null, description: null, capacity: 2, maxExtra: 1 }, { id: 'b2', name: 'Standard Single', floorNote: null, description: null, capacity: 2, maxExtra: 1 }]
 const R = rooms.map((r) => ({ id: r.id, name: r.name }))
@@ -176,5 +176,15 @@ describe('the real February 2027 page (several guests per box, "3+1", AVAILABLE,
     expect(brief).toContain('b1 LEIGH AUBREY ALARDE 2 2027-02-26>2027-02-27') // listed on the 26th and 27th in B1; on the 28th she is in Room 3
     expect(brief.some((b) => b.startsWith('big RIZALYN SERRANO 15 2027-02-27'))).toBe(true)
     expect(r.unmatched).toEqual([]); expect(r.noRoom).toBe(0)
+  })
+})
+
+describe('a tab that keeps the wrong title', () => {
+  it('uses the month in the tab name, so a copied December page named September 2027 is read as September', () => {
+    const g = page() // its title says December 2026
+    expect(tabMonth_('September 2027')).toEqual({ month: 9, year: 2027 }); expect(tabMonth_('DECEMBER 2026')).toEqual({ month: 12, year: 2026 }); expect(tabMonth_('Notes')).toBeNull()
+    const r = extractDays(g, tabMonth_('September 2027'))
+    expect(r.months).toEqual([{ from: '2027-09-01', to: '2027-10-01' }]); expect(r.days[0].date).toBe('2027-09-08')
+    expect(extractDays(g, null).days[0].date).toBe('2026-12-08') // no month in the name: the title is used
   })
 })
