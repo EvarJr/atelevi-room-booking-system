@@ -22,15 +22,6 @@ export function GridCard() {
     try { await save(next); const r = await staffApi.syncGrid(); setStatus(r.status); toast(r.status?.ok ? 'Second sheet read' : 'The second sheet could not be read. See the message below.') } catch (e) { fail(e) } finally { setBusy(false) }
   }
   const setAlias = (token: string, id: string) => { const next = { ...cfg, aliases: { ...cfg.aliases, [token]: id } }; setCfg(next); void run(next) }
-  /** Everything written for one room, as typed: "b2, rm 5". Replaces that room's hand-matched texts and keeps the rest. */
-  const setRoomTexts = (roomId: string, raw: string) => {
-    const texts = [...new Set(raw.split(/[,;\n]/).map(norm).filter(Boolean))]
-    const aliases: Record<string, string> = {}
-    for (const [t, id] of Object.entries(cfg.aliases)) if (id !== roomId) aliases[t] = id
-    for (const t of texts) aliases[t] = roomId
-    const next = { ...cfg, aliases }; setCfg(next); void run(next)
-  }
-  const textsOf = (roomId: string) => Object.entries(cfg.aliases).filter(([, id]) => id === roomId).map(([t]) => t).join(', ')
   const dirty = JSON.stringify(cfg) !== JSON.stringify(saved)
   return (
     <Card title="Second spreadsheet" sub="A spreadsheet with a calendar page per month and each guest's name, pax and room in the day boxes. It is read only: the site never changes it. Its stays are merged with the site's bookings and the booking sheet on the Google Calendar, and you are warned about room collisions." action={cfg.url ? <Button variant="secondary" disabled={busy} onClick={() => void run()}>{busy ? 'Reading…' : dirty ? 'Save and read' : 'Read now'}</Button> : undefined}>
@@ -48,7 +39,7 @@ export function GridCard() {
           : <Notice tone="danger" title={`The last read (${timeAgo(status.at)}) did not finish`}>{status.error ?? 'Unknown problem.'}</Notice>)}
         {status?.ok && status.unmatched.length > 0 && (
           <Notice tone="warning" title={`${status.unmatched.length} way${status.unmatched.length === 1 ? '' : 's'} of writing a room not matched yet`}>
-            Say which room each one is. Pick "Not a room" for things like ALL IN. Until then those stays are left out of the comparison.
+            Say which room each one is, here or in the room's own page (Spreadsheet section). Pick "Not a room" for things like ALL IN. Until then those stays are left out of the comparison.
             <ul className="conflict-list">
               {status.unmatched.map((u) => (
                 <li key={u.token}><code>{u.token}</code> ({u.count}×, for example “{u.sample}”){' '}
@@ -62,19 +53,6 @@ export function GridCard() {
             </ul>
           </Notice>
         )}
-        {cfg.url && st.rooms.length > 0 && (
-          <details className="muted-note"><summary>Connect each room to how the second sheet writes it</summary>
-            <p>Type what that sheet writes for the room, like <code>b2</code> or <code>rm 5</code>, separated by commas. Rooms already matched by name need nothing here. Press away from the box to save.</p>
-            <ul className="conflict-list">
-              {st.rooms.map((r) => (
-                <li key={`${r.id}:${textsOf(r.id)}`}>{r.name}{' '}
-                  <input aria-label={`How the second sheet writes ${r.name}`} defaultValue={textsOf(r.id)} maxLength={200} placeholder="for example: b2, rm 5" disabled={busy}
-                    onBlur={(e) => { if (e.target.value !== textsOf(r.id)) setRoomTexts(r.id, e.target.value) }} />
-                </li>
-              ))}
-            </ul>
-          </details>
-        )}
         {Object.keys(cfg.aliases).length > 0 && (
           <details className="muted-note"><summary>Rooms you matched by hand ({Object.keys(cfg.aliases).length})</summary>
             <ul className="conflict-list">{Object.entries(cfg.aliases).map(([t, id]) => (
@@ -84,5 +62,39 @@ export function GridCard() {
         )}
       </>}
     </Card>
+  )
+}
+
+/** In a room's own editor: which texts of the second spreadsheet are this room. Saves at once and re-reads that sheet. */
+export function RoomGridLink({ roomId }: { roomId: string }) {
+  const [cfg, setCfg] = useState<GridConfig | null>(null), [status, setStatus] = useState<GridStatus | null>(null), [busy, setBusy] = useState(false), [error, setError] = useState('')
+  const st = app.use()
+  useEffect(() => { staffApi.grid().then((r) => { setCfg(r.config); setStatus(r.status) }).catch(() => setError('Could not load the second spreadsheet.')) }, [])
+  if (error) return <p className="muted-note">{error}</p>
+  if (!cfg) return null
+  if (!cfg.url) return <p className="muted-note">Connect the second spreadsheet first (Rooms, then Availability sheet) and this room can be linked to how it writes the room.</p>
+  const seen = status?.seen ?? []
+  const mine = new Set([...seen.filter((x) => x.roomId === roomId).map((x) => x.token), ...Object.entries(cfg.aliases).filter(([, id]) => id === roomId).map(([t]) => t)])
+  const nameOf = (id: string | null) => st.rooms.find((r) => r.id === id)?.name ?? ''
+  const apply = async (aliases: Record<string, string>) => {
+    setBusy(true); setError('')
+    const next = { ...cfg, aliases }
+    try { await staffApi.saveGrid(next); setCfg(next); const r = await staffApi.syncGrid(); setStatus(r.status); toast('Saved. The second sheet was read again.') }
+    catch (e) { setError(e instanceof ApiError ? e.text : 'Could not save.') } finally { setBusy(false) }
+  }
+  const add = (t: string) => void apply({ ...cfg.aliases, [t]: roomId })
+  const remove = (t: string) => { const rest = { ...cfg.aliases }; if (rest[t] === roomId) delete rest[t]; else rest[t] = '' ; void apply(rest) }
+  const choices = seen.filter((x) => !mine.has(x.token))
+  return (
+    <Field label="Room in the second spreadsheet" hint="Choose how that sheet writes this room. Its stays then count for this room.">
+      <div className="sheet-link">
+        {[...mine].length > 0 && <ul className="conflict-list">{[...mine].map((t) => <li key={t}><code>{t}</code> <Button variant="ghost" disabled={busy} onClick={() => remove(t)}>Remove</Button></li>)}</ul>}
+        <select aria-label="Add a way the second spreadsheet writes this room" value="" disabled={busy || !choices.length} onChange={(e) => e.target.value && add(e.target.value)}>
+          <option value="">{choices.length ? 'Add a room from the second sheet…' : status?.ok ? 'Nothing else to add' : 'Read the second sheet first'}</option>
+          {choices.map((x) => <option key={x.token} value={x.token}>{x.token} ({x.count}×){x.roomId ? ` · now ${nameOf(x.roomId)}` : ' · not matched'}</option>)}
+        </select>
+        <small>{busy ? 'Reading the second sheet…' : mine.size ? `Linked to: ${[...mine].join('; ')}` : 'Not linked yet, so its stays in that sheet are not matched to this room.'}</small>
+      </div>
+    </Field>
   )
 }

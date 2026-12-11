@@ -18,6 +18,8 @@ export interface GridStatus {
   at: number; ok: boolean; days: number; stays: number
   /** room texts found in the boxes that match no room yet, with how often and an example line */
   unmatched: { token: string; count: number; sample: string }[]
+  /** every room text found in the boxes with how often and the room it went to (null = none yet), so a room can be linked by choosing from this list */
+  seen: { token: string; count: number; roomId: string | null }[]
   /** people listed with no room at all (nothing to compare) */
   noRoom: number
   coverage: { from: string; to: string }[]
@@ -100,12 +102,14 @@ export function buildGridStays(days: { date: string; text: string }[], rooms: { 
   }
   const per = new Map<string, { roomId: string; name: string; set: Set<string>; pax: number | null }>()
   const unmatched = new Map<string, { token: string; count: number; sample: string }>()
+  const seen = new Map<string, { token: string; count: number; roomId: string | null }>()
   let noRoom = 0
   for (const d of days) {
     for (const e of parseDay(d.text, (l) => { const ts = roomTokens(l); return ts.length > 0 && ts.every((t) => resolve(t) !== null || t in cfg.aliases) })) {
       if (!e.rooms.length) { noRoom++; continue }
       for (const t of e.rooms) {
         const id = resolve(t)
+        if (id || !(t in cfg.aliases)) { const x = seen.get(t) ?? { token: t, count: 0, roomId: id }; x.count++; seen.set(t, x) }
         if (!id) { if (!(t in cfg.aliases)) { const u = unmatched.get(t) ?? { token: t, count: 0, sample: e.line.slice(0, 80) }; u.count++; unmatched.set(t, u) } continue }
         const k = `${id}|${e.name}`, p = per.get(k) ?? { roomId: id, name: e.name, set: new Set<string>(), pax: null }
         p.set.add(d.date); if (e.pax !== null) p.pax = Math.max(p.pax ?? 0, e.pax); per.set(k, p)
@@ -121,7 +125,7 @@ export function buildGridStays(days: { date: string; text: string }[], rooms: { 
     close()
   }
   stays.sort((a, b) => (a.checkIn < b.checkIn ? -1 : a.checkIn > b.checkIn ? 1 : a.roomId < b.roomId ? -1 : 1))
-  return { stays, unmatched: [...unmatched.values()].sort((a, b) => b.count - a.count).slice(0, 40), noRoom }
+  return { stays, unmatched: [...unmatched.values()].sort((a, b) => b.count - a.count).slice(0, 40), seen: [...seen.values()].sort((a, b) => (a.token < b.token ? -1 : 1)).slice(0, 150), noRoom }
 }
 
 const SYNC_GAP_MS = 50_000 // the job runs every minute
@@ -132,7 +136,7 @@ export async function syncGrid(repo: Repository, fetcher: typeof fetch, nowMs: n
   if (!cfg.url) return null
   const last = await repo.setting<GridStatus | null>('grid_status', null)
   if (!force && last && nowMs - last.at < SYNC_GAP_MS) return null
-  const status: GridStatus = { at: nowMs, ok: false, days: 0, stays: 0, unmatched: [], noRoom: 0, coverage: [], error: null }
+  const status: GridStatus = { at: nowMs, ok: false, days: 0, stays: 0, unmatched: [], seen: [], noRoom: 0, coverage: [], error: null }
   try {
     if (!cfg.url.startsWith('https://script.google.com/') || !sheetUrlOk(cfg.url)) throw new Error('Use your Apps Script web app link (https://script.google.com/...).')
     const res = await fetcher(cfg.url, { redirect: 'follow', headers: { accept: 'text/csv' }, signal: AbortSignal.timeout(10_000) })
@@ -147,7 +151,7 @@ export async function syncGrid(repo: Repository, fetcher: typeof fetch, nowMs: n
     const rooms = await repo.roomNames()
     const sheetNames = (await repo.setting<{ names?: Record<string, string> } | null>('sheet', null))?.names ?? {}
     const built = buildGridStays(days, rooms, sheetNames, cfg, todayIso)
-    Object.assign(status, { ok: true, days: days.length, stays: built.stays.length, unmatched: built.unmatched, noRoom: built.noRoom, coverage })
+    Object.assign(status, { ok: true, days: days.length, stays: built.stays.length, unmatched: built.unmatched, seen: built.seen, noRoom: built.noRoom, coverage })
     await repo.putSetting('grid_stays', built.stays, null)
   } catch (e) { status.error = e instanceof Error ? e.message.slice(0, 300) : 'The sheet could not be read.' }
   await repo.putSetting('grid_status', status, null)

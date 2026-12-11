@@ -10,7 +10,7 @@ import { loadRoomMeta, roomMeta, saveRoomMeta } from '../lib/roomMeta'
 import { dropDraft, hasDraft, readDraft, useDraft, writeDraft } from '../lib/drafts'
 import { RoomSheetLink, SheetAlert, SheetCard } from './SheetCard'
 import { SheetWriteCard } from './SheetWrite'
-import { GridCard } from './GridCard'
+import { GridCard, RoomGridLink } from './GridCard'
 import { ConflictsCard } from './Conflicts'
 import type { PhotoFocus, RoomInfo } from '@atelevi/domain/types'
 import { Brand, Button, Modal, Notice, Photo, Switch, go, peso, toast } from '../ui'
@@ -484,7 +484,7 @@ function RoomEditor({ id, onClose, onCopied }: { id: string; onClose: () => void
           <p className="muted-note">Sleeps {price.capacity}. {price.maxExtra ? `Up to ${price.maxExtra} extra at ${peso(price.extraFee)} per night.` : 'No extra persons.'} These change guest prices, so they are edited in Pricing and published with a version.</p>
           <Button variant="secondary" onClick={() => go(LIVE ? '/staff/pricing' : '/super/pricing')}>Open Pricing</Button>
         </section>
-        {LIVE && <section><h3>Spreadsheet</h3><RoomSheetLink roomId={id} /></section>}
+        {LIVE && <section><h3>Spreadsheet</h3><RoomSheetLink roomId={id} /><RoomGridLink roomId={id} /></section>}
         <IdenticalRooms id={id} />
           </TabPanel>}
           {etab === 'more' && <TabPanel id="more">
