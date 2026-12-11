@@ -115,3 +115,18 @@ export function RoomGridLink({ roomId }: { roomId: string }) {
     </Field>
   )
 }
+
+/** At the top of Rooms: the second spreadsheet writes a room that no room here is linked to (for example a room added to that sheet later). */
+export function GridAlert({ onOpen }: { onOpen: () => void }) {
+  const st = app.use(), [status, setStatus] = useState<GridStatus | null>(null), [on, setOn] = useState(false)
+  useEffect(() => { staffApi.grid().then((r) => { setOn(!!r.config.url); setStatus(r.status) }).catch(() => undefined) }, [st.rooms.length])
+  const n = status?.unmatched.length ?? 0
+  if (!on || !status?.ok || !n) return null
+  const shown = status.unmatched.slice(0, 4).map((u) => u.token).join(', ')
+  return (
+    <Notice tone="danger" title={`${n} room${n === 1 ? '' : 's'} in the second spreadsheet ${n === 1 ? 'is' : 'are'} not linked to a room here`}>
+      Written as {shown}{n > 4 ? ` and ${n - 4} more` : ''}. Their bookings are left out of the calendar and the collision check until each is linked. Open a room's Setup tab and tick it under Spreadsheet, or create the room first if it is new.{' '}
+      <Button variant="secondary" onClick={onOpen}>Open the second spreadsheet</Button>
+    </Notice>
+  )
+}

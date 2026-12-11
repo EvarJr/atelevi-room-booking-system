@@ -31,7 +31,8 @@ const key = (s: string) => canonRoom(s.toLowerCase().replace(/[^a-z0-9]+/g, ' ')
 const PAX = /(\d+)(?:\s*\+\s*(\d+))?\s*(?:pax|persons?|guests?|ppl|people|adults?)\b/i
 const PAX_ONLY = /^(\d+)\s*(?:\+\s*(\d+))?$/ // "3+1" on its own line: 3 adults and 1 child
 const heads = (a: string, b?: string) => +a + (b ? +b : 0)
-const ROOMLIKE = /^(?:rm|rms|room|rooms)\b|\b(?:rm|rms|room|rooms)\.?\s*#?\s*\d/i
+// "ROOM 4", "RM2", and the codes a new room is usually written as: "B12", "F-3", "Suite 2", "Villa 1"
+const ROOMLIKE = /^(?:rm|rms|room|rooms)\b|\b(?:rm|rms|room|rooms)\.?\s*#?\s*\d|^[a-z]{1,2}\s?-?\s?\d{1,3}$|^(?:suite|villa|cottage|cabin|unit|bungalow|loft|studio)\s*#?\s*\d*$/i
 const NOISE = /^(?:available|vacant|free|arrival|arriving|departure|departing|check[ -]?in|check[ -]?out|no[ -]?show|☐|☑|☒|✓|✔)$/i
 
 export interface DayEntry { name: string; pax: number | null; rooms: string[]; line: string }

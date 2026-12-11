@@ -10,7 +10,7 @@ import { loadRoomMeta, roomMeta, saveRoomMeta } from '../lib/roomMeta'
 import { dropDraft, hasDraft, readDraft, useDraft, writeDraft } from '../lib/drafts'
 import { RoomSheetLink, SheetAlert, SheetCard } from './SheetCard'
 import { SheetWriteCard } from './SheetWrite'
-import { GridCard, RoomGridLink } from './GridCard'
+import { GridAlert, GridCard, RoomGridLink } from './GridCard'
 import { ConflictsCard } from './Conflicts'
 import type { PhotoFocus, RoomInfo } from '@atelevi/domain/types'
 import { Brand, Button, Modal, Notice, Photo, Switch, go, peso, toast } from '../ui'
@@ -167,6 +167,7 @@ export function RoomsAdmin() {
         <p>{gone.name} is removed from its group of identical rooms and from the spreadsheet link. Old inquiries keep their record. This cannot be undone.</p>
       </Confirm>}
       {LIVE && <SheetAlert />}
+      {LIVE && <GridAlert onOpen={() => setTab('sheet')} />}
       {LIVE && <SectionTabs label="Rooms sections" value={tab} onChange={setTab} tabs={[
         { id: 'rooms', label: 'Rooms', hint: `${st.rooms.length} in total` },
         { id: 'sheet', label: 'Availability sheet', hint: 'Your booking spreadsheet' },

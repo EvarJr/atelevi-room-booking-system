@@ -208,3 +208,12 @@ describe('hand-typed room texts', () => {
     expect(b.aliases).toEqual({ 'room 2': 'r1', 'room 3': 'r2', 'b 5': '' })
   })
 })
+
+describe('a room added to the second sheet later', () => {
+  it('is listed as not matched, even when it is written like a code (B12, Suite 2)', () => {
+    const e = parseDay('Ana Cruz\n2 PAX\nB12\n\nBo Lim\n3 PAX\nSuite 2')
+    expect(e.map((x) => [x.name, x.rooms])).toEqual([['ANA CRUZ', ['b12']], ['BO LIM', ['suite 2']]])
+    const r = buildGridStays([{ date: '2026-12-10', text: 'Ana Cruz\n2 PAX\nB12' }], [{ id: 'r1', name: 'Big Room' }], {}, { aliases: {}, lastDay: 'night' }, '2026-12-01')
+    expect(r.unmatched.map((u) => u.token)).toEqual(['b12']); expect(r.stays).toEqual([])
+  })
+})
