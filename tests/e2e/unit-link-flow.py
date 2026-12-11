@@ -22,6 +22,13 @@ with sync_playwright() as p:
     pg.get_by_role('tab', name=re.compile('Rooms & sheet')).click(); pg.wait_for_timeout(1200)
     check('one block per identical room', pg.locator('.unit-link').count() >= 2, str(pg.locator('.unit-link').count()))
     check('says changing one never changes the others', 'never changes the others' in pg.inner_text('body'))
+    pg.keyboard.press('Escape'); pg.goto(B + '/#/staff/rooms'); pg.reload(); pg.wait_for_selector('text=Sign out'); pg.wait_for_timeout(800)
+    pg.get_by_role('tab', name=re.compile('^Rooms')).first.click(); pg.wait_for_timeout(500)
+    row = pg.locator('.gt-row--unit').first
+    check('an identical room has its own Edit button', row.get_by_role('button', name='Edit this room').count() == 1)
+    row.get_by_role('button', name='Edit this room').click(); pg.wait_for_timeout(900)
+    check('opens that room, not the main room', 'Only this room is changed here' in pg.inner_text('body'), pg.inner_text('body')[:200])
+    check('its own spreadsheet section', 'this room only' in pg.inner_text('body'))
     check('no page error', not errs, str(errs[:2]))
     br.close()
 print(f'{ok} passed, {bad} failed')

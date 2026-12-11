@@ -210,7 +210,7 @@ export function RoomsAdmin() {
                   <span className="room-cell"><Photo src={r.photos[0]} alt="" /><span><strong>{meta[r.id]?.label && <span className="room-label">{meta[r.id]!.label}</span>}{r.name}</strong><small>{[sheet[r.id] && `Sheet: ${sheet[r.id]}`, `Same as ${leadName}`].filter(Boolean).join(' · ')}</small></span></span>
                   <span>{lead.capacity}</span><span>Priced as {leadName}</span><span>-</span>
                   <span className="muted-note">Shown as {leadName}</span>
-                  <span className="row-actions"><Button variant="secondary" onClick={() => setEditing(lead.id)}>Open {leadName}</Button><Button variant="danger" onClick={() => setDeleting(r.id)}>Delete</Button></span>
+                  <span className="row-actions"><Button variant="secondary" onClick={() => setEditing(r.id)}>Edit this room</Button><Button variant="ghost" onClick={() => setEditing(lead.id)}>Open {leadName}</Button><Button variant="danger" onClick={() => setDeleting(r.id)}>Delete</Button></span>
                 </div>
               )
             }
@@ -233,6 +233,7 @@ export function RoomsAdmin() {
       {copying && <CopyChoice id={copying} onClose={() => setCopying(null)} onDone={(nid) => { setCopying(null); if (nid) setEditing(nid) }} />}
       {labelling && <LabelRooms onClose={() => setLabelling(false)} />}
       {adding && <AddRoom onClose={() => setAdding(false)} onAdded={(id) => { setAdding(false); setEditing(id) }} />}
+      {editing && st.rooms.some((r) => r.id === editing) && st.published.rooms.some((r) => r.units?.includes(editing)) && <UnitEditor key={editing} id={editing} onClose={() => setEditing(null)} onOpenLead={setEditing} />}
       {editing && st.rooms.some((r) => r.id === editing) && st.published.rooms.some((r) => r.id === editing) && <RoomEditor key={editing} id={editing} onClose={() => setEditing(null)} onCopied={setEditing} />}
     </>
   )
@@ -396,6 +397,36 @@ function PhotoPlacement({ src, name, value, onSave, onClose }: { src: string; na
         <Button variant="ghost" onClick={() => setV({ x: 50, y: 50, z: 1 })}>Reset to centre</Button>
         <Button variant="ghost" onClick={onClose}>Cancel</Button>
       </div>
+    </Modal>
+  )
+}
+
+/** An identical room on its own: its name, label and links to the spreadsheets. Photos, prices and details are the main room's. */
+function UnitEditor({ id, onClose, onOpenLead }: { id: string; onClose: () => void; onOpenLead: (id: string) => void }) {
+  const st = app.use(), meta = roomMeta.use(), sheet = sheetNames.use()
+  const room = st.rooms.find((r) => r.id === id)!
+  const lead = st.published.rooms.find((r) => r.units?.includes(id))!
+  const leadName = st.rooms.find((r) => r.id === lead.id)?.name ?? 'the main room'
+  const [name, setName] = useState(room.name), [label, setLabel] = useState(meta[id]?.label ?? ''), [cat, setCat] = useState(meta[id]?.category ?? ''), [busy, setBusy] = useState(false)
+  const dirty = name.trim() !== room.name || label !== (meta[id]?.label ?? '') || cat !== (meta[id]?.category ?? '')
+  const save = async () => {
+    setBusy(true)
+    try {
+      if (name.trim() && name.trim() !== room.name) updateRoom(id, { name: name.trim() }, 'Room renamed')
+      if (label !== (meta[id]?.label ?? '') || cat !== (meta[id]?.category ?? '')) await saveRoomMeta(id, { label: label.trim(), category: cat.trim() })
+      toast('Saved'); onClose()
+    } catch { toast('Could not save. Try again.'); setBusy(false) }
+  }
+  return (
+    <Modal title={withSheet(room.name, sheet[id])} onClose={busy ? () => undefined : onClose}>
+      <p className="muted-note">This is one of {leadName}'s identical rooms. Only this room is changed here. Its photos, prices and details are {leadName}'s.</p>
+      <div className="edit-grid two">
+        <Field label="Room name"><input value={name} maxLength={80} onChange={(e) => setName(e.target.value)} /></Field>
+        <Field label="Admin label" hint="Staff only"><input value={label} maxLength={40} onChange={(e) => setLabel(e.target.value)} /></Field>
+      </div>
+      <Field label="Category" hint="Staff only"><input value={cat} maxLength={30} onChange={(e) => setCat(e.target.value)} /></Field>
+      {LIVE && <section><h3>Spreadsheet · this room only</h3><RoomSheetLink roomId={id} /><RoomGridLink roomId={id} /></section>}
+      <div className="sel-actions"><Button disabled={!dirty || busy} onClick={() => void save()}>{busy ? 'Saving…' : 'Save'}</Button><Button variant="secondary" onClick={() => onOpenLead(lead.id)}>Open {leadName}</Button><Button variant="ghost" onClick={onClose} disabled={busy}>Close</Button></div>
     </Modal>
   )
 }
