@@ -87,7 +87,11 @@ export function parseGridCsv(csv: string): { days: { date: string; text: string 
 const addDay = (iso: string, n = 1) => new Date(Date.parse(iso + 'T00:00:00Z') + n * 86_400_000).toISOString().slice(0, 10)
 
 /** Days -> stays: a guest in the same room on following days is one stay. */
-export function buildGridStays(days: { date: string; text: string }[], rooms: { id: string; name: string }[], sheetNames: Record<string, string>, cfg: Pick<GridConfig, 'aliases' | 'lastDay'>, today: string) {
+export function buildGridStays(days: { date: string; text: string }[], rooms: { id: string; name: string }[], sheetNames: Record<string, string>, config: Pick<GridConfig, 'aliases' | 'lastDay'>, today: string) {
+  let cfg = config
+  // a link to a room that no longer exists is not a link
+  const alive = new Set(rooms.map((r) => r.id))
+  cfg = { ...cfg, aliases: Object.fromEntries(Object.entries(cfg.aliases).filter(([, v]) => !v || alive.has(v))) }
   const linked = new Set(Object.values(cfg.aliases).filter(Boolean))
   // a room's own name only stands for it when it is not linked elsewhere and no other room has the same name
   const nameOk = (r: { id: string; name: string }) => !linked.has(r.id) && rooms.filter((x) => key(x.name) === key(r.name)).length === 1

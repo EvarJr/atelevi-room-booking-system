@@ -519,6 +519,9 @@ export function staffRoutes(deps: Deps, now: () => number) {
         if (draft) await repo.saveDraft(dropUnit(draft), self.id)
         const cfg = await repo.setting<Partial<SheetConfig>>('sheet', {})
         if (cfg.names && id in cfg.names) { const { [id]: _gone, ...rest } = cfg.names; await repo.putSetting('sheet', { ...DEFAULT_SHEET, ...cfg, names: rest }, self.id) }
+        // the second spreadsheet's texts that pointed at this room become unmatched again instead of pointing at a room that is gone
+        const gridCfg = await repo.setting<Partial<GridConfig>>('grid', {})
+        if (gridCfg.aliases && Object.values(gridCfg.aliases).includes(id)) await repo.putSetting('grid', { ...DEFAULT_GRID, ...gridCfg, aliases: Object.fromEntries(Object.entries(gridCfg.aliases).filter(([, v]) => v !== id)) }, self.id)
         await repo.putSetting('room_content', (await repo.setting<Record<string, unknown>[]>('room_content', [])).filter((c) => c.id !== id), self.id)
         const meta = await repo.setting<Record<string, unknown>>('room_meta', {})
         if (id in meta) { const { [id]: _m, ...rest } = meta; await repo.putSetting('room_meta', rest, self.id) }

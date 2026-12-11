@@ -1,3 +1,4 @@
+import { DEFAULT_SHEET } from '../src/sheet'
 import { beforeEach, describe, expect, it } from 'vitest'
 import { createHandler, MemoryRepository, sessionAuth, type Identity } from '../src'
 import type { Settings } from '@atelevi/domain/types'
@@ -504,3 +505,19 @@ describe('staff-only room labels and categories', () => {
   })
 })
 
+
+describe('a copy is independent of its original in both spreadsheets', () => {
+  it('the copy gets no link; the original keeps its own; deleting the copy never touches the original', async () => {
+    await repo.putSetting('sheet', { ...DEFAULT_SHEET, names: { family: 'ROOM 5' } }, null)
+    await repo.putSetting('grid', { url: '', lastDay: 'leave', aliases: { 'room 5': 'family', 'rm 9': '' }, close: false }, null)
+    const { id } = await (await call('POST', '/api/admin/rooms/family/duplicate')).json() as any
+    expect((await repo.setting<any>('sheet', {})).names).toEqual({ family: 'ROOM 5' })
+    expect((await repo.setting<any>('grid', {})).aliases).toEqual({ 'room 5': 'family', 'rm 9': '' })
+    // link the copy to its own texts, then delete it: its texts are freed, the original's stay
+    await repo.putSetting('grid', { url: '', lastDay: 'leave', aliases: { 'room 5': 'family', 'room 6': id }, close: false }, null)
+    await repo.putSetting('sheet', { ...DEFAULT_SHEET, names: { family: 'ROOM 5', [id]: 'ROOM 6' } }, null)
+    expect((await call('DELETE', `/api/admin/rooms/${id}`)).status).toBe(200)
+    expect((await repo.setting<any>('grid', {})).aliases).toEqual({ 'room 5': 'family' })
+    expect((await repo.setting<any>('sheet', {})).names).toEqual({ family: 'ROOM 5' })
+  })
+})
