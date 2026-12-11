@@ -20,12 +20,8 @@ export function fingerprint(v: unknown): string {
   return h.toString(36) + ':' + s.length
 }
 
-/** What staff call a room on the calendars: the name in the booking sheet + admin label + room name + floor, each said once ("Ground floor" is not repeated when the label already says it). */
-export function staffRoomName(label: string | undefined, name: string, floor: string | undefined, sheet?: string): string {
-  const parts = [sheet, label, name, floor].map((x) => (x ?? '').replace(/\s+/g, ' ').trim()).filter(Boolean)
-  const low = parts.map((x) => x.toLowerCase())
-  return parts.filter((_, i) => !low.some((q, j) => j !== i && q.includes(low[i]) && (q.length > low[i].length || j < i))).join(' · ')
-}
+import { staffRoomName } from './roomname'
+export { staffRoomName }
 
 /** One event per booked room, for stays that have not finished: the three places bookings live (the site's Booked inquiries, the booking sheet, the second spreadsheet), merged: a booking written in more than one place is one event, and different guests in one room are marked as a collision. */
 export async function collectEvents(repo: Repository, todayIso: string): Promise<{ rooms: { id: string; name: string }[]; events: CalendarEvent[]; moves: CalendarEvent[] }> {

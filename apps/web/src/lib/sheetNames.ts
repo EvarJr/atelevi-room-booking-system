@@ -15,3 +15,10 @@ export const loadSheetNames = () => staffApi.sheet().then((r) => setSheetNames(r
 
 /** "Family Room · ROOM 5": the site name plus the spreadsheet name, for staff. */
 export const withSheet = (name: string, sheet?: string) => (sheet && sheet.toLowerCase() !== name.toLowerCase() ? `${name} · ${sheet}` : name)
+
+/** The full name staff use for a room: spreadsheet name, admin label, room name, floor, each said once (the same as on the calendars). */
+export function fullRoomName(room: { name: string; floor?: string; floorNote?: string }, label?: string, sheet?: string): string {
+  const parts = [sheet, label, room.name, room.floorNote || room.floor].map((x) => (x ?? '').replace(/\s+/g, ' ').trim()).filter(Boolean)
+  const low = parts.map((x) => x.toLowerCase())
+  return parts.filter((_, i) => !low.some((q, j) => j !== i && q.includes(low[i]) && (q.length > low[i].length || j < i))).join(' · ')
+}

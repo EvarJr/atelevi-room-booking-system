@@ -4,6 +4,8 @@ import { app } from '../state'
 import { ApiError, staffApi, type GridConfig, type GridStatus } from '../lib/staffApi'
 import { Button, Notice, toast } from '../ui'
 import { Card, Field } from './kit'
+import { fullRoomName, sheetNames } from '../lib/sheetNames'
+import { roomMeta } from '../lib/roomMeta'
 
 /** The same way the Worker reads a room text: "RM-2", "Rm 2" and "Room 2" are one. */
 const norm = (s: string) => s.toLowerCase().replace(/[^a-z0-9]+/g, ' ').trim().replace(/\b(?:rms?|rooms?)\s*(?=\d)/g, 'room ').replace(/\b(?:rms?|rooms)\b/g, 'room').replace(/\s+/g, ' ').trim()
@@ -12,7 +14,8 @@ const EMPTY: GridConfig = { url: '', lastDay: 'leave', aliases: {}, close: false
 
 /** Super admin: connect the second spreadsheet (a calendar page per month). It is only read, and compared with the site and the first sheet. */
 export function GridCard() {
-  const st = app.use()
+  const st = app.use(), meta = roomMeta.use(), sheet = sheetNames.use()
+  const nameOf = (r: { id: string; name: string; floor?: string; floorNote?: string }) => fullRoomName(r, meta[r.id]?.label, sheet[r.id])
   const [cfg, setCfg] = useState<GridConfig>(EMPTY), [status, setStatus] = useState<GridStatus | null>(null), [saved, setSaved] = useState(EMPTY), [busy, setBusy] = useState(false), [error, setError] = useState(''), [ready, setReady] = useState(false)
   useEffect(() => { staffApi.grid().then((r) => { setCfg(r.config); setSaved(r.config); setStatus(r.status); setReady(true) }).catch(() => setError('Could not load this. Try again in a moment.')) }, [])
   const fail = (e: unknown) => setError(e instanceof ApiError ? e.text : 'Could not do that. Try again.')
@@ -46,7 +49,7 @@ export function GridCard() {
                 <li key={u.token}><code>{u.token}</code> ({u.count}×, for example “{u.sample}”){' '}
                   <select aria-label={`Room for ${u.token}`} value="" onChange={(e) => e.target.value !== '' && setAlias(u.token, e.target.value === '__none' ? '' : e.target.value)}>
                     <option value="">Choose a room…</option>
-                    {st.rooms.map((r) => <option key={r.id} value={r.id}>{r.name}</option>)}
+                    {st.rooms.map((r) => <option key={r.id} value={r.id}>{nameOf(r)}</option>)}
                     <option value="__none">Not a room</option>
                   </select>
                 </li>
@@ -73,7 +76,7 @@ export function GridCard() {
             <form className="sheet-link__type" onSubmit={(e) => { e.preventDefault(); const t = norm(newText); if (t && newRoom) { setNewText(''); setAlias(t, newRoom === '__none' ? '' : newRoom) } }}>
                <input aria-label="A room text to add" value={newText} maxLength={60} placeholder="Click a part above, or type it" onChange={(e) => setNewText(e.target.value)} />
               <select aria-label="Room for that text" value={newRoom} onChange={(e) => setNewRoom(e.target.value)}>
-                <option value="">Choose a room…</option>{st.rooms.map((r) => <option key={r.id} value={r.id}>{r.name}</option>)}<option value="__none">Not a room</option>
+                <option value="">Choose a room…</option>{st.rooms.map((r) => <option key={r.id} value={r.id}>{nameOf(r)}</option>)}<option value="__none">Not a room</option>
               </select>
               <Button type="submit" variant="secondary" disabled={busy || !newText.trim() || !newRoom}>Add</Button>
             </form>
@@ -87,7 +90,7 @@ export function GridCard() {
                 <li key={x.token}><code>{x.token}</code> ({x.count}×){' '}
                   <select aria-label={`Room for ${x.token}`} value={x.ignored ? '__none' : (x.roomId ?? '')} disabled={busy} onChange={(e) => setAlias(x.token, e.target.value === '__none' ? '' : e.target.value)}>
                     {!x.roomId && !x.ignored && <option value="">Not matched yet</option>}
-                    {st.rooms.map((r) => <option key={r.id} value={r.id}>{r.name}{status.seen && x.roomId === r.id && !(x.token in cfg.aliases) ? ' (matched by name)' : ''}</option>)}
+                    {st.rooms.map((r) => <option key={r.id} value={r.id}>{nameOf(r)}{status.seen && x.roomId === r.id && !(x.token in cfg.aliases) ? ' (matched by name)' : ''}</option>)}
                     <option value="__none">Not a room</option>
                   </select>
                 </li>
@@ -98,7 +101,7 @@ export function GridCard() {
         {Object.keys(cfg.aliases).length > 0 && (
           <details className="muted-note"><summary>Rooms you matched by hand ({Object.keys(cfg.aliases).length})</summary>
             <ul className="conflict-list">{Object.entries(cfg.aliases).map(([t, id]) => (
-              <li key={t}><code>{t}</code> → {id ? (st.rooms.find((r) => r.id === id)?.name ?? id) : 'not a room'}{' '}<Button variant="ghost" onClick={() => { const { [t]: _x, ...rest } = cfg.aliases; const next = { ...cfg, aliases: rest }; setCfg(next); void run(next) }}>Remove</Button></li>
+              <li key={t}><code>{t}</code> → {id ? (() => { const r = st.rooms.find((x) => x.id === id); return r ? nameOf(r) : id })() : 'not a room'}{' '}<Button variant="ghost" onClick={() => { const { [t]: _x, ...rest } = cfg.aliases; const next = { ...cfg, aliases: rest }; setCfg(next); void run(next) }}>Remove</Button></li>
             ))}</ul>
           </details>
         )}
@@ -109,6 +112,7 @@ export function GridCard() {
 
 /** In a room's own editor: which texts of the second spreadsheet are this room. Saves at once and re-reads that sheet. */
 export function RoomGridLink({ roomId }: { roomId: string }) {
+  const meta = roomMeta.use(), sheet = sheetNames.use()
   const [cfg, setCfg] = useState<GridConfig | null>(null), [status, setStatus] = useState<GridStatus | null>(null), [busy, setBusy] = useState(false), [error, setError] = useState('')
   const st = app.use()
   const [typed, setTyped] = useState(''), [typedMsg, setTypedMsg] = useState('')
@@ -124,7 +128,7 @@ export function RoomGridLink({ roomId }: { roomId: string }) {
   if (!cfg.url) return <p className="muted-note">Connect the second spreadsheet first (Rooms, then Availability sheet) and this room can be linked to how it writes the room.</p>
   const seen = status?.seen ?? []
   const mine = new Set([...seen.filter((x) => x.roomId === roomId).map((x) => x.token), ...Object.entries(cfg.aliases).filter(([, id]) => id === roomId).map(([t]) => t)])
-  const nameOf = (id: string | null) => st.rooms.find((r) => r.id === id)?.name ?? ''
+  const nameOf = (id: string | null) => { const r = st.rooms.find((x) => x.id === id); return r ? fullRoomName(r, meta[r.id]?.label, sheet[r.id]) : '' }
   const apply = async (change: (a: Record<string, string>) => Record<string, string>) => {
     setBusy(true); setError('')
     try {

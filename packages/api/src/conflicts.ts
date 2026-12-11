@@ -2,6 +2,7 @@
 // second spreadsheet (grid.ts). A collision is two different guests in one room on the same night. A difference is a booking one place
 // has and another does not (or with other dates). Staff are told on the dashboard; the Google Calendar stays the place they look at.
 import type { Repository } from './repository'
+import { staffRoomName } from './roomname'
 import type { SheetStatus } from './sheet'
 import type { GridStay, GridStatus } from './grid'
 
@@ -61,11 +62,13 @@ export function findDifferences(pairs: { from: Item[]; to: Item[]; other: Source
 
 /** Everything the dashboard needs: collisions across the three places, and what each place is missing. */
 export async function computeConflicts(repo: Repository, nowMs: number, todayIso: string): Promise<ConflictReport> {
-  const cfg = await repo.settingsOf(['room_content', 'sheet_stays', 'sheet_status', 'grid_status', 'grid_stays'])
+  const cfg = await repo.settingsOf(['room_content', 'room_meta', 'sheet', 'sheet_stays', 'sheet_status', 'grid_status', 'grid_stays'])
   const rooms = await repo.roomNames(), names = new Map(rooms.map((r) => [r.id, r.name]))
-  const content = (cfg.room_content ?? []) as { id: string; name?: string }[]
-  const label = new Map(content.map((c) => [c.id, c.name ?? '']))
-  const roomName = (id: string) => label.get(id) || names.get(id) || id
+  const content = (cfg.room_content ?? []) as { id: string; name?: string; floor?: string; floorNote?: string }[]
+  const meta = (cfg.room_meta ?? {}) as Record<string, { label?: string }>, sheetNames = ((cfg.sheet ?? null) as { names?: Record<string, string> } | null)?.names ?? {}
+  // the same full name staff see on the calendars: sheet name, admin label, room name, floor
+  const label = new Map(content.map((c) => [c.id, staffRoomName(meta[c.id]?.label, c.name || names.get(c.id) || c.id, c.floorNote || c.floor, (sheetNames[c.id] ?? '').split(';')[0])]))
+  const roomName = (id: string) => label.get(id) || staffRoomName(meta[id]?.label, names.get(id) || id, undefined, (sheetNames[id] ?? '').split(';')[0])
   const site: Item[] = []
   for (let before: number | undefined; ;) {
     const page = await repo.listInquiries({ status: 'Booked', limit: 500, before })
