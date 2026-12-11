@@ -69,6 +69,7 @@ export function GridCard() {
 export function RoomGridLink({ roomId }: { roomId: string }) {
   const [cfg, setCfg] = useState<GridConfig | null>(null), [status, setStatus] = useState<GridStatus | null>(null), [busy, setBusy] = useState(false), [error, setError] = useState('')
   const st = app.use()
+  const [typed, setTyped] = useState(''), [typedMsg, setTypedMsg] = useState('')
   useEffect(() => {
     staffApi.grid().then(async (r) => {
       setCfg(r.config); setStatus(r.status)
@@ -91,7 +92,6 @@ export function RoomGridLink({ roomId }: { roomId: string }) {
       await staffApi.saveGrid(next); setCfg(next); const r = await staffApi.syncGrid(); setStatus(r.status); toast('Saved. The second sheet was read again.') }
     catch (e) { setError(e instanceof ApiError ? e.text : 'Could not save.') } finally { setBusy(false) }
   }
-  const [typed, setTyped] = useState(''), [typedMsg, setTypedMsg] = useState('')
   /** A text the list does not have (a room nobody has booked yet): same reading as the Worker, and never one another room already has. */
   const typeIn = () => {
     const t = norm(typed)
