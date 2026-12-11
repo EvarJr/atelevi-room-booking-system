@@ -7,7 +7,7 @@
  * SET UP: see docs/SECOND-SHEET.md. Change SECRET below first. Put this script inside the second spreadsheet (Extensions > Apps Script),
  * or put it anywhere and fill in SOURCE_SHEET_ID.
  */
-var SCRIPT_VERSION = 'grid-2026-12-11-a'; // shown in the ?debug=1 page
+var SCRIPT_VERSION = 'grid-2026-12-12-a'; // shown in the ?debug=1 page
 
 var CONFIG = {
   SECRET: 'CHANGE-THIS-TO-A-LONG-RANDOM-TEXT',
@@ -46,7 +46,14 @@ function extractDays(grid) {
       else if (/^\d{1,2}$/.test(t) && +t >= 1 && +t <= 31) nums.push({ col: c, span: spanOf(r, c), day: +t });
     }
     // a week row: at least five day numbers, each one more than the one before (or starting over after the month's end)
-    var ok = nums.length >= 5; for (var k = 1; ok && k < nums.length; k++) if (nums[k].day !== nums[k - 1].day + 1 && nums[k].day !== 1) ok = false;
+    // a week row: five or more day numbers, each one more than the one before (or starting over after the month's end);
+    // a shorter row counts too when it carries on from the week above (a month ending on a Sunday has just "28" in its last row) or starts the month with a 1
+    var ok = nums.length >= 1; for (var k = 1; ok && k < nums.length; k++) if (nums[k].day !== nums[k - 1].day + 1 && nums[k].day !== 1) ok = false;
+    if (ok && nums.length < 5) {
+      var before = null; for (var q = headers.length - 1; q >= 0 && !before; q--) if (headers[q].title) break; else if (headers[q].ctx === ctx) before = headers[q];
+      var tail = before ? before.cells[before.cells.length - 1].day : 0;
+      ok = !!ctx && (before ? nums[0].day === tail + 1 : nums.some(function (x) { return x.day === 1; }));
+    }
     if (ok && ctx) headers.push({ row: r, cells: nums, ctx: ctx });
   }
   var cur = null;
@@ -68,7 +75,7 @@ function extractDays(grid) {
       last = x.day;
       if (state !== 'in') return;
       var parts = [];
-      for (var rr = h.row + 1; rr < stop && rr < values.length; rr++) for (var cc = x.col; cc < x.col + x.span; cc++) { var s = text_(values[rr][cc]); if (s) parts.push(s); }
+      for (var rr = h.row + 1; rr < stop && rr < values.length; rr++) for (var cc = x.col; cc < x.col + x.span; cc++) { var s = text_(values[rr][cc]).replace(/^\s*available\s*$/gim, '').trim(); if (s) parts.push(s); }
       var date = iso_(h.ctx.year, h.ctx.month, x.day);
       months[months.length - 1].any = true;
       if (parts.length) days.push({ date: date, text: parts.join('\n') });

@@ -144,3 +144,37 @@ describe('the Google Calendar merges the three places', () => {
     expect((await collectEvents(repo, TODAY)).events).toHaveLength(1)
   })
 })
+
+describe('the real February 2027 page (several guests per box, "3+1", AVAILABLE, BIGROOM, a month that ends on a Sunday)', () => {
+  const rms = [{ id: 'r1', name: 'Room 1' }, { id: 'r2', name: 'Room 2' }, { id: 'r3', name: 'Room 3' }, { id: 'r4', name: 'Room 4' }, { id: 'b1', name: 'Standard Single B1' }, { id: 'big', name: 'Big Room' }]
+  const nm = { b1: 'Standard Single B1 (2ND FLOOR)', big: 'BIG ROOM' }
+  function feb() {
+    const v: string[][] = Array.from({ length: 14 }, () => Array(10).fill(''))
+    v[0][0] = 'February 2027'; ;['SUNDAY', 'MONDAY', 'TUESDAY', 'WEDNESDAY', 'THURSDAY', 'FRIDAY', 'SATURDAY'].forEach((x, i) => { v[1][i] = x })
+    const put = (row: number, first: number, days: number[]) => days.forEach((d, i) => { v[row][first + i] = String(d) })
+    put(2, 1, [1, 2, 3, 4, 5, 6]); put(4, 0, [7, 8, 9, 10, 11, 12, 13]); put(6, 0, [14, 15, 16, 17, 18, 19, 20]); put(8, 0, [21, 22, 23, 24, 25, 26, 27]); put(10, 0, [28])
+    v[3][1] = 'MYLENE DE LUNA\n3 PAX\nRM 3\n\nSHERYL MELGAR\n3 PAX\nRM 2'; v[3][2] = 'MYLENE DE LUNA\n3 PAX\nRM 3\nRon Carlos Salvador\n3+1\nRM 4'; v[3][3] = 'MYLENE DE LUNA\n3 PAX\nRM 3\nRon Carlos Salvador\n3+1\nRM 4'
+    v[5].fill('AVAILABLE', 0, 7); v[5][5] = 'Jochelle Claridades Ramos\n4 pax\nROOM 3'; v[5][6] = 'Jochelle Claridades Ramos\n4 pax\nROOM 3'; v[5][9] = '16-19'
+    v[9][5] = 'Leigh Aubrey Alarde\n2 pax\nB1'; v[9][6] = 'Leigh Aubrey Alarde\n2 pax\nB1\n\nRIZALYN SERRANO\n13+2 PAX\nBIGROOM'
+    v[11][0] = 'Leigh Aubrey Alarde\n2 pax\nRM 3\n\nRIZALYN SERRANO\n13+2 PAX\nBIGROOM'
+    return { name: 'February 2027', values: v, merges: [] }
+  }
+  it('reads every day including the lone 28, and ignores AVAILABLE and the stray 16-19', () => {
+    const r = extractDays(feb())
+    expect(r.months).toEqual([{ from: '2027-02-01', to: '2027-03-01' }])
+    expect(r.days.map((d) => d.date)).toEqual(['2027-02-01', '2027-02-02', '2027-02-03', '2027-02-12', '2027-02-13', '2027-02-26', '2027-02-27', '2027-02-28'])
+    expect(r.days.find((d) => d.date === '2027-02-28')!.text).toContain('RIZALYN SERRANO')
+  })
+  it('turns them into stays in the right rooms, with the pax counted as adults plus kids', () => {
+    const csv = feedLines_(extractDays(feb())).join('\n'), { days } = parseGridCsv(csv)
+    const r = buildGridStays(days, rms, nm, cfg, '2026-12-12')
+    const brief = r.stays.map((s) => `${s.roomId} ${s.name} ${s.pax} ${s.checkIn}>${s.checkOut}`)
+    expect(brief).toContain('r3 MYLENE DE LUNA 3 2027-02-01>2027-02-03')
+    expect(brief).toContain('r2 SHERYL MELGAR 3 2027-02-01>2027-02-02')
+    expect(brief).toContain('r4 RON CARLOS SALVADOR 4 2027-02-02>2027-02-03')
+    expect(brief).toContain('r3 JOCHELLE CLARIDADES RAMOS 4 2027-02-12>2027-02-13')
+    expect(brief).toContain('b1 LEIGH AUBREY ALARDE 2 2027-02-26>2027-02-27') // listed on the 26th and 27th in B1; on the 28th she is in Room 3
+    expect(brief.some((b) => b.startsWith('big RIZALYN SERRANO 15 2027-02-27'))).toBe(true)
+    expect(r.unmatched).toEqual([]); expect(r.noRoom).toBe(0)
+  })
+})

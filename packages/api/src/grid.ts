@@ -26,9 +26,11 @@ export interface GridStatus {
 export const DEFAULT_GRID: GridConfig = { url: '', lastDay: 'leave', aliases: {}, close: false }
 
 const key = (s: string) => s.toLowerCase().replace(/[^a-z0-9]+/g, ' ').trim()
-const PAX = /(\d+)\s*(?:pax|persons?|guests?|ppl|people|adults?)\b/i
+const PAX = /(\d+)(?:\s*\+\s*(\d+))?\s*(?:pax|persons?|guests?|ppl|people|adults?)\b/i
+const PAX_ONLY = /^(\d+)\s*(?:\+\s*(\d+))?$/ // "3+1" on its own line: 3 adults and 1 child
+const heads = (a: string, b?: string) => +a + (b ? +b : 0)
 const ROOMLIKE = /^(?:rm|rms|room|rooms)\b|\b(?:rm|rms|room|rooms)\.?\s*#?\s*\d/i
-const NOISE = /^(?:arrival|arriving|departure|departing|check[ -]?in|check[ -]?out|no[ -]?show|☐|☑|☒|✓|✔)$/i
+const NOISE = /^(?:available|vacant|free|arrival|arriving|departure|departing|check[ -]?in|check[ -]?out|no[ -]?show|☐|☑|☒|✓|✔)$/i
 
 export interface DayEntry { name: string; pax: number | null; rooms: string[]; line: string }
 
@@ -53,12 +55,13 @@ export function parseDay(text: string, isRoom: (line: string) => boolean = () =>
   for (const raw of text.split('\n')) {
     let line = raw.replace(/["“”]/g, '').trim()
     if (!line || NOISE.test(line)) continue
-    const pm = PAX.exec(line)
-    if (pm) line = line.replace(pm[0], ' ').replace(/[·|,-]\s*$/, '').trim()
-    if (!line) { cur ??= fresh(); if (pm) cur.pax = +pm[1]; cur.lines.push(raw.trim()); continue } // a line with only the pax
-    if (ROOMLIKE.test(line) || isRoom(line)) { cur ??= fresh(); cur.rooms.push(...roomTokens(line)); if (pm) cur.pax = +pm[1]; cur.lines.push(raw.trim()); continue }
+    const po = PAX_ONLY.exec(line), pm = PAX.exec(line)
+    const pax = po ? heads(po[1], po[2]) : pm ? heads(pm[1], pm[2]) : null
+    if (po) line = ''; else if (pm) line = line.replace(pm[0], ' ').replace(/[·|,-]\s*$/, '').trim()
+    if (!line) { cur ??= fresh(); if (pax !== null) cur.pax = pax; cur.lines.push(raw.trim()); continue } // a line with only the pax
+    if (ROOMLIKE.test(line) || isRoom(line)) { cur ??= fresh(); cur.rooms.push(...roomTokens(line)); if (pax !== null) cur.pax = pax; cur.lines.push(raw.trim()); continue }
     if (cur && (cur.rooms.length || cur.pax !== null)) flush() // a new name after a finished guest starts the next guest
-    cur ??= fresh(); cur.name.push(line); if (pm) cur.pax = +pm[1]; cur.lines.push(raw.trim())
+    cur ??= fresh(); cur.name.push(line); if (pax !== null) cur.pax = pax; cur.lines.push(raw.trim())
   }
   flush()
   return out
@@ -88,9 +91,12 @@ export function buildGridStays(days: { date: string; text: string }[], rooms: { 
     const hits = words.filter((x) => tw.every((t) => x.w.has(t)))
     return hits.length === 1 ? hits[0].id : null
   }
+  // "BIGROOM" for "Big Room": the same letters with no spaces, when only one room has them
+  const squeezed = new Map<string, string | null>()
+  for (const r of rooms) for (const l of [r.name, ...(sheetNames[r.id] ?? '').split(';')]) { const k = key(l).replace(/ /g, ''); if (!k) continue; squeezed.set(k, squeezed.has(k) && squeezed.get(k) !== r.id ? null : r.id) }
   const resolve = (token: string): string | null => {
     if (token in cfg.aliases) return cfg.aliases[token] || null
-    return match(token) ?? part(token)
+    return match(token) ?? part(token) ?? (squeezed.get(token.replace(/ /g, '')) || null)
   }
   const per = new Map<string, { roomId: string; name: string; set: Set<string>; pax: number | null }>()
   const unmatched = new Map<string, { token: string; count: number; sample: string }>()
