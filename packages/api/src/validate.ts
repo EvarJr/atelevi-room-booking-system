@@ -336,7 +336,9 @@ export function gridBody(b: unknown) {
   if (o.lastDay !== 'leave' && o.lastDay !== 'night') throw new BadRequest('lastDay', 'expected leave or night')
   const a = obj(o.aliases, 'aliases'), aliases: Record<string, string> = {}
   if (Object.keys(a).length > 200) throw new BadRequest('aliases', 'Too many.')
-  for (const [k, v] of Object.entries(a)) {
+  for (const [raw, v] of Object.entries(a)) {
+    // typed any way ("RM-2", "Room 2"): kept the way the readers write it, so "rm 2" and "room 2" are one text
+    const k = raw.toLowerCase().replace(/[^a-z0-9]+/g, ' ').trim().replace(/\b(?:rms?|rooms?)\s*(?=\d)/g, 'room ').replace(/\b(?:rms?|rooms)\b/g, 'room').replace(/\s+/g, ' ').trim()
     if (!/^[a-z0-9 ]{1,60}$/.test(k)) throw new BadRequest('aliases', 'A room text can only have letters, numbers and spaces.')
     const id = text(v, `aliases.${k}`, 40, true) ?? ''
     if (id && !/^[a-z0-9-]{2,40}$/.test(id)) throw new BadRequest('aliases', 'unknown room')

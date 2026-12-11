@@ -5,6 +5,9 @@ import { ApiError, staffApi, type GridConfig, type GridStatus } from '../lib/sta
 import { Button, Notice, toast } from '../ui'
 import { Card, Field } from './kit'
 
+/** The same way the Worker reads a room text: "RM-2", "Rm 2" and "Room 2" are one. */
+const norm = (s: string) => s.toLowerCase().replace(/[^a-z0-9]+/g, ' ').trim().replace(/\b(?:rms?|rooms?)\s*(?=\d)/g, 'room ').replace(/\b(?:rms?|rooms)\b/g, 'room').replace(/\s+/g, ' ').trim()
+
 const EMPTY: GridConfig = { url: '', lastDay: 'leave', aliases: {}, close: false }
 
 /** Super admin: connect the second spreadsheet (a calendar page per month). It is only read, and compared with the site and the first sheet. */
@@ -19,6 +22,15 @@ export function GridCard() {
     try { await save(next); const r = await staffApi.syncGrid(); setStatus(r.status); toast(r.status?.ok ? 'Second sheet read' : 'The second sheet could not be read. See the message below.') } catch (e) { fail(e) } finally { setBusy(false) }
   }
   const setAlias = (token: string, id: string) => { const next = { ...cfg, aliases: { ...cfg.aliases, [token]: id } }; setCfg(next); void run(next) }
+  /** Everything written for one room, as typed: "b2, rm 5". Replaces that room's hand-matched texts and keeps the rest. */
+  const setRoomTexts = (roomId: string, raw: string) => {
+    const texts = [...new Set(raw.split(/[,;\n]/).map(norm).filter(Boolean))]
+    const aliases: Record<string, string> = {}
+    for (const [t, id] of Object.entries(cfg.aliases)) if (id !== roomId) aliases[t] = id
+    for (const t of texts) aliases[t] = roomId
+    const next = { ...cfg, aliases }; setCfg(next); void run(next)
+  }
+  const textsOf = (roomId: string) => Object.entries(cfg.aliases).filter(([, id]) => id === roomId).map(([t]) => t).join(', ')
   const dirty = JSON.stringify(cfg) !== JSON.stringify(saved)
   return (
     <Card title="Second spreadsheet" sub="A spreadsheet with a calendar page per month and each guest's name, pax and room in the day boxes. It is read only: the site never changes it. Its stays are merged with the site's bookings and the booking sheet on the Google Calendar, and you are warned about room collisions." action={cfg.url ? <Button variant="secondary" disabled={busy} onClick={() => void run()}>{busy ? 'Reading…' : dirty ? 'Save and read' : 'Read now'}</Button> : undefined}>
@@ -49,6 +61,19 @@ export function GridCard() {
               ))}
             </ul>
           </Notice>
+        )}
+        {cfg.url && st.rooms.length > 0 && (
+          <details className="muted-note"><summary>Connect each room to how the second sheet writes it</summary>
+            <p>Type what that sheet writes for the room, like <code>b2</code> or <code>rm 5</code>, separated by commas. Rooms already matched by name need nothing here. Press away from the box to save.</p>
+            <ul className="conflict-list">
+              {st.rooms.map((r) => (
+                <li key={`${r.id}:${textsOf(r.id)}`}>{r.name}{' '}
+                  <input aria-label={`How the second sheet writes ${r.name}`} defaultValue={textsOf(r.id)} maxLength={200} placeholder="for example: b2, rm 5" disabled={busy}
+                    onBlur={(e) => { if (e.target.value !== textsOf(r.id)) setRoomTexts(r.id, e.target.value) }} />
+                </li>
+              ))}
+            </ul>
+          </details>
         )}
         {Object.keys(cfg.aliases).length > 0 && (
           <details className="muted-note"><summary>Rooms you matched by hand ({Object.keys(cfg.aliases).length})</summary>

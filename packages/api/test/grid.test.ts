@@ -1,3 +1,4 @@
+import { gridBody } from '../src/validate'
 import { createRequire } from 'node:module'
 import { beforeEach, describe, expect, it } from 'vitest'
 import { MemoryRepository, collectEvents, buildGridStays, computeConflicts, findCollisions, parseDay, parseGridCsv, roomTokens, syncGrid } from '../src'
@@ -198,5 +199,12 @@ describe('RM 2, Rm2, ROOM2 and Room 2 are one room', () => {
     const days = [{ date: '2027-02-01', text: 'ANA\n2 PAX\nRM2\n\nBEN\n2 PAX\nRoom 3' }, { date: '2027-02-02', text: 'ANA\n2 PAX\nROOM 2' }]
     const r = buildGridStays(days, rs, nm, cfg, '2026-12-12')
     expect(r.unmatched).toEqual([]); expect(r.stays.map((x) => [x.roomId, x.name])).toEqual([['a', 'ANA'], ['b', 'BEN']])
+  })
+})
+
+describe('hand-typed room texts', () => {
+  it('are read the same as the sheet: RM-2 and Room 2 are one text', () => {
+    const b = gridBody({ url: '', lastDay: 'leave', aliases: { 'RM-2': 'r1', 'Room 3': 'r2', 'B 5': '' }, close: false })
+    expect(b.aliases).toEqual({ 'room 2': 'r1', 'room 3': 'r2', 'b 5': '' })
   })
 })
