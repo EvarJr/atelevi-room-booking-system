@@ -105,6 +105,19 @@ function IdenticalRooms({ id }: { id: string }) {
       {changed && <p className="muted-note"><strong>Not applied yet.</strong> Press Save identical rooms. Ticked rooms lose any prices of their own and are hidden from guests.</p>}
       <div className="sel-actions"><Button onClick={() => setAdding(true)}>Add identical rooms</Button>{(others.length > 0 || mine.length > 0) && <Button variant="secondary" disabled={!changed || busy} onClick={save}>{busy ? 'Saving…' : 'Save identical rooms'}</Button>}</div>
       {adding && <AddIdentical id={id} onClose={() => setAdding(false)} />}
+      {LIVE && mine.length > 0 && (
+        <div>
+          <h3>Which real room each identical room is</h3>
+          <p className="muted-note">Each room below has its own link to the spreadsheets. Changing one never changes the others, or {name(id)} itself.</p>
+          {mine.map((u) => (
+            <fieldset key={u} className="unit-link">
+              <legend>{name(u)}</legend>
+              <RoomSheetLink roomId={u} />
+              <RoomGridLink roomId={u} />
+            </fieldset>
+          ))}
+        </div>
+      )}
     </section>
   )
 }
@@ -485,7 +498,7 @@ function RoomEditor({ id, onClose, onCopied }: { id: string; onClose: () => void
           <p className="muted-note">Sleeps {price.capacity}. {price.maxExtra ? `Up to ${price.maxExtra} extra at ${peso(price.extraFee)} per night.` : 'No extra persons.'} These change guest prices, so they are edited in Pricing and published with a version.</p>
           <Button variant="secondary" onClick={() => go(LIVE ? '/staff/pricing' : '/super/pricing')}>Open Pricing</Button>
         </section>
-        {LIVE && <section><h3>Spreadsheet</h3><RoomSheetLink roomId={id} /><RoomGridLink roomId={id} /></section>}
+        {LIVE && <section><h3>Spreadsheet{st.published.rooms.find((p) => p.id === id)?.units?.length ? ` · ${st.rooms.find((r) => r.id === id)?.name ?? ''} itself` : ''}</h3><RoomSheetLink roomId={id} /><RoomGridLink roomId={id} /></section>}
         <IdenticalRooms id={id} />
           </TabPanel>}
           {etab === 'more' && <TabPanel id="more">

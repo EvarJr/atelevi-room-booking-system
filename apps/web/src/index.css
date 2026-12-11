@@ -1617,3 +1617,6 @@ body:has(.gt-row--drag) { cursor: grabbing; user-select: none; }
 .conflict-list code { background: var(--surface-2, rgba(0,0,0,.06)); padding: 0 .3em; border-radius: 4px }
 .conflict-list select { max-width: 100%; margin-top: .15rem }
 .conflict-h { margin: 1rem 0 .15rem; font-size: 1rem }
+
+.unit-link { border: 1px solid var(--line, #dfe3e6); border-radius: 12px; padding: 12px 14px; margin: 10px 0; display: grid; gap: 10px; }
+.unit-link legend { font-weight: 600; padding: 0 6px; }

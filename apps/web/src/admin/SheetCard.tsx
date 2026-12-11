@@ -85,8 +85,11 @@ export function RoomSheetLink({ roomId }: { roomId: string }) {
   const mine = rooms.filter((x) => x.roomId === roomId)
   const change = async (label: string) => {
     setBusy(true); setError('')
-    const names = { ...cfg.names }; if (label) names[roomId] = label; else delete names[roomId]
-    try { await staffApi.saveSheet({ ...cfg, names }); setCfg({ ...cfg, names }); const r = await staffApi.syncSheet(); setStatus(r.status); void loadSheetNames(); toast(label ? 'Linked to the spreadsheet room' : 'Link removed') }
+    try {
+      // start from the newest saved copy, so a link just changed on another room (an identical room next to this one) is never written over
+      const fresh = { ...EMPTY, ...(await staffApi.sheet()).config }
+      const names = { ...fresh.names }; if (label) names[roomId] = label; else delete names[roomId]
+      await staffApi.saveSheet({ ...fresh, names }); setCfg({ ...fresh, names }); const r = await staffApi.syncSheet(); setStatus(r.status); void loadSheetNames(); toast(label ? 'Linked to the spreadsheet room' : 'Link removed') }
     catch (e) { setError(e instanceof ApiError ? e.text : 'Could not save.') }
     finally { setBusy(false) }
   }
