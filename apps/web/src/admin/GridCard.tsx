@@ -62,9 +62,16 @@ export function GridCard() {
         {status?.ok && (status.noRoomList?.length ?? 0) > 0 && (
           <details className="muted-note"><summary>{status.noRoom} entr{status.noRoom === 1 ? 'y has' : 'ies have'} no room the reader could find. See examples</summary>
             <p>If one of these shows a room written in a way the system does not know (for example “ATH FLOOR”), add it below. It is then read as that room everywhere.</p>
-            <ul className="conflict-list">{status.noRoomList!.map((x) => <li key={x.line}>{x.date}: {x.line}</li>)}</ul>
+            <p>Click the part of an entry that is the room, then choose which room it actually is.</p>
+            <ul className="conflict-list">{status.noRoomList!.map((x) => (
+              <li key={x.line}>{x.date}:{' '}
+                {x.line.split(' / ').map((seg) => seg.replace(/["“”]/g, '').trim()).filter((seg) => seg && !/\b(?:pax|persons?|guests?|ppl|people|adults?)\b/i.test(seg) && !/^\d+(?:\s*\+\s*\d+)?$/.test(seg)).map((seg) => (
+                  <button type="button" key={seg} className={`text-chip ${norm(seg) === norm(newText) ? 'text-chip--on' : ''}`} onClick={() => setNewText(seg)}>{seg}</button>
+                ))}
+              </li>
+            ))}</ul>
             <form className="sheet-link__type" onSubmit={(e) => { e.preventDefault(); const t = norm(newText); if (t && newRoom) { setNewText(''); setAlias(t, newRoom === '__none' ? '' : newRoom) } }}>
-              <input aria-label="A room text to add" value={newText} maxLength={60} placeholder="The text, like ath floor" onChange={(e) => setNewText(e.target.value)} />
+               <input aria-label="A room text to add" value={newText} maxLength={60} placeholder="Click a part above, or type it" onChange={(e) => setNewText(e.target.value)} />
               <select aria-label="Room for that text" value={newRoom} onChange={(e) => setNewRoom(e.target.value)}>
                 <option value="">Choose a room…</option>{st.rooms.map((r) => <option key={r.id} value={r.id}>{r.name}</option>)}<option value="__none">Not a room</option>
               </select>

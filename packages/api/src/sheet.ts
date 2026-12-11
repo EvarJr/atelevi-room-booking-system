@@ -43,7 +43,7 @@ export function makeMatcher(rooms: { id: string; name: string }[], names: Record
   const add = (label: string, id: string) => { exact.set(norm(label), id); const b = baseOf(label); if (!base.has(b)) base.set(b, new Set()); base.get(b)!.add(id) }
   // A room linked to the spreadsheet is matched only by the names it is linked to, never by its own name, so a copy
   // (or the original it was copied from) can't take over what the other one is linked to.
-  // A room with no link is matched by its name only when no other room has the same name.
+  // A room is matched by its own name only when no other room has the same name.
   const linkedOf = (id: string) => (names[id] ?? '').split(';').filter((a) => key(a))
   const byName = new Map<string, string[]>()
   for (const r of rooms) {
@@ -53,7 +53,7 @@ export function makeMatcher(rooms: { id: string; name: string }[], names: Record
     const n = norm(r.name); byName.set(n, [...(byName.get(n) ?? []), r.id])
   }
   // a name shared by several rooms (a copy keeps the name) points at none of them: the sheet can't mean one in particular
-  for (const [, ids] of byName) if (ids.length === 1 && !linkedOf(ids[0]).length && !alsoLinked.has(ids[0])) { const r = rooms.find((x) => x.id === ids[0])!; if (!exact.has(norm(r.name))) add(r.name, r.id) }
+  for (const [, ids] of byName) if (ids.length === 1) { const r = rooms.find((x) => x.id === ids[0])!; if (!exact.has(norm(r.name))) add(r.name, r.id) }
   return (label: string): string | null => {
     const e = exact.get(norm(label)); if (e) return e
     const ids = base.get(baseOf(label)); return ids && ids.size === 1 ? [...ids][0] : null

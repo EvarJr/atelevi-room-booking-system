@@ -34,7 +34,7 @@ const PAX = /(\d+)(?:\s*\+\s*(\d+))?\s*(?:pax|persons?|guests?|ppl|people|adults
 const PAX_ONLY = /^(\d+)\s*(?:\+\s*(\d+))?$/ // "3+1" on its own line: 3 adults and 1 child
 const heads = (a: string, b?: string) => +a + (b ? +b : 0)
 // "ROOM 4", "RM2", and the codes a new room is usually written as: "B12", "F-3", "Suite 2", "Villa 1"
-const ROOMLIKE = /^(?:rm|rms|room|rooms)\b|\b(?:rm|rms|room|rooms)\.?\s*#?\s*\d|^[a-z]{1,2}\s?-?\s?\d{1,3}$|^(?:suite|villa|cottage|cabin|unit|bungalow|loft|studio)\s*#?\s*\d*$/i
+const ROOMLIKE = /^(?:rm|rms|room|rooms)\b|\b(?:rm|rms|room|rooms)\.?\s*#?\s*\d|^[a-z]{1,2}\s?-?\s?\d{1,3}$|^[a-z]\d{1,2}\b[-–\s]|^(?:suite|villa|cottage|cabin|unit|bungalow|loft|studio)\s*#?\s*\d*$/i
 const NOISE = /^(?:available|vacant|free|arrival|arriving|departure|departing|check[ -]?in|check[ -]?out|no[ -]?show|☐|☑|☒|✓|✔)$/i
 
 export interface DayEntry { name: string; pax: number | null; rooms: string[]; line: string }
@@ -93,8 +93,8 @@ export function buildGridStays(days: { date: string; text: string }[], rooms: { 
   const alive = new Set(rooms.map((r) => r.id))
   cfg = { ...cfg, aliases: Object.fromEntries(Object.entries(cfg.aliases).filter(([, v]) => !v || alive.has(v))) }
   const linked = new Set(Object.values(cfg.aliases).filter(Boolean))
-  // a room's own name only stands for it when it is not linked elsewhere and no other room has the same name
-  const nameOk = (r: { id: string; name: string }) => !linked.has(r.id) && rooms.filter((x) => key(x.name) === key(r.name)).length === 1
+  // a room's own name stands for it when no other room has the same name
+  const nameOk = (r: { id: string; name: string }) => rooms.filter((x) => key(x.name) === key(r.name)).length === 1
   const match = makeMatcher(rooms, sheetNames, linked)
   // a short way of writing a room ("B2", "room 1") that is part of exactly one room's longer name in the sheet ("Standard Single B2(2-3pax) (2ND FLOOR)")
   const words = rooms.map((r) => ({ id: r.id, w: new Set([...(nameOk(r) ? [r.name] : []), ...(sheetNames[r.id] ?? '').split(';')].flatMap((l) => key(l).split(' ').filter(Boolean))) }))

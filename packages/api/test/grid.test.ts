@@ -237,3 +237,15 @@ describe('entries with no room are shown, so an unknown way of writing a room ca
     expect(b.stays.map((x) => [x.name, x.roomId])).toEqual([['ANA CRUZ', 'r4']])
   })
 })
+
+describe('what the second sheet really writes', () => {
+  it('BIGROOM still means Big Room after Big Room was linked by hand; "B4- 2ND BLDG" is read as a room text', () => {
+    const rooms = [{ id: 'big', name: 'Big Room' }, { id: 'b4', name: 'Twin Room' }]
+    const days = [{ date: '2026-12-17', text: 'MARIEL KIM\n4 PAX\nBIGROOM' }, { date: '2026-12-17', text: 'Ana Cruz\n2 PAX\nB4- 2ND BLDG' }]
+    const r = buildGridStays(days, rooms, {}, { aliases: { 'big room': 'big' }, lastDay: 'night' }, '2026-12-01')
+    expect(r.stays.map((x) => [x.name, x.roomId])).toEqual([['MARIEL KIM', 'big']])
+    expect(r.unmatched.map((u) => u.token)).toEqual(['b4 2nd bldg'])
+    const fixed = buildGridStays(days, rooms, {}, { aliases: { 'big room': 'big', 'b4 2nd bldg': 'b4' }, lastDay: 'night' }, '2026-12-01')
+    expect(fixed.stays.map((x) => x.roomId).sort()).toEqual(['b4', 'big'])
+  })
+})
