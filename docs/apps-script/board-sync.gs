@@ -10,7 +10,7 @@
  *
  * SET UP: see docs/BOARD.md. Change SECRET below first, and nothing else.
  */
-var SCRIPT_VERSION = 'board-2026-12-14-d'; // shown when you open the link with &debug=1
+var SCRIPT_VERSION = 'board-2026-12-14-e'; // shown when you open the link with &debug=1
 
 var CONFIG = {
   SECRET: 'CHANGE-THIS-TO-A-LONG-RANDOM-TEXT',
@@ -19,16 +19,22 @@ var CONFIG = {
   TIMEZONE: 'Asia/Manila',
   // Stop starting new month tabs after this long; the site sends the rest on its next run (a big first run takes a few minutes).
   TIME_BUDGET_MS: 240000,
+  // The Atelevi colours of the website: ocean teal, sun yellow, sand, coral, and the dark navy ink.
+  FONT: 'Plus Jakarta Sans',
   COLORS: {
-    booked: '#b6d7a8',      // a room with a guest
-    collision: '#ea9999',   // two different guests on the same night
-    head: '#1f3b4d',        // top rows
+    head: '#0b4f63',        // title bar: deep ocean
+    head2: '#106880',       // column headings: ocean
     headText: '#ffffff',
-    weekend: '#f3f3f3',
-    today: '#ffe599',
-    arrive: '#cfe2f3',      // arriving today
-    done: '#efefef',        // finished or leaving
-    line: '#b7b7b7'
+    accent: '#f4a919',      // the sun: the line under the headings, and today
+    ink: '#0d1321',         // text
+    booked: '#ffe19a',      // a room with a guest: sun
+    arrive: '#b9dde6',      // arriving today: ocean tint
+    collision: '#f2b6b9',   // two different guests on the same night: coral tint
+    done: '#f0ebd8',        // finished or leaving: sand
+    weekend: '#fdf6d8',     // sand
+    today: '#f4a919',       // today's row: the sun
+    band: '#fffdf6',        // every second table row
+    line: '#d9d3bd'
   }
 };
 
@@ -267,18 +273,18 @@ function drawTables_(sheet, tabTitle, tables, today) {
     row = headRow + Math.max(1, t.rows.length) + 2;
   });
   STEP.at = 'writing the values';
-  sheet.getRange(1, 1, height, width).setValues(values).setFontSize(10).setVerticalAlignment('middle').setWrap(true);
-  sheet.getRange(1, 1, 1, width).merge().setBackground(C.head).setFontColor(C.headText).setFontSize(15).setFontWeight('bold');
+  sheet.getRange(1, 1, height, width).setValues(values).setFontSize(10).setFontFamily(CONFIG.FONT).setFontColor(C.ink).setVerticalAlignment('middle').setWrap(true);
+  sheet.getRange(1, 1, 1, width).merge().setBackground(C.head).setFontColor(C.headText).setFontSize(15).setFontWeight('bold').setBorder(null, null, true, null, null, null, C.accent, SpreadsheetApp.BorderStyle.SOLID_THICK);
   sheet.getRange(2, 1, 1, width).merge().setFontColor('#666666').setFontStyle('italic').setFontSize(9);
   sheet.setRowHeight(1, 34);
   STEP.at = 'formatting the tables';
   fmt.forEach(function (m) {
-    sheet.getRange(m.title + 1, 1, 1, width).setFontSize(12).setFontWeight('bold');
+    sheet.getRange(m.title + 1, 1, 1, width).setFontSize(12).setFontWeight('bold').setFontColor(C.head);
     sheet.getRange(m.title + 2, 1, 1, width).merge().setFontColor('#555555').setFontStyle('italic');
-    sheet.getRange(m.headRow + 1, 1, 1, m.cols).setBackground(C.head).setFontColor(C.headText).setFontWeight('bold');
+    sheet.getRange(m.headRow + 1, 1, 1, m.cols).setBackground(C.head2).setFontColor(C.headText).setFontWeight('bold').setBorder(null, null, true, null, null, null, C.accent, SpreadsheetApp.BorderStyle.SOLID_THICK);
     if (m.n) {
       var body = sheet.getRange(m.headRow + 2, 1, m.n, m.cols);
-      var bgs = []; for (var i = 0; i < m.n; i++) { var c = m.tone[i] || (i % 2 ? '#f7f9fa' : '#ffffff'); bgs.push(new Array(m.cols).fill(c)); }
+      var bgs = []; for (var i = 0; i < m.n; i++) { var c = m.tone[i] || (i % 2 ? C.band : '#ffffff'); bgs.push(new Array(m.cols).fill(c)); }
       body.setBackgrounds(bgs);
       sheet.getRange(m.headRow + 1, 1, m.n + 1, m.cols).setBorder(true, true, true, true, true, true, C.line, SpreadsheetApp.BorderStyle.SOLID);
       if (m.single) sheet.getRange(m.headRow + 2, 1, 1, width).merge();
@@ -321,13 +327,13 @@ function draw_(sheet, month, lay, today) {
     if (iso === today) colors[headRows + d][0] = C.today; else if (wd === 0 || wd === 6) colors[headRows + d][0] = C.weekend;
   }
   var legend = headRows + lay.days + 1;
-  values[legend][nCols > 1 ? 1 : 0] = 'Green: booked. Red: two guests in one room on the same night (point at the cell for details). One merged cell = one stay; the last coloured night is the night before the guest leaves.';
+  values[legend][nCols > 1 ? 1 : 0] = 'Yellow: booked. Red: two guests in one room on the same night (point at the cell for details). One merged cell = one stay; the last coloured night is the night before the guest leaves.';
   lay.blocks.forEach(function (b) {
     for (var i = 0; i < b.len; i++) { values[headRows + b.row + i][1 + b.col] = i === 0 ? b.text : ''; colors[headRows + b.row + i][1 + b.col] = b.collision ? C.collision : C.booked; }
   });
   STEP.at = 'writing the values';
   var all = sheet.getRange(1, 1, nRows, nCols);
-  all.setValues(values).setFontSize(9).setVerticalAlignment('top').setWrap(true);
+  all.setValues(values).setFontSize(9).setFontFamily(CONFIG.FONT).setFontColor(C.ink).setVerticalAlignment('top').setWrap(true);
   var bg = colors.map(function (row) { return row.map(function (x) { return x; }); });
   all.setBackgrounds(bg.map(function (row) { return row.map(function (x) { return x || '#ffffff'; }); }));
   // top rows
@@ -337,15 +343,16 @@ function draw_(sheet, month, lay, today) {
   sheet.getRange(1, 1, 1, nCols).setBackground(C.head).setFontColor(C.headText).setFontSize(14).setFontWeight('bold').setVerticalAlignment('middle');
   sheet.getRange(1, wide, 1, span).merge().setFontSize(10).setFontWeight('normal').setHorizontalAlignment('right');
   sheet.getRange(2, wide, 1, span).merge().setFontColor('#666666').setFontStyle('italic');
-  sheet.getRange(3, 1, 1, nCols).setBackground(C.head).setFontColor(C.headText).setFontWeight('bold').setHorizontalAlignment('center').setVerticalAlignment('middle');
-  lay.cols.forEach(function (c, i) { if (c.lane > 0) sheet.getRange(3, 2 + i).setBackground(C.collision).setFontColor('#000000'); });
+  sheet.getRange(3, 1, 1, nCols).setBackground(C.head2).setFontColor(C.headText).setFontWeight('bold').setHorizontalAlignment('center').setVerticalAlignment('middle');
+  lay.cols.forEach(function (c, i) { if (c.lane > 0) sheet.getRange(3, 2 + i).setBackground(C.collision).setFontColor(C.ink); });
   sheet.getRange(legend + 1, wide, 1, span).merge().setFontColor('#666666').setWrap(true);
   STEP.at = 'sizes and borders';
   sheet.setRowHeight(1, 44); sheet.setRowHeight(3, 54); sheet.setRowHeight(legend + 1, 40);
   sheet.setRowHeights(headRows + 1, lay.days, 44);
   sheet.setColumnWidth(1, 80); if (lay.cols.length) sheet.setColumnWidths(2, lay.cols.length, 135);
-  sheet.getRange(headRows + 1, 1, lay.days, 1).setFontWeight('bold').setVerticalAlignment('middle');
+  sheet.getRange(headRows + 1, 1, lay.days, 1).setFontWeight('bold').setVerticalAlignment('middle').setFontColor(C.ink);
   sheet.getRange(3, 1, 1 + lay.days, nCols).setBorder(true, true, true, true, true, true, C.line, SpreadsheetApp.BorderStyle.SOLID);
+  sheet.getRange(3, 1, 1, nCols).setBorder(null, null, true, null, null, null, C.accent, SpreadsheetApp.BorderStyle.SOLID_THICK); // the sun under the headings
   STEP.at = 'merging the stays';
   lay.blocks.forEach(function (b) {
     if (!(b.len >= 1)) return;

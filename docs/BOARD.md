@@ -2,15 +2,17 @@
 
 A spreadsheet the site writes for the staff. It shows every booking from the site, the booking sheet and the second sheet in one place, drawn like your booking sheet: **dates down the side, rooms across the top, one tab per month**.
 
+The whole board uses the website's colours: deep ocean teal headings, a sun-yellow line under them, sand and yellow for bookings, coral red for collisions, and the Plus Jakarta Sans font.
+
 Besides the month grids it has three **table tabs** at the front:
 
 - **TODAY**: rooms to clean (the ones with a new guest arriving today first, marked URGENT), guests arriving today and whether their room is ready, who is staying on, and which rooms are empty tonight.
-- **ALL BOOKINGS**: one row per stay (room, guest, pax, check-in, check-out, nights, source, reference, status, collision), in date order, with filter arrows on every column. Rows are coloured: blue arriving today, green staying, grey finished, red collision.
+- **ALL BOOKINGS**: one row per stay (room, guest, pax, check-in, check-out, nights, source, reference, status, collision), in date order, with filter arrows on every column. Rows use the Atelevi colours: blue for arriving today, yellow for staying, sand for finished, red for a collision.
 - **COLLISIONS**: only the stays that collide, with what they collide with. It says "No collisions." when there are none.
 
 The month tabs:
 
-- A booked room is coloured green and holds the guest details (name, pax, reference).
+- A booked room is coloured yellow (the sun of the logo) and holds the guest details (name, pax, reference).
 - The nights of one stay are **merged into one cell**. The last coloured night is the night before the guest leaves, so the check-out day is free for the next guest.
 - A room with two different guests on the same night turns **red**, and the cell has a **note** saying what collides (point at the cell). The second guest gets an extra column next to that room, headed "(also booked)", so nothing is drawn over another booking.
 - A stay that crosses a month is cut at the month and says "continues" / "from".
