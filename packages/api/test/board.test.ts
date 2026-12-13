@@ -130,3 +130,14 @@ describe('staff board: the table tabs', () => {
     expect(script.layoutTables_('2026-12-14', R, [])['COLLISIONS'][0].note).toBe('No collisions.')
   })
 })
+
+describe('staff board: saving the link', () => {
+  it('never writes an empty value into the settings table (the real table refuses it)', async () => {
+    const written: [string, unknown][] = []
+    const real = repo.putSetting.bind(repo); repo.putSetting = (async (k: string, v: unknown, a: string | null) => { written.push([k, v]); return real(k, v, a) }) as never
+    // the same writes the save route makes
+    await repo.putSetting('board', { url: URL }, 'me'); await repo.putSetting('board_status', { at: 0, ok: false, stays: 0, months: 0, rebuilt: 0, pending: 0, error: null, hash: null }, 'me')
+    expect(written.every(([, v]) => v !== null && v !== undefined)).toBe(true)
+    expect((await syncBoard(repo, fetcher, NOW, TODAY))!.ok).toBe(true) // a "never run" status does not hold the first run back
+  })
+})

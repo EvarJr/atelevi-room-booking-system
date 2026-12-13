@@ -521,3 +521,16 @@ describe('a copy is independent of its original in both spreadsheets', () => {
     expect((await repo.setting<any>('sheet', {})).names).toEqual({ family: 'ROOM 5' })
   })
 })
+
+describe('staff board connection route', () => {
+  it('saves the link even when the settings table refuses empty values, and the route is for super admins', async () => {
+    const real = repo.putSetting.bind(repo)
+    repo.putSetting = (async (k: string, v: unknown, a: string | null) => { if (v === null || v === undefined) throw new Error('null value in column "value" violates not-null constraint'); return real(k, v, a) }) as never
+    const url = 'https://script.google.com/macros/s/AKboard/exec?key=abcdef123456'
+    const r = await call('PUT', '/api/admin/board', { url })
+    expect(r.status).toBe(200)
+    const got = await (await call('GET', '/api/admin/board')).json() as any
+    expect(got.config.url).toBe(url)
+    expect((await call('PUT', '/api/admin/board', { url: 'https://evil.example/x?key=abcdef123456' })).status).toBe(400)
+  })
+})

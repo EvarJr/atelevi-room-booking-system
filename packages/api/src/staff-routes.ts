@@ -604,7 +604,7 @@ export function staffRoutes(deps: Deps, now: () => number) {
         if (self.role !== 'super') return err(403, 'super-only')
         const b = boardBody(await body(req))
         await repo.putSetting('board', b, self.id)
-        await repo.putSetting('board_status', null, self.id)
+        await repo.putSetting('board_status', { at: 0, ok: false, stays: 0, months: 0, rebuilt: 0, pending: 0, error: null, hash: null } satisfies BoardStatus, self.id) // "never run" (the settings table cannot hold an empty value)
         await repo.audit(self.id, 'board.edit', 'Staff board connection')
         return json({ ok: true })
       }

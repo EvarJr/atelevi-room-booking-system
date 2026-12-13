@@ -27,7 +27,7 @@ export function BoardCard() {
         </Field>
         <div><Button disabled={busy || !dirty} onClick={() => void run()}>{busy ? 'Working…' : url.trim() ? 'Save and update' : 'Save'}</Button></div>
         {!saved && <p className="muted-note">Not connected. Follow docs/BOARD.md, paste the link here, and press Save and update.</p>}
-        {status && (status.ok
+        {status && status.at > 0 && (status.ok
           ? <p className="muted-note">Updated {ago(status.at)}: {status.stays} booking{status.stays === 1 ? '' : 's'} across {status.months} months{status.rebuilt ? `, ${status.rebuilt} month tab${status.rebuilt === 1 ? '' : 's'} redrawn` : ', nothing needed redrawing'}.{status.pending ? ` ${status.pending} more month tab${status.pending === 1 ? '' : 's'} will be drawn over the next minutes.` : ''} It then follows every change within about a minute.</p>
           : <Notice tone="danger" title="The staff board could not be updated">{status.error}</Notice>)}
       </>}
