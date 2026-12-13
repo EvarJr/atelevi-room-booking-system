@@ -10,7 +10,7 @@
  *
  * SET UP: see docs/BOARD.md. Change SECRET below first, and nothing else.
  */
-var SCRIPT_VERSION = 'board-2026-12-14-b'; // shown when you open the link with &debug=1
+var SCRIPT_VERSION = 'board-2026-12-14-c'; // shown when you open the link with &debug=1
 
 var CONFIG = {
   SECRET: 'CHANGE-THIS-TO-A-LONG-RANDOM-TEXT',
@@ -269,7 +269,7 @@ function drawTables_(sheet, tabTitle, tables, today) {
   if (tabTitle === 'ALL BOOKINGS' && fmt[0].n) sheet.getRange(fmt[0].headRow + 1, 1, fmt[0].n + 1, fmt[0].cols).createFilter();
   var widths = tabTitle === 'ALL BOOKINGS' ? [210, 260, 90, 90, 90, 60, 100, 90, 100, 300] : tabTitle === 'COLLISIONS' ? [210, 260, 90, 90, 100, 420] : [210, 240, 100, 90, 90, 90, 300];
   widths.forEach(function (w, i) { if (i < width) sheet.setColumnWidth(i + 1, w); });
-  sheet.setFrozenRows(tabTitle === 'ALL BOOKINGS' ? fmt[0].headRow + 1 : 2);
+  try { sheet.setFrozenRows(tabTitle === 'ALL BOOKINGS' ? fmt[0].headRow + 1 : 2); } catch (err) { /* not worth failing the run */ }
 }
 
 /** The empty "Sheet1" a new spreadsheet starts with is removed once there is a month tab. */
@@ -290,7 +290,8 @@ function draw_(sheet, month, lay, today) {
   for (var r = 0; r < nRows; r++) { values.push(new Array(nCols).fill('')); colors.push(new Array(nCols).fill(null)); }
   var p = month.split('-'), y = +p[0], m = +p[1];
   values[0][0] = tabName_(month);
-  values[1][0] = 'Updated ' + Utilities.formatDate(new Date(), CONFIG.TIMEZONE, 'EEE d MMM, HH:mm') + '. The site writes this sheet: do not type here, it is replaced when bookings change.';
+  values[0][nCols > 1 ? 1 : 0] = 'Updated ' + Utilities.formatDate(new Date(), CONFIG.TIMEZONE, 'EEE d MMM, HH:mm');
+  values[1][nCols > 1 ? 1 : 0] = 'The site writes this sheet: do not type here, it is replaced when bookings change.';
   values[2][0] = 'Date';
   lay.cols.forEach(function (c, i) { values[2][1 + i] = c.header; });
   for (var d = 0; d < lay.days; d++) {
@@ -299,7 +300,7 @@ function draw_(sheet, month, lay, today) {
     if (iso === today) colors[headRows + d][0] = C.today; else if (wd === 0 || wd === 6) colors[headRows + d][0] = C.weekend;
   }
   var legend = headRows + lay.days + 1;
-  values[legend][0] = 'Green: booked. Red: two guests in one room on the same night (point at the cell for details). One merged cell = one stay; the last coloured night is the night before the guest leaves.';
+  values[legend][nCols > 1 ? 1 : 0] = 'Green: booked. Red: two guests in one room on the same night (point at the cell for details). One merged cell = one stay; the last coloured night is the night before the guest leaves.';
   lay.blocks.forEach(function (b) {
     for (var i = 0; i < b.len; i++) { values[headRows + b.row + i][1 + b.col] = i === 0 ? b.text : ''; colors[headRows + b.row + i][1 + b.col] = b.collision ? C.collision : C.booked; }
   });
@@ -308,12 +309,15 @@ function draw_(sheet, month, lay, today) {
   var bg = colors.map(function (row) { return row.map(function (x) { return x; }); });
   all.setBackgrounds(bg.map(function (row) { return row.map(function (x) { return x || '#ffffff'; }); }));
   // top rows
-  sheet.getRange(1, 1, 1, nCols).merge().setBackground(C.head).setFontColor(C.headText).setFontSize(14).setFontWeight('bold').setVerticalAlignment('middle');
-  sheet.getRange(2, 1, 1, nCols).merge().setFontColor('#666666').setFontStyle('italic');
+  // Rows that run across the sheet start in column B: a merged cell must not cross the frozen date column (Google refuses to freeze through it)
+  var wide = nCols > 1 ? 2 : 1, span = nCols - wide + 1;
+  sheet.getRange(1, 1, 1, nCols).setBackground(C.head).setFontColor(C.headText).setFontSize(14).setFontWeight('bold').setVerticalAlignment('middle');
+  sheet.getRange(1, wide, 1, span).merge().setFontSize(10).setFontWeight('normal').setHorizontalAlignment('right');
+  sheet.getRange(2, wide, 1, span).merge().setFontColor('#666666').setFontStyle('italic');
   sheet.getRange(3, 1, 1, nCols).setBackground(C.head).setFontColor(C.headText).setFontWeight('bold').setHorizontalAlignment('center').setVerticalAlignment('middle');
   lay.cols.forEach(function (c, i) { if (c.lane > 0) sheet.getRange(3, 2 + i).setBackground(C.collision).setFontColor('#000000'); });
-  sheet.getRange(legend + 1, 1, 1, nCols).merge().setFontColor('#666666').setWrap(true);
-  sheet.setRowHeight(1, 30); sheet.setRowHeight(3, 54);
+  sheet.getRange(legend + 1, wide, 1, span).merge().setFontColor('#666666').setWrap(true);
+  sheet.setRowHeight(1, 44); sheet.setRowHeight(3, 54); sheet.setRowHeight(legend + 1, 40);
   sheet.setRowHeights(headRows + 1, lay.days, 44);
   sheet.setColumnWidth(1, 80); if (lay.cols.length) sheet.setColumnWidths(2, lay.cols.length, 135);
   sheet.getRange(headRows + 1, 1, lay.days, 1).setFontWeight('bold').setVerticalAlignment('middle');
@@ -327,7 +331,8 @@ function draw_(sheet, month, lay, today) {
       sheet.getRange(headRows + 1 + b.row, 2 + b.col).setNote(note);
     }
   });
-  sheet.setFrozenRows(3); sheet.setFrozenColumns(1);
+  sheet.setFrozenRows(3);
+  try { sheet.setFrozenColumns(1); } catch (err) { /* the date column then simply scrolls with the rest */ }
 }
 
 if (typeof module !== 'undefined') module.exports = { layoutMonth_: layoutMonth_, layoutTables_: layoutTables_, digest_: digest_, tabName_: tabName_, addDays_: addDays_ };
