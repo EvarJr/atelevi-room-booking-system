@@ -10,7 +10,7 @@
  *
  * SET UP: see docs/BOARD.md. Change SECRET below first, and nothing else.
  */
-var SCRIPT_VERSION = 'board-2026-12-14-c'; // shown when you open the link with &debug=1
+var SCRIPT_VERSION = 'board-2026-12-14-d'; // shown when you open the link with &debug=1
 
 var CONFIG = {
   SECRET: 'CHANGE-THIS-TO-A-LONG-RANDOM-TEXT',
@@ -151,6 +151,7 @@ function layoutTables_(today, rooms, stays) {
 }
 
 /** A short fingerprint of what one tab should show; the tab is only redrawn when it changes. */
+var STEP = { at: '' }; // what the drawing was doing, so an error says where
 function digest_(v) {
   var s = JSON.stringify(v), h = 0x811c9dc5;
   for (var i = 0; i < s.length; i++) { h ^= s.charCodeAt(i); h = Math.imul(h, 0x01000193) >>> 0; }
@@ -182,19 +183,30 @@ function doPost(e) {
   } finally { lock.releaseLock(); }
 }
 
+var ISO_DAY = /^\d{4}-\d{2}-\d{2}$/;
+
 function run_(body) {
   var started = Date.now(), ss = spreadsheet_(), props = PropertiesService.getScriptProperties();
-  var months = body.months || [], rooms = body.rooms || [], stays = body.stays || [], today = body.today || '';
+  var today = ISO_DAY.test(body.today || '') ? body.today : Utilities.formatDate(new Date(), CONFIG.TIMEZONE, 'yyyy-MM-dd');
+  var months = (body.months || []).filter(function (m) { return /^\d{4}-\d{2}$/.test(m); });
+  var rooms = (body.rooms || []).filter(function (r) { return r && r.id; }).map(function (r) { return { id: String(r.id), name: String(r.name || r.id) }; });
+  // a booking with a date that is not a real day is left out rather than stopping the whole board
+  var stays = (body.stays || []).filter(function (s) { return s && ISO_DAY.test(s.from || '') && ISO_DAY.test(s.to || '') && s.to > s.from && !isNaN(daysBetween_(s.from, s.to)); }).map(function (s) {
+    return { key: s.key, roomId: s.roomId, from: s.from, to: s.to, text: String(s.text || ''), who: String(s.who || ''), pax: String(s.pax || ''), ref: String(s.ref || ''), src: s.src, notes: (s.notes || []).map(String) };
+  });
+  var failed = [];
   var rebuilt = 0, pending = 0;
   var tabs = layoutTables_(today, rooms, stays);
   TABLE_TABS.forEach(function (name) {
     var sig = digest_({ t: tabs[name], today: today, rooms: rooms.length });
     var sheet = ss.getSheetByName(name);
     if (sheet && props.getProperty('h:' + name) === sig) return;
-    if (!sheet) sheet = ss.insertSheet(name);
-    drawTables_(sheet, name, tabs[name], today);
-    props.setProperty('h:' + name, sig);
-    rebuilt++;
+    try {
+      if (!sheet) sheet = ss.insertSheet(name);
+      drawTables_(sheet, name, tabs[name], today);
+      props.setProperty('h:' + name, sig);
+      rebuilt++;
+    } catch (err) { failed.push(name + ' (' + STEP.at + '): ' + (err && err.message ? err.message : err)); }
   });
   months.forEach(function (month) {
     var name = tabName_(month), lay = layoutMonth_(month, rooms, stays);
@@ -202,12 +214,15 @@ function run_(body) {
     var sheet = ss.getSheetByName(name);
     if (sheet && props.getProperty('h:' + name) === sig) return;
     if (Date.now() - started > CONFIG.TIME_BUDGET_MS) { pending++; return; }
-    if (!sheet) sheet = ss.insertSheet(name, tabIndex_(ss, month));
-    draw_(sheet, month, lay, today);
-    props.setProperty('h:' + name, sig);
-    rebuilt++;
+    try {
+      if (!sheet) sheet = ss.insertSheet(name, tabIndex_(ss, month));
+      draw_(sheet, month, lay, today);
+      props.setProperty('h:' + name, sig);
+      rebuilt++;
+    } catch (err) { failed.push(name + ' (' + STEP.at + '): ' + (err && err.message ? err.message : err)); }
   });
-  tidy_(ss); frontTabs_(ss);
+  try { tidy_(ss); frontTabs_(ss); } catch (err) { /* the order of the tabs is not worth failing for */ }
+  if (failed.length) return { ok: false, error: ('Could not draw ' + failed.slice(0, 2).join(' | ')).slice(0, 300), rebuilt: rebuilt, pending: pending, version: SCRIPT_VERSION };
   return { ok: true, rebuilt: rebuilt, pending: pending, version: SCRIPT_VERSION };
 }
 
@@ -229,6 +244,7 @@ function frontTabs_(ss) {
 
 /** Tables one under another on one tab: a title, a note, a coloured header row, then a row per booking. */
 function drawTables_(sheet, tabTitle, tables, today) {
+  STEP.at = 'clearing';
   var C = CONFIG.COLORS, width = 1;
   tables.forEach(function (t) { width = Math.max(width, t.head.length); });
   var height = 3; tables.forEach(function (t) { height += 3 + Math.max(1, t.rows.length) + 1; });
@@ -250,10 +266,12 @@ function drawTables_(sheet, tabTitle, tables, today) {
     fmt.push({ title: row, headRow: headRow, n: t.rows.length, cols: t.head.length, tone: t.tone, single: t.head.length === 1 });
     row = headRow + Math.max(1, t.rows.length) + 2;
   });
+  STEP.at = 'writing the values';
   sheet.getRange(1, 1, height, width).setValues(values).setFontSize(10).setVerticalAlignment('middle').setWrap(true);
   sheet.getRange(1, 1, 1, width).merge().setBackground(C.head).setFontColor(C.headText).setFontSize(15).setFontWeight('bold');
   sheet.getRange(2, 1, 1, width).merge().setFontColor('#666666').setFontStyle('italic').setFontSize(9);
   sheet.setRowHeight(1, 34);
+  STEP.at = 'formatting the tables';
   fmt.forEach(function (m) {
     sheet.getRange(m.title + 1, 1, 1, width).setFontSize(12).setFontWeight('bold');
     sheet.getRange(m.title + 2, 1, 1, width).merge().setFontColor('#555555').setFontStyle('italic');
@@ -266,6 +284,7 @@ function drawTables_(sheet, tabTitle, tables, today) {
       if (m.single) sheet.getRange(m.headRow + 2, 1, 1, width).merge();
     } else sheet.getRange(m.headRow + 1, 1, 1, m.cols).setBorder(true, true, true, true, true, true, C.line, SpreadsheetApp.BorderStyle.SOLID);
   });
+  STEP.at = 'filter and widths';
   if (tabTitle === 'ALL BOOKINGS' && fmt[0].n) sheet.getRange(fmt[0].headRow + 1, 1, fmt[0].n + 1, fmt[0].cols).createFilter();
   var widths = tabTitle === 'ALL BOOKINGS' ? [210, 260, 90, 90, 90, 60, 100, 90, 100, 300] : tabTitle === 'COLLISIONS' ? [210, 260, 90, 90, 100, 420] : [210, 240, 100, 90, 90, 90, 300];
   widths.forEach(function (w, i) { if (i < width) sheet.setColumnWidth(i + 1, w); });
@@ -280,12 +299,14 @@ function tidy_(ss) {
 }
 
 function draw_(sheet, month, lay, today) {
+  STEP.at = 'clearing';
   var C = CONFIG.COLORS, nCols = 1 + lay.cols.length, headRows = 3, nRows = headRows + lay.days + 3;
   // start clean: merges, notes, content, formats
   sheet.getRange(1, 1, sheet.getMaxRows(), sheet.getMaxColumns()).breakApart();
   sheet.clear(); sheet.clearNotes();
   if (sheet.getMaxColumns() < nCols) sheet.insertColumnsAfter(sheet.getMaxColumns(), nCols - sheet.getMaxColumns());
   if (sheet.getMaxRows() < nRows) sheet.insertRowsAfter(sheet.getMaxRows(), nRows - sheet.getMaxRows());
+  STEP.at = 'filling the cells';
   var values = [], colors = [];
   for (var r = 0; r < nRows; r++) { values.push(new Array(nCols).fill('')); colors.push(new Array(nCols).fill(null)); }
   var p = month.split('-'), y = +p[0], m = +p[1];
@@ -304,11 +325,13 @@ function draw_(sheet, month, lay, today) {
   lay.blocks.forEach(function (b) {
     for (var i = 0; i < b.len; i++) { values[headRows + b.row + i][1 + b.col] = i === 0 ? b.text : ''; colors[headRows + b.row + i][1 + b.col] = b.collision ? C.collision : C.booked; }
   });
+  STEP.at = 'writing the values';
   var all = sheet.getRange(1, 1, nRows, nCols);
   all.setValues(values).setFontSize(9).setVerticalAlignment('top').setWrap(true);
   var bg = colors.map(function (row) { return row.map(function (x) { return x; }); });
   all.setBackgrounds(bg.map(function (row) { return row.map(function (x) { return x || '#ffffff'; }); }));
   // top rows
+  STEP.at = 'top rows';
   // Rows that run across the sheet start in column B: a merged cell must not cross the frozen date column (Google refuses to freeze through it)
   var wide = nCols > 1 ? 2 : 1, span = nCols - wide + 1;
   sheet.getRange(1, 1, 1, nCols).setBackground(C.head).setFontColor(C.headText).setFontSize(14).setFontWeight('bold').setVerticalAlignment('middle');
@@ -317,13 +340,15 @@ function draw_(sheet, month, lay, today) {
   sheet.getRange(3, 1, 1, nCols).setBackground(C.head).setFontColor(C.headText).setFontWeight('bold').setHorizontalAlignment('center').setVerticalAlignment('middle');
   lay.cols.forEach(function (c, i) { if (c.lane > 0) sheet.getRange(3, 2 + i).setBackground(C.collision).setFontColor('#000000'); });
   sheet.getRange(legend + 1, wide, 1, span).merge().setFontColor('#666666').setWrap(true);
+  STEP.at = 'sizes and borders';
   sheet.setRowHeight(1, 44); sheet.setRowHeight(3, 54); sheet.setRowHeight(legend + 1, 40);
   sheet.setRowHeights(headRows + 1, lay.days, 44);
   sheet.setColumnWidth(1, 80); if (lay.cols.length) sheet.setColumnWidths(2, lay.cols.length, 135);
   sheet.getRange(headRows + 1, 1, lay.days, 1).setFontWeight('bold').setVerticalAlignment('middle');
   sheet.getRange(3, 1, 1 + lay.days, nCols).setBorder(true, true, true, true, true, true, C.line, SpreadsheetApp.BorderStyle.SOLID);
-  // one merged cell per stay, with a note on the ones that collide
+  STEP.at = 'merging the stays';
   lay.blocks.forEach(function (b) {
+    if (!(b.len >= 1)) return;
     var rg = sheet.getRange(headRows + 1 + b.row, 2 + b.col, b.len, 1);
     if (b.len > 1) rg.merge();
     if (b.collision) {
