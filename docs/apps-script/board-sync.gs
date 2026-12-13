@@ -10,7 +10,7 @@
  *
  * SET UP: see docs/BOARD.md. Change SECRET below first, and nothing else.
  */
-var SCRIPT_VERSION = 'board-2026-12-14-f'; // shown when you open the link with &debug=1
+var SCRIPT_VERSION = 'board-2026-12-14-g'; // shown when you open the link with &debug=1
 
 var CONFIG = {
   SECRET: 'CHANGE-THIS-TO-A-LONG-RANDOM-TEXT',
@@ -29,7 +29,8 @@ var CONFIG = {
     ink: '#0d1321',         // text
     booked: '#ffe19a',      // a room with a guest: sun
     arrive: '#b9dde6',      // arriving today: ocean tint
-    collision: '#f2b6b9',   // two different guests on the same night: coral tint
+    collision: '#d32f2f',   // two different guests on the same night: a clear red
+    collisionText: '#ffffff',
     done: '#f0ebd8',        // finished or leaving: sand
     weekend: '#fdf6d8',     // sand
     today: '#f4a919',       // today's row: the sun
@@ -291,6 +292,7 @@ function drawTables_(sheet, tabTitle, tables, today) {
       var body = sheet.getRange(m.headRow + 2, 1, m.n, m.cols);
       var bgs = []; for (var i = 0; i < m.n; i++) { var c = m.tone[i] || (i % 2 ? C.band : '#ffffff'); bgs.push(new Array(m.cols).fill(c)); }
       body.setBackgrounds(bgs);
+      for (var j = 0; j < m.n; j++) if (m.tone[j] === C.collision) sheet.getRange(m.headRow + 2 + j, 1, 1, m.cols).setFontColor(C.collisionText).setFontWeight('bold');
       sheet.getRange(m.headRow + 1, 1, m.n + 1, m.cols).setBorder(true, true, true, true, true, true, C.line, SpreadsheetApp.BorderStyle.SOLID);
       if (m.single) sheet.getRange(m.headRow + 2, 1, 1, width).merge();
     } else sheet.getRange(m.headRow + 1, 1, 1, m.cols).setBorder(true, true, true, true, true, true, C.line, SpreadsheetApp.BorderStyle.SOLID);
@@ -332,7 +334,7 @@ function draw_(sheet, month, lay, today) {
     if (iso === today) colors[headRows + d][0] = C.today; else if (wd === 0 || wd === 6) colors[headRows + d][0] = C.weekend;
   }
   var legend = headRows + lay.days + 1;
-  values[legend][nCols > 1 ? 1 : 0] = 'Yellow: booked. Red: two guests in one room on the same night (point at the cell for details). One merged cell = one stay; the last coloured night is the night before the guest leaves.';
+  values[legend][nCols > 1 ? 1 : 0] = 'Yellow: booked (framed in black). Red: two guests in one room on the same night (point at the cell for details). One merged cell = one stay; the last coloured night is the night before the guest leaves.';
   lay.blocks.forEach(function (b) {
     for (var i = 0; i < b.len; i++) { values[headRows + b.row + i][1 + b.col] = i === 0 ? b.text : ''; colors[headRows + b.row + i][1 + b.col] = b.collision ? C.collision : C.booked; }
   });
@@ -349,7 +351,7 @@ function draw_(sheet, month, lay, today) {
   sheet.getRange(1, wide, 1, span).merge().setFontSize(10).setFontWeight('normal').setHorizontalAlignment('right');
   sheet.getRange(2, wide, 1, span).merge().setFontColor('#666666').setFontStyle('italic');
   sheet.getRange(3, 1, 1, nCols).setBackground(C.head2).setFontColor(C.headText).setFontWeight('bold').setHorizontalAlignment('center').setVerticalAlignment('middle');
-  lay.cols.forEach(function (c, i) { if (c.lane > 0) sheet.getRange(3, 2 + i).setBackground(C.collision).setFontColor(C.ink); });
+  lay.cols.forEach(function (c, i) { if (c.lane > 0) sheet.getRange(3, 2 + i).setBackground(C.collision).setFontColor(C.collisionText); });
   sheet.getRange(legend + 1, wide, 1, span).merge().setFontColor('#666666').setWrap(true);
   STEP.at = 'sizes and borders';
   sheet.setRowHeight(1, 44); sheet.setRowHeight(3, 54); sheet.setRowHeight(legend + 1, 40);
@@ -363,7 +365,9 @@ function draw_(sheet, month, lay, today) {
     if (!(b.len >= 1)) return;
     var rg = sheet.getRange(headRows + 1 + b.row, 2 + b.col, b.len, 1);
     if (b.len > 1) rg.merge();
+    rg.setBorder(true, true, true, true, false, false, '#000000', SpreadsheetApp.BorderStyle.SOLID_MEDIUM); // a black frame round each stay
     if (b.collision) {
+      sheet.getRange(headRows + 1 + b.row, 2 + b.col, b.len, 1).setFontColor(C.collisionText).setFontWeight('bold');
       var note = b.notes.length ? '⚠ COLLISION\n' + b.notes.join('\n') : '⚠ COLLISION: another guest is also booked in this room on these nights.';
       sheet.getRange(headRows + 1 + b.row, 2 + b.col).setNote(note);
     }

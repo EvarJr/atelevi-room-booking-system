@@ -2,7 +2,7 @@
 
 A spreadsheet the site writes for the staff. It shows every booking from the site, the booking sheet and the second sheet in one place, drawn like your booking sheet: **dates down the side, rooms across the top, one tab per month**.
 
-The whole board uses the website's colours: deep ocean teal headings, a sun-yellow line under them, sand and yellow for bookings, coral red for collisions, and the Plus Jakarta Sans font.
+The whole board uses the website's colours: deep ocean teal headings, a sun-yellow line under them, sand and yellow for bookings, clear red for collisions, and the Plus Jakarta Sans font.
 
 Besides the month grids it has three **table tabs** at the front:
 
