@@ -56,7 +56,7 @@ with sync_playwright() as p:
     pg.locator('.room-card', has_text='Twin Room').first.get_by_role('button', name='Select room').click(); pg.wait_for_timeout(400)
     pg.get_by_role('button', name='Review and send').first.click(); pg.wait_for_selector('.extras-panel'); pg.wait_for_timeout(300)
     base = int(re.sub(r'\D', '', pg.locator('.price-panel .total-line strong').inner_text()))
-    card = pg.locator('.extra-card', has_text='Transfer'); card.get_by_role('button', name='Add').click(); pg.wait_for_timeout(300)
+    pg.locator('.bubble__open', has_text='Transfer').click(); card = pg.locator('.svc-sheet'); pg.wait_for_timeout(300)
     check('the charges are explained', 'Late arrival 19:00 +₱300' in card.inner_text() and 'Foreign ID +₱150' in card.inner_text(), card.inner_text()[:400])
     check('upgrades are listed apart', card.get_by_role('heading', name='Upgrade service').count() == 1 and 'Private AC van' in card.inner_text())
     check('the group size prices are listed', '1 to 2 people' in card.inner_text() and '3 or more people' in card.inner_text())

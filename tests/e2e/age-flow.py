@@ -50,7 +50,7 @@ with sync_playwright() as p:
     pg.locator('.room-card', has_text='Twin Room').first.get_by_role('button', name='Select room').click(); pg.wait_for_timeout(400)
     pg.get_by_role('button', name='Review and send').first.click(); pg.wait_for_selector('.extras-panel'); pg.wait_for_timeout(300)
     base = num(pg.locator('.price-panel .total-line strong').inner_text())
-    card = pg.locator('.extra-card', has_text='Activities'); card.get_by_role('button', name='Add').click(); pg.wait_for_timeout(400); card.locator('.extra-opt', has_text='Island hopping').click()
+    pg.locator('.bubble__open', has_text='Activities').click(); card = pg.locator('.svc-sheet'); pg.wait_for_timeout(400); card.locator('.extra-opt', has_text='Island hopping').click()
     check('each group is listed with its price', all(x in card.inner_text() for x in ('Adults', '₱800', 'Seniors', '₱600')))
     check('people start from the booking (2 adults)', card.locator('.extra-age', has_text='Adults').locator('b').inner_text() == '2' and '₱1,600' in card.inner_text())
     card.locator('.extra-age', has_text='Kids (4-5').get_by_role('button', name='More').click()

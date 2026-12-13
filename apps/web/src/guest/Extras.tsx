@@ -1,11 +1,11 @@
-import { useState } from 'react'
-import { Plus, X, Check, Car, Compass, Sparkles } from 'lucide-react'
+import { useEffect, useRef, useState } from 'react'
+import { X, Check, Car, Compass, Sparkles, ChevronLeft, ChevronRight } from 'lucide-react'
 import { fromDay, fmtShort, fmtWeekday, toDay } from '@atelevi/domain/dates'
 import { ageTotal, bandText, pricedBands, sizeText, transferFees, describeExtra, isPackage, optionTotal, suggestedCounts, suggestedQty, type ExtraLine, type ExtraPick, type Service, type ServiceOption } from '@atelevi/domain/services'
 import { services, extrasOf, paxOf } from '../state'
 import { search, patchSearch } from '../state'
 import type { RoomSelection } from '@atelevi/domain/types'
-import { Button, Photo, peso } from '../ui'
+import { Button, Photo, peso, toast } from '../ui'
 import { nightsText, t } from '../i18n'
 
 const KIND_ICON = { transfer: Car, activity: Compass, other: Sparkles } as const
@@ -19,51 +19,125 @@ interface Draft {
   counts: Record<string, number>
 }
 
-/** "Add to your stay": the services a super admin offers. Prices are fixed; staff confirm availability in the chat. */
+const HIDE_KEY = 'atelevi.hiddenExtras'
+const readHidden = (): string[] => { try { const v = JSON.parse(sessionStorage.getItem(HIDE_KEY) || '[]'); return Array.isArray(v) ? v.filter((x) => typeof x === 'string') : [] } catch { return [] } }
+const saveHidden = (l: string[]) => { try { sessionStorage.setItem(HIDE_KEY, JSON.stringify(l)) } catch { /* private mode: it is only a convenience */ } }
+/** The lowest price a guest would pay for one of this service's options, to show as "From". */
+const fromPrice = (sv: Service): number => {
+  const all = sv.options.flatMap((o) => o.basis === 'age' ? o.ages.map((a) => a.price) : [o.price]).filter((n) => n > 0)
+  return all.length ? Math.min(...all) : 0
+}
+
+/** "Suggested for your stay": one bubble per service the super admin offers, in a row that slides sideways. A guest can hide a bubble
+ *  with the x, or open it to read everything about the service full screen and add it. Prices are fixed; staff confirm availability in the chat. */
 export function ExtrasPanel({ selection }: { selection: RoomSelection[] }) {
   const cat = services.use(), s = search.use()
-  const [open, setOpen] = useState<string | null>(null)
+  const [open, setOpen] = useState<string | null>(null), [hidden, setHidden] = useState<string[]>(readHidden)
+  const row = useRef<HTMLDivElement>(null)
   if (!cat.services.length) return null
   const pax = paxOf(selection), priced = extrasOf(s, selection)
   const dates = Array.from({ length: toDay(s.checkOut) - toDay(s.checkIn) + 1 }, (_, i) => fromDay(toDay(s.checkIn) + i))
-  const linesOf = (id: string): ExtraLine[] => priced?.lines.filter((l) => l.serviceId === id) ?? []
   const remove = (l: ExtraLine) => patchSearch({ extras: s.extras.filter((p) => !(p.serviceId === l.serviceId && p.optionId === l.optionId && (p.date ?? undefined) === l.date)) })
   const add = (p: ExtraPick) => {
     const key = (x: ExtraPick) => `${x.serviceId}/${x.optionId}/${x.date ?? ''}`
     patchSearch({ extras: [...s.extras.filter((x) => key(x) !== key(p)), p] }) // the same option on the same day is replaced, never doubled
-    setOpen(null)
+    setOpen(null); toast(t('Added to your stay'))
   }
+  const hide = (id: string) => { const next = [...hidden, id]; setHidden(next); saveHidden(next) }
+  const showAll = () => { setHidden([]); saveHidden([]) }
+  const shown = cat.services.filter((sv) => !hidden.includes(sv.id)), hiddenCount = cat.services.length - shown.length
+  const slide = (dir: -1 | 1) => row.current?.scrollBy({ left: dir * Math.max(240, row.current.clientWidth * 0.8), behavior: matchMedia('(prefers-reduced-motion: reduce)').matches ? 'auto' : 'smooth' })
+  const current = cat.services.find((x) => x.id === open)
   return (
     <section className="panel extras-panel" aria-labelledby="extras-h">
-      <h2 id="extras-h">{t('Add to your stay')}</h2>
+      <div className="extras-head">
+        <h2 id="extras-h">{t('Suggested for your stay')}</h2>
+        {hiddenCount > 0 && <button type="button" className="link-btn" onClick={showAll}>{t('Show {n} hidden', { n: hiddenCount })}</button>}
+      </div>
       <p className="muted-note">{t('Optional. Prices are fixed. We confirm availability with you in the chat.')}</p>
-      {cat.services.map((sv) => {
-        const Icon = KIND_ICON[sv.kind], mine = linesOf(sv.id), isOpen = open === sv.id
-        return (
-          <div className={`extra-card ${isOpen ? 'is-open' : ''}`} key={sv.id}>
-            <div className="extra-card__head">
-              {sv.photo ? <Photo src={sv.photo} alt="" zoom={false} className="extra-card__photo" /> : <span className="extra-card__icon"><Icon size={22} /></span>}
-              <div><strong>{sv.name}</strong><small>{sv.tagline}</small></div>
-              <Button variant={isOpen ? 'ghost' : 'secondary'} aria-expanded={isOpen} onClick={() => setOpen(isOpen ? null : sv.id)}>{isOpen ? t('Close') : <><Plus size={16} /> {t('Add')}</>}</Button>
-            </div>
-            {mine.length > 0 && (
-              <ul className="extra-added">
-                {mine.map((l) => (
-                  <li key={`${l.optionId}/${l.date ?? ''}`}>
-                    <Check size={15} />
-                    <span><b>{l.option}</b>{describeExtra(l, fmtShort, clock).map((x) => <small key={x}>{x}</small>)}</span>
-                    <strong>{peso(l.amount)}</strong>
-                    <button type="button" className="icon-btn" aria-label={t('Remove {name}', { name: l.option })} onClick={() => remove(l)}><X size={16} /></button>
-                  </li>
-                ))}
-              </ul>
-            )}
-            {isOpen && <ExtraForm service={sv} pax={pax} dates={dates} onAdd={add} />}
+      {priced && priced.lines.length > 0 && (
+        <ul className="extra-added">
+          {priced.lines.map((l) => (
+            <li key={`${l.serviceId}/${l.optionId}/${l.date ?? ''}`}>
+              <Check size={15} />
+              <span><b>{l.service}: {l.option}</b>{describeExtra(l, fmtShort, clock).map((x) => <small key={x}>{x}</small>)}</span>
+              <strong>{peso(l.amount)}</strong>
+              <button type="button" className="icon-btn" aria-label={t('Remove {name}', { name: l.option })} onClick={() => remove(l)}><X size={16} /></button>
+            </li>
+          ))}
+        </ul>
+      )}
+      {shown.length > 0 && (
+        <div className="bubbles">
+          {shown.length > 1 && <button type="button" className="bubbles__nav bubbles__nav--prev" aria-label={t('Previous')} onClick={() => slide(-1)}><ChevronLeft size={20} /></button>}
+          <div className="bubbles__row" ref={row} tabIndex={0} role="list" aria-label={t('Suggested for your stay')}>
+            {shown.map((sv) => {
+              const Icon = KIND_ICON[sv.kind], from = fromPrice(sv), n = priced?.lines.filter((l) => l.serviceId === sv.id).length ?? 0
+              return (
+                <article className="bubble" role="listitem" key={sv.id}>
+                  <button type="button" className="bubble__open" onClick={() => setOpen(sv.id)} aria-label={t('See details of {name}', { name: sv.name })}>
+                    {sv.photo ? <Photo src={sv.photo} alt="" zoom={false} className="bubble__photo" /> : <span className="bubble__photo bubble__photo--icon"><Icon size={34} /></span>}
+                    <span className="bubble__body">
+                      <b>{sv.name}</b>
+                      {sv.tagline && <small>{sv.tagline}</small>}
+                      <span className="bubble__foot">{from > 0 ? <em>{t('From {price}', { price: peso(from) })}</em> : <em />}{n > 0 ? <span className="bubble__added"><Check size={13} /> {t('Added')}</span> : <span className="bubble__more">{t('See details')}</span>}</span>
+                    </span>
+                  </button>
+                  <button type="button" className="bubble__x" aria-label={t('Hide {name}', { name: sv.name })} onClick={() => hide(sv.id)}><X size={15} /></button>
+                </article>
+              )
+            })}
           </div>
-        )
-      })}
+          {shown.length > 1 && <button type="button" className="bubbles__nav bubbles__nav--next" aria-label={t('Next')} onClick={() => slide(1)}><ChevronRight size={20} /></button>}
+        </div>
+      )}
       {priced && <p className="extras-sum">{t('Extras so far')}: <strong>{peso(priced.total)}</strong> · {nightsText(toDay(s.checkOut) - toDay(s.checkIn))}</p>}
+      {current && <ServiceSheet service={current} pax={pax} dates={dates} onAdd={add} onClose={() => setOpen(null)} />}
     </section>
+  )
+}
+
+/** Everything about one service, full screen, with the form to add it at the bottom. */
+function ServiceSheet({ service: sv, pax, dates, onAdd, onClose }: { service: Service; pax: number; dates: string[]; onAdd: (p: ExtraPick) => void; onClose: () => void }) {
+  const Icon = KIND_ICON[sv.kind], close = useRef<HTMLButtonElement>(null)
+  useEffect(() => {
+    const prev = document.activeElement as HTMLElement | null, overflow = document.body.style.overflow
+    document.body.style.overflow = 'hidden'; close.current?.focus()
+    const k = (e: KeyboardEvent) => { if (e.key === 'Escape') onClose() }
+    window.addEventListener('keydown', k)
+    return () => { window.removeEventListener('keydown', k); document.body.style.overflow = overflow; prev?.focus?.() }
+  }, [onClose])
+  const fees = sv.kind === 'transfer' && sv.fees ? [sv.fees.lateFee > 0 && sv.fees.lateAfter && `${t('Late arrival')} ${sv.fees.lateAfter} +${peso(sv.fees.lateFee)}`, sv.fees.foreignIdFee > 0 && `${t('Foreign ID')} +${peso(sv.fees.foreignIdFee)} ${t('per head')}`].filter(Boolean) : []
+  return (
+    <div className="svc-sheet" role="dialog" aria-modal="true" aria-label={sv.name}>
+      <div className="svc-sheet__bar"><b>{sv.name}</b><button ref={close} type="button" className="svc-sheet__close" aria-label={t('Close')} onClick={onClose}><X size={20} /></button></div>
+      <div className="svc-sheet__scroll">
+        <div className="svc-sheet__inner">
+          {sv.photo ? <Photo src={sv.photo} alt={sv.name} zoom={false} className="svc-sheet__photo" /> : <div className="svc-sheet__photo svc-sheet__photo--icon"><Icon size={56} /></div>}
+          <h2>{sv.name}</h2>
+          {sv.tagline && <p className="svc-sheet__tag">{sv.tagline}</p>}
+          {sv.description && <p className="svc-sheet__desc">{sv.description}</p>}
+          <h3>{t('What is offered')}</h3>
+          <ul className="svc-list">
+            {sv.options.map((o) => (
+              <li key={o.id}>
+                <div className="svc-list__top"><b>{o.name}</b><span>{priceText(o)}</span></div>
+                {o.note && <small>{o.note}</small>}
+                {isPackage(o) && <small className="extra-opt__inc">{t('Includes')}: {o.includes.join(', ')}</small>}
+                {o.basis === 'age' && <small>{o.ages.map((a) => `${a.label} (${bandText(a)}): ${a.price ? peso(a.price) : t('free')}`).join(' · ')}</small>}
+                {o.basis === 'age' && (o.sizes ?? []).map((z, k) => <small key={k} className="extra-opt__size">{sizeText(z)}: {o.ages.map((a) => `${a.label} ${(z.prices[a.id] ?? a.price) ? peso(z.prices[a.id] ?? a.price) : t('free')}`).join(' · ')}</small>)}
+                {o.basis === 'unit' && o.capacity ? <small>{t('One {unit} takes up to {n} guests', { unit: o.unitLabel || t('unit'), n: o.capacity })}</small> : null}
+              </li>
+            ))}
+          </ul>
+          {sv.airports.length > 0 && <p className="svc-fact"><b>{t('Airports and jetties')}:</b> {sv.airports.join(', ')}</p>}
+          {fees.length > 0 && <p className="svc-fact"><b>{t('Extra charges')}:</b> {fees.join(' · ')}</p>}
+          <p className="svc-fact svc-fact--soft">{t('Prices are fixed. We confirm availability with you in the chat before anything is final.')}</p>
+          <h3>{t('Add it to your stay')}</h3>
+          <ExtraForm service={sv} pax={pax} dates={dates} onAdd={onAdd} />
+        </div>
+      </div>
+    </div>
   )
 }
 
