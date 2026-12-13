@@ -6,6 +6,7 @@ import type { Settings } from '@atelevi/domain/types'
 
 const script = createRequire(import.meta.url)('../../../docs/apps-script/board-sync.gs') as {
   layoutMonth_: (m: string, rooms: any[], stays: any[]) => { days: number; cols: any[]; blocks: any[] }
+  layoutTables_: (today: string, rooms: any[], stays: any[]) => Record<string, { title: string; note: string; head: string[]; rows: any[][]; tone: string[] }[]>
 }
 
 const settings = { version: 3, rooms: [{ id: 'twin', capacity: 2, maxExtra: 1, extraFee: 300, rates: { 1: 1500, 2: 1800 }, units: ['twin-b'] }], seasons: [], kidRules: [], stayRules: [], promos: [], c: 0 } as unknown as Settings
@@ -98,5 +99,34 @@ describe('staff board: days that already passed are kept', () => {
     expect(sent[0].stays.map((x: any) => x.text.split('\n')[0])).toEqual(['CY DEE'])
     sent.length = 0; await syncBoard(repo, fetcher, NOW + 20 * 86_400_000, '2027-01-03', true)
     expect(sent[0].stays).toEqual([]); expect(await repo.setting('board_hist', [])).toEqual([])
+  })
+})
+
+describe('staff board: the table tabs', () => {
+  const R = [{ id: 'a', name: 'Room A' }, { id: 'b', name: 'Room B' }, { id: 'c', name: 'Room C' }]
+  const st = (o: any) => ({ key: o.who, src: 'site', text: o.who, who: o.who, pax: '2 PAX', ref: '', notes: [], ...o })
+  const stays = [
+    st({ roomId: 'a', from: '2026-12-10', to: '2026-12-14', who: 'LEAVING' }),        // leaves today, someone arrives in the same room today
+    st({ roomId: 'a', from: '2026-12-14', to: '2026-12-16', who: 'ARRIVING' }),
+    st({ roomId: 'b', from: '2026-12-12', to: '2026-12-16', who: 'STAYING' }),
+    st({ roomId: 'b', from: '2026-12-20', to: '2026-12-22', who: 'LATER', src: 'grid', notes: ['the booking sheet has OTHER'] }),
+    st({ roomId: 'c', from: '2026-12-01', to: '2026-12-03', who: 'OLD' }),
+  ]
+  const T = script.layoutTables_('2026-12-14', R, stays)
+  it('Today: rooms to clean (urgent first), who arrives and whether the room is ready, who stays on, which rooms are empty', () => {
+    const [clean, arrive, staying, free] = T['TODAY']
+    expect(clean.rows).toEqual([['Room A', 'LEAVING', '2 PAX', 'Thu 10 Dec', 'Mon 14 Dec', 'URGENT: ARRIVING arrives today']])
+    expect(arrive.rows[0]).toEqual(['Room A', 'ARRIVING', '2 PAX', 'Mon 14 Dec', 'Wed 16 Dec', 2, 'Wait: LEAVING leaves today'])
+    expect(staying.rows.map((r) => [r[1], r[5]])).toEqual([['STAYING', 2]])
+    expect(free.rows).toEqual([['Room C']]) // A and B have guests tonight
+  })
+  it('All bookings: one row per stay in date order with its status, and the collision text', () => {
+    const rows = T['ALL BOOKINGS'][0].rows
+    expect(rows.map((r) => [r[1], r[8]])).toEqual([['OLD', 'Checked out'], ['LEAVING', 'Leaves today'], ['STAYING', 'Staying now'], ['ARRIVING', 'Arrives today'], ['LATER', 'Upcoming']])
+    expect(rows[4][6]).toBe('Second sheet'); expect(rows[4][9]).toMatch(/OTHER/); expect(T['ALL BOOKINGS'][0].tone[4]).toMatch(/^#/)
+  })
+  it('Collisions lists only stays that still matter, or says there are none', () => {
+    expect(T['COLLISIONS'][0].rows.map((r) => r[1])).toEqual(['LATER'])
+    expect(script.layoutTables_('2026-12-14', R, [])['COLLISIONS'][0].note).toBe('No collisions.')
   })
 })

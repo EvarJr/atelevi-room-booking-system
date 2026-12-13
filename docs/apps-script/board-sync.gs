@@ -10,7 +10,7 @@
  *
  * SET UP: see docs/BOARD.md. Change SECRET below first, and nothing else.
  */
-var SCRIPT_VERSION = 'board-2026-12-14-a'; // shown when you open the link with &debug=1
+var SCRIPT_VERSION = 'board-2026-12-14-b'; // shown when you open the link with &debug=1
 
 var CONFIG = {
   SECRET: 'CHANGE-THIS-TO-A-LONG-RANDOM-TEXT',
@@ -26,6 +26,8 @@ var CONFIG = {
     headText: '#ffffff',
     weekend: '#f3f3f3',
     today: '#ffe599',
+    arrive: '#cfe2f3',      // arriving today
+    done: '#efefef',        // finished or leaving
     line: '#b7b7b7'
   }
 };
@@ -81,6 +83,73 @@ function layoutMonth_(month, rooms, stays) {
   return { days: days, first: first, cols: cols, blocks: blocks };
 }
 
+var SOURCE_NAMES = { site: 'Site', sheet: 'Booking sheet', grid: 'Second sheet' };
+var MON3 = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'];
+var TABLE_TABS = ['TODAY', 'ALL BOOKINGS', 'COLLISIONS'];
+
+/** "Sat 19 Dec" */
+function nice_(iso) { var p = iso.split('-'); return DAY_NAMES[dow_(iso)] + ' ' + (+p[2]) + ' ' + MON3[+p[1] - 1]; }
+
+/**
+ * Pure layout of the three table tabs, no Google calls (so it can be tested).
+ * Each table: {title, note, head: [...], rows: [[...]], tone: [colour or '' per row]}.
+ */
+function layoutTables_(today, rooms, stays) {
+  var order = {}, name = {};
+  rooms.forEach(function (r, i) { order[r.id] = i; name[r.id] = r.name; });
+  var list = stays.filter(function (s) { return s.to > s.from; }).sort(function (a, b) {
+    return a.from < b.from ? -1 : a.from > b.from ? 1 : ((order[a.roomId] || 0) - (order[b.roomId] || 0));
+  });
+  var C = CONFIG.COLORS, nights = function (s) { return daysBetween_(s.from, s.to); };
+  var guest = function (s) { return s.who || s.text.split('\n')[0] || ''; };
+  var status = function (s) {
+    if (s.to < today) return 'Checked out';
+    if (s.to === today) return 'Leaves today';
+    if (s.from > today) return 'Upcoming';
+    if (s.from === today) return 'Arrives today';
+    return 'Staying now';
+  };
+  var tone = function (s) {
+    if (s.notes && s.notes.length) return C.collision;
+    var st = status(s);
+    return st === 'Arrives today' ? C.arrive : st === 'Staying now' ? C.booked : (st === 'Checked out' || st === 'Leaves today') ? C.done : '';
+  };
+  var outs = list.filter(function (s) { return s.to === today; }), ins = list.filter(function (s) { return s.from === today; });
+  var inRooms = {}, outRooms = {};
+  ins.forEach(function (s) { (inRooms[s.roomId] = inRooms[s.roomId] || []).push(s); });
+  outs.forEach(function (s) { (outRooms[s.roomId] = outRooms[s.roomId] || []).push(s); });
+  var cleanRows = outs.slice().sort(function (a, b) { return (inRooms[b.roomId] ? 1 : 0) - (inRooms[a.roomId] ? 1 : 0); });
+  var stay = list.filter(function (s) { return s.from < today && s.to > today; });
+  var busy = {}; list.forEach(function (s) { if (s.from <= today && s.to > today) busy[s.roomId] = true; });
+  var freeRooms = rooms.filter(function (r) { return !busy[r.id]; }).map(function (r) { return r.name; });
+
+  var todayTab = [
+    { title: 'Check-outs today: rooms to clean', note: cleanRows.length ? 'Rooms marked URGENT have a new guest arriving today: clean those first.' : 'Nobody leaves today.',
+      head: ['Room', 'Guest', 'Pax', 'Check-in', 'Check-out', 'Clean?'],
+      rows: cleanRows.map(function (s) { return [name[s.roomId] || s.roomId, guest(s), s.pax, nice_(s.from), nice_(s.to), inRooms[s.roomId] ? 'URGENT: ' + inRooms[s.roomId].map(guest).join(', ') + ' arrives today' : 'No rush']; }),
+      tone: cleanRows.map(function (s) { return inRooms[s.roomId] ? C.collision : C.done; }) },
+    { title: 'Check-ins today: guests arriving', note: ins.length ? '' : 'Nobody arrives today.',
+      head: ['Room', 'Guest', 'Pax', 'Check-in', 'Check-out', 'Nights', 'Room ready?'],
+      rows: ins.map(function (s) { return [name[s.roomId] || s.roomId, guest(s), s.pax, nice_(s.from), nice_(s.to), nights(s), outRooms[s.roomId] ? 'Wait: ' + outRooms[s.roomId].map(guest).join(', ') + ' leaves today' : 'Free']; }),
+      tone: ins.map(function (s) { return C.arrive; }) },
+    { title: 'Staying tonight (arrived earlier)', note: stay.length ? '' : 'Nobody is staying over from before today.',
+      head: ['Room', 'Guest', 'Pax', 'Check-in', 'Check-out', 'Nights left'],
+      rows: stay.map(function (s) { return [name[s.roomId] || s.roomId, guest(s), s.pax, nice_(s.from), nice_(s.to), daysBetween_(today, s.to)]; }),
+      tone: stay.map(function (s) { return tone(s) || C.booked; }) },
+    { title: 'Rooms with nobody tonight', note: '', head: ['Rooms'], rows: [[freeRooms.length ? freeRooms.join(' · ') : 'Every room has a guest tonight']], tone: [''] }
+  ];
+  var all = [{ title: 'All bookings', note: 'One row per stay, from the site, the booking sheet and the second sheet. Use the filter arrows at the top of each column.',
+    head: ['Room', 'Guest / details', 'Pax', 'Check-in', 'Check-out', 'Nights', 'Source', 'Ref', 'Status', 'Collision'],
+    rows: list.map(function (s) { return [name[s.roomId] || s.roomId, guest(s), s.pax, nice_(s.from), nice_(s.to), nights(s), SOURCE_NAMES[s.src] || s.src, s.ref, status(s), (s.notes || []).join(' · ')]; }),
+    tone: list.map(tone) }];
+  var clash = list.filter(function (s) { return s.notes && s.notes.length && s.to >= today; });
+  var clashes = [{ title: 'Collisions', note: clash.length ? 'Two different guests in one room on the same night. Fix it in the sheet or on the site; this list follows.' : 'No collisions.',
+    head: ['Room', 'Guest / details', 'Check-in', 'Check-out', 'Source', 'What collides'],
+    rows: clash.map(function (s) { return [name[s.roomId] || s.roomId, guest(s), nice_(s.from), nice_(s.to), SOURCE_NAMES[s.src] || s.src, s.notes.join(' · ')]; }),
+    tone: clash.map(function () { return C.collision; }) }];
+  return { 'TODAY': todayTab, 'ALL BOOKINGS': all, 'COLLISIONS': clashes };
+}
+
 /** A short fingerprint of what one tab should show; the tab is only redrawn when it changes. */
 function digest_(v) {
   var s = JSON.stringify(v), h = 0x811c9dc5;
@@ -117,6 +186,16 @@ function run_(body) {
   var started = Date.now(), ss = spreadsheet_(), props = PropertiesService.getScriptProperties();
   var months = body.months || [], rooms = body.rooms || [], stays = body.stays || [], today = body.today || '';
   var rebuilt = 0, pending = 0;
+  var tabs = layoutTables_(today, rooms, stays);
+  TABLE_TABS.forEach(function (name) {
+    var sig = digest_({ t: tabs[name], today: today, rooms: rooms.length });
+    var sheet = ss.getSheetByName(name);
+    if (sheet && props.getProperty('h:' + name) === sig) return;
+    if (!sheet) sheet = ss.insertSheet(name);
+    drawTables_(sheet, name, tabs[name], today);
+    props.setProperty('h:' + name, sig);
+    rebuilt++;
+  });
   months.forEach(function (month) {
     var name = tabName_(month), lay = layoutMonth_(month, rooms, stays);
     var sig = digest_({ lay: lay, rooms: rooms.map(function (r) { return r.name; }), today: today.slice(0, 7) === month ? today : '' });
@@ -128,7 +207,7 @@ function run_(body) {
     props.setProperty('h:' + name, sig);
     rebuilt++;
   });
-  tidy_(ss);
+  tidy_(ss); frontTabs_(ss);
   return { ok: true, rebuilt: rebuilt, pending: pending, version: SCRIPT_VERSION };
 }
 
@@ -141,6 +220,56 @@ function tabIndex_(ss, month) {
     if (k >= 0) { var t = m[2] + '-' + pad2_(k + 1); if (t < month) idx = i + 1; }
   }
   return idx;
+}
+
+/** The three table tabs go first, in this order. */
+function frontTabs_(ss) {
+  TABLE_TABS.forEach(function (name, i) { var sh = ss.getSheetByName(name); if (sh) { ss.setActiveSheet(sh); ss.moveActiveSheet(i + 1); } });
+}
+
+/** Tables one under another on one tab: a title, a note, a coloured header row, then a row per booking. */
+function drawTables_(sheet, tabTitle, tables, today) {
+  var C = CONFIG.COLORS, width = 1;
+  tables.forEach(function (t) { width = Math.max(width, t.head.length); });
+  var height = 3; tables.forEach(function (t) { height += 3 + Math.max(1, t.rows.length) + 1; });
+  var f = sheet.getFilter(); if (f) f.remove();
+  sheet.getRange(1, 1, sheet.getMaxRows(), sheet.getMaxColumns()).breakApart();
+  sheet.clear(); sheet.clearNotes();
+  if (sheet.getMaxColumns() < width) sheet.insertColumnsAfter(sheet.getMaxColumns(), width - sheet.getMaxColumns());
+  if (sheet.getMaxRows() < height) sheet.insertRowsAfter(sheet.getMaxRows(), height - sheet.getMaxRows());
+  var values = [], fmt = [];
+  for (var r = 0; r < height; r++) values.push(new Array(width).fill(''));
+  values[0][0] = tabTitle === 'TODAY' ? 'Today: ' + nice_(today) : tabTitle;
+  values[1][0] = 'Updated ' + Utilities.formatDate(new Date(), CONFIG.TIMEZONE, 'EEE d MMM, HH:mm') + '. The site writes this sheet: do not type here, it is replaced when bookings change.';
+  var row = 3;
+  tables.forEach(function (t) {
+    values[row][0] = t.title; if (t.note) values[row + 1][0] = t.note;
+    var headRow = row + 2;
+    t.head.forEach(function (h, i) { values[headRow][i] = h; });
+    t.rows.forEach(function (rw, i) { rw.forEach(function (v, j) { values[headRow + 1 + i][j] = v; }); });
+    fmt.push({ title: row, headRow: headRow, n: t.rows.length, cols: t.head.length, tone: t.tone, single: t.head.length === 1 });
+    row = headRow + Math.max(1, t.rows.length) + 2;
+  });
+  sheet.getRange(1, 1, height, width).setValues(values).setFontSize(10).setVerticalAlignment('middle').setWrap(true);
+  sheet.getRange(1, 1, 1, width).merge().setBackground(C.head).setFontColor(C.headText).setFontSize(15).setFontWeight('bold');
+  sheet.getRange(2, 1, 1, width).merge().setFontColor('#666666').setFontStyle('italic').setFontSize(9);
+  sheet.setRowHeight(1, 34);
+  fmt.forEach(function (m) {
+    sheet.getRange(m.title + 1, 1, 1, width).setFontSize(12).setFontWeight('bold');
+    sheet.getRange(m.title + 2, 1, 1, width).merge().setFontColor('#555555').setFontStyle('italic');
+    sheet.getRange(m.headRow + 1, 1, 1, m.cols).setBackground(C.head).setFontColor(C.headText).setFontWeight('bold');
+    if (m.n) {
+      var body = sheet.getRange(m.headRow + 2, 1, m.n, m.cols);
+      var bgs = []; for (var i = 0; i < m.n; i++) { var c = m.tone[i] || (i % 2 ? '#f7f9fa' : '#ffffff'); bgs.push(new Array(m.cols).fill(c)); }
+      body.setBackgrounds(bgs);
+      sheet.getRange(m.headRow + 1, 1, m.n + 1, m.cols).setBorder(true, true, true, true, true, true, C.line, SpreadsheetApp.BorderStyle.SOLID);
+      if (m.single) sheet.getRange(m.headRow + 2, 1, 1, width).merge();
+    } else sheet.getRange(m.headRow + 1, 1, 1, m.cols).setBorder(true, true, true, true, true, true, C.line, SpreadsheetApp.BorderStyle.SOLID);
+  });
+  if (tabTitle === 'ALL BOOKINGS' && fmt[0].n) sheet.getRange(fmt[0].headRow + 1, 1, fmt[0].n + 1, fmt[0].cols).createFilter();
+  var widths = tabTitle === 'ALL BOOKINGS' ? [210, 260, 90, 90, 90, 60, 100, 90, 100, 300] : tabTitle === 'COLLISIONS' ? [210, 260, 90, 90, 100, 420] : [210, 240, 100, 90, 90, 90, 300];
+  widths.forEach(function (w, i) { if (i < width) sheet.setColumnWidth(i + 1, w); });
+  sheet.setFrozenRows(tabTitle === 'ALL BOOKINGS' ? fmt[0].headRow + 1 : 2);
 }
 
 /** The empty "Sheet1" a new spreadsheet starts with is removed once there is a month tab. */
@@ -201,4 +330,4 @@ function draw_(sheet, month, lay, today) {
   sheet.setFrozenRows(3); sheet.setFrozenColumns(1);
 }
 
-if (typeof module !== 'undefined') module.exports = { layoutMonth_: layoutMonth_, digest_: digest_, tabName_: tabName_, addDays_: addDays_ };
+if (typeof module !== 'undefined') module.exports = { layoutMonth_: layoutMonth_, layoutTables_: layoutTables_, digest_: digest_, tabName_: tabName_, addDays_: addDays_ };
