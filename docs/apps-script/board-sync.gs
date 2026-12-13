@@ -10,7 +10,7 @@
  *
  * SET UP: see docs/BOARD.md. Change SECRET below first, and nothing else.
  */
-var SCRIPT_VERSION = 'board-2026-12-14-e'; // shown when you open the link with &debug=1
+var SCRIPT_VERSION = 'board-2026-12-14-f'; // shown when you open the link with &debug=1
 
 var CONFIG = {
   SECRET: 'CHANGE-THIS-TO-A-LONG-RANDOM-TEXT',
@@ -146,14 +146,19 @@ function layoutTables_(today, rooms, stays) {
   ];
   var all = [{ title: 'All bookings', note: 'One row per stay, from the site, the booking sheet and the second sheet. Use the filter arrows at the top of each column.',
     head: ['Room', 'Guest / details', 'Pax', 'Check-in', 'Check-out', 'Nights', 'Source', 'Ref', 'Status', 'Collision'],
-    rows: list.map(function (s) { return [name[s.roomId] || s.roomId, guest(s), s.pax, nice_(s.from), nice_(s.to), nights(s), SOURCE_NAMES[s.src] || s.src, s.ref, status(s), (s.notes || []).join(' · ')]; }),
+    rows: list.map(function (s) { return [name[s.roomId] || s.roomId, guest(s), s.pax, nice_(s.from), nice_(s.to), nights(s), SOURCE_NAMES[s.src] || s.src, s.ref, status(s), fixOf_(s.notes, false)]; }),
     tone: list.map(tone) }];
   var clash = list.filter(function (s) { return s.notes && s.notes.length && s.to >= today; });
   var clashes = [{ title: 'Collisions', note: clash.length ? 'Two different guests in one room on the same night. Fix it in the sheet or on the site; this list follows.' : 'No collisions.',
-    head: ['Room', 'Guest / details', 'Check-in', 'Check-out', 'Source', 'What collides'],
-    rows: clash.map(function (s) { return [name[s.roomId] || s.roomId, guest(s), nice_(s.from), nice_(s.to), SOURCE_NAMES[s.src] || s.src, s.notes.join(' · ')]; }),
+    head: ['Room', 'Guest / details', 'Check-in', 'Check-out', 'Source', 'What collides', 'Suggested fix'],
+    rows: clash.map(function (s) { return [name[s.roomId] || s.roomId, guest(s), nice_(s.from), nice_(s.to), SOURCE_NAMES[s.src] || s.src, fixOf_(s.notes, false), fixOf_(s.notes, true)]; }),
     tone: clash.map(function () { return C.collision; }) }];
   return { 'TODAY': todayTab, 'ALL BOOKINGS': all, 'COLLISIONS': clashes };
+}
+
+/** The notes of a collision: the clash itself, or the "To fix: ..." line that suggests rooms. */
+function fixOf_(notes, fix) {
+  return (notes || []).filter(function (n) { return /^To fix/.test(n) === fix; }).map(function (n) { return fix ? n.replace(/^To fix:\s*/, '') : n; }).join(' · ');
 }
 
 /** A short fingerprint of what one tab should show; the tab is only redrawn when it changes. */
@@ -204,7 +209,7 @@ function run_(body) {
   var rebuilt = 0, pending = 0;
   var tabs = layoutTables_(today, rooms, stays);
   TABLE_TABS.forEach(function (name) {
-    var sig = digest_({ t: tabs[name], today: today, rooms: rooms.length });
+    var sig = digest_({ v: SCRIPT_VERSION, t: tabs[name], today: today, rooms: rooms.length });
     var sheet = ss.getSheetByName(name);
     if (sheet && props.getProperty('h:' + name) === sig) return;
     try {
@@ -216,7 +221,7 @@ function run_(body) {
   });
   months.forEach(function (month) {
     var name = tabName_(month), lay = layoutMonth_(month, rooms, stays);
-    var sig = digest_({ lay: lay, rooms: rooms.map(function (r) { return r.name; }), today: today.slice(0, 7) === month ? today : '' });
+    var sig = digest_({ v: SCRIPT_VERSION, lay: lay, rooms: rooms.map(function (r) { return r.name; }), today: today.slice(0, 7) === month ? today : '' });
     var sheet = ss.getSheetByName(name);
     if (sheet && props.getProperty('h:' + name) === sig) return;
     if (Date.now() - started > CONFIG.TIME_BUDGET_MS) { pending++; return; }
@@ -292,7 +297,7 @@ function drawTables_(sheet, tabTitle, tables, today) {
   });
   STEP.at = 'filter and widths';
   if (tabTitle === 'ALL BOOKINGS' && fmt[0].n) sheet.getRange(fmt[0].headRow + 1, 1, fmt[0].n + 1, fmt[0].cols).createFilter();
-  var widths = tabTitle === 'ALL BOOKINGS' ? [210, 260, 90, 90, 90, 60, 100, 90, 100, 300] : tabTitle === 'COLLISIONS' ? [210, 260, 90, 90, 100, 420] : [210, 240, 100, 90, 90, 90, 300];
+  var widths = tabTitle === 'ALL BOOKINGS' ? [210, 260, 90, 90, 90, 60, 100, 90, 100, 300] : tabTitle === 'COLLISIONS' ? [210, 260, 90, 90, 100, 380, 420] : [210, 240, 100, 90, 90, 90, 300];
   widths.forEach(function (w, i) { if (i < width) sheet.setColumnWidth(i + 1, w); });
   try { sheet.setFrozenRows(tabTitle === 'ALL BOOKINGS' ? fmt[0].headRow + 1 : 2); } catch (err) { /* not worth failing the run */ }
 }

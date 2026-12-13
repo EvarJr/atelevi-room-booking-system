@@ -50,3 +50,11 @@ Check the link first by opening it in a browser with `&debug=1` at the end: you 
 | You changed the script | deploy a **new version** (Deploy → Manage deployments → pencil → Version: New version) and press **Update now** |
 
 If you reuse the same SECRET after changing it in the script, update the link on the site too.
+
+## Collisions: where to move a guest
+
+Every collision note ends with a "To fix:" line. It lists the other rooms that are empty for the whole stay (same kind of room first, rooms too small for the guests left out). When no room is free for the whole stay, it lists rooms free for just the clashing nights, and says so when nothing is free. The COLLISIONS tab shows it in its own "Suggested fix" column, and the same line is in the cell note and the Google Calendar event.
+
+## After a new script version
+
+Each tab remembers a fingerprint of what it last drew, and the script's version is part of it. Pasting a new version and pressing **Update now** therefore redraws every tab with the new colors or layout (a year of tabs can take a few minutes; the card says how many are left).

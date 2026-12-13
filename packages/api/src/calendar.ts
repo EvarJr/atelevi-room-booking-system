@@ -5,6 +5,7 @@
 // The calendars are for staff only, so an event shows the lead guest, the pax and the rooms, like the booking sheet.
 import type { Repository } from './repository'
 import { findCollisions, sameBooking, type Item, type Source } from './conflicts'
+import { suggestionFor, type RoomInfo } from './suggest'
 import type { GridStay } from './grid'
 
 export interface CalendarTarget { url: string; secret: string }
@@ -34,7 +35,7 @@ export function sharedCollector(repo: Repository): (todayIso: string) => Promise
 export async function collectEvents(repo: Repository, todayIso: string): Promise<{ rooms: { id: string; name: string }[]; events: CalendarEvent[]; moves: CalendarEvent[]; board: BoardStay[] }> {
   const cfg = await repo.settingsOf(['room_content', 'room_meta', 'sheet', 'sheet_stays', 'grid_status', 'grid_stays'])
   const content = (cfg.room_content ?? []) as { id: string; name?: string; floor?: string; floorNote?: string }[]
-  const meta = (cfg.room_meta ?? {}) as Record<string, { label?: string }>
+  const meta = (cfg.room_meta ?? {}) as Record<string, { label?: string; category?: string }>
   const sheetNames = ((cfg.sheet ?? null) as { names?: Record<string, string> } | null)?.names ?? {}
   const rooms = (await repo.roomNames()).map((r) => { const c = content.find((x) => x.id === r.id); return { id: r.id, name: staffRoomName(meta[r.id]?.label, c?.name || r.name, c?.floorNote || c?.floor, sheetNames[r.id]) } })
   const name = new Map(rooms.map((r) => [r.id, r.name]))
@@ -52,7 +53,7 @@ export async function collectEvents(repo: Repository, todayIso: string): Promise
         const kidsNote = i.kids.length ? `, ${i.kids.length} kid${i.kids.length > 1 ? 's' : ''} (age ${i.kids.join(', ')})` : ''
         const key = `${i.id}:${r.roomId}${r.from ? ':' + r.from : ''}`
         stays.push({ room: name.get(r.roomId) ?? r.roomId, order: rooms.findIndex((x) => x.id === r.roomId), from, to, who: guest, pax: `${pax} PAX${kidsNote}`, ref: i.refCode, key })
-        items.push({ src: 'site', roomId: r.roomId, from, to, label: `${guest} ${i.refCode}`.trim(), ref: i.refCode, key })
+        items.push({ src: 'site', roomId: r.roomId, from, to, label: `${guest} ${i.refCode}`.trim(), ref: i.refCode, key, pax })
         board.push({ key, roomId: r.roomId, from, to, src: 'site', text: [guest, `${pax} PAX${kidsNote}`, i.refCode].filter(Boolean).join('\n'), who: guest, pax: `${pax} PAX${kidsNote}`, ref: i.refCode })
         if (to <= todayIso) continue // leaves today: only the check-out list needs it
         // a normal booking lists all its rooms, like the staff sheet ("10 PAX, RM 1 & 2"); a room by room piece lists its own room
@@ -104,15 +105,23 @@ export async function collectEvents(repo: Repository, todayIso: string): Promise
     })
   })
   // two different guests in one room on the same night: both events (and the check-in and check-out lists) say so
+  const fits = new Map<string, number>()
+  try { for (const r of await repo.rooms()) fits.set(r.id, r.capacity + r.maxExtra) } catch { /* sizes are only used to skip rooms that are too small */ }
+  const roomInfo: RoomInfo[] = rooms.map((r) => ({ id: r.id, name: r.name, category: meta[r.id]?.category, fits: fits.get(r.id) }))
   const where: Record<Source, string> = { site: 'the site', sheet: 'the booking sheet', grid: 'the second sheet' }
   const hit = new Map<string, string[]>()
   for (const c of findCollisions(items, (id) => name.get(id) ?? id)) {
     for (const [me, other] of [[c.a, c.b], [c.b, c.a]] as const) {
       const it = items.find((x) => x.src === me.src && x.label === me.label && x.from === me.from && x.to === me.to && x.roomId === c.roomId)
-      if (it?.key) hit.set(it.key, [...(hit.get(it.key) ?? []), `${where[other.src]} has ${other.label || 'another stay'} in this room (${other.from} to ${other.to})`])
+      if (it?.key) {
+        const l = hit.get(it.key) ?? []
+        l.push(`${where[other.src]} has ${other.label || 'another stay'} in this room (${other.from} to ${other.to})`)
+        l.push(suggestionFor(items, roomInfo, it, c))
+        hit.set(it.key, l)
+      }
     }
   }
-  for (const e of events) { const h = hit.get(e.key); if (h) { e.title = `⚠ COLLISION · ${e.title}`; e.description = `⚠ COLLISION: ${h.join('; ')}.\n\n${e.description ?? ''}` } }
+  for (const e of events) { const h = hit.get(e.key); if (h) { e.title = `⚠ COLLISION · ${e.title}`; e.description = `⚠ COLLISION: ${h.filter((x) => !x.startsWith('To fix')).join('; ')}.\n${h.filter((x) => x.startsWith('To fix')).join('\n')}\n\n${e.description ?? ''}` } }
   for (const st of stays) if (st.key && hit.has(st.key)) st.warn = true
   events.sort((a, b) => (a.from < b.from ? -1 : a.from > b.from ? 1 : a.key < b.key ? -1 : 1))
   return { rooms, events, moves: movesOf(stays, todayIso), board: board.map((b) => ({ ...b, notes: hit.get(b.key) ?? [] })) }

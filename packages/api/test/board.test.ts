@@ -33,7 +33,7 @@ describe('staff board: what the site sends', () => {
     expect(p.months[0]).toBe('2026-12'); expect(p.months).toHaveLength(12); expect(p.today).toBe(TODAY)
     expect(p.stays.map((x: any) => x.text.split('\n')[0])).toEqual(['ANA CRUZ 2 PAX', 'BO LIM 3 PAX', 'CY DEE'])
     const bo = p.stays.find((x: any) => x.text.startsWith('BO LIM')), cy = p.stays.find((x: any) => x.text.startsWith('CY DEE'))
-    expect(bo.notes[0]).toMatch(/the second sheet has CY DEE/); expect(cy.notes[0]).toMatch(/the booking sheet has BO LIM/)
+    expect(bo.notes[0]).toMatch(/the second sheet has CY DEE/); expect(bo.notes[1]).toMatch(/^To fix: move this stay \(Dec 20 to Dec 23\) to .*twin/i); expect(cy.notes[0]).toMatch(/the booking sheet has BO LIM/)
     expect(p.stays.find((x: any) => x.text.startsWith('ANA')).notes).toEqual([])
     expect(JSON.stringify(p)).not.toContain('secret')
   })
@@ -109,7 +109,7 @@ describe('staff board: the table tabs', () => {
     st({ roomId: 'a', from: '2026-12-10', to: '2026-12-14', who: 'LEAVING' }),        // leaves today, someone arrives in the same room today
     st({ roomId: 'a', from: '2026-12-14', to: '2026-12-16', who: 'ARRIVING' }),
     st({ roomId: 'b', from: '2026-12-12', to: '2026-12-16', who: 'STAYING' }),
-    st({ roomId: 'b', from: '2026-12-20', to: '2026-12-22', who: 'LATER', src: 'grid', notes: ['the booking sheet has OTHER'] }),
+    st({ roomId: 'b', from: '2026-12-20', to: '2026-12-22', who: 'LATER', src: 'grid', notes: ['the booking sheet has OTHER', 'To fix: move this stay (Dec 20 to Dec 22) to Room C, free for the whole stay.'] }),
     st({ roomId: 'c', from: '2026-12-01', to: '2026-12-03', who: 'OLD' }),
   ]
   const T = script.layoutTables_('2026-12-14', R, stays)
@@ -127,6 +127,8 @@ describe('staff board: the table tabs', () => {
   })
   it('Collisions lists only stays that still matter, or says there are none', () => {
     expect(T['COLLISIONS'][0].rows.map((r) => r[1])).toEqual(['LATER'])
+    const row = T['COLLISIONS'][0].rows[0]; expect(row[5]).toBe('the booking sheet has OTHER'); expect(row[6]).toBe('move this stay (Dec 20 to Dec 22) to Room C, free for the whole stay.')
+    expect(T['ALL BOOKINGS'][0].rows[4][9]).not.toMatch(/To fix/) // the list shows the clash; the fix has its own column
     expect(script.layoutTables_('2026-12-14', R, [])['COLLISIONS'][0].note).toBe('No collisions.')
   })
 })
