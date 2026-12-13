@@ -58,3 +58,7 @@ Every collision note ends with a "To fix:" line. It lists the other rooms that a
 ## After a new script version
 
 Each tab remembers a fingerprint of what it last drew, and the script's version is part of it. Pasting a new version and pressing **Update now** therefore redraws every tab with the new colors or layout (a year of tabs can take a few minutes; the card says how many are left).
+
+## Moving a stay to another room
+
+On the staff website (Rooms → Availability sheet) every collision has a **Move** choice for each of the two stays, listing the rooms empty for all of that stay's nights. The site keeps the move and lays it over the sheets (the sheets are never edited by the site): the board, the Google Calendar and the collision check show the stay in the new room, marked "↪ moved from ...". The **Room moves** card lists moves waiting and a history. A move finishes by itself when the sheet shows the stay in the new room, and is dropped when the stay is no longer listed. **Move back** undoes it.

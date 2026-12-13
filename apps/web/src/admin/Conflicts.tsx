@@ -1,6 +1,6 @@
 import { useEffect, useState } from 'react'
 import { timeAgo } from '@atelevi/domain/dates'
-import { ApiError, staffApi, type ConflictReport, type ConflictSource } from '../lib/staffApi'
+import { ApiError, staffApi, type ConflictReport, type ConflictSide, type ConflictSource, type MoveLogEntry, type StayMove } from '../lib/staffApi'
 import { Button, Notice, toast } from '../ui'
 import { Card } from './kit'
 
@@ -19,20 +19,40 @@ function useReport() {
   return [report, setReport] as const
 }
 
+/** Move one of the two stays to a room that is empty for all its nights. The site keeps the move and shows it everywhere; the sheets are not changed. */
+function MoveStay({ side, onDone }: { side: ConflictSide; onDone: (r: ConflictReport | null) => void }) {
+  const [pick, setPick] = useState(side.options?.[0]?.id ?? ''), [busy, setBusy] = useState(false)
+  if (!side.id) return null
+  const go = async () => {
+    setBusy(true)
+    try { const r = await staffApi.moveStay(side.id!, pick); toast('Moved'); onDone(r.report) } catch (e) { toast(e instanceof ApiError ? e.text : 'Could not move it. Try again.') } finally { setBusy(false) }
+  }
+  if (!side.options?.length) return <span className="muted-note"> No other room is free for all of {side.label || 'this stay'}'s nights.</span>
+  return (
+    <span className="move-row">
+      <label>Move {side.label || 'this stay'} to{' '}
+        <select value={pick} onChange={(e) => setPick(e.target.value)}>{side.options.map((o) => <option key={o.id} value={o.id}>{o.name}</option>)}</select>
+      </label>
+      <Button variant="secondary" disabled={busy || !pick} onClick={go}>{busy ? 'Moving…' : 'Move'}</Button>
+    </span>
+  )
+}
+
 /** Shown to every staff member on the dashboard, only when two different guests are in one room on the same night. */
 export function ConflictsAlert() {
-  const [report] = useReport(), [all, setAll] = useState(false)
+  const [report, setReport] = useReport(), [all, setAll] = useState(false)
   const list = report?.collisions ?? []
   if (!list.length) return null
   return (
     <Notice tone="danger" title={`${list.length} room collision${list.length === 1 ? '' : 's'}: two guests are in one room on the same night`}>
       <ul className="conflict-list">
         {(all ? list : list.slice(0, 4)).map((c, n) => (
-          <li key={n}><strong>{c.room}</strong>, {range(c.from, c.to)}: {WHERE[c.a.src].toLowerCase()} has <em>{c.a.label || 'a stay'}</em> ({range(c.a.from, c.a.to)}) and {WHERE[c.b.src].toLowerCase()} has <em>{c.b.label || 'a stay'}</em> ({range(c.b.from, c.b.to)}).</li>
+          <li key={n}><strong>{c.room}</strong>, {range(c.from, c.to)}: {WHERE[c.a.src].toLowerCase()} has <em>{c.a.label || 'a stay'}</em> ({range(c.a.from, c.a.to)}) and {WHERE[c.b.src].toLowerCase()} has <em>{c.b.label || 'a stay'}</em> ({range(c.b.from, c.b.to)}).
+            <div className="move-list"><MoveStay side={c.a} onDone={setReport} /><MoveStay side={c.b} onDone={setReport} /></div></li>
         ))}
       </ul>
       {list.length > 4 && <Button variant="ghost" onClick={() => setAll(!all)}>{all ? 'Show fewer' : `Show all ${list.length}`}</Button>}
-      <p className="muted-note">Fix it in the sheet or the booking, then it clears by itself within a few minutes.</p>
+      <p className="muted-note">Moving a stay here changes it on the board, the calendar and this check. The sheets are not edited, so change the room there too; the move finishes by itself once the sheet shows the new room.</p>
     </Notice>
   )
 }
@@ -67,6 +87,34 @@ export function ConflictsCard() {
             {diffs.length > 30 && <p className="muted-note">and {diffs.length - 30} more.</p>}
           </>
         )}
+      </>}
+    </Card>
+  )
+}
+
+/** Stays that staff moved: what is still waiting for the sheet to be changed, and what happened. */
+export function MovesCard() {
+  const [moves, setMoves] = useState<StayMove[] | null>(null), [log, setLog] = useState<MoveLogEntry[]>([]), [busy, setBusy] = useState('')
+  const load = () => staffApi.moves().then((r) => { setMoves(r.moves); setLog(r.log) }).catch(() => setMoves([]))
+  useEffect(() => { load(); const t = setInterval(() => { if (!document.hidden) load() }, 60_000); return () => clearInterval(t) }, [])
+  const back = async (m: StayMove) => {
+    setBusy(m.id)
+    try { const r = await staffApi.moveStay(m.id, m.roomId); setMoves(r.moves); setLog(r.log); toast('Moved back') } catch (e) { toast(e instanceof ApiError ? e.text : 'Could not move it back.') } finally { setBusy('') }
+  }
+  return (
+    <Card title="Room moves" sub="Stays staff moved to another room from the website, and what happened to them.">
+      {moves === null && <p className="muted-note">Loading…</p>}
+      {moves && moves.length === 0 && <p className="muted-note">No moves waiting. Use the Move button on a collision to put a stay in another room.</p>}
+      {moves && moves.length > 0 && (
+        <ul className="conflict-list">
+          {moves.map((m) => (
+            <li key={m.id}><strong>{m.label || 'A stay'}</strong> ({range(m.from, m.to)}) is shown in another room until the {WHERE[m.src].toLowerCase()} is changed to match; moved by {m.by} {timeAgo(m.at)}. <Button variant="ghost" disabled={busy === m.id} onClick={() => back(m)}>Move back</Button></li>
+          ))}
+        </ul>
+      )}
+      {log.length > 0 && <>
+        <h4 className="conflict-h">History</h4>
+        <ul className="conflict-list">{log.slice(0, 15).map((e, n) => <li key={n}>{timeAgo(e.at)}, {e.by}: {e.text}</li>)}</ul>
       </>}
     </Card>
   )

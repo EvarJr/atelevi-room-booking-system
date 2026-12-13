@@ -3,7 +3,7 @@ import type { Closure } from './closures'
 import { ProfileTaken, type Profile } from './repository'
 import { canEditInquiry, LOCKED } from './inquiry-access'
 import { groupOf, Preflight, roomsToChoose } from './preflight'
-import { BadRequest, boardBody, gridBody, servicesBody, splitBody, sheetWriteBody, googleBody, imageBody, inquiryListQuery, loginBody, maintenanceBody, meBody, passwordBody, personCreateBody, newRoomBody, closuresBody, roomMetaBody, unitsBody, roomContentBody, selectionBody, assignRoomsBody, messengerNameBody, bookedByBody, settingsBody, sheetBody, siteBody, personPatchBody, resendBody, verifyBody } from './validate'
+import { BadRequest, boardBody, gridBody, moveBody, servicesBody, splitBody, sheetWriteBody, googleBody, imageBody, inquiryListQuery, loginBody, maintenanceBody, meBody, passwordBody, personCreateBody, newRoomBody, closuresBody, roomMetaBody, unitsBody, roomContentBody, selectionBody, assignRoomsBody, messengerNameBody, bookedByBody, settingsBody, sheetBody, siteBody, personPatchBody, resendBody, verifyBody } from './validate'
 import { clearCookie, CODE_MINUTES, CODE_TRIES, codeHash, hasEmail, LOCK_MINUTES, LOCK_TRIES, maskEmail, newCode, passwordProblem, placeholderEmail, randomToken, safeEqual, sessionCookie, SESSION_HOURS, sha256, shownEmail } from './staff'
 import { AvailabilityService } from '@atelevi/domain/availability'
 import { PricingService } from '@atelevi/domain/pricing'
@@ -17,7 +17,8 @@ import { syncSheetWrites, type SheetWriteSettings, type SheetWriteStatus } from 
 import { syncCalendar, type CalendarStatus } from './calendar'
 import { DEFAULT_GRID, syncGrid, type GridConfig, type GridStatus } from './grid'
 import { DEFAULT_BOARD, syncBoard, type BoardConfig, type BoardStatus } from './board'
-import { refreshConflicts, type ConflictReport } from './conflicts'
+import { gatherStays, refreshConflicts, type ConflictReport } from './conflicts'
+import { addLog, moveId, type MoveLogEntry, type StayMove } from './moves'
 import { err, json } from './http'
 import type { Deps, Staff } from './handler'
 
@@ -636,6 +637,26 @@ export function staffRoutes(deps: Deps, now: () => number) {
       if (path === '/api/admin/conflicts/check' && req.method === 'POST') {
         if (!deps.allow(`${self.id}:conflicts`)) return err(429, 'slow-down')
         return json({ report: await refreshConflicts(repo, now(), todayIso(now()), true) })
+      }
+      // moving a stay to another room: kept on the site and laid over the sheets (they are never written to)
+      if (path === '/api/admin/moves' && req.method === 'GET') return json({ moves: await repo.setting<StayMove[]>('stay_moves', []), log: await repo.setting<MoveLogEntry[]>('stay_moves_log', []) })
+      if (path === '/api/admin/moves' && req.method === 'POST') {
+        if (!deps.allow(`${self.id}:moves`)) return err(429, 'slow-down')
+        const b = moveBody(await body(req)), today = todayIso(now())
+        const g = await gatherStays(repo, today), all = [...g.site, ...g.sheet, ...g.grid]
+        const me = all.find((i) => moveId(i.src, i.was ?? i.roomId, i.from, i.to, i.ident ?? '') === b.id)
+        if (!me) return err(404, 'gone', { message: 'That stay is not listed any more. Check again.' })
+        const original = me.was ?? me.roomId
+        if (!g.roomInfo.some((r) => r.id === b.toRoom)) return err(400, 'room', { message: 'Choose a room from the list.' })
+        if (b.toRoom !== me.roomId && b.toRoom !== original && all.some((i) => i !== me && i.roomId === b.toRoom && i.from < me.to && me.from < i.to)) return err(409, 'taken', { message: `${g.roomName(b.toRoom)} already has a guest on those nights. Choose another room.` })
+        const others = g.moves.filter((m) => m.id !== b.id)
+        const move: StayMove = { id: b.id, src: me.src, roomId: original, from: me.from, to: me.to, ident: me.ident ?? '', label: me.label, toRoom: b.toRoom, at: now(), by: self.displayName }
+        await repo.putSetting('stay_moves', b.toRoom === original ? others : [...others, move], self.id)
+        const text = b.toRoom === original ? `${me.label || 'A stay'} (${me.from} to ${me.to}) is back in ${g.roomName(original)}.` : `${me.label || 'A stay'} (${me.from} to ${me.to}) moved from ${g.roomName(me.roomId)} to ${g.roomName(b.toRoom)}.`
+        await repo.putSetting('stay_moves_log', addLog(await repo.setting<MoveLogEntry[]>('stay_moves_log', []), { at: now(), by: self.displayName, text }), self.id)
+        await repo.audit(self.id, 'stay.move', text.slice(0, 200))
+        const report = await refreshConflicts(repo, now(), today, true)
+        return json({ moves: await repo.setting<StayMove[]>('stay_moves', []), log: await repo.setting<MoveLogEntry[]>('stay_moves_log', []), report })
       }
       // booked rooms written into the staff spreadsheet (switch, status, "Write now")
       if (path === '/api/admin/sheet-write' && req.method === 'GET') return json({ on: (await repo.setting<SheetWriteSettings>('sheet_write', { on: false })).on === true, status: await repo.setting<SheetWriteStatus | null>('sheet_write_status', null) })

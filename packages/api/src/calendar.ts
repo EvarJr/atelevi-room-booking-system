@@ -6,6 +6,7 @@
 import type { Repository } from './repository'
 import { findCollisions, sameBooking, type Item, type Source } from './conflicts'
 import { suggestionFor, type RoomInfo } from './suggest'
+import { applyMove, type StayMove } from './moves'
 import type { GridStay } from './grid'
 
 export interface CalendarTarget { url: string; secret: string }
@@ -33,7 +34,8 @@ export function sharedCollector(repo: Repository): (todayIso: string) => Promise
 }
 
 export async function collectEvents(repo: Repository, todayIso: string): Promise<{ rooms: { id: string; name: string }[]; events: CalendarEvent[]; moves: CalendarEvent[]; board: BoardStay[] }> {
-  const cfg = await repo.settingsOf(['room_content', 'room_meta', 'sheet', 'sheet_stays', 'grid_status', 'grid_stays'])
+  const cfg = await repo.settingsOf(['room_content', 'room_meta', 'sheet', 'sheet_stays', 'grid_status', 'grid_stays', 'stay_moves'])
+  const moves = (cfg.stay_moves ?? []) as StayMove[]
   const content = (cfg.room_content ?? []) as { id: string; name?: string; floor?: string; floorNote?: string }[]
   const meta = (cfg.room_meta ?? {}) as Record<string, { label?: string; category?: string }>
   const sheetNames = ((cfg.sheet ?? null) as { names?: Record<string, string> } | null)?.names ?? {}
@@ -52,18 +54,19 @@ export async function collectEvents(repo: Repository, todayIso: string): Promise
         const from = r.from ?? i.checkIn, to = r.to ?? i.checkOut; if (to < floor) continue
         const kidsNote = i.kids.length ? `, ${i.kids.length} kid${i.kids.length > 1 ? 's' : ''} (age ${i.kids.join(', ')})` : ''
         const key = `${i.id}:${r.roomId}${r.from ? ':' + r.from : ''}`
-        stays.push({ room: name.get(r.roomId) ?? r.roomId, order: rooms.findIndex((x) => x.id === r.roomId), from, to, who: guest, pax: `${pax} PAX${kidsNote}`, ref: i.refCode, key })
-        items.push({ src: 'site', roomId: r.roomId, from, to, label: `${guest} ${i.refCode}`.trim(), ref: i.refCode, key, pax })
-        board.push({ key, roomId: r.roomId, from, to, src: 'site', text: [guest, `${pax} PAX${kidsNote}`, i.refCode].filter(Boolean).join('\n'), who: guest, pax: `${pax} PAX${kidsNote}`, ref: i.refCode })
+        const mv = applyMove(moves, 'site', r.roomId, from, to, i.refCode), rid = mv.roomId, shift = mv.was ? `↪ moved from ${name.get(mv.was) ?? mv.was}` : ''
+        stays.push({ room: name.get(rid) ?? rid, order: rooms.findIndex((x) => x.id === rid), from, to, who: guest, pax: `${pax} PAX${kidsNote}`, ref: i.refCode, key })
+        items.push({ src: 'site', roomId: rid, from, to, label: `${guest} ${i.refCode}`.trim(), ref: i.refCode, key, pax, ident: i.refCode, was: mv.was })
+        board.push({ key, roomId: rid, from, to, src: 'site', text: [guest, `${pax} PAX${kidsNote}`, i.refCode, shift].filter(Boolean).join('\n'), who: guest, pax: `${pax} PAX${kidsNote}`, ref: i.refCode })
         if (to <= todayIso) continue // leaves today: only the check-out list needs it
         // a normal booking lists all its rooms, like the staff sheet ("10 PAX, RM 1 & 2"); a room by room piece lists its own room
-        const roomsText = (r.from ? [r.roomId] : [...new Set(i.rooms.map((x) => x.roomId))]).map((id) => name.get(id) ?? id).join(' & ')
+        const roomsText = (r.from ? [r.roomId] : [...new Set(i.rooms.map((x) => x.roomId))]).map((id) => name.get(id === r.roomId ? rid : id) ?? id).join(' & ')
         const nights = Math.round((Date.parse(to) - Date.parse(from)) / 86_400_000)
         const kids = i.kids.length ? `, ${i.kids.length} kid${i.kids.length > 1 ? 's' : ''} (age ${i.kids.join(', ')})` : ''
         events.push({
-          key, roomId: r.roomId, from, to,
+          key, roomId: rid, from, to,
           title: guest ? `${guest} · ${pax} PAX · ${roomsText}` : `${roomsText} · ${pax} PAX · ${i.refCode}`,
-          description: numbered([guest ? `Guest: ${guest}` : '', `Pax: ${i.adults} adult${i.adults > 1 ? 's' : ''}${kids}`, `Room: ${roomsText}`, `Stay: ${from} to ${to} (${nights} night${nights > 1 ? 's' : ''})`, `Ref: ${i.refCode}`]),
+          description: numbered([guest ? `Guest: ${guest}` : '', `Pax: ${i.adults} adult${i.adults > 1 ? 's' : ''}${kids}`, `Room: ${roomsText}`, `Stay: ${from} to ${to} (${nights} night${nights > 1 ? 's' : ''})`, `Ref: ${i.refCode}`, shift]),
         })
       }
     }
@@ -74,34 +77,34 @@ export async function collectEvents(repo: Repository, todayIso: string): Promise
   const sheetStays = (cfg.sheet_stays ?? []) as { roomId: string; checkIn: string; checkOut: string; note?: string }[]
   sheetStays.forEach((b, n) => {
     if (b.checkOut < floor) return
-    const room = name.get(b.roomId) ?? b.roomId, note = (b.note ?? '').trim(), key = `sheet:${b.roomId}:${b.checkIn}:${b.checkOut}:${n}`
-    const item: Item = { src: 'sheet', roomId: b.roomId, from: b.checkIn, to: b.checkOut, label: note, key }
+    const mv = applyMove(moves, 'sheet', b.roomId, b.checkIn, b.checkOut, b.note ?? ''), rid = mv.roomId, shift = mv.was ? `↪ moved from ${name.get(mv.was) ?? mv.was}` : '', room = name.get(rid) ?? rid, note = (b.note ?? '').trim(), key = `sheet:${b.roomId}:${b.checkIn}:${b.checkOut}:${n}`
+    const item: Item = { src: 'sheet', roomId: rid, ident: b.note ?? '', was: mv.was, from: b.checkIn, to: b.checkOut, label: note, key }
     if (same(item)) return // already on the calendar from the site (it has its own event)
-    stays.push({ room, order: rooms.findIndex((x) => x.id === b.roomId), from: b.checkIn, to: b.checkOut, who: note, pax: '', ref: '', key })
+    stays.push({ room, order: rooms.findIndex((x) => x.id === rid), from: b.checkIn, to: b.checkOut, who: note, pax: '', ref: '', key })
     items.push(item)
-    board.push({ key, roomId: b.roomId, from: b.checkIn, to: b.checkOut, src: 'sheet', text: note, who: note, pax: '', ref: '' })
+    board.push({ key, roomId: rid, from: b.checkIn, to: b.checkOut, src: 'sheet', text: [note, shift].filter(Boolean).join('\n'), who: note, pax: '', ref: '' })
     if (b.checkOut <= todayIso) return
     events.push({
-      key, roomId: b.roomId, from: b.checkIn, to: b.checkOut,
+      key, roomId: rid, from: b.checkIn, to: b.checkOut,
       title: note ? `${note} · ${room}` : `${room} · Sheet`,
-      description: numbered([note ? `Details: ${note}` : '', `Room: ${room}`, `Stay: ${b.checkIn} to ${b.checkOut}`, 'From the booking sheet']),
+      description: numbered([note ? `Details: ${note}` : '', `Room: ${room}`, `Stay: ${b.checkIn} to ${b.checkOut}`, shift, 'From the booking sheet']),
     })
   })
   // the second spreadsheet (month grid): what it lists that the site and the first sheet do not already have
   const gridStays = ((cfg.grid_status ?? null) as { ok?: boolean } | null)?.ok ? ((cfg.grid_stays ?? []) as GridStay[]) : []
   gridStays.forEach((g, n) => {
     if (g.checkOut < floor) return
-    const room = name.get(g.roomId) ?? g.roomId, who = g.name, pax = g.pax ? `${g.pax} PAX` : '', key = `grid:${g.roomId}:${g.checkIn}:${g.checkOut}:${n}`
-    const item: Item = { src: 'grid', roomId: g.roomId, from: g.checkIn, to: g.checkOut, label: `${who}${pax ? ' ' + pax : ''}`, key }
+    const mv = applyMove(moves, 'grid', g.roomId, g.checkIn, g.checkOut, g.name), rid = mv.roomId, shift = mv.was ? `↪ moved from ${name.get(mv.was) ?? mv.was}` : '', room = name.get(rid) ?? rid, who = g.name, pax = g.pax ? `${g.pax} PAX` : '', key = `grid:${g.roomId}:${g.checkIn}:${g.checkOut}:${n}`
+    const item: Item = { src: 'grid', roomId: rid, ident: g.name, was: mv.was, from: g.checkIn, to: g.checkOut, label: `${who}${pax ? ' ' + pax : ''}`, key }
     if (same(item)) return
-    stays.push({ room, order: rooms.findIndex((x) => x.id === g.roomId), from: g.checkIn, to: g.checkOut, who, pax, ref: '', key })
+    stays.push({ room, order: rooms.findIndex((x) => x.id === rid), from: g.checkIn, to: g.checkOut, who, pax, ref: '', key })
     items.push(item)
-    board.push({ key, roomId: g.roomId, from: g.checkIn, to: g.checkOut, src: 'grid', text: [who, pax].filter(Boolean).join('\n'), who, pax, ref: '' })
+    board.push({ key, roomId: rid, from: g.checkIn, to: g.checkOut, src: 'grid', text: [who, pax, shift].filter(Boolean).join('\n'), who, pax, ref: '' })
     if (g.checkOut <= todayIso) return
     events.push({
-      key, roomId: g.roomId, from: g.checkIn, to: g.checkOut,
+      key, roomId: rid, from: g.checkIn, to: g.checkOut,
       title: `${who}${pax ? ' · ' + pax : ''} · ${room}`,
-      description: numbered([`Guest: ${who}`, pax ? `Pax: ${pax.replace(' PAX', '')}` : '', `Room: ${room}`, `Stay: ${g.checkIn} to ${g.checkOut}`, 'From the second spreadsheet']),
+      description: numbered([`Guest: ${who}`, pax ? `Pax: ${pax.replace(' PAX', '')}` : '', `Room: ${room}`, `Stay: ${g.checkIn} to ${g.checkOut}`, shift, 'From the second spreadsheet']),
     })
   })
   // two different guests in one room on the same night: both events (and the check-in and check-out lists) say so

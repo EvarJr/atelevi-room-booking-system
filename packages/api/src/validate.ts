@@ -336,6 +336,12 @@ export function boardBody(b: unknown) {
   return { url }
 }
 
+/** Move a stay to another room (id names the stay), or back: moving it to its own room undoes the move. */
+export function moveBody(b: unknown) {
+  const o = obj(b, 'body'); only(o, ['id', 'toRoom'])
+  return { id: text(o.id, 'id', 300, false) as string, toRoom: text(o.toRoom, 'toRoom', 80, false) as string }
+}
+
 export function gridBody(b: unknown) {
   const o = obj(b, 'body'); only(o, ['url', 'lastDay', 'aliases', 'close'])
   const url = text(o.url, 'url', 600, true) ?? ''

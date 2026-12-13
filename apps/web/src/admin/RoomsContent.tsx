@@ -11,7 +11,7 @@ import { dropDraft, hasDraft, readDraft, useDraft, writeDraft } from '../lib/dra
 import { RoomSheetLink, SheetAlert, SheetCard } from './SheetCard'
 import { SheetWriteCard } from './SheetWrite'
 import { GridAlert, GridCard, RoomGridLink } from './GridCard'
-import { ConflictsCard } from './Conflicts'
+import { ConflictsCard, MovesCard } from './Conflicts'
 import { BoardCard } from './BoardCard'
 import type { PhotoFocus, RoomInfo } from '@atelevi/domain/types'
 import { Brand, Button, Modal, Notice, Photo, Switch, go, peso, toast } from '../ui'
@@ -228,7 +228,7 @@ export function RoomsAdmin() {
           </Fragment>)}
         </div>
       </Card></TabPanel>}
-      {LIVE && tab === 'sheet' && <TabPanel id="sheet"><SheetCard /><SheetWriteCard /><GridCard /><BoardCard /><ConflictsCard /></TabPanel>}
+      {LIVE && tab === 'sheet' && <TabPanel id="sheet"><SheetCard /><SheetWriteCard /><GridCard /><BoardCard /><ConflictsCard /><MovesCard /></TabPanel>}
       {LIVE && tab === 'closed' && <TabPanel id="closed"><ClosedDatesCard /></TabPanel>}
       {LIVE && tab === 'split' && <TabPanel id="split"><SplitStayCard /></TabPanel>}
       {copying && <CopyChoice id={copying} onClose={() => setCopying(null)} onDone={(nid) => { setCopying(null); if (nid) setEditing(nid) }} />}

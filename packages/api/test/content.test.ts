@@ -534,3 +534,27 @@ describe('staff board connection route', () => {
     expect((await call('PUT', '/api/admin/board', { url: 'https://evil.example/x?key=abcdef123456' })).status).toBe(400)
   })
 })
+
+describe('moving a stay to another room (staff website)', () => {
+  const one = { roomId: 'twin', checkIn: '2026-12-20', checkOut: '2026-12-23', note: 'BO LIM 2 PAX' }
+  it('lists the options, moves, refuses a taken room, and undoes by moving it back', async () => {
+    await repo.putSetting('sheet_stays', [one], null)
+    await repo.putSetting('sheet_status', { ok: true }, null)
+    await repo.putSetting('grid_status', { ok: true }, null)
+    await repo.putSetting('grid_stays', [{ roomId: 'twin', checkIn: '2026-12-22', checkOut: '2026-12-24', name: 'CY DEE', pax: 2 }], null)
+    const rep = (await (await call('POST', '/api/admin/conflicts/check')).json() as any).report
+    const side = [rep.collisions[0].a, rep.collisions[0].b].find((s: any) => s.src === 'grid')
+    expect(side.options.map((o: any) => o.id)).toEqual(['family'])
+    expect((await call('POST', '/api/admin/moves', { id: side.id, toRoom: 'ghost' })).status).toBe(400)
+    expect((await call('POST', '/api/admin/moves', { id: 'grid|twin|2026-01-01|2026-01-02|nobody', toRoom: 'family' })).status).toBe(404)
+    await repo.putSetting('sheet_stays', [one, { roomId: 'family', checkIn: '2026-12-23', checkOut: '2026-12-26', note: 'EVE 4 PAX' }], null)
+    expect((await call('POST', '/api/admin/moves', { id: side.id, toRoom: 'family' })).status).toBe(409) // family is taken 23 to 26; the stay is 22 to 24
+    await repo.putSetting('sheet_stays', [one], null)
+    const r = await call('POST', '/api/admin/moves', { id: side.id, toRoom: 'family' })
+    expect(r.status).toBe(200)
+    const out = await r.json() as any
+    expect(out.moves).toHaveLength(1); expect(out.report.collisions).toEqual([]); expect(out.log[0].text).toMatch(/moved from .* to /)
+    const back = await (await call('POST', '/api/admin/moves', { id: side.id, toRoom: 'twin' })).json() as any
+    expect(back.moves).toEqual([]); expect(back.log[0].text).toMatch(/is back in/)
+  })
+})

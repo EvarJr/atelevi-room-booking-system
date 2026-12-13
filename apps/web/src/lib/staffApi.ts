@@ -36,7 +36,9 @@ export interface GridStatus { at: number; ok: boolean; days: number; stays: numb
 export interface BoardConfig { url: string }
 export interface BoardStatus { at: number; ok: boolean; stays: number; months: number; rebuilt: number; pending: number; error: string | null }
 export type ConflictSource = 'site' | 'sheet' | 'grid'
-export interface ConflictSide { src: ConflictSource; label: string; from: string; to: string }
+export interface ConflictSide { src: ConflictSource; label: string; from: string; to: string; id?: string; roomId?: string; moved?: boolean; options?: { id: string; name: string }[] }
+export interface StayMove { id: string; src: ConflictSource; roomId: string; from: string; to: string; label: string; toRoom: string; at: number; by: string }
+export interface MoveLogEntry { at: number; by: string; text: string }
 export interface ConflictReport {
   at: number; sources: { site: number; sheet: number; grid: number | null }
   collisions: { roomId: string; room: string; from: string; to: string; a: ConflictSide; b: ConflictSide }[]
@@ -119,6 +121,8 @@ export const staffApi = {
   saveGrid: (c: GridConfig) => call<{ ok: true }>('PUT', '/api/admin/grid', c),
   syncGrid: () => call<{ status: GridStatus | null; report: ConflictReport | null }>('POST', '/api/admin/grid/sync', {}),
   conflicts: () => call<{ report: ConflictReport | null }>('GET', '/api/admin/conflicts'),
+  moves: () => call<{ moves: StayMove[]; log: MoveLogEntry[] }>('GET', '/api/admin/moves'),
+  moveStay: (id: string, toRoom: string) => call<{ moves: StayMove[]; log: MoveLogEntry[]; report: ConflictReport | null }>('POST', '/api/admin/moves', { id, toRoom }),
   checkConflicts: () => call<{ report: ConflictReport | null }>('POST', '/api/admin/conflicts/check', {}),
   maintenance: () => call<{ on: boolean; message?: string; returnDate?: string }>('GET', '/api/admin/maintenance'),
   setMaintenance: (b: { on: boolean; message: string; returnDate?: string }) => call<{ ok: true }>('PUT', '/api/admin/maintenance', b),
