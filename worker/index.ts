@@ -1,6 +1,6 @@
 // Cloudflare Worker entry. Only /api/* runs this code; every other request is served straight from the built site
 // (see wrangler.toml). All the logic lives in @atelevi/api.
-import { backupIfDue, createHandler, memoryLimiter, scriptMailer, sessionAuth, SupabaseRepository, supabaseIdentity, syncSheet, syncCalendar, syncSheetWrites, syncGrid, refreshConflicts, turnstileVerifier } from '@atelevi/api'
+import { backupIfDue, createHandler, memoryLimiter, scriptMailer, sessionAuth, SupabaseRepository, supabaseIdentity, syncSheet, sharedCollector, syncBoard, syncCalendar, syncSheetWrites, syncGrid, refreshConflicts, turnstileVerifier } from '@atelevi/api'
 import { todayIso } from '@atelevi/domain/dates'
 
 interface Env {
@@ -36,9 +36,12 @@ export default {
   // Every minute: copy the staff spreadsheet's booked dates into the site. If the sheet cannot be read, the last good dates stay.
   async scheduled(_event: unknown, env: Env, ctx: { waitUntil(p: Promise<unknown>): void }): Promise<void> {
     const repo = new SupabaseRepository(env.SUPABASE_URL, env.SUPABASE_SERVICE_KEY)
+    const collect = sharedCollector(repo) // the calendar and the staff board need the same merged picture: read once
     ctx.waitUntil(syncSheet(repo, fetch, Date.now(), todayIso()).catch((e) => console.error('sheet sync', e instanceof Error ? e.message : e)))
     // every minute: booked rooms into Google Calendar (does nothing when nothing changed)
-    ctx.waitUntil(syncCalendar(repo, calendarTarget(env), Date.now(), todayIso()).catch((e) => console.error('calendar sync', e instanceof Error ? e.message : e)))
+    ctx.waitUntil(syncCalendar(repo, calendarTarget(env), Date.now(), todayIso(), fetch, false, collect).catch((e) => console.error('calendar sync', e instanceof Error ? e.message : e)))
+    // every minute: the staff board spreadsheet (all bookings, merged, with collisions noted); does nothing when nothing changed
+    ctx.waitUntil(syncBoard(repo, fetch, Date.now(), todayIso(), false, collect).catch((e) => console.error('board sync', e instanceof Error ? e.message : e)))
     // every minute: bookings staff marked Booked, written into the spreadsheet (only when a super admin switched it on)
     ctx.waitUntil(syncSheetWrites(repo, fetch, Date.now(), todayIso()).catch((e) => console.error('sheet write', e instanceof Error ? e.message : e)))
     // every minute: the second spreadsheet is read, then collisions between the site and both sheets are looked for (one after the other: the second reads what the first kept)

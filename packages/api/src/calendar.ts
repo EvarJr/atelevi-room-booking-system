@@ -24,28 +24,37 @@ import { staffRoomName } from './roomname'
 export { staffRoomName }
 
 /** One event per booked room, for stays that have not finished: the three places bookings live (the site's Booked inquiries, the booking sheet, the second spreadsheet), merged: a booking written in more than one place is one event, and different guests in one room are marked as a collision. */
-export async function collectEvents(repo: Repository, todayIso: string): Promise<{ rooms: { id: string; name: string }[]; events: CalendarEvent[]; moves: CalendarEvent[] }> {
+type Collected = { rooms: { id: string; name: string }[]; events: CalendarEvent[]; moves: CalendarEvent[]; board: BoardStay[] }
+/** One run of the same worker reads the merged picture once for both every-minute jobs (the Google Calendar and the staff board). */
+export function sharedCollector(repo: Repository): (todayIso: string) => Promise<Collected> {
+  let run: { today: string; p: Promise<Collected> } | null = null
+  return (todayIso) => (run && run.today === todayIso ? run.p : (run = { today: todayIso, p: collectEvents(repo, todayIso) }).p)
+}
+
+export async function collectEvents(repo: Repository, todayIso: string): Promise<{ rooms: { id: string; name: string }[]; events: CalendarEvent[]; moves: CalendarEvent[]; board: BoardStay[] }> {
   const cfg = await repo.settingsOf(['room_content', 'room_meta', 'sheet', 'sheet_stays', 'grid_status', 'grid_stays'])
   const content = (cfg.room_content ?? []) as { id: string; name?: string; floor?: string; floorNote?: string }[]
   const meta = (cfg.room_meta ?? {}) as Record<string, { label?: string }>
   const sheetNames = ((cfg.sheet ?? null) as { names?: Record<string, string> } | null)?.names ?? {}
   const rooms = (await repo.roomNames()).map((r) => { const c = content.find((x) => x.id === r.id); return { id: r.id, name: staffRoomName(meta[r.id]?.label, c?.name || r.name, c?.floorNote || c?.floor, sheetNames[r.id]) } })
   const name = new Map(rooms.map((r) => [r.id, r.name]))
-  const events: CalendarEvent[] = [], stays: Stay[] = [], items: Item[] = []
+  const events: CalendarEvent[] = [], stays: Stay[] = [], items: Item[] = [], board: BoardStay[] = []
+  const floor = todayIso.slice(0, 8) + '01' // the staff board shows the whole month, so this month's finished stays are read too (the calendar only uses what is still ahead)
   const same = (it: Item) => items.some((x) => x.roomId === it.roomId && x.from < it.to && it.from < x.to && sameBooking(x, it)) // the same booking written in another place
   for (let before: number | undefined; ;) {
     const page = await repo.listInquiries({ status: 'Booked', limit: 500, before })
     for (const i of page) {
-      if (i.checkOut < todayIso) continue
+      if (i.checkOut < floor) continue
       const guest = (i.contact?.name || i.messengerName || '').trim().toUpperCase().slice(0, 60)
       const pax = i.adults + i.kids.length
       for (const r of i.rooms) {
-        const from = r.from ?? i.checkIn, to = r.to ?? i.checkOut; if (to < todayIso) continue
+        const from = r.from ?? i.checkIn, to = r.to ?? i.checkOut; if (to < floor) continue
         const kidsNote = i.kids.length ? `, ${i.kids.length} kid${i.kids.length > 1 ? 's' : ''} (age ${i.kids.join(', ')})` : ''
         const key = `${i.id}:${r.roomId}${r.from ? ':' + r.from : ''}`
         stays.push({ room: name.get(r.roomId) ?? r.roomId, order: rooms.findIndex((x) => x.id === r.roomId), from, to, who: guest, pax: `${pax} PAX${kidsNote}`, ref: i.refCode, key })
-        if (to <= todayIso) continue // leaves today: only the check-out list needs it
         items.push({ src: 'site', roomId: r.roomId, from, to, label: `${guest} ${i.refCode}`.trim(), ref: i.refCode, key })
+        board.push({ key, roomId: r.roomId, from, to, src: 'site', text: [guest, `${pax} PAX${kidsNote}`, i.refCode].filter(Boolean).join('\n') })
+        if (to <= todayIso) continue // leaves today: only the check-out list needs it
         // a normal booking lists all its rooms, like the staff sheet ("10 PAX, RM 1 & 2"); a room by room piece lists its own room
         const roomsText = (r.from ? [r.roomId] : [...new Set(i.rooms.map((x) => x.roomId))]).map((id) => name.get(id) ?? id).join(' & ')
         const nights = Math.round((Date.parse(to) - Date.parse(from)) / 86_400_000)
@@ -63,13 +72,14 @@ export async function collectEvents(repo: Repository, todayIso: string): Promise
   // the stays kept in the booking sheet, one event per family and room, with the details written in its cells
   const sheetStays = (cfg.sheet_stays ?? []) as { roomId: string; checkIn: string; checkOut: string; note?: string }[]
   sheetStays.forEach((b, n) => {
-    if (b.checkOut < todayIso) return
+    if (b.checkOut < floor) return
     const room = name.get(b.roomId) ?? b.roomId, note = (b.note ?? '').trim(), key = `sheet:${b.roomId}:${b.checkIn}:${b.checkOut}:${n}`
     const item: Item = { src: 'sheet', roomId: b.roomId, from: b.checkIn, to: b.checkOut, label: note, key }
     if (same(item)) return // already on the calendar from the site (it has its own event)
     stays.push({ room, order: rooms.findIndex((x) => x.id === b.roomId), from: b.checkIn, to: b.checkOut, who: note, pax: '', ref: '', key })
-    if (b.checkOut <= todayIso) return
     items.push(item)
+    board.push({ key, roomId: b.roomId, from: b.checkIn, to: b.checkOut, src: 'sheet', text: note })
+    if (b.checkOut <= todayIso) return
     events.push({
       key, roomId: b.roomId, from: b.checkIn, to: b.checkOut,
       title: note ? `${note} · ${room}` : `${room} · Sheet`,
@@ -79,13 +89,14 @@ export async function collectEvents(repo: Repository, todayIso: string): Promise
   // the second spreadsheet (month grid): what it lists that the site and the first sheet do not already have
   const gridStays = ((cfg.grid_status ?? null) as { ok?: boolean } | null)?.ok ? ((cfg.grid_stays ?? []) as GridStay[]) : []
   gridStays.forEach((g, n) => {
-    if (g.checkOut < todayIso) return
+    if (g.checkOut < floor) return
     const room = name.get(g.roomId) ?? g.roomId, who = g.name, pax = g.pax ? `${g.pax} PAX` : '', key = `grid:${g.roomId}:${g.checkIn}:${g.checkOut}:${n}`
     const item: Item = { src: 'grid', roomId: g.roomId, from: g.checkIn, to: g.checkOut, label: `${who}${pax ? ' ' + pax : ''}`, key }
     if (same(item)) return
     stays.push({ room, order: rooms.findIndex((x) => x.id === g.roomId), from: g.checkIn, to: g.checkOut, who, pax, ref: '', key })
-    if (g.checkOut <= todayIso) return
     items.push(item)
+    board.push({ key, roomId: g.roomId, from: g.checkIn, to: g.checkOut, src: 'grid', text: [who, pax].filter(Boolean).join('\n') })
+    if (g.checkOut <= todayIso) return
     events.push({
       key, roomId: g.roomId, from: g.checkIn, to: g.checkOut,
       title: `${who}${pax ? ' · ' + pax : ''} · ${room}`,
@@ -104,9 +115,11 @@ export async function collectEvents(repo: Repository, todayIso: string): Promise
   for (const e of events) { const h = hit.get(e.key); if (h) { e.title = `⚠ COLLISION · ${e.title}`; e.description = `⚠ COLLISION: ${h.join('; ')}.\n\n${e.description ?? ''}` } }
   for (const st of stays) if (st.key && hit.has(st.key)) st.warn = true
   events.sort((a, b) => (a.from < b.from ? -1 : a.from > b.from ? 1 : a.key < b.key ? -1 : 1))
-  return { rooms, events, moves: movesOf(stays, todayIso) }
+  return { rooms, events, moves: movesOf(stays, todayIso), board: board.map((b) => ({ ...b, notes: hit.get(b.key) ?? [] })) }
 }
 
+/** One booking as the staff board shows it: where it is written, the text for its cell, and what collides with it. */
+export interface BoardStay { key: string; roomId: string; from: string; to: string; src: Source; text: string; notes?: string[] }
 interface Stay { room: string; order: number; from: string; to: string; who: string; pax: string; ref: string; key?: string; warn?: boolean }
 /** Lines as a numbered list with a blank line between them. */
 const numbered = (lines: string[]) => lines.filter(Boolean).map((x, n) => `${n + 1}. ${x}`).join('\n\n')
@@ -142,9 +155,9 @@ export function movesOf(stays: Stay[], todayIso: string): CalendarEvent[] {
 }
 
 /** Send the booked rooms and remember how it went. The old calendars stay as they were if this fails. */
-export async function syncCalendar(repo: Repository, target: CalendarTarget | undefined, nowMs: number, todayIso: string, f: typeof fetch = (i, n) => fetch(i, n), force = false): Promise<CalendarStatus | null> {
+export async function syncCalendar(repo: Repository, target: CalendarTarget | undefined, nowMs: number, todayIso: string, f: typeof fetch = (i, n) => fetch(i, n), force = false, collect: (todayIso: string) => Promise<Collected> = (t) => collectEvents(repo, t)): Promise<CalendarStatus | null> {
   if (!target?.url || !target.secret) return null
-  const { rooms, events, moves } = await collectEvents(repo, todayIso)
+  const { rooms, events, moves } = await collect(todayIso)
   const hash = fingerprint({ rooms, events, moves })
   const last = await repo.setting<CalendarStatus | null>('calendar_status', null)
   if (!force && last?.ok && last.hash === hash && nowMs - last.at < RESEND_MS) return null

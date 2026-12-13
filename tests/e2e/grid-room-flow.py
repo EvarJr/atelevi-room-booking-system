@@ -21,9 +21,13 @@ with sync_playwright() as p:
     open_room_setup()
     check('opens before the second sheet is connected', 'Room in the second spreadsheet' in pg.inner_text('body') or 'Connect the second spreadsheet first' in pg.inner_text('body'), pg.inner_text('body')[:200])
     pg.goto(B + '/#/staff/rooms'); pg.reload(); pg.wait_for_selector('text=Sign out'); pg.wait_for_timeout(800); pg.get_by_role('tab', name=re.compile('^Availability sheet')).click(); pg.wait_for_timeout(600)
-    box = pg.locator('input[placeholder^="https://script.google.com/macros/s/…"]').last
+    box = pg.locator('input[placeholder^="https://script.google.com/macros/s/…"]').nth(-2)
     box.scroll_into_view_if_needed(); box.fill('https://script.google.com/macros/s/AKgrid/exec?key=abc')
     pg.get_by_role('button', name=re.compile('Save and read')).click(); pg.wait_for_timeout(1500)
+    check('the staff board card is there', pg.get_by_text('Staff board').count() > 0)
+    bb = pg.locator('input[placeholder^="https://script.google.com/macros/s/…/exec?key"]').last
+    bb.scroll_into_view_if_needed(); bb.fill('https://script.google.com/macros/s/AKboard/exec?key=abcdef12'); pg.get_by_role('button', name=re.compile('Save and update')).click(); pg.wait_for_timeout(1500)
+    check('a board link can be saved', pg.get_by_text('Staff board could not be updated').count() + pg.get_by_text('Updated').count() > 0, pg.inner_text('body')[-300:])
     open_room_setup()
     check('opens after the second sheet is connected', pg.get_by_text('Room in the second spreadsheet').count() > 0, pg.inner_text('body')[:300])
     inp = pg.get_by_label('Type how the second spreadsheet writes this room')

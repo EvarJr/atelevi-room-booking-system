@@ -329,6 +329,13 @@ export function newRoomBody(b: unknown) {
 }
 
 /** The second spreadsheet (month grid): the script link, which day of a stay is the last one written, and how rooms are written in the boxes. */
+export function boardBody(b: unknown) {
+  const o = obj(b, 'body'); only(o, ['url'])
+  const url = text(o.url, 'url', 600, true) ?? ''
+  if (url && !(url.startsWith('https://script.google.com/') && sheetUrlOk(url))) throw new BadRequest('url', 'Use your Apps Script web app link (https://script.google.com/...).')
+  return { url }
+}
+
 export function gridBody(b: unknown) {
   const o = obj(b, 'body'); only(o, ['url', 'lastDay', 'aliases', 'close'])
   const url = text(o.url, 'url', 600, true) ?? ''

@@ -3,7 +3,7 @@ import type { Closure } from './closures'
 import { ProfileTaken, type Profile } from './repository'
 import { canEditInquiry, LOCKED } from './inquiry-access'
 import { groupOf, Preflight, roomsToChoose } from './preflight'
-import { BadRequest, gridBody, servicesBody, splitBody, sheetWriteBody, googleBody, imageBody, inquiryListQuery, loginBody, maintenanceBody, meBody, passwordBody, personCreateBody, newRoomBody, closuresBody, roomMetaBody, unitsBody, roomContentBody, selectionBody, assignRoomsBody, messengerNameBody, bookedByBody, settingsBody, sheetBody, siteBody, personPatchBody, resendBody, verifyBody } from './validate'
+import { BadRequest, boardBody, gridBody, servicesBody, splitBody, sheetWriteBody, googleBody, imageBody, inquiryListQuery, loginBody, maintenanceBody, meBody, passwordBody, personCreateBody, newRoomBody, closuresBody, roomMetaBody, unitsBody, roomContentBody, selectionBody, assignRoomsBody, messengerNameBody, bookedByBody, settingsBody, sheetBody, siteBody, personPatchBody, resendBody, verifyBody } from './validate'
 import { clearCookie, CODE_MINUTES, CODE_TRIES, codeHash, hasEmail, LOCK_MINUTES, LOCK_TRIES, maskEmail, newCode, passwordProblem, placeholderEmail, randomToken, safeEqual, sessionCookie, SESSION_HOURS, sha256, shownEmail } from './staff'
 import { AvailabilityService } from '@atelevi/domain/availability'
 import { PricingService } from '@atelevi/domain/pricing'
@@ -16,6 +16,7 @@ import { runBackup, type BackupStatus } from './backup'
 import { syncSheetWrites, type SheetWriteSettings, type SheetWriteStatus } from './sheetwrite'
 import { syncCalendar, type CalendarStatus } from './calendar'
 import { DEFAULT_GRID, syncGrid, type GridConfig, type GridStatus } from './grid'
+import { DEFAULT_BOARD, syncBoard, type BoardConfig, type BoardStatus } from './board'
 import { refreshConflicts, type ConflictReport } from './conflicts'
 import { err, json } from './http'
 import type { Deps, Staff } from './handler'
@@ -596,6 +597,22 @@ export function staffRoutes(deps: Deps, now: () => number) {
         const status = await syncCalendar(repo, deps.calendar, now(), todayIso(now()), deps.fetcher, true)
         await repo.audit(self.id, 'calendar.run', status?.ok ? 'ok' : 'failed', { events: status?.events ?? 0 })
         return json({ configured: true, status })
+      }
+      // the staff board: a spreadsheet the site writes with every booking from the site, both sheets and the calendar
+      if (path === '/api/admin/board' && req.method === 'GET') return json({ config: { ...DEFAULT_BOARD, ...(await repo.setting<Partial<BoardConfig>>('board', {})) }, status: await repo.setting<BoardStatus | null>('board_status', null) })
+      if (path === '/api/admin/board' && req.method === 'PUT') {
+        if (self.role !== 'super') return err(403, 'super-only')
+        const b = boardBody(await body(req))
+        await repo.putSetting('board', b, self.id)
+        await repo.putSetting('board_status', null, self.id)
+        await repo.audit(self.id, 'board.edit', 'Staff board connection')
+        return json({ ok: true })
+      }
+      if (path === '/api/admin/board/sync' && req.method === 'POST') {
+        if (!deps.allow(`${self.id}:board`)) return err(429, 'slow-down')
+        const status = await syncBoard(repo, deps.fetcher ?? fetch, now(), todayIso(now()), true)
+        await repo.audit(self.id, 'board.run', status?.ok ? 'ok' : 'failed', { stays: status?.stays ?? 0 })
+        return json({ status })
       }
       // the second spreadsheet (month grid): read only, compared with the site and the first sheet
       if (path === '/api/admin/grid' && req.method === 'GET') return json({ config: { ...DEFAULT_GRID, ...(await repo.setting<Partial<GridConfig>>('grid', {})) }, status: await repo.setting<GridStatus | null>('grid_status', null) })

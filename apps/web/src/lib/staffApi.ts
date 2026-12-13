@@ -33,6 +33,8 @@ export interface SheetConfig { url: string; dateOrder: 'mdy' | 'dmy'; names: Rec
 export interface SheetStatus { at: number; ok: boolean; rows: number; applied: number; detailed?: { withDetails: number; stays: number }; unmatched: string[]; bad: { line: number; reason: string }[]; error: string | null; sheetRooms?: { name: string; roomId: string | null; also?: string[] }[]; missingInSheet?: { id: string; name: string }[]; listsAllRooms?: boolean; coverage?: { from: string; to: string }[] }
 export interface GridConfig { url: string; lastDay: 'leave' | 'night'; aliases: Record<string, string>; close: boolean }
 export interface GridStatus { at: number; ok: boolean; days: number; stays: number; unmatched: { token: string; count: number; sample: string }[]; seen?: { token: string; count: number; roomId: string | null; roomIds?: string[]; ignored?: boolean }[]; noRoom: number; noRoomList?: { date: string; line: string }[]; coverage: { from: string; to: string }[]; error: string | null }
+export interface BoardConfig { url: string }
+export interface BoardStatus { at: number; ok: boolean; stays: number; months: number; rebuilt: number; pending: number; error: string | null }
 export type ConflictSource = 'site' | 'sheet' | 'grid'
 export interface ConflictSide { src: ConflictSource; label: string; from: string; to: string }
 export interface ConflictReport {
@@ -110,6 +112,9 @@ export const staffApi = {
   sheet: () => call<{ config: SheetConfig; status: SheetStatus | null }>('GET', '/api/admin/sheet'),
   saveSheet: (c: SheetConfig) => call<{ ok: true }>('PUT', '/api/admin/sheet', c),
   syncSheet: () => call<{ status: SheetStatus | null }>('POST', '/api/admin/sheet/sync', {}),
+  board: () => call<{ config: BoardConfig; status: BoardStatus | null }>('GET', '/api/admin/board'),
+  saveBoard: (c: BoardConfig) => call<{ ok: true }>('PUT', '/api/admin/board', c),
+  syncBoard: () => call<{ status: BoardStatus | null }>('POST', '/api/admin/board/sync', {}),
   grid: () => call<{ config: GridConfig; status: GridStatus | null }>('GET', '/api/admin/grid'),
   saveGrid: (c: GridConfig) => call<{ ok: true }>('PUT', '/api/admin/grid', c),
   syncGrid: () => call<{ status: GridStatus | null; report: ConflictReport | null }>('POST', '/api/admin/grid/sync', {}),

@@ -1,0 +1,42 @@
+# Staff board
+
+A spreadsheet the site writes for the staff. It shows every booking from the site, the booking sheet and the second sheet in one place, drawn like your booking sheet: **dates down the side, rooms across the top, one tab per month**.
+
+- A booked room is coloured green and holds the guest details (name, pax, reference).
+- The nights of one stay are **merged into one cell**. The last coloured night is the night before the guest leaves, so the check-out day is free for the next guest.
+- A room with two different guests on the same night turns **red**, and the cell has a **note** saying what collides (point at the cell). The second guest gets an extra column next to that room, headed "(also booked)", so nothing is drawn over another booking.
+- A stay that crosses a month is cut at the month and says "continues" / "from".
+- Each tab says when it was last changed.
+- It follows every change within about a minute (new inquiry marked Booked, a change in either sheet).
+- Past months are never touched again, so they stay as the history of what was booked. Tabs for the next 12 months are kept up to date.
+- Nobody types in it: whatever is typed in a month tab is replaced when that month changes. The site never reads it back.
+
+The site only ever talks to this one script. It never sees your Google password.
+
+## Set up (about 5 minutes, signed in with your own Gmail)
+
+1. Create a **new, empty** Google Sheet in your own Google Drive. Name it, for example, "Atelevi staff board".
+2. In it, open **Extensions → Apps Script**. Delete what is there and paste the whole of `docs/apps-script/board-sync.gs`.
+3. At the top, change `SECRET` to a long random text of your own (20+ letters and numbers). Change nothing else. Save.
+4. **Deploy → New deployment → Web app**. Execute as: **Me**. Who has access: **Anyone**. Deploy, then **Authorize access**.
+   - Google may say "hasn't verified this app". That is normal for your own script: **Advanced → Go to (project) (unsafe) → Allow**. Use the Google account that owns the sheet.
+5. Copy the **Web app URL** and add `?key=` and your SECRET at the end, for example  
+   `https://script.google.com/macros/s/AKfy…/exec?key=YOUR-SECRET`
+6. On the site: **Rooms → Availability sheet → Staff board** (super admin): paste the link and press **Save and update**.
+7. Open the board spreadsheet. The first run draws 12 month tabs and can take a few minutes; the card says how many are still to come.
+8. Share the spreadsheet with the staff as **Viewer** (not Editor).
+
+Check the link first by opening it in a browser with `&debug=1` at the end: you should see `{"ok":true,"board":true,...}` and the tab names.
+
+## If something looks wrong
+
+| You see | It means |
+|---|---|
+| "The script refused the key" | the `?key=` in the link is not the SECRET in the script |
+| "Google sent a web page" | the deployment is not set to **Anyone**, or the link is not the `/exec` one |
+| A tab is missing | its month is more than 12 months ahead, or it is still being drawn (see the card) |
+| A booking is missing | it is not on the Google Calendar either: check the matching in Rooms, Availability sheet |
+| Red cells | two guests are in one room on the same night. Fix it in the sheet or on the site; the board follows |
+| You changed the script | deploy a **new version** (Deploy → Manage deployments → pencil → Version: New version) and press **Update now** |
+
+If you reuse the same SECRET after changing it in the script, update the link on the site too.

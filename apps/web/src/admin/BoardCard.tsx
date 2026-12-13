@@ -1,0 +1,36 @@
+import { useEffect, useState } from 'react'
+import { ApiError, staffApi, type BoardStatus } from '../lib/staffApi'
+import { Button, Notice, toast } from '../ui'
+import { Card, Field } from './kit'
+
+const ago = (t: number) => { const s = Math.max(0, Math.round((Date.now() - t) / 1000)); return s < 60 ? 'just now' : s < 3600 ? `${Math.round(s / 60)} min ago` : `${Math.round(s / 3600)} h ago` }
+
+/** Super admin: the staff board, a spreadsheet the site writes with every booking (site, booking sheet, second sheet), merged, coloured, with collisions noted. */
+export function BoardCard() {
+  const [url, setUrl] = useState(''), [saved, setSaved] = useState(''), [status, setStatus] = useState<BoardStatus | null>(null), [ready, setReady] = useState(false), [busy, setBusy] = useState(false), [error, setError] = useState('')
+  useEffect(() => { staffApi.board().then((r) => { setUrl(r.config.url); setSaved(r.config.url); setStatus(r.status); setReady(true) }).catch(() => setError('Could not load this. Try again in a moment.')) }, [])
+  const run = async () => {
+    setBusy(true); setError('')
+    try {
+      if (url !== saved) { await staffApi.saveBoard({ url: url.trim() }); setSaved(url.trim()) }
+      if (!url.trim()) { setStatus(null); toast('Staff board disconnected'); return }
+      const r = await staffApi.syncBoard(); setStatus(r.status); toast(r.status?.ok ? 'Staff board updated' : 'The staff board could not be updated. See the message below.')
+    } catch (e) { setError(e instanceof ApiError ? e.text : 'Could not do that. Try again.') } finally { setBusy(false) }
+  }
+  const dirty = url !== saved
+  return (
+    <Card title="Staff board" sub="A spreadsheet the site fills in for the staff: every booking from the site, the booking sheet and the second sheet, shown like the booking sheet (dates down the side, rooms across the top, one tab per month). Coloured cells hold the guest details, one merged cell per stay, and a room with two guests on the same night turns red with a note." action={<Button variant="secondary" disabled={busy || !saved} onClick={() => void run()}>Update now</Button>}>
+      {error && <Notice tone="danger" title={error} />}
+      {ready && <>
+        <Field label="Script link" hint="From the Apps Script inside the new board spreadsheet: Deploy, then the web app URL, with ?key=YOUR-SECRET at the end. Nobody types in the board: the site rewrites it.">
+          <input value={url} maxLength={600} placeholder="https://script.google.com/macros/s/…/exec?key=…" onChange={(e) => setUrl(e.target.value)} />
+        </Field>
+        <div><Button disabled={busy || !dirty} onClick={() => void run()}>{busy ? 'Working…' : url.trim() ? 'Save and update' : 'Save'}</Button></div>
+        {!saved && <p className="muted-note">Not connected. Follow docs/BOARD.md, paste the link here, and press Save and update.</p>}
+        {status && (status.ok
+          ? <p className="muted-note">Updated {ago(status.at)}: {status.stays} booking{status.stays === 1 ? '' : 's'} across {status.months} months{status.rebuilt ? `, ${status.rebuilt} month tab${status.rebuilt === 1 ? '' : 's'} redrawn` : ', nothing needed redrawing'}.{status.pending ? ` ${status.pending} more month tab${status.pending === 1 ? '' : 's'} will be drawn over the next minutes.` : ''} It then follows every change within about a minute.</p>
+          : <Notice tone="danger" title="The staff board could not be updated">{status.error}</Notice>)}
+      </>}
+    </Card>
+  )
+}
