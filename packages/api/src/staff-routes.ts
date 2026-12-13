@@ -69,6 +69,25 @@ export function staffRoutes(deps: Deps, now: () => number) {
     })
   }
 
+  /** Move a stay to another room (or back). Used by the staff website and by the staff board sheet. */
+  async function moveStayNow(id: string, toRoom: string, by: string, actorId: string | null): Promise<Response> {
+    const today = todayIso(now())
+    const g = await gatherStays(repo, today), all = [...g.site, ...g.sheet, ...g.grid]
+    const me = all.find((i) => moveId(i.src, i.was ?? i.roomId, i.from, i.to, i.ident ?? '') === id)
+    if (!me) return err(404, 'gone', { message: 'That stay is not listed any more. Check again.' })
+    const original = me.was ?? me.roomId
+    if (!g.roomInfo.some((r) => r.id === toRoom)) return err(400, 'room', { message: 'Choose a room from the list.' })
+    if (toRoom !== me.roomId && toRoom !== original && all.some((i) => i !== me && i.roomId === toRoom && i.from < me.to && me.from < i.to)) return err(409, 'taken', { message: `${g.roomName(toRoom)} already has a guest on those nights. Choose another room.` })
+    const others = g.moves.filter((m) => m.id !== id)
+    const move: StayMove = { id, src: me.src, roomId: original, from: me.from, to: me.to, ident: me.ident ?? '', label: me.label, toRoom, at: now(), by }
+    await repo.putSetting('stay_moves', toRoom === original ? others : [...others, move], actorId)
+    const text = toRoom === original ? `${me.label || 'A stay'} (${me.from} to ${me.to}) is back in ${g.roomName(original)}.` : `${me.label || 'A stay'} (${me.from} to ${me.to}) moved from ${g.roomName(me.roomId)} to ${g.roomName(toRoom)}.`
+    await repo.putSetting('stay_moves_log', addLog(await repo.setting<MoveLogEntry[]>('stay_moves_log', []), { at: now(), by, text }), actorId)
+    await repo.audit(actorId, 'stay.move', text.slice(0, 200))
+    const report = await refreshConflicts(repo, now(), today, true)
+    return json({ ok: true, text, moves: await repo.setting<StayMove[]>('stay_moves', []), log: await repo.setting<MoveLogEntry[]>('stay_moves_log', []), report })
+  }
+
   return async function staff(req: Request, path: string, url: URL, ip: string): Promise<Response | null> {
     if (!path.startsWith('/api/staff') && !path.startsWith('/api/admin')) return null
     const ua = req.headers.get('user-agent') ?? ''
@@ -98,6 +117,17 @@ export function staffRoutes(deps: Deps, now: () => number) {
       await repo.createChallenge({ id: challengeId, profileId: p.id, codeHash: '', attempts: 0, expiresAt: 0 })
       try { await sendCode(p, challengeId) } catch { await repo.deleteChallenge(challengeId); return err(502, 'email-failed', { message: 'We could not send the code. Try again in a minute.' }) }
       return json({ challengeId, emailHint: maskEmail(p.email) })
+    }
+
+    // the staff board sheet moves a stay: it sends the board's own edit key, not a sign-in
+    if (path === '/api/staff/board-move' && req.method === 'POST') {
+      if (!deps.allow('board-move')) return err(429, 'slow-down', { message: 'Too many edits at once. Try again in a minute.' })
+      const o = (await body(req)) as { key?: unknown; id?: unknown; toRoom?: unknown; by?: unknown }
+      const stored = (await repo.setting<{ key?: string }>('board_edit', {})).key
+      if (!stored || typeof o.key !== 'string' || !safeEqual(stored, o.key)) return err(403, 'edit-off', { message: 'Editing from the board is switched off, or its key is wrong. A super admin can check it on the site.' })
+      if (typeof o.id !== 'string' || typeof o.toRoom !== 'string' || o.id.length > 300 || o.toRoom.length > 80) return err(400, 'bad-request', { message: 'Pick a stay and a room.' })
+      const by = `${typeof o.by === 'string' && o.by ? o.by.replace(/[^\w@.\- ]/g, '').slice(0, 60) : 'someone'} (staff board)`
+      return moveStayNow(o.id, o.toRoom, by, null)
     }
 
     if (path === '/api/staff/resend' && req.method === 'POST') {
@@ -600,7 +630,7 @@ export function staffRoutes(deps: Deps, now: () => number) {
         return json({ configured: true, status })
       }
       // the staff board: a spreadsheet the site writes with every booking from the site, both sheets and the calendar
-      if (path === '/api/admin/board' && req.method === 'GET') return json({ config: { ...DEFAULT_BOARD, ...(await repo.setting<Partial<BoardConfig>>('board', {})) }, status: await repo.setting<BoardStatus | null>('board_status', null) })
+      if (path === '/api/admin/board' && req.method === 'GET') return json({ edit: { on: !!(await repo.setting<{ key?: string }>('board_edit', {})).key, key: self.role === 'super' ? (await repo.setting<{ key?: string }>('board_edit', {})).key ?? null : null }, config: { ...DEFAULT_BOARD, ...(await repo.setting<Partial<BoardConfig>>('board', {})) }, status: await repo.setting<BoardStatus | null>('board_status', null) })
       if (path === '/api/admin/board' && req.method === 'PUT') {
         if (self.role !== 'super') return err(403, 'super-only')
         const b = boardBody(await body(req))
@@ -608,6 +638,14 @@ export function staffRoutes(deps: Deps, now: () => number) {
         await repo.putSetting('board_status', { at: 0, ok: false, stays: 0, months: 0, rebuilt: 0, pending: 0, error: null, hash: null } satisfies BoardStatus, self.id) // "never run" (the settings table cannot hold an empty value)
         await repo.audit(self.id, 'board.edit', 'Staff board connection')
         return json({ ok: true })
+      }
+      if (path === '/api/admin/board/edit-key' && req.method === 'POST') {
+        if (self.role !== 'super') return err(403, 'super-only')
+        const o = (await body(req)) as { on?: unknown }
+        const key = o.on === false ? '' : randomToken(24)
+        await repo.putSetting('board_edit', key ? { key } : {}, self.id)
+        await repo.audit(self.id, 'board.edit-key', key ? 'new key' : 'switched off')
+        return json({ on: !!key, key: key || null })
       }
       if (path === '/api/admin/board/sync' && req.method === 'POST') {
         if (!deps.allow(`${self.id}:board`)) return err(429, 'slow-down')
@@ -642,21 +680,8 @@ export function staffRoutes(deps: Deps, now: () => number) {
       if (path === '/api/admin/moves' && req.method === 'GET') return json({ moves: await repo.setting<StayMove[]>('stay_moves', []), log: await repo.setting<MoveLogEntry[]>('stay_moves_log', []) })
       if (path === '/api/admin/moves' && req.method === 'POST') {
         if (!deps.allow(`${self.id}:moves`)) return err(429, 'slow-down')
-        const b = moveBody(await body(req)), today = todayIso(now())
-        const g = await gatherStays(repo, today), all = [...g.site, ...g.sheet, ...g.grid]
-        const me = all.find((i) => moveId(i.src, i.was ?? i.roomId, i.from, i.to, i.ident ?? '') === b.id)
-        if (!me) return err(404, 'gone', { message: 'That stay is not listed any more. Check again.' })
-        const original = me.was ?? me.roomId
-        if (!g.roomInfo.some((r) => r.id === b.toRoom)) return err(400, 'room', { message: 'Choose a room from the list.' })
-        if (b.toRoom !== me.roomId && b.toRoom !== original && all.some((i) => i !== me && i.roomId === b.toRoom && i.from < me.to && me.from < i.to)) return err(409, 'taken', { message: `${g.roomName(b.toRoom)} already has a guest on those nights. Choose another room.` })
-        const others = g.moves.filter((m) => m.id !== b.id)
-        const move: StayMove = { id: b.id, src: me.src, roomId: original, from: me.from, to: me.to, ident: me.ident ?? '', label: me.label, toRoom: b.toRoom, at: now(), by: self.displayName }
-        await repo.putSetting('stay_moves', b.toRoom === original ? others : [...others, move], self.id)
-        const text = b.toRoom === original ? `${me.label || 'A stay'} (${me.from} to ${me.to}) is back in ${g.roomName(original)}.` : `${me.label || 'A stay'} (${me.from} to ${me.to}) moved from ${g.roomName(me.roomId)} to ${g.roomName(b.toRoom)}.`
-        await repo.putSetting('stay_moves_log', addLog(await repo.setting<MoveLogEntry[]>('stay_moves_log', []), { at: now(), by: self.displayName, text }), self.id)
-        await repo.audit(self.id, 'stay.move', text.slice(0, 200))
-        const report = await refreshConflicts(repo, now(), today, true)
-        return json({ moves: await repo.setting<StayMove[]>('stay_moves', []), log: await repo.setting<MoveLogEntry[]>('stay_moves_log', []), report })
+        const b = moveBody(await body(req))
+        return moveStayNow(b.id, b.toRoom, self.displayName, self.id)
       }
       // booked rooms written into the staff spreadsheet (switch, status, "Write now")
       if (path === '/api/admin/sheet-write' && req.method === 'GET') return json({ on: (await repo.setting<SheetWriteSettings>('sheet_write', { on: false })).on === true, status: await repo.setting<SheetWriteStatus | null>('sheet_write_status', null) })

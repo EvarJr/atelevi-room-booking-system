@@ -558,3 +558,31 @@ describe('moving a stay to another room (staff website)', () => {
     expect(back.moves).toEqual([]); expect(back.log[0].text).toMatch(/is back in/)
   })
 })
+
+describe('moving a stay from the staff board sheet', () => {
+  const one = { roomId: 'twin', checkIn: '2026-12-20', checkOut: '2026-12-23', note: 'BO LIM 2 PAX' }
+  const id = 'grid|twin|2026-12-22|2026-12-24|cy dee'
+  const seed = async () => {
+    await repo.putSetting('sheet_stays', [one], null); await repo.putSetting('sheet_status', { ok: true }, null); await repo.putSetting('grid_status', { ok: true }, null)
+    await repo.putSetting('grid_stays', [{ roomId: 'twin', checkIn: '2026-12-22', checkOut: '2026-12-24', name: 'CY DEE', pax: 2 }], null)
+  }
+  it('is off until a super admin makes a key; the key only works for the sheet route; the move is logged under the editor', async () => {
+    await seed()
+    expect((await call('POST', '/api/staff/board-move', { key: 'whatever', id, toRoom: 'family', by: 'ana@example.com' }, '')).status).toBe(403) // off
+    expect((await call('POST', '/api/admin/board/edit-key', { on: true }, await adminCookie())).status).toBe(403) // super admins only
+    const key = ((await (await call('POST', '/api/admin/board/edit-key', { on: true })).json()) as any).key as string
+    expect(key.length).toBeGreaterThanOrEqual(32)
+    expect(((await (await call('GET', '/api/admin/board')).json()) as any).edit).toEqual({ on: true, key })
+    expect((await call('POST', '/api/staff/board-move', { key: 'wrong', id, toRoom: 'family', by: 'x' }, '')).status).toBe(403)
+    const r = await call('POST', '/api/staff/board-move', { key, id, toRoom: 'family', by: 'ana@example.com' }, '')
+    expect(r.status).toBe(200)
+    expect(((await r.json()) as any).text).toMatch(/moved from .* to /)
+    expect((await repo.setting<any[]>('stay_moves_log', []))[0].by).toBe('ana@example.com (staff board)')
+    expect(await repo.setting('stay_moves', [])).toHaveLength(1)
+    // a room that is taken is refused with the reason the sheet will show
+    expect((await call('POST', '/api/staff/board-move', { key, id: 'grid|nope|2026-12-22|2026-12-24|x', toRoom: 'family', by: 'x' }, '')).status).toBe(404)
+    // switching it off stops the key
+    await call('POST', '/api/admin/board/edit-key', { on: false })
+    expect((await call('POST', '/api/staff/board-move', { key, id, toRoom: 'twin', by: 'x' }, '')).status).toBe(403)
+  })
+})

@@ -5,8 +5,8 @@
 // The calendars are for staff only, so an event shows the lead guest, the pax and the rooms, like the booking sheet.
 import type { Repository } from './repository'
 import { findCollisions, sameBooking, type Item, type Source } from './conflicts'
-import { suggestionFor, type RoomInfo } from './suggest'
-import { applyMove, type StayMove } from './moves'
+import { freeRoomsFor, paxOf, suggestionFor, type RoomInfo } from './suggest'
+import { applyMove, moveId, type StayMove } from './moves'
 import type { GridStay } from './grid'
 
 export interface CalendarTarget { url: string; secret: string }
@@ -26,14 +26,16 @@ import { staffRoomName } from './roomname'
 export { staffRoomName }
 
 /** One event per booked room, for stays that have not finished: the three places bookings live (the site's Booked inquiries, the booking sheet, the second spreadsheet), merged: a booking written in more than one place is one event, and different guests in one room are marked as a collision. */
-type Collected = { rooms: { id: string; name: string }[]; events: CalendarEvent[]; moves: CalendarEvent[]; board: BoardStay[] }
+/** A stay the staff board sheet lets staff move: its name for the move, and the rooms empty for all its nights. */
+export interface MovableStay { id: string; room: string; label: string; from: string; to: string; src: Source; clash: boolean; options: { id: string; name: string }[] }
+type Collected = { rooms: { id: string; name: string }[]; events: CalendarEvent[]; moves: CalendarEvent[]; board: BoardStay[]; movable: MovableStay[] }
 /** One run of the same worker reads the merged picture once for both every-minute jobs (the Google Calendar and the staff board). */
 export function sharedCollector(repo: Repository): (todayIso: string) => Promise<Collected> {
   let run: { today: string; p: Promise<Collected> } | null = null
   return (todayIso) => (run && run.today === todayIso ? run.p : (run = { today: todayIso, p: collectEvents(repo, todayIso) }).p)
 }
 
-export async function collectEvents(repo: Repository, todayIso: string): Promise<{ rooms: { id: string; name: string }[]; events: CalendarEvent[]; moves: CalendarEvent[]; board: BoardStay[] }> {
+export async function collectEvents(repo: Repository, todayIso: string): Promise<{ rooms: { id: string; name: string }[]; events: CalendarEvent[]; moves: CalendarEvent[]; board: BoardStay[]; movable: MovableStay[] }> {
   const cfg = await repo.settingsOf(['room_content', 'room_meta', 'sheet', 'sheet_stays', 'grid_status', 'grid_stays', 'stay_moves'])
   const moves = (cfg.stay_moves ?? []) as StayMove[]
   const content = (cfg.room_content ?? []) as { id: string; name?: string; floor?: string; floorNote?: string }[]
@@ -127,7 +129,11 @@ export async function collectEvents(repo: Repository, todayIso: string): Promise
   for (const e of events) { const h = hit.get(e.key); if (h) { e.title = `⚠ COLLISION · ${e.title}`; e.description = `⚠ COLLISION: ${h.filter((x) => !x.startsWith('To fix')).join('; ')}.\n${h.filter((x) => x.startsWith('To fix')).join('\n')}\n\n${e.description ?? ''}` } }
   for (const st of stays) if (st.key && hit.has(st.key)) st.warn = true
   events.sort((a, b) => (a.from < b.from ? -1 : a.from > b.from ? 1 : a.key < b.key ? -1 : 1))
-  return { rooms, events, moves: movesOf(stays, todayIso), board: board.map((b) => ({ ...b, notes: hit.get(b.key) ?? [] })) }
+  const movable: MovableStay[] = items.filter((x) => x.ident !== undefined && x.to > todayIso).map((x) => ({
+    id: moveId(x.src, x.was ?? x.roomId, x.from, x.to, x.ident ?? ''), room: name.get(x.roomId) ?? x.roomId, label: x.label, from: x.from, to: x.to, src: x.src, clash: !!(x.key && hit.has(x.key)),
+    options: freeRoomsFor(items, roomInfo, x.from, x.to, x.roomId, paxOf(x), roomInfo.find((r) => r.id === x.roomId)?.category).slice(0, 12).map((r) => ({ id: r.id, name: r.name })),
+  })).sort((a, b) => Number(b.clash) - Number(a.clash) || (a.from < b.from ? -1 : a.from > b.from ? 1 : a.room < b.room ? -1 : 1)).slice(0, 300)
+  return { rooms, events, moves: movesOf(stays, todayIso), board: board.map((b) => ({ ...b, notes: hit.get(b.key) ?? [] })), movable }
 }
 
 /** One booking as the staff board shows it: where it is written, the text for its cell, and what collides with it. */

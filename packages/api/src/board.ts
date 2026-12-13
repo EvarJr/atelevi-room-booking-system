@@ -26,8 +26,8 @@ const sig = (b: BoardStay) => `${b.roomId}|${b.from}|${b.to}|${b.text.split('\n'
  * The sheets stop listing a stay once it is over, so a stay that has finished this month is remembered here until the month ends:
  * redrawing the month never erases the days that already passed.
  */
-export async function boardPayload(repo: Repository, todayIso: string, collect: (todayIso: string) => ReturnType<typeof collectEvents> = (t) => collectEvents(repo, t), hist0?: BoardStay[]) {
-  const { rooms, board } = await collect(todayIso)
+export async function boardPayload(repo: Repository, todayIso: string, collect: (todayIso: string) => ReturnType<typeof collectEvents> = (t) => collectEvents(repo, t), hist0?: BoardStay[], withMoves = false) {
+  const { rooms, board, movable } = await collect(todayIso)
   const monthStart = `${todayIso.slice(0, 7)}-01`
   const before = hist0 ?? await repo.setting<BoardStay[]>('board_hist', [])
   const kept = new Map<string, BoardStay>()
@@ -40,17 +40,17 @@ export async function boardPayload(repo: Repository, todayIso: string, collect: 
   const months = boardMonths(todayIso), first = `${months[0]}-01`, [ly, lm] = months[months.length - 1].split('-').map(Number)
   const end = `${lm === 12 ? ly + 1 : ly}-${String(lm === 12 ? 1 : lm + 1).padStart(2, '0')}-01`
   const stays: BoardStay[] = [...merged.values()].filter((b) => b.to > first && b.from < end && b.to > b.from).sort((a, b) => (a.from < b.from ? -1 : a.from > b.from ? 1 : a.key < b.key ? -1 : 1))
-  return { today: todayIso, months, rooms, stays }
+  return { today: todayIso, months, rooms, stays, ...(withMoves ? { movable } : {}) }
 }
 
 /** Send the merged bookings to the board script. It rewrites only the month tabs whose bookings changed; the others stay as they are. */
 export async function syncBoard(repo: Repository, fetcher: typeof fetch, nowMs: number, todayIso: string, force = false, collect?: (todayIso: string) => ReturnType<typeof collectEvents>): Promise<BoardStatus | null> {
-  const all = await repo.settingsOf(['board', 'board_status', 'board_hist']) // one read for the three
+  const all = await repo.settingsOf(['board', 'board_status', 'board_hist', 'board_edit']) // one read for the four
   const cfg = { ...DEFAULT_BOARD, ...((all.board ?? {}) as Partial<BoardConfig>) }
   if (!cfg.url) return null
   const last = (all.board_status ?? null) as BoardStatus | null
   if (!force && last && nowMs - last.at < SYNC_GAP_MS) return null
-  const payload = await boardPayload(repo, todayIso, collect, (all.board_hist ?? []) as BoardStay[])
+  const payload = await boardPayload(repo, todayIso, collect, (all.board_hist ?? []) as BoardStay[], !!(all.board_edit as { key?: string } | undefined)?.key)
   const hash = fingerprint(payload)
   if (!force && last?.ok && last.hash === hash && nowMs - last.at < RESEND_MS) return null
   const status: BoardStatus = { at: nowMs, ok: false, stays: payload.stays.length, months: payload.months.length, rebuilt: 0, pending: 0, error: null, hash: null }

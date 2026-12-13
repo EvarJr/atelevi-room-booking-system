@@ -5,18 +5,22 @@
  *   - a booked room is coloured and holds the guest details; the nights of one stay are merged into ONE cell
  *   - a room with two different guests on the same night turns red and gets a note saying what collides
  *   - a second guest in the same room on the same night gets an extra column next to the room, marked in red
- * The site rewrites this sheet. Do not type in it: whatever is typed in a month tab is replaced the next time that month changes.
+ * The site rewrites this sheet. Do not type in it (except the yellow column of the MOVE A STAY tab, see docs/BOARD.md): whatever is typed in a month tab is replaced the next time that month changes.
  * Month tabs that are in the past are not touched, so they stay as the history of what was booked.
  *
  * SET UP: see docs/BOARD.md. Change SECRET below first, and nothing else.
  */
-var SCRIPT_VERSION = 'board-2026-12-14-g'; // shown when you open the link with &debug=1
+var SCRIPT_VERSION = 'board-2026-12-14-h'; // shown when you open the link with &debug=1
 
 var CONFIG = {
   SECRET: 'CHANGE-THIS-TO-A-LONG-RANDOM-TEXT',
   // Leave empty: the script lives in the sheet it draws in. Otherwise the long text between /d/ and /edit of that sheet's address.
   SPREADSHEET_ID: '',
   TIMEZONE: 'Asia/Manila',
+  // Moving a stay from the "MOVE A STAY" tab (optional). Fill both in, then run setupEditing once (see docs/BOARD.md).
+  // The site shows the key to super admins: Rooms > Availability sheet > Staff board > Editing in the sheet.
+  SITE_URL: 'https://atelevi.com',
+  EDIT_KEY: '',
   // Stop starting new month tabs after this long; the site sends the rest on its next run (a big first run takes a few minutes).
   TIME_BUDGET_MS: 240000,
   // The Atelevi colours of the website: ocean teal, sun yellow, sand, coral, and the dark navy ink.
@@ -93,6 +97,7 @@ function layoutMonth_(month, rooms, stays) {
 var SOURCE_NAMES = { site: 'Site', sheet: 'Booking sheet', grid: 'Second sheet' };
 var MON3 = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'];
 var TABLE_TABS = ['TODAY', 'ALL BOOKINGS', 'COLLISIONS'];
+var MOVE_TAB = 'MOVE A STAY', MOVE_FIRST = 4, MOVE_COL = 6, MOVE_RESULT = 7, MOVE_ID = 8, MOVE_OPTS = 9; // where things are on that tab
 
 /** "Sat 19 Dec" */
 function nice_(iso) { var p = iso.split('-'); return DAY_NAMES[dow_(iso)] + ' ' + (+p[2]) + ' ' + MON3[+p[1] - 1]; }
@@ -220,6 +225,19 @@ function run_(body) {
       rebuilt++;
     } catch (err) { failed.push(name + ' (' + STEP.at + '): ' + (err && err.message ? err.message : err)); }
   });
+  var movable = Array.isArray(body.movable) ? body.movable.filter(function (m) { return m && typeof m.id === 'string' && ISO_DAY.test(m.from || '') && ISO_DAY.test(m.to || ''); }).slice(0, 300) : null;
+  if (movable) {
+    var msig = digest_({ v: SCRIPT_VERSION, m: movable, today: today });
+    var msheet = ss.getSheetByName(MOVE_TAB);
+    if (!msheet || props.getProperty('h:' + MOVE_TAB) !== msig) {
+      try {
+        if (!msheet) msheet = ss.insertSheet(MOVE_TAB);
+        drawMove_(msheet, movable, today);
+        props.setProperty('h:' + MOVE_TAB, msig);
+        rebuilt++;
+      } catch (err) { failed.push(MOVE_TAB + ' (' + STEP.at + '): ' + (err && err.message ? err.message : err)); }
+    }
+  }
   months.forEach(function (month) {
     var name = tabName_(month), lay = layoutMonth_(month, rooms, stays);
     var sig = digest_({ v: SCRIPT_VERSION, lay: lay, rooms: rooms.map(function (r) { return r.name; }), today: today.slice(0, 7) === month ? today : '' });
@@ -251,7 +269,7 @@ function tabIndex_(ss, month) {
 
 /** The three table tabs go first, in this order. */
 function frontTabs_(ss) {
-  TABLE_TABS.forEach(function (name, i) { var sh = ss.getSheetByName(name); if (sh) { ss.setActiveSheet(sh); ss.moveActiveSheet(i + 1); } });
+  TABLE_TABS.concat([MOVE_TAB]).forEach(function (name, i) { var sh = ss.getSheetByName(name); if (sh) { ss.setActiveSheet(sh); ss.moveActiveSheet(i + 1); } });
 }
 
 /** Tables one under another on one tab: a title, a note, a coloured header row, then a row per booking. */
@@ -279,7 +297,7 @@ function drawTables_(sheet, tabTitle, tables, today) {
     row = headRow + Math.max(1, t.rows.length) + 2;
   });
   STEP.at = 'writing the values';
-  sheet.getRange(1, 1, height, width).setValues(values).setFontSize(10).setFontFamily(CONFIG.FONT).setFontColor(C.ink).setVerticalAlignment('middle').setWrap(true);
+  sheet.getRange(1, 1, height, width).setNumberFormat('@').setValues(values).setFontSize(10).setFontFamily(CONFIG.FONT).setFontColor(C.ink).setVerticalAlignment('middle').setWrap(true);
   sheet.getRange(1, 1, 1, width).merge().setBackground(C.head).setFontColor(C.headText).setFontSize(15).setFontWeight('bold').setBorder(null, null, true, null, null, null, C.accent, SpreadsheetApp.BorderStyle.SOLID_THICK);
   sheet.getRange(2, 1, 1, width).merge().setFontColor('#666666').setFontStyle('italic').setFontSize(9);
   sheet.setRowHeight(1, 34);
@@ -302,6 +320,100 @@ function drawTables_(sheet, tabTitle, tables, today) {
   var widths = tabTitle === 'ALL BOOKINGS' ? [210, 260, 90, 90, 90, 60, 100, 90, 100, 300] : tabTitle === 'COLLISIONS' ? [210, 260, 90, 90, 100, 380, 420] : [210, 240, 100, 90, 90, 90, 300];
   widths.forEach(function (w, i) { if (i < width) sheet.setColumnWidth(i + 1, w); });
   try { sheet.setFrozenRows(tabTitle === 'ALL BOOKINGS' ? fmt[0].headRow + 1 : 2); } catch (err) { /* not worth failing the run */ }
+}
+
+/** The tab where staff move a stay: pick a room in the yellow column and the site moves it. Only that column can be typed in. */
+function drawMove_(sheet, rows, today) {
+  var C = CONFIG.COLORS, n = rows.length, width = 9;
+  STEP.at = 'move tab: clearing';
+  sheet.getRange(1, 1, sheet.getMaxRows(), sheet.getMaxColumns()).breakApart();
+  sheet.clear(); sheet.clearNotes();
+  if (sheet.getMaxColumns() < width) sheet.insertColumnsAfter(sheet.getMaxColumns(), width - sheet.getMaxColumns());
+  var height = MOVE_FIRST - 1 + Math.max(1, n);
+  if (sheet.getMaxRows() < height) sheet.insertRowsAfter(sheet.getMaxRows(), height - sheet.getMaxRows());
+  var values = [];
+  for (var r = 0; r < height; r++) values.push(new Array(width).fill(''));
+  values[0][0] = 'Move a stay to another room';
+  values[1][0] = 'Pick a room in the yellow column. The site checks it is free, moves the stay on every tab and the calendar, and answers in the Result column. Stays in a collision are first. This does not change the booking sheets: change the room there too.';
+  ['Room now', 'Guest / details', 'Check-in', 'Check-out', 'Source', 'Move to (pick a room)', 'Result', 'id', 'rooms'].forEach(function (h, i) { values[2][i] = h; });
+  rows.forEach(function (m, i) {
+    var o = (m.options || []).map(function (x) { return { id: String(x.id), name: String(x.name) }; });
+    values[MOVE_FIRST - 1 + i] = [m.room || '', m.label || '', nice_(m.from), nice_(m.to), SOURCE_NAMES[m.src] || m.src || '', '', o.length ? '' : (m.clash ? 'No other room is free for all these nights' : ''), m.id, JSON.stringify(o)];
+  });
+  STEP.at = 'move tab: writing';
+  sheet.getRange(1, 1, height, width).setNumberFormat('@').setValues(values).setFontSize(10).setFontFamily(CONFIG.FONT).setFontColor(C.ink).setVerticalAlignment('middle').setWrap(true);
+  sheet.getRange(1, 1, 1, MOVE_RESULT).merge().setBackground(C.head).setFontColor(C.headText).setFontSize(15).setFontWeight('bold');
+  sheet.getRange(2, 1, 1, MOVE_RESULT).merge().setFontColor('#555555').setFontStyle('italic').setFontSize(9);
+  sheet.getRange(3, 1, 1, MOVE_RESULT).setBackground(C.head2).setFontColor(C.headText).setFontWeight('bold').setBorder(null, null, true, null, null, null, C.accent, SpreadsheetApp.BorderStyle.SOLID_THICK);
+  STEP.at = 'move tab: rows';
+  if (n) {
+    var bg = [], font = [];
+    rows.forEach(function (m, i) { bg.push(new Array(MOVE_RESULT).fill(m.clash ? C.collision : (i % 2 ? C.band : '#ffffff'))); });
+    sheet.getRange(MOVE_FIRST, 1, n, MOVE_RESULT).setBackgrounds(bg);
+    rows.forEach(function (m, i) {
+      var row = MOVE_FIRST + i, o = JSON.parse(values[row - 1][MOVE_OPTS - 1] || '[]');
+      if (m.clash) sheet.getRange(row, 1, 1, MOVE_RESULT).setFontColor(C.collisionText).setFontWeight('bold');
+      var cell = sheet.getRange(row, MOVE_COL);
+      cell.setBackground(C.booked).setFontColor(C.ink).setFontWeight('bold');
+      if (o.length) cell.setDataValidation(SpreadsheetApp.newDataValidation().requireValueInList(o.map(function (x) { return x.name; }), true).setAllowInvalid(false).build());
+    });
+    sheet.getRange(3, 1, n + 1, MOVE_RESULT).setBorder(true, true, true, true, true, true, C.line, SpreadsheetApp.BorderStyle.SOLID);
+  }
+  STEP.at = 'move tab: sizes';
+  [150, 240, 90, 90, 100, 230, 300].forEach(function (w, i) { sheet.setColumnWidth(i + 1, w); });
+  sheet.setRowHeight(1, 34);
+  try { sheet.hideColumns(MOVE_ID, 2); } catch (err) { /* the helper columns just stay visible */ }
+  try { sheet.setFrozenRows(3); } catch (err) { /* not worth failing */ }
+  try { lockMoveTab_(sheet, n); } catch (err) { /* protection needs the owner; editing still works */ }
+}
+
+/** Only the "Move to" column can be typed in on this tab. */
+function lockMoveTab_(sheet, n) {
+  sheet.getProtections(SpreadsheetApp.ProtectionType.SHEET).forEach(function (p) { if (p.getDescription() === 'Atelevi board') p.remove(); });
+  var p = sheet.protect().setDescription('Atelevi board');
+  if (n) p.setUnprotectedRanges([sheet.getRange(MOVE_FIRST, MOVE_COL, n, 1)]);
+}
+
+/**
+ * Runs when someone edits the sheet (installed once by setupEditing). A room picked on the MOVE A STAY tab is sent to the site,
+ * which moves the stay and answers; the answer is written next to the row.
+ */
+function onBoardEdit(e) {
+  var sh = e && e.range && e.range.getSheet();
+  if (!sh || sh.getName() !== MOVE_TAB) return;
+  var first = e.range.getRow(), last = Math.min(e.range.getLastRow(), first + 19);
+  if (e.range.getColumn() > MOVE_COL || e.range.getLastColumn() < MOVE_COL) return;
+  var lock = LockService.getScriptLock();
+  if (!lock.tryLock(30000)) { if (first >= MOVE_FIRST) sh.getRange(first, MOVE_RESULT).setValue('The board is being updated. Pick the room again in a minute.'); return; }
+  try {
+    var by = (e.user && e.user.getEmail && e.user.getEmail()) || 'staff';
+    for (var row = Math.max(first, MOVE_FIRST); row <= last; row++) {
+      var pick = String(sh.getRange(row, MOVE_COL).getValue() || '').trim();
+      if (!pick) continue;
+      var out = sh.getRange(row, MOVE_RESULT);
+      var id = String(sh.getRange(row, MOVE_ID).getValue() || ''), opts = [];
+      try { opts = JSON.parse(sh.getRange(row, MOVE_OPTS).getValue() || '[]'); } catch (err) { opts = []; }
+      var hit = opts.filter(function (o) { return o.name === pick; })[0];
+      if (!id || !hit) { out.setValue('Pick a room from the list.'); sh.getRange(row, MOVE_COL).clearContent(); continue; }
+      out.setValue('Moving…'); SpreadsheetApp.flush();
+      var msg;
+      try {
+        var res = UrlFetchApp.fetch(CONFIG.SITE_URL.replace(/\/+$/, '') + '/api/staff/board-move', { method: 'post', contentType: 'application/json', muteHttpExceptions: true, payload: JSON.stringify({ key: CONFIG.EDIT_KEY, id: id, toRoom: hit.id, by: by }) });
+        var data = {}; try { data = JSON.parse(res.getContentText()); } catch (err) { data = {}; }
+        msg = res.getResponseCode() === 200 && data.ok ? '✓ ' + (data.text || 'Moved') + ' The board updates within a minute.' : '✗ ' + (data.message || data.error || ('The site did not accept it (' + res.getResponseCode() + ').'));
+      } catch (err) { msg = '✗ Could not reach the site: ' + String(err && err.message ? err.message : err).slice(0, 120); }
+      out.setValue(msg.slice(0, 300));
+      sh.getRange(row, MOVE_COL).clearContent();
+    }
+  } finally { lock.releaseLock(); }
+}
+
+/** Run this once from the editor (Run > setupEditing) after filling in SITE_URL and EDIT_KEY. It installs the edit trigger. */
+function setupEditing() {
+  if (!CONFIG.EDIT_KEY) throw new Error('Paste the edit key into EDIT_KEY first (the site shows it under Staff board > Editing in the sheet).');
+  ScriptApp.getProjectTriggers().forEach(function (t) { if (t.getHandlerFunction() === 'onBoardEdit') ScriptApp.deleteTrigger(t); });
+  ScriptApp.newTrigger('onBoardEdit').forSpreadsheet(spreadsheet_()).onEdit().create();
+  return 'Editing is on. Staff can now pick a room on the MOVE A STAY tab.';
 }
 
 /** The empty "Sheet1" a new spreadsheet starts with is removed once there is a month tab. */
@@ -340,7 +452,7 @@ function draw_(sheet, month, lay, today) {
   });
   STEP.at = 'writing the values';
   var all = sheet.getRange(1, 1, nRows, nCols);
-  all.setValues(values).setFontSize(9).setFontFamily(CONFIG.FONT).setFontColor(C.ink).setVerticalAlignment('top').setWrap(true);
+  all.setNumberFormat('@').setValues(values).setFontSize(9).setFontFamily(CONFIG.FONT).setFontColor(C.ink).setVerticalAlignment('top').setWrap(true);
   var bg = colors.map(function (row) { return row.map(function (x) { return x; }); });
   all.setBackgrounds(bg.map(function (row) { return row.map(function (x) { return x || '#ffffff'; }); }));
   // top rows

@@ -4,6 +4,7 @@ import { describe, expect, it } from 'vitest'
 
 // A stand-in for Google's sheet that enforces the rule that broke the first real run:
 // you cannot freeze through the middle of a merged cell.
+const chain: any = new Proxy({}, { get: (_t, k) => (k === 'then' ? undefined : () => chain) })
 function fakeGoogle(failHeights = false) {
   const merges: Record<string, number[][]> = {}, props: Record<string, string> = {}, sheets: any[] = []
   const range = (n: string, r: number, c: number, nr = 1, nc = 1): any => { if (!(nr >= 1)) throw new Error('The number of rows in the range must be at least 1.'); if (!(nc >= 1)) throw new Error('The number of columns in the range must be at least 1.'); return new Proxy({}, { get: (_t, k) => (k === 'then' ? undefined : k === 'merge' ? () => { (merges[n] ??= []).push([r, c, nr, nc]); return range(n, r, c, nr, nc) } : () => range(n, r, c, nr, nc)) }) }
@@ -13,7 +14,7 @@ function fakeGoogle(failHeights = false) {
     clear: () => { merges[n] = [] },
     setFrozenColumns: (k: number) => { for (const [, c, , nc] of merges[n] ?? []) if (c <= k && c + nc - 1 > k) throw new Error("can't freeze columns through a merged cell") },
     setFrozenRows: (k: number) => { for (const [r, , nr] of merges[n] ?? []) if (r <= k && r + nr - 1 > k) throw new Error("can't freeze rows through a merged cell") },
-    getFilter: () => null,
+    getFilter: () => null, getProtections: () => [], protect: () => chain, hideColumns: () => undefined,
     breakApart: () => undefined, clearNotes: () => undefined, insertColumnsAfter: () => undefined, insertRowsAfter: () => undefined,
     setRowHeight: () => undefined, setRowHeights: (_r: number, n: number) => { if (failHeights || !(n >= 1)) throw new Error('The number of rows in the range must be at least 1.') }, setColumnWidth: () => undefined, setColumnWidths: (_c: number, n: number) => { if (!(n >= 1)) throw new Error('The number of columns in the range must be at least 1.') },
   })
@@ -22,7 +23,7 @@ function fakeGoogle(failHeights = false) {
   return {
     sheets,
     ctx: {
-      console, SpreadsheetApp: { getActiveSpreadsheet: () => ss, BorderStyle: { SOLID: 'SOLID' } },
+      console, SpreadsheetApp: { getActiveSpreadsheet: () => ss, BorderStyle: { SOLID: 'SOLID' }, ProtectionType: { SHEET: 'SHEET' }, newDataValidation: () => chain, flush: () => undefined },
       PropertiesService: { getScriptProperties: () => ({ getProperty: (k: string) => props[k] ?? null, setProperty: (k: string, v: string) => { props[k] = v } }) },
       LockService: { getScriptLock: () => ({ tryLock: () => true, releaseLock: () => undefined }) },
       Utilities: { formatDate: () => 'Mon 14 Dec, 05:40' },
@@ -81,5 +82,46 @@ describe('staff board: the script draws without Google refusing it', () => {
     const g = fakeGoogle(); runInNewContext(code, g.ctx, { filename: 'board-sync.gs' })
     const bad = { ...body, stays: [...body.stays, { key: 'x', roomId: 'a', from: '2026-12-5', to: '2026-12-9', text: 'BAD', notes: [] }, { key: 'y', roomId: 'a', from: '2026-12-09', to: 'soon', text: 'BAD', notes: [] }] }
     expect(JSON.parse((g.ctx as any).doPost({ parameter: { key: 'CHANGE-THIS-TO-A-LONG-RANDOM-TEXT' }, postData: { contents: JSON.stringify(bad) } }).s)).toMatchObject({ ok: true })
+  })
+  it('draws the MOVE A STAY tab only when the site sends moves, and never lets typed text become a formula', () => {
+    expect(code.match(/setValues\(/g)!.length).toBe(code.match(/setNumberFormat\('@'\)\.setValues\(/g)!.length) // every write is plain text
+    const g = fakeGoogle(); runInNewContext(code, g.ctx, { filename: 'board-sync.gs' })
+    const call = (b: any) => JSON.parse((g.ctx as any).doPost({ parameter: { key: 'CHANGE-THIS-TO-A-LONG-RANDOM-TEXT' }, postData: { contents: JSON.stringify(b) } }).s)
+    expect(call(body)).toMatchObject({ ok: true }); expect(g.sheets.map((x) => x.getName())).not.toContain('MOVE A STAY')
+    const withMoves = { ...body, movable: [{ id: 'grid|a|2026-12-16|2026-12-17|bo', room: 'Room A', label: 'BO', from: '2026-12-16', to: '2026-12-17', src: 'grid', clash: true, options: [{ id: 'b', name: 'Room B' }] }, { id: 'bad', from: 'x', to: 'y' }] }
+    expect(call(withMoves)).toMatchObject({ ok: true }); expect(g.sheets.map((x) => x.getName())).toContain('MOVE A STAY')
+    expect(call(withMoves)).toMatchObject({ ok: true, rebuilt: 0 })
+  })
+})
+
+describe('staff board: picking a room in the sheet', () => {
+  const code = readFileSync(new URL('../../../docs/apps-script/board-sync.gs', import.meta.url), 'utf8')
+  const setup = (reply: { code: number; body: unknown } | Error) => {
+    const cells: Record<string, any> = { '4,6': 'Room B', '4,8': 'grid|a|2026-12-16|2026-12-17|bo', '4,9': JSON.stringify([{ id: 'b', name: 'Room B' }]) }
+    const sent: any[] = []
+    const cell = (r: number, c: number) => ({ getValue: () => cells[`${r},${c}`] ?? '', setValue: (v: any) => { cells[`${r},${c}`] = v }, clearContent: () => { delete cells[`${r},${c}`] } })
+    const sh = { getName: () => 'MOVE A STAY', getRange: cell }
+    const ctx: any = {
+      console, JSON, String, Math, SpreadsheetApp: { flush: () => undefined }, LockService: { getScriptLock: () => ({ tryLock: () => true, releaseLock: () => undefined }) },
+      UrlFetchApp: { fetch: (url: string, o: any) => { sent.push({ url, ...JSON.parse(o.payload) }); if (reply instanceof Error) throw reply; return { getResponseCode: () => reply.code, getContentText: () => JSON.stringify(reply.body) } } },
+    }
+    runInNewContext(code.replace("EDIT_KEY: ''", "EDIT_KEY: 'k-123'"), ctx, { filename: 'board-sync.gs' })
+    const e = { range: { getSheet: () => sh, getRow: () => 4, getLastRow: () => 4, getColumn: () => 6, getLastColumn: () => 6 }, user: { getEmail: () => 'ana@example.com' } }
+    return { ctx, cells, sent, e }
+  }
+  it('sends the stay and the room to the site with the key, writes the answer, and clears the pick', () => {
+    const t = setup({ code: 200, body: { ok: true, text: 'BO moved from Room A to Room B.' } }); t.ctx.onBoardEdit(t.e)
+    expect(t.sent).toEqual([{ url: 'https://atelevi.com/api/staff/board-move', key: 'k-123', id: 'grid|a|2026-12-16|2026-12-17|bo', toRoom: 'b', by: 'ana@example.com' }])
+    expect(t.cells['4,7']).toMatch(/^✓ BO moved from Room A to Room B\./); expect(t.cells['4,6']).toBeUndefined()
+  })
+  it('shows the site\'s reason when it refuses, or that the site cannot be reached', () => {
+    const a = setup({ code: 409, body: { message: 'Room B already has a guest on those nights.' } }); a.ctx.onBoardEdit(a.e)
+    expect(a.cells['4,7']).toBe('✗ Room B already has a guest on those nights.')
+    const b = setup(new Error('Address unavailable')); b.ctx.onBoardEdit(b.e)
+    expect(b.cells['4,7']).toMatch(/^✗ Could not reach the site/)
+  })
+  it('ignores edits on other tabs and in other columns', () => {
+    const t = setup({ code: 200, body: { ok: true } }); t.e.range.getColumn = () => 2; t.e.range.getLastColumn = () => 2; t.ctx.onBoardEdit(t.e)
+    expect(t.sent).toEqual([])
   })
 })

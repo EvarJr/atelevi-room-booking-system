@@ -62,3 +62,15 @@ Each tab remembers a fingerprint of what it last drew, and the script's version 
 ## Moving a stay to another room
 
 On the staff website (Rooms → Availability sheet) every collision has a **Move** choice for each of the two stays, listing the rooms empty for all of that stay's nights. The site keeps the move and lays it over the sheets (the sheets are never edited by the site): the board, the Google Calendar and the collision check show the stay in the new room, marked "↪ moved from ...". The **Room moves** card lists moves waiting and a history. A move finishes by itself when the sheet shows the stay in the new room, and is dropped when the stay is no longer listed. **Move back** undoes it.
+
+## Moving a stay from the board sheet (MOVE A STAY tab)
+
+1. On the site: Rooms, Availability sheet, Staff board, **Editing in the sheet**, **Switch on editing in the sheet**. Copy the key it shows.
+2. In the board sheet's Apps Script, replace the code with the newest `board-sync.gs` (keep your `SECRET`), and set `EDIT_KEY` to the copied key (`SITE_URL` is already `https://atelevi.com`).
+3. Choose the function `setupEditing` in the toolbar and press **Run** once. Google asks you to allow the script to connect to an external service: allow it. This installs the "when someone edits" trigger.
+4. Deploy, Manage deployments, pencil, **New version**, Deploy. Press **Update now** on the site. The new tab **MOVE A STAY** appears next to COLLISIONS.
+5. Share the board sheet with staff as **Editor**. On that tab only the yellow "Move to" column can be typed in; the other tabs are redrawn by the site anyway.
+
+A staff member picks a room in the yellow cell of a stay. The site checks the room is free for every night, moves the stay on the board, calendar and collision check, and the answer appears in the Result column (green check or the reason it was refused). Stays in a collision are listed first. The move is recorded in Room moves on the site with the staff member's email. The sheets themselves are not edited by the site, so change the room there too; the move finishes by itself when the sheet shows the new room.
+
+If editing stops working: the Result column says why (wrong key, editing switched off on the site, or the room was taken). A new key on the site needs the same new key in `EDIT_KEY`.
