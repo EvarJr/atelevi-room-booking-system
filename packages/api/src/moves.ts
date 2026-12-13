@@ -16,3 +16,20 @@ export function applyMove(moves: StayMove[], src: Source, roomId: string, from: 
 }
 
 export const addLog = (log: MoveLogEntry[], e: MoveLogEntry) => [e, ...log].slice(0, 100)
+
+/**
+ * What staff typed in the month grid of the staff board. `add` is a stay that exists only here; `edit` changes the words or the check-out of a
+ * stay the sheets or the site list; `remove` hides one. The sheets are not touched: these are laid over them like a move.
+ */
+export type BoardEdit =
+  | { id: string; kind: 'add'; roomId: string; from: string; to: string; text: string; at: number; by: string }
+  | { id: string; kind: 'edit'; target: string; text?: string; to?: string; label: string; at: number; by: string }
+  | { id: string; kind: 'remove'; target: string; label: string; at: number; by: string }
+
+/** Everything laid over one stay: where it is shown, its words, its check-out, or that it is hidden. */
+export function layer(moves: StayMove[], edits: BoardEdit[], src: Source, roomId: string, from: string, to: string, ident: string): { oid: string; roomId: string; was?: string; to: string; text?: string; hidden: boolean } {
+  const oid = moveId(src, roomId, from, to, ident), m = moves.find((x) => x.id === oid)
+  let ed: { text?: string; to?: string } | undefined, hidden = false
+  for (const e of edits) { if (e.kind === 'edit' && e.target === oid) ed = e; if (e.kind === 'remove' && e.target === oid) hidden = true }
+  return { oid, roomId: m ? m.toRoom : roomId, ...(m ? { was: roomId } : {}), to: ed?.to && ed.to > from ? ed.to : to, ...(ed?.text ? { text: ed.text } : {}), hidden }
+}

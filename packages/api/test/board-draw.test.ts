@@ -125,3 +125,40 @@ describe('staff board: picking a room in the sheet', () => {
     expect(t.sent).toEqual([])
   })
 })
+
+describe('staff board: typing in a month tab', () => {
+  const code = readFileSync(new URL('../../../docs/apps-script/board-sync.gs', import.meta.url), 'utf8')
+  const setup = (reply: { code: number; body: unknown } | Error, over: { row?: number; col?: number; cols?: number; value?: string; old?: string | undefined; rows?: number } = {}) => {
+    const row = over.row ?? 6, col = over.col ?? 3
+    const cells: Record<string, any> = { '3,3': 'Room A (also booked)', '3,2': 'Room A', [`${row},${col}`]: over.value ?? 'ANA CRUZ 2 PAX >2' }
+    const sent: any[] = [], toasts: string[] = []
+    const cell = (r: number, c: number) => ({ getValue: () => cells[`${r},${c}`] ?? '', setValue: (v: any) => { cells[`${r},${c}`] = v }, clearContent: () => { delete cells[`${r},${c}`] } })
+    const sh = { getName: () => 'DECEMBER 2026', getRange: cell }
+    const ctx: any = {
+      console, JSON, String, Math, Date, SpreadsheetApp: { flush: () => undefined, getActive: () => ({ toast: (m: string) => toasts.push(m) }) }, LockService: { getScriptLock: () => ({ tryLock: () => true, releaseLock: () => undefined }) },
+      UrlFetchApp: { fetch: (url: string, o: any) => { sent.push({ url, ...JSON.parse(o.payload) }); if (reply instanceof Error) throw reply; return { getResponseCode: () => reply.code, getContentText: () => JSON.stringify(reply.body) } } },
+    }
+    runInNewContext(code.replace("EDIT_KEY: ''", "EDIT_KEY: 'k-123'"), ctx, { filename: 'board-sync.gs' })
+    const e = { range: { getSheet: () => sh, getRow: () => row, getColumn: () => col, getNumRows: () => over.rows ?? 1, getNumColumns: () => over.cols ?? 1 }, oldValue: over.old, user: { getEmail: () => 'ana@example.com' } }
+    return { ctx, cells, sent, toasts, e, row, col }
+  }
+  it('sends the day, the room (without "also booked"), what it was and what it is now', () => {
+    const t = setup({ code: 200, body: { ok: true, text: 'ANA CRUZ 2 PAX added in Room A.' } }); t.ctx.onBoardEdit(t.e)
+    expect(t.sent).toEqual([{ url: 'https://atelevi.com/api/staff/board-edit', key: 'k-123', date: '2026-12-03', room: 'Room A', lane: true, oldText: '', newText: 'ANA CRUZ 2 PAX >2', rows: 1, by: 'ana@example.com' }])
+    expect(t.toasts[0]).toMatch(/added in Room A/); expect(t.cells['6,3']).toBe('ANA CRUZ 2 PAX >2')
+  })
+  it('puts the cell back as it was when the site refuses, and clears a refused new entry', () => {
+    const a = setup({ code: 409, body: { message: 'Room A already has a guest.' } }, { old: 'BO LIM', value: 'BO LIM 9' }); a.ctx.onBoardEdit(a.e)
+    expect(a.cells['6,3']).toBe('BO LIM'); expect(a.toasts[0]).toMatch(/already has a guest/)
+    const b = setup({ code: 409, body: { message: 'no' } }); b.ctx.onBoardEdit(b.e)
+    expect(b.cells['6,3']).toBeUndefined()
+  })
+  it('ignores the header rows, the date column, wide pastes and days after the month ends', () => {
+    for (const over of [{ row: 3 }, { col: 1 }, { cols: 2 }, { row: 40 }]) { const t = setup({ code: 200, body: { ok: true } }, over); t.ctx.onBoardEdit(t.e); expect(t.sent, JSON.stringify(over)).toEqual([]) }
+  })
+  it('a cleared cell is sent with the old text', () => {
+    const t = setup({ code: 200, body: { ok: true, text: 'removed' } }, { value: '', old: 'BO LIM' }); t.ctx.onBoardEdit(t.e)
+    expect(t.sent[0]).toMatchObject({ oldText: 'BO LIM', newText: '' })
+  })
+})
+

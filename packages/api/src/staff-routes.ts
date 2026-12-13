@@ -17,8 +17,9 @@ import { syncSheetWrites, type SheetWriteSettings, type SheetWriteStatus } from 
 import { syncCalendar, type CalendarStatus } from './calendar'
 import { DEFAULT_GRID, syncGrid, type GridConfig, type GridStatus } from './grid'
 import { DEFAULT_BOARD, syncBoard, type BoardConfig, type BoardStatus } from './board'
-import { gatherStays, refreshConflicts, type ConflictReport } from './conflicts'
-import { addLog, moveId, type MoveLogEntry, type StayMove } from './moves'
+import { refreshConflicts, type ConflictReport } from './conflicts'
+import type { BoardEdit, MoveLogEntry, StayMove } from './moves'
+import { applyGridEdit, performMove, undoBoardEdit, type EditResult } from './stayedit'
 import { err, json } from './http'
 import type { Deps, Staff } from './handler'
 
@@ -69,23 +70,12 @@ export function staffRoutes(deps: Deps, now: () => number) {
     })
   }
 
+  const reply = (r: EditResult): Response => r.ok ? json({ ok: true, text: r.text, moves: undefined, report: r.report ?? null }) : err(r.status, r.code, { message: r.message })
   /** Move a stay to another room (or back). Used by the staff website and by the staff board sheet. */
   async function moveStayNow(id: string, toRoom: string, by: string, actorId: string | null): Promise<Response> {
-    const today = todayIso(now())
-    const g = await gatherStays(repo, today), all = [...g.site, ...g.sheet, ...g.grid]
-    const me = all.find((i) => moveId(i.src, i.was ?? i.roomId, i.from, i.to, i.ident ?? '') === id)
-    if (!me) return err(404, 'gone', { message: 'That stay is not listed any more. Check again.' })
-    const original = me.was ?? me.roomId
-    if (!g.roomInfo.some((r) => r.id === toRoom)) return err(400, 'room', { message: 'Choose a room from the list.' })
-    if (toRoom !== me.roomId && toRoom !== original && all.some((i) => i !== me && i.roomId === toRoom && i.from < me.to && me.from < i.to)) return err(409, 'taken', { message: `${g.roomName(toRoom)} already has a guest on those nights. Choose another room.` })
-    const others = g.moves.filter((m) => m.id !== id)
-    const move: StayMove = { id, src: me.src, roomId: original, from: me.from, to: me.to, ident: me.ident ?? '', label: me.label, toRoom, at: now(), by }
-    await repo.putSetting('stay_moves', toRoom === original ? others : [...others, move], actorId)
-    const text = toRoom === original ? `${me.label || 'A stay'} (${me.from} to ${me.to}) is back in ${g.roomName(original)}.` : `${me.label || 'A stay'} (${me.from} to ${me.to}) moved from ${g.roomName(me.roomId)} to ${g.roomName(toRoom)}.`
-    await repo.putSetting('stay_moves_log', addLog(await repo.setting<MoveLogEntry[]>('stay_moves_log', []), { at: now(), by, text }), actorId)
-    await repo.audit(actorId, 'stay.move', text.slice(0, 200))
-    const report = await refreshConflicts(repo, now(), today, true)
-    return json({ ok: true, text, moves: await repo.setting<StayMove[]>('stay_moves', []), log: await repo.setting<MoveLogEntry[]>('stay_moves_log', []), report })
+    const r = await performMove(repo, now(), todayIso(now()), id, toRoom, by, actorId)
+    if (!r.ok) return reply(r)
+    return json({ ok: true, text: r.text, moves: await repo.setting<StayMove[]>('stay_moves', []), log: await repo.setting<MoveLogEntry[]>('stay_moves_log', []), report: r.report ?? null })
   }
 
   return async function staff(req: Request, path: string, url: URL, ip: string): Promise<Response | null> {
@@ -117,6 +107,20 @@ export function staffRoutes(deps: Deps, now: () => number) {
       await repo.createChallenge({ id: challengeId, profileId: p.id, codeHash: '', attempts: 0, expiresAt: 0 })
       try { await sendCode(p, challengeId) } catch { await repo.deleteChallenge(challengeId); return err(502, 'email-failed', { message: 'We could not send the code. Try again in a minute.' }) }
       return json({ challengeId, emailHint: maskEmail(p.email) })
+    }
+
+    // the staff board sheet: someone typed in a cell of a month tab
+    if (path === '/api/staff/board-edit' && req.method === 'POST') {
+      if (!deps.allow('board-move')) return err(429, 'slow-down', { message: 'Too many edits at once. Try again in a minute.' })
+      const o = (await body(req)) as Record<string, unknown>
+      const stored = (await repo.setting<{ key?: string }>('board_edit', {})).key
+      if (!stored || typeof o.key !== 'string' || !safeEqual(stored, o.key)) return err(403, 'edit-off', { message: 'Editing from the board is switched off, or its key is wrong. A super admin can check it on the site.' })
+      const str = (v: unknown, max: number) => (typeof v === 'string' && v.length <= max ? v : null)
+      const date = str(o.date, 10), room = str(o.room, 200), oldText = str(o.oldText, 400), newText = str(o.newText, 400)
+      if (!date || !room || oldText === null || newText === null) return err(400, 'bad-request', { message: 'That edit could not be read.' })
+      const by = `${typeof o.by === 'string' && o.by ? o.by.replace(/[^\w@.\- ]/g, '').slice(0, 60) : 'someone'} (staff board)`
+      const r = await applyGridEdit(repo, now(), todayIso(now()), { date, room, lane: o.lane === true, oldText, newText, rows: Math.max(1, Math.min(60, Number(o.rows) || 1)) }, by)
+      return r.ok ? json({ ok: true, text: r.text }) : reply(r)
     }
 
     // the staff board sheet moves a stay: it sends the board's own edit key, not a sign-in
@@ -677,7 +681,15 @@ export function staffRoutes(deps: Deps, now: () => number) {
         return json({ report: await refreshConflicts(repo, now(), todayIso(now()), true) })
       }
       // moving a stay to another room: kept on the site and laid over the sheets (they are never written to)
-      if (path === '/api/admin/moves' && req.method === 'GET') return json({ moves: await repo.setting<StayMove[]>('stay_moves', []), log: await repo.setting<MoveLogEntry[]>('stay_moves_log', []) })
+      if (path === '/api/admin/moves' && req.method === 'GET') return json({ moves: await repo.setting<StayMove[]>('stay_moves', []), edits: await repo.setting<BoardEdit[]>('board_edits', []), log: await repo.setting<MoveLogEntry[]>('stay_moves_log', []) })
+      if (path === '/api/admin/board-edits/undo' && req.method === 'POST') {
+        if (!deps.allow(`${self.id}:moves`)) return err(429, 'slow-down')
+        const o = (await body(req)) as { id?: unknown }
+        if (typeof o.id !== 'string' || o.id.length > 60) return err(400, 'bad-request', { message: 'Choose a change.' })
+        const r = await undoBoardEdit(repo, now(), todayIso(now()), o.id, self.displayName, self.id)
+        if (!r.ok) return reply(r)
+        return json({ ok: true, moves: await repo.setting<StayMove[]>('stay_moves', []), edits: await repo.setting<BoardEdit[]>('board_edits', []), log: await repo.setting<MoveLogEntry[]>('stay_moves_log', []), report: r.report ?? null })
+      }
       if (path === '/api/admin/moves' && req.method === 'POST') {
         if (!deps.allow(`${self.id}:moves`)) return err(429, 'slow-down')
         const b = moveBody(await body(req))

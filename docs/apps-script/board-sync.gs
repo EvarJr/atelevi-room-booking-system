@@ -10,7 +10,7 @@
  *
  * SET UP: see docs/BOARD.md. Change SECRET below first, and nothing else.
  */
-var SCRIPT_VERSION = 'board-2026-12-14-h'; // shown when you open the link with &debug=1
+var SCRIPT_VERSION = 'board-2026-12-14-i'; // shown when you open the link with &debug=1
 
 var CONFIG = {
   SECRET: 'CHANGE-THIS-TO-A-LONG-RANDOM-TEXT',
@@ -94,7 +94,7 @@ function layoutMonth_(month, rooms, stays) {
   return { days: days, first: first, cols: cols, blocks: blocks };
 }
 
-var SOURCE_NAMES = { site: 'Site', sheet: 'Booking sheet', grid: 'Second sheet' };
+var SOURCE_NAMES = { site: 'Site', sheet: 'Booking sheet', grid: 'Second sheet', board: 'Added on the board' };
 var MON3 = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'];
 var TABLE_TABS = ['TODAY', 'ALL BOOKINGS', 'COLLISIONS'];
 var MOVE_TAB = 'MOVE A STAY', MOVE_FIRST = 4, MOVE_COL = 6, MOVE_RESULT = 7, MOVE_ID = 8, MOVE_OPTS = 9; // where things are on that tab
@@ -380,7 +380,54 @@ function lockMoveTab_(sheet, n) {
  */
 function onBoardEdit(e) {
   var sh = e && e.range && e.range.getSheet();
-  if (!sh || sh.getName() !== MOVE_TAB) return;
+  if (!sh) return;
+  if (sh.getName() === MOVE_TAB) return moveTabEdit_(e, sh);
+  var m = /^([A-Z]+) (\d{4})$/.exec(sh.getName()), k = m ? MONTH_NAMES.indexOf(m[1]) : -1;
+  if (k >= 0) return gridEdit_(e, sh, m[2] + '-' + pad2_(k + 1));
+}
+
+/** The site's answer to one edit. */
+function askSite_(path, payload) {
+  try {
+    var res = UrlFetchApp.fetch(CONFIG.SITE_URL.replace(/\/+$/, '') + path, { method: 'post', contentType: 'application/json', muteHttpExceptions: true, payload: JSON.stringify(payload) });
+    var data = {}; try { data = JSON.parse(res.getContentText()); } catch (err) { data = {}; }
+    return res.getResponseCode() === 200 && data.ok ? { ok: true, text: data.text || 'Done.' } : { ok: false, text: data.message || data.error || ('The site did not accept it (' + res.getResponseCode() + ').') };
+  } catch (err) { return { ok: false, text: 'Could not reach the site: ' + String(err && err.message ? err.message : err).slice(0, 120) }; }
+}
+
+/**
+ * Someone typed in a month tab. One cell at a time: a new stay in an empty cell (add ">3" for three nights), new words in a booked cell,
+ * a cleared booked cell (removes the stay), or a stay cut and pasted into another room's column (a move). The site records it and the tab is
+ * redrawn within a minute. When the site refuses, the cell goes back to what it was and the reason is shown.
+ */
+function gridEdit_(e, sh, month) {
+  var r = e.range;
+  if (r.getNumColumns() > 1) { SpreadsheetApp.getActive().toast('Edit one room column at a time.', 'Atelevi board', 6); return; }
+  var col = r.getColumn(), row = r.getRow();
+  if (col < 2 || row < 4) return;
+  var date = addDays_(month + '-01', row - 4);
+  if (date.slice(0, 7) !== month) return; // the notes under the last day
+  var header = String(sh.getRange(3, col).getValue() || '');
+  if (!header) return;
+  var room = header.replace(/\s*\(also booked\)\s*$/, '').trim(), lane = /\(also booked\)\s*$/.test(header);
+  var lock = LockService.getScriptLock();
+  if (!lock.tryLock(30000)) { SpreadsheetApp.getActive().toast('The board is being updated. Try that edit again in a minute.', 'Atelevi board', 8); return; }
+  try {
+    var oldText = e.oldValue === undefined || e.oldValue === null ? '' : String(e.oldValue);
+    var newText = String(sh.getRange(row, col).getValue() || '').trim();
+    if (oldText.trim() === newText) return;
+    var by = (e.user && e.user.getEmail && e.user.getEmail()) || 'staff';
+    var out = askSite_('/api/staff/board-edit', { key: CONFIG.EDIT_KEY, date: date, room: room, lane: lane, oldText: oldText, newText: newText, rows: r.getNumRows(), by: by });
+    if (!out.ok) {
+      // put the cell back as it was, so the board never shows something the site did not accept
+      if (oldText) sh.getRange(row, col).setValue(oldText); else sh.getRange(row, col).clearContent();
+    }
+    SpreadsheetApp.getActive().toast(out.text.slice(0, 250), out.ok ? 'Saved. The board updates within a minute.' : 'Not saved', out.ok ? 8 : 12);
+  } finally { lock.releaseLock(); }
+}
+
+/** A room picked on the MOVE A STAY tab is sent to the site, which moves the stay and answers; the answer is written next to the row. */
+function moveTabEdit_(e, sh) {
   var first = e.range.getRow(), last = Math.min(e.range.getLastRow(), first + 19);
   if (e.range.getColumn() > MOVE_COL || e.range.getLastColumn() < MOVE_COL) return;
   var lock = LockService.getScriptLock();
@@ -396,13 +443,8 @@ function onBoardEdit(e) {
       var hit = opts.filter(function (o) { return o.name === pick; })[0];
       if (!id || !hit) { out.setValue('Pick a room from the list.'); sh.getRange(row, MOVE_COL).clearContent(); continue; }
       out.setValue('Moving…'); SpreadsheetApp.flush();
-      var msg;
-      try {
-        var res = UrlFetchApp.fetch(CONFIG.SITE_URL.replace(/\/+$/, '') + '/api/staff/board-move', { method: 'post', contentType: 'application/json', muteHttpExceptions: true, payload: JSON.stringify({ key: CONFIG.EDIT_KEY, id: id, toRoom: hit.id, by: by }) });
-        var data = {}; try { data = JSON.parse(res.getContentText()); } catch (err) { data = {}; }
-        msg = res.getResponseCode() === 200 && data.ok ? '✓ ' + (data.text || 'Moved') + ' The board updates within a minute.' : '✗ ' + (data.message || data.error || ('The site did not accept it (' + res.getResponseCode() + ').'));
-      } catch (err) { msg = '✗ Could not reach the site: ' + String(err && err.message ? err.message : err).slice(0, 120); }
-      out.setValue(msg.slice(0, 300));
+      var res = askSite_('/api/staff/board-move', { key: CONFIG.EDIT_KEY, id: id, toRoom: hit.id, by: by });
+      out.setValue((res.ok ? '✓ ' + res.text + ' The board updates within a minute.' : '✗ ' + res.text).slice(0, 300));
       sh.getRange(row, MOVE_COL).clearContent();
     }
   } finally { lock.releaseLock(); }
@@ -446,7 +488,7 @@ function draw_(sheet, month, lay, today) {
     if (iso === today) colors[headRows + d][0] = C.today; else if (wd === 0 || wd === 6) colors[headRows + d][0] = C.weekend;
   }
   var legend = headRows + lay.days + 1;
-  values[legend][nCols > 1 ? 1 : 0] = 'Yellow: booked (framed in black). Red: two guests in one room on the same night (point at the cell for details). One merged cell = one stay; the last coloured night is the night before the guest leaves.';
+  values[legend][nCols > 1 ? 1 : 0] = 'Yellow: booked (framed in black). Red: two guests in one room on the same night (point at the cell for details). One merged cell = one stay; the last coloured night is the night before the guest leaves. If editing is on: type a booking in an empty cell (add > 3 for three nights), change or clear a booked cell, or cut a stay into another room.';
   lay.blocks.forEach(function (b) {
     for (var i = 0; i < b.len; i++) { values[headRows + b.row + i][1 + b.col] = i === 0 ? b.text : ''; colors[headRows + b.row + i][1 + b.col] = b.collision ? C.collision : C.booked; }
   });

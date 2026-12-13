@@ -74,3 +74,16 @@ On the staff website (Rooms → Availability sheet) every collision has a **Move
 A staff member picks a room in the yellow cell of a stay. The site checks the room is free for every night, moves the stay on the board, calendar and collision check, and the answer appears in the Result column (green check or the reason it was refused). Stays in a collision are listed first. The move is recorded in Room moves on the site with the staff member's email. The sheets themselves are not edited by the site, so change the room there too; the move finishes by itself when the sheet shows the new room.
 
 If editing stops working: the Result column says why (wrong key, editing switched off on the site, or the room was taken). A new key on the site needs the same new key in `EDIT_KEY`.
+
+## Editing in the month tabs
+
+With editing switched on (see above), staff can type straight into the month tabs. One cell at a time:
+
+| In the sheet | What the site does |
+| --- | --- |
+| Type in an **empty cell** | Adds a stay in that room from that day. One night unless you write `> 3` after the details for three nights (or paste a block of cells: the number of rows is the number of nights). Refused if the room has a guest in those nights. |
+| Change the words of a **booked cell** | The stay shows the new words. Add `> 2` to change the check-out to two nights after check-in. |
+| **Clear** a booked cell | The stay is removed from the board, the calendar and the collision check. A booking from the site or a sheet is not cancelled there. |
+| **Cut** a stay and paste it in another room's column | Read as a room move (either order of cut and paste works). |
+
+Every change is saved in **Room moves and board edits** on the site with who and when, can be undone there, and is laid over the sheets without editing them. If the site refuses an edit, the cell goes back to what it was and a message says why. A change retires itself when the sheet it was laid over stops listing that stay. After a script update, redeploy a new version and press Update now; editing needs the same `EDIT_KEY` and `setupEditing` steps as the MOVE A STAY tab.

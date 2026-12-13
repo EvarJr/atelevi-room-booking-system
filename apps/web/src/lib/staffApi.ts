@@ -35,7 +35,11 @@ export interface GridConfig { url: string; lastDay: 'leave' | 'night'; aliases: 
 export interface GridStatus { at: number; ok: boolean; days: number; stays: number; unmatched: { token: string; count: number; sample: string }[]; seen?: { token: string; count: number; roomId: string | null; roomIds?: string[]; ignored?: boolean }[]; noRoom: number; noRoomList?: { date: string; line: string }[]; coverage: { from: string; to: string }[]; error: string | null }
 export interface BoardConfig { url: string }
 export interface BoardStatus { at: number; ok: boolean; stays: number; months: number; rebuilt: number; pending: number; error: string | null }
-export type ConflictSource = 'site' | 'sheet' | 'grid'
+export type ConflictSource = 'site' | 'sheet' | 'grid' | 'board'
+export type BoardEdit =
+  | { id: string; kind: 'add'; roomId: string; from: string; to: string; text: string; at: number; by: string }
+  | { id: string; kind: 'edit'; target: string; text?: string; to?: string; label: string; at: number; by: string }
+  | { id: string; kind: 'remove'; target: string; label: string; at: number; by: string }
 export interface ConflictSide { src: ConflictSource; label: string; from: string; to: string; id?: string; roomId?: string; moved?: boolean; options?: { id: string; name: string }[] }
 export interface StayMove { id: string; src: ConflictSource; roomId: string; from: string; to: string; label: string; toRoom: string; at: number; by: string }
 export interface MoveLogEntry { at: number; by: string; text: string }
@@ -122,7 +126,8 @@ export const staffApi = {
   saveGrid: (c: GridConfig) => call<{ ok: true }>('PUT', '/api/admin/grid', c),
   syncGrid: () => call<{ status: GridStatus | null; report: ConflictReport | null }>('POST', '/api/admin/grid/sync', {}),
   conflicts: () => call<{ report: ConflictReport | null }>('GET', '/api/admin/conflicts'),
-  moves: () => call<{ moves: StayMove[]; log: MoveLogEntry[] }>('GET', '/api/admin/moves'),
+  moves: () => call<{ moves: StayMove[]; edits?: BoardEdit[]; log: MoveLogEntry[] }>('GET', '/api/admin/moves'),
+  undoBoardEdit: (id: string) => call<{ moves: StayMove[]; edits: BoardEdit[]; log: MoveLogEntry[] }>('POST', '/api/admin/board-edits/undo', { id }),
   moveStay: (id: string, toRoom: string) => call<{ moves: StayMove[]; log: MoveLogEntry[]; report: ConflictReport | null }>('POST', '/api/admin/moves', { id, toRoom }),
   checkConflicts: () => call<{ report: ConflictReport | null }>('POST', '/api/admin/conflicts/check', {}),
   maintenance: () => call<{ on: boolean; message?: string; returnDate?: string }>('GET', '/api/admin/maintenance'),

@@ -5,11 +5,11 @@ import type { Repository } from './repository'
 import { staffRoomName } from './roomname'
 import type { SheetStatus } from './sheet'
 import type { GridStay, GridStatus } from './grid'
-import { applyMove, moveId, addLog, type MoveLogEntry, type StayMove } from './moves'
+import { layer, moveId, addLog, type BoardEdit, type MoveLogEntry, type StayMove } from './moves'
 import { freeRoomsFor, paxOf, type RoomInfo } from './suggest'
 
-export type Source = 'site' | 'sheet' | 'grid'
-export interface Item { src: Source; roomId: string; from: string; to: string; label: string; ref?: string; /** the calendar event this entry became */ key?: string; /** guests, when the place says */ pax?: number; /** what names this stay in its source (booking code or written details) */ ident?: string; /** the room the source says, when staff moved the stay */ was?: string }
+export type Source = 'site' | 'sheet' | 'grid' | 'board'
+export interface Item { src: Source; roomId: string; from: string; to: string; label: string; ref?: string; /** the calendar event this entry became */ key?: string; /** guests, when the place says */ pax?: number; /** what names this stay in its source (booking code or written details) */ ident?: string; /** the stay's name for moves and edits, from the source's own room and dates */ oid?: string; /** the first line the board shows for it */ first?: string; /** the room the source says, when staff moved the stay */ was?: string }
 export interface RoomOption { id: string; name: string }
 /** id names the stay for a move; options are other rooms empty for the whole stay */
 export interface Side { src: Source; label: string; from: string; to: string; id?: string; roomId?: string; moved?: boolean; options?: RoomOption[] }
@@ -33,7 +33,7 @@ export function sameBooking(a: Item, b: Item): boolean {
   return a.from === b.from && a.to === b.to
 }
 
-const sideOf = (i: Item): Side => ({ src: i.src, label: i.label, from: i.from, to: i.to, ...(i.ident !== undefined ? { id: moveId(i.src, i.was ?? i.roomId, i.from, i.to, i.ident), roomId: i.roomId, moved: !!i.was } : {}) })
+const sideOf = (i: Item): Side => ({ src: i.src, label: i.label, from: i.from, to: i.to, ...(i.oid !== undefined ? { id: i.oid, roomId: i.roomId, moved: !!i.was } : {}) })
 
 export function findCollisions(items: Item[], roomName: (id: string) => string): Collision[] {
   const out: Collision[] = [], by = new Map<string, Item[]>()
@@ -68,14 +68,15 @@ export function findDifferences(pairs: { from: Item[]; to: Item[]; other: Source
 
 /** Every stay the three places list from today on, in the room staff see it in (moves applied), plus what the moves need. */
 export async function gatherStays(repo: Repository, todayIso: string) {
-  const cfg = await repo.settingsOf(['room_content', 'room_meta', 'sheet', 'sheet_stays', 'sheet_status', 'grid_status', 'grid_stays', 'stay_moves'])
+  const cfg = await repo.settingsOf(['room_content', 'room_meta', 'sheet', 'sheet_stays', 'sheet_status', 'grid_status', 'grid_stays', 'stay_moves', 'board_edits'])
   const rooms = await repo.roomNames(), names = new Map(rooms.map((r) => [r.id, r.name]))
   const content = (cfg.room_content ?? []) as { id: string; name?: string; floor?: string; floorNote?: string }[]
   const meta = (cfg.room_meta ?? {}) as Record<string, { label?: string; category?: string }>, sheetNames = ((cfg.sheet ?? null) as { names?: Record<string, string> } | null)?.names ?? {}
   // the same full name staff see on the calendars: sheet name, admin label, room name, floor
   const label = new Map(content.map((c) => [c.id, staffRoomName(meta[c.id]?.label, c.name || names.get(c.id) || c.id, c.floorNote || c.floor, (sheetNames[c.id] ?? '').split(';')[0])]))
   const roomName = (id: string) => label.get(id) || staffRoomName(meta[id]?.label, names.get(id) || id, undefined, (sheetNames[id] ?? '').split(';')[0])
-  const moves = (cfg.stay_moves ?? []) as StayMove[]
+  const moves = (cfg.stay_moves ?? []) as StayMove[], edits = (cfg.board_edits ?? []) as BoardEdit[]
+  const raw = new Set<string>() // every stay the sources list, even one staff hid
   const site: Item[] = []
   for (let before: number | undefined; ;) {
     const page = await repo.listInquiries({ status: 'Booked', limit: 500, before })
@@ -84,43 +85,62 @@ export async function gatherStays(repo: Repository, todayIso: string) {
       const who = (i.contact?.name || i.messengerName || '').trim()
       for (const r of i.rooms) {
         const from = r.from ?? i.checkIn, to = r.to ?? i.checkOut; if (to <= todayIso) continue
-        site.push({ src: 'site', ...applyMove(moves, 'site', r.roomId, from, to, i.refCode), from, to, label: `${who} ${i.refCode}`.trim(), ref: i.refCode, ident: i.refCode, pax: i.adults + i.kids.length })
+        const ly = layer(moves, edits, 'site', r.roomId, from, to, i.refCode); raw.add(ly.oid); if (ly.hidden) continue
+        site.push({ src: 'site', roomId: ly.roomId, was: ly.was, oid: ly.oid, from, to: ly.to, label: ly.text ?? `${who} ${i.refCode}`.trim(), first: (ly.text ?? who).split('\n')[0], ref: i.refCode, ident: i.refCode, pax: i.adults + i.kids.length })
       }
     }
     if (page.length < 500) break
     before = page[page.length - 1].createdAt
   }
   const sheetStays = (cfg.sheet_stays ?? []) as { roomId: string; checkIn: string; checkOut: string; note?: string }[]
-  const sheet: Item[] = sheetStays.filter((s) => s.checkOut > todayIso).map((s) => ({ src: 'sheet' as const, ...applyMove(moves, 'sheet', s.roomId, s.checkIn, s.checkOut, s.note ?? ''), from: s.checkIn, to: s.checkOut, label: (s.note ?? '').trim(), ident: s.note ?? '' }))
+  const sheet: Item[] = []
+  for (const s of sheetStays) {
+    if (s.checkOut <= todayIso) continue
+    const ly = layer(moves, edits, 'sheet', s.roomId, s.checkIn, s.checkOut, s.note ?? ''); raw.add(ly.oid); if (ly.hidden) continue
+    sheet.push({ src: 'sheet', roomId: ly.roomId, was: ly.was, oid: ly.oid, from: s.checkIn, to: ly.to, label: (ly.text ?? s.note ?? '').trim(), first: (ly.text ?? s.note ?? '').split('\n')[0].trim(), ident: s.note ?? '' })
+  }
   const sheetStatus = (cfg.sheet_status ?? null) as SheetStatus | null
   const gridStatus = (cfg.grid_status ?? null) as GridStatus | null
   const gridOn = !!gridStatus?.ok
-  const grid: Item[] = gridOn ? ((cfg.grid_stays ?? []) as GridStay[]).filter((s) => s.checkOut > todayIso).map((s) => ({ src: 'grid' as const, ...applyMove(moves, 'grid', s.roomId, s.checkIn, s.checkOut, s.name), from: s.checkIn, to: s.checkOut, label: `${s.name}${s.pax ? ` ${s.pax} PAX` : ''}`.trim(), ident: s.name })) : []
+  const grid: Item[] = []
+  if (gridOn) for (const s of (cfg.grid_stays ?? []) as GridStay[]) {
+    if (s.checkOut <= todayIso) continue
+    const ly = layer(moves, edits, 'grid', s.roomId, s.checkIn, s.checkOut, s.name); raw.add(ly.oid); if (ly.hidden) continue
+    grid.push({ src: 'grid', roomId: ly.roomId, was: ly.was, oid: ly.oid, from: s.checkIn, to: ly.to, label: ly.text ?? `${s.name}${s.pax ? ` ${s.pax} PAX` : ''}`.trim(), first: (ly.text ?? s.name).split('\n')[0], ident: s.name })
+  }
+  // stays staff typed on the board itself
+  const typed: Item[] = []
+  for (const a of edits) {
+    if (a.kind !== 'add' || a.to <= todayIso) continue
+    const ly = layer(moves, edits, 'board', a.roomId, a.from, a.to, a.id); raw.add(ly.oid)
+    typed.push({ src: 'board', roomId: ly.roomId, was: ly.was, oid: ly.oid, from: a.from, to: a.to, label: a.text.replace(/\n/g, ' ').trim(), first: a.text.split('\n')[0].trim(), ident: a.id })
+  }
   const sheetOn = !!sheetStatus?.ok
   // rooms in their usual order, with the kind of room and how many guests they take
   const fits = new Map<string, number>()
   try { for (const r of await repo.rooms()) fits.set(r.id, r.capacity + r.maxExtra) } catch { /* sizes only skip rooms that are too small */ }
   const roomInfo: RoomInfo[] = rooms.map((r) => ({ id: r.id, name: roomName(r.id), category: meta[r.id]?.category, fits: fits.get(r.id) }))
-  return { site, sheet, grid, sheetOn, gridOn, sheetStatus, gridStatus, roomName, roomInfo, moves }
+  return { site, sheet, grid, typed, edits, raw, sheetOn, gridOn, sheetStatus, gridStatus, roomName, roomInfo, moves }
 }
 
-/** The stays are all there is to go on: a move whose stay now shows in its new room, or is no longer listed, is finished. */
+/** A move or edit whose stay now shows in its new room, or is no longer listed, is finished. */
 export async function retireMoves(repo: Repository, g: Awaited<ReturnType<typeof gatherStays>>, nowMs: number): Promise<void> {
-  if (!g.moves.length) return
-  const seen = new Set<string>(), all = [...g.site, ...g.sheet, ...g.grid]
-  // what each source itself says (the source's own room, before any move)
-  for (const i of all) seen.add(moveId(i.src, i.was ?? i.roomId, i.from, i.to, i.ident ?? ''))
-  const readable = { site: true, sheet: g.sheetOn, grid: g.gridOn }
+  const readable = { site: true, sheet: g.sheetOn, grid: g.gridOn, board: true }
+  const dead = g.edits.filter((e) => (e.kind === 'edit' || e.kind === 'remove') && readable[e.target.split('|')[0] as Source] && !g.raw.has(e.target))
+  if (!g.moves.length && !dead.length) return
   const keep: StayMove[] = []
   let log = await repo.setting<MoveLogEntry[]>('stay_moves_log', [])
   for (const m of g.moves) {
-    if (!readable[m.src] || seen.has(m.id)) { keep.push(m); continue }
-    const done = seen.has(moveId(m.src, m.toRoom, m.from, m.to, m.ident))
+    if (!readable[m.src] || g.raw.has(m.id)) { keep.push(m); continue }
+    const done = g.raw.has(moveId(m.src, m.toRoom, m.from, m.to, m.ident))
     log = addLog(log, { at: nowMs, by: 'system', text: done ? `${m.label || 'A stay'} (${m.from} to ${m.to}): ${SOURCE_NAME[m.src]} now shows it in ${g.roomName(m.toRoom)}, so the move is finished.` : `${m.label || 'A stay'} (${m.from} to ${m.to}) is no longer listed in ${SOURCE_NAME[m.src]}, so its move to ${g.roomName(m.toRoom)} was dropped.` })
   }
-  if (keep.length !== g.moves.length) { await repo.putSetting('stay_moves', keep, null); await repo.putSetting('stay_moves_log', log, null) }
+  for (const e of dead) log = addLog(log, { at: nowMs, by: 'system', text: `${(e as { label: string }).label || 'A stay'} is no longer listed in ${SOURCE_NAME[e.id ? (e as { target: string }).target.split('|')[0] as Source : 'site']}, so the board ${e.kind === 'remove' ? 'removal' : 'edit'} was dropped.` })
+  if (keep.length !== g.moves.length) await repo.putSetting('stay_moves', keep, null)
+  if (dead.length) await repo.putSetting('board_edits', g.edits.filter((e) => !dead.includes(e)), null)
+  await repo.putSetting('stay_moves_log', log, null)
 }
-const SOURCE_NAME: Record<Source, string> = { site: 'the site', sheet: 'the booking sheet', grid: 'the second sheet' }
+const SOURCE_NAME: Record<Source, string> = { site: 'the site', sheet: 'the booking sheet', grid: 'the second sheet', board: 'the staff board' }
 
 /** Everything the dashboard needs: collisions across the three places, and what each place is missing. */
 export async function computeConflicts(repo: Repository, nowMs: number, todayIso: string): Promise<ConflictReport> {
@@ -128,7 +148,7 @@ export async function computeConflicts(repo: Repository, nowMs: number, todayIso
   await retireMoves(repo, g, nowMs)
   const { site, sheet, grid, sheetOn, gridOn, sheetStatus, gridStatus, roomName, roomInfo } = g
   const named = (l: Item[]) => l.filter((x) => nameWords(x.label).size > 0)
-  const all = [...site, ...sheet, ...grid]
+  const all = [...site, ...sheet, ...grid, ...g.typed]
   const collisions = findCollisions(all, roomName)
   for (const c of collisions) for (const side of [c.a, c.b]) {
     const me = all.find((x) => x.src === side.src && x.roomId === c.roomId && x.from === side.from && x.to === side.to && x.label === side.label)

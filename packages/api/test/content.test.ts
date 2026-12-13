@@ -586,3 +586,20 @@ describe('moving a stay from the staff board sheet', () => {
     expect((await call('POST', '/api/staff/board-move', { key, id, toRoom: 'twin', by: 'x' }, '')).status).toBe(403)
   })
 })
+
+describe('typing in the staff board grid (route)', () => {
+  it('needs the board key, adds a stay, shows it with an undo, and the undo works', async () => {
+    const edit = (key: string, o: object) => call('POST', '/api/staff/board-edit', { key, date: '2026-12-20', room: 'Twin', lane: false, oldText: '', newText: 'ANA CRUZ >2', rows: 1, by: 'ana@example.com', ...o }, '')
+    expect((await edit('nope', {})).status).toBe(403) // off
+    const key = ((await (await call('POST', '/api/admin/board/edit-key', { on: true })).json()) as any).key as string
+    expect((await edit('wrong', {})).status).toBe(403)
+    expect((await edit(key, { newText: 'x'.repeat(500) })).status).toBe(400)
+    const r = await edit(key, {})
+    expect(r.status).toBe(200); expect(((await r.json()) as any).text).toMatch(/ANA CRUZ added in/)
+    const list = (await (await call('GET', '/api/admin/moves')).json()) as any
+    expect(list.edits).toHaveLength(1); expect(list.log[0].by).toBe('ana@example.com (staff board)')
+    expect((await call('POST', '/api/admin/board-edits/undo', { id: list.edits[0].id })).status).toBe(200)
+    expect(((await (await call('GET', '/api/admin/moves')).json()) as any).edits).toEqual([])
+    expect((await edit(key, { room: 'nowhere' })).status).toBe(422)
+  })
+})

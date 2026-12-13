@@ -1,10 +1,10 @@
 import { useEffect, useState } from 'react'
 import { timeAgo } from '@atelevi/domain/dates'
-import { ApiError, staffApi, type ConflictReport, type ConflictSide, type ConflictSource, type MoveLogEntry, type StayMove } from '../lib/staffApi'
+import { ApiError, staffApi, type ConflictReport, type ConflictSide, type ConflictSource, type BoardEdit, type MoveLogEntry, type StayMove } from '../lib/staffApi'
 import { Button, Notice, toast } from '../ui'
 import { Card } from './kit'
 
-const WHERE: Record<ConflictSource, string> = { site: 'The site', sheet: 'The booking sheet', grid: 'The second sheet' }
+const WHERE: Record<ConflictSource, string> = { site: 'The site', sheet: 'The booking sheet', grid: 'The second sheet', board: 'The staff board' }
 const day = (iso: string) => new Date(iso + 'T00:00:00Z').toLocaleDateString('en-PH', { month: 'short', day: 'numeric', timeZone: 'UTC' })
 const range = (a: string, b: string) => `${day(a)} to ${day(b)}`
 
@@ -92,19 +92,25 @@ export function ConflictsCard() {
   )
 }
 
-/** Stays that staff moved: what is still waiting for the sheet to be changed, and what happened. */
+/** What staff changed: stays moved to another room, and what they typed on the staff board, with what happened to each. */
 export function MovesCard() {
-  const [moves, setMoves] = useState<StayMove[] | null>(null), [log, setLog] = useState<MoveLogEntry[]>([]), [busy, setBusy] = useState('')
-  const load = () => staffApi.moves().then((r) => { setMoves(r.moves); setLog(r.log) }).catch(() => setMoves([]))
+  const [moves, setMoves] = useState<StayMove[] | null>(null), [edits, setEdits] = useState<BoardEdit[]>([]), [log, setLog] = useState<MoveLogEntry[]>([]), [busy, setBusy] = useState('')
+  const load = () => staffApi.moves().then((r) => { setMoves(r.moves); setEdits(r.edits ?? []); setLog(r.log) }).catch(() => setMoves([]))
   useEffect(() => { load(); const t = setInterval(() => { if (!document.hidden) load() }, 60_000); return () => clearInterval(t) }, [])
   const back = async (m: StayMove) => {
     setBusy(m.id)
     try { const r = await staffApi.moveStay(m.id, m.roomId); setMoves(r.moves); setLog(r.log); toast('Moved back') } catch (e) { toast(e instanceof ApiError ? e.text : 'Could not move it back.') } finally { setBusy('') }
   }
+  const undo = async (e: BoardEdit) => {
+    setBusy(e.id)
+    try { const r = await staffApi.undoBoardEdit(e.id); setMoves(r.moves); setEdits(r.edits); setLog(r.log); toast('Undone') } catch (x) { toast(x instanceof ApiError ? x.text : 'Could not undo it.') } finally { setBusy('') }
+  }
+  const what = (e: BoardEdit) => e.kind === 'add' ? <>Added <strong>{e.text.split('\n')[0]}</strong> ({range(e.from, e.to)})</> : e.kind === 'remove' ? <>Removed <strong>{e.label || 'a stay'}</strong> from the board</> : <>Changed <strong>{e.label || 'a stay'}</strong>{e.text ? <>: now "{e.text.replace(/\n/g, ' / ')}"</> : null}{e.to ? <>, check-out {day(e.to)}</> : null}</>
+  const none = moves && moves.length === 0 && edits.length === 0
   return (
-    <Card title="Room moves" sub="Stays staff moved to another room from the website, and what happened to them.">
+    <Card title="Room moves and board edits" sub="Stays staff moved to another room, and what they typed on the staff board. The sheets themselves are never edited.">
       {moves === null && <p className="muted-note">Loading…</p>}
-      {moves && moves.length === 0 && <p className="muted-note">No moves waiting. Use the Move button on a collision to put a stay in another room.</p>}
+      {none && <p className="muted-note">Nothing waiting. Use Move on a collision, or type in the staff board, and it shows here.</p>}
       {moves && moves.length > 0 && (
         <ul className="conflict-list">
           {moves.map((m) => (
@@ -112,9 +118,15 @@ export function MovesCard() {
           ))}
         </ul>
       )}
+      {edits.length > 0 && <>
+        <h4 className="conflict-h">Typed on the staff board</h4>
+        <ul className="conflict-list">
+          {edits.map((e) => <li key={e.id}>{what(e)}, by {e.by} {timeAgo(e.at)}. <Button variant="ghost" disabled={busy === e.id} onClick={() => undo(e)}>Undo</Button></li>)}
+        </ul>
+      </>}
       {log.length > 0 && <>
         <h4 className="conflict-h">History</h4>
-        <ul className="conflict-list">{log.slice(0, 15).map((e, n) => <li key={n}>{timeAgo(e.at)}, {e.by}: {e.text}</li>)}</ul>
+        <ul className="conflict-list">{log.slice(0, 20).map((e, n) => <li key={n}>{timeAgo(e.at)}, {e.by}: {e.text}</li>)}</ul>
       </>}
     </Card>
   )
