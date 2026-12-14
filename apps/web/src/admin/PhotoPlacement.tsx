@@ -21,6 +21,8 @@ export function PhotoPlacement({ src, name, value, onSave, onClose, previews = [
         </div>
         <div className="placement__prev">
           {previews.map(([ratio, label, w]) => <figure key={label}>{box(ratio, w)}<figcaption>{label}</figcaption></figure>)}
+          <Field label={`Horizontal: ${v.x}%`} hint="Left to right. Moves which part of the picture stays in view."><input type="range" min={0} max={100} step={1} value={v.x} onChange={(e) => setV({ ...v, x: Number(e.target.value) })} /></Field>
+          <Field label={`Vertical: ${v.y}%`} hint="Top to bottom."><input type="range" min={0} max={100} step={1} value={v.y} onChange={(e) => setV({ ...v, y: Number(e.target.value) })} /></Field>
           <Field label={`Zoom: ${(v.z ?? 1).toFixed(1)}×`} hint="1× fills the card. Higher moves in closer. Below 1× shows the whole photo, smaller, with space around it."><input type="range" min={0.4} max={3} step={0.1} value={v.z ?? 1} onChange={(e) => setV({ ...v, z: Number(e.target.value) })} /></Field>
         </div>
       </div>
