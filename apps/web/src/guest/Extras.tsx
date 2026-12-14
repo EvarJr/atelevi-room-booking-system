@@ -1,7 +1,7 @@
 import { useEffect, useRef, useState } from 'react'
 import { X, Check, Car, Compass, Sparkles, ChevronLeft, ChevronRight, ShieldCheck, CalendarDays, Users, UserRound, Pencil } from 'lucide-react'
 import { fromDay, fmtShort, fmtWeekday, toDay } from '@atelevi/domain/dates'
-import { ageTotal, bandText, capFor, pricedBands, sizeText, transferFees, describeExtra, isPackage, optionTotal, suggestedCounts, suggestedQty, type ExtraLine, type ExtraPick, type Service, type ServiceOption } from '@atelevi/domain/services'
+import { ageTotal, bandText, capParts, pricedBands, sizeText, transferFees, describeExtra, isPackage, optionTotal, suggestedCounts, suggestedQty, type ExtraLine, type ExtraPick, type Service, type ServiceOption } from '@atelevi/domain/services'
 import { services, extrasOf, paxOf } from '../state'
 import { search, patchSearch } from '../state'
 import type { RoomSelection } from '@atelevi/domain/types'
@@ -9,7 +9,7 @@ import { Button, Photo, peso, toast } from '../ui'
 import { guestsText, nightsText, t } from '../i18n'
 
 const KIND_ICON = { transfer: Car, activity: Compass, other: Sparkles } as const
-const priceText = (o: ServiceOption, pax?: number) => o.basis === 'flat' && o.caps?.length ? (() => { const c = pax ? capFor(o, pax) : undefined, low = [...o.caps].sort((a, b) => a.upTo - b.upTo)[0]; return c ? t('{price} for up to {n} people', { price: peso(c.price), n: c.upTo }) : pax ? t('Up to {n} people', { n: Math.max(...o.caps.map((x) => x.upTo)) }) : t('From {price} for up to {n} people', { price: peso(low.price), n: low.upTo }) })() : o.basis === 'age' ? t('By age') : o.basis === 'person' ? t('{price} per person', { price: peso(o.price) }) : o.basis === 'unit' ? t('{price} per {unit}', { price: peso(o.price), unit: o.unitLabel || t('unit') }) : t('{price} for the group', { price: peso(o.price) })
+const priceText = (o: ServiceOption, pax?: number) => o.basis === 'flat' && o.caps?.length ? (() => { const parts = pax ? capParts(o, pax)! : undefined, low = [...o.caps].sort((a, b) => a.upTo - b.upTo)[0]; return parts ? (parts.length === 1 ? t('{price} for up to {n} people', { price: peso(parts[0].price), n: parts[0].upTo }) : t('{price} for your group of {n}', { price: peso(parts.reduce((n, x) => n + x.price, 0)), n: pax! })) : t('From {price} for up to {n} people', { price: peso(low.price), n: low.upTo }) })() : o.basis === 'age' ? t('By age') : o.basis === 'person' ? t('{price} per person', { price: peso(o.price) }) : o.basis === 'unit' ? t('{price} per {unit}', { price: peso(o.price), unit: o.unitLabel || t('unit') }) : t('{price} for the group', { price: peso(o.price) })
 export const clock = (hhmm: string) => { const [h, m] = hhmm.split(':').map(Number); return `${h % 12 || 12}:${String(m).padStart(2, '0')} ${h < 12 ? 'AM' : 'PM'}` }
 
 interface Draft {
@@ -77,7 +77,7 @@ export function ExtrasPanel({ selection }: { selection: RoomSelection[] }) {
               return (
                 <article className="bubble" role="listitem" key={sv.id}>
                   <button type="button" className="bubble__open" onClick={() => setOpen(sv.id)} aria-label={t('See details of {name}', { name: sv.name })}>
-                    {sv.photo ? <Photo src={sv.photo} alt="" zoom={false} className="bubble__photo" /> : <span className="bubble__photo bubble__photo--icon"><Icon size={34} /></span>}
+                    {sv.photo ? <span className="bubble__frame"><Photo src={sv.photo} alt="" focus={sv.photoFocus} className="bubble__photo" /></span> : <span className="bubble__photo bubble__photo--icon"><Icon size={34} /></span>}
                     <span className="bubble__body">
                       <b>{sv.name}</b>
                       {sv.tagline && <small>{sv.tagline}</small>}
@@ -116,7 +116,7 @@ function ServiceSheet({ service: sv, pax, dates, onAdd, onClose }: { service: Se
         <div className="svc-sheet__inner">
           <div className="svc-grid">
             <aside className="svc-aside">
-              {sv.photo ? <Photo src={sv.photo} alt={sv.name} zoom={false} className="svc-sheet__photo" /> : <div className="svc-sheet__photo svc-sheet__photo--icon"><Icon size={48} /></div>}
+              {sv.photo ? <div className="svc-sheet__frame"><Photo src={sv.photo} alt={sv.name} focus={sv.photoFocus} className="svc-sheet__photo" /></div> : <div className="svc-sheet__photo svc-sheet__photo--icon"><Icon size={48} /></div>}
               <h2>{sv.name}</h2>
               {sv.tagline && <p className="svc-sheet__tag">{sv.tagline}</p>}
               {sv.description && <p className="svc-sheet__desc">{sv.description}</p>}
@@ -140,8 +140,10 @@ function ServiceSheet({ service: sv, pax, dates, onAdd, onClose }: { service: Se
 
 /** What the guest already told us on this page, shown once so the form never asks it again. Contact details can be fixed right here. */
 function BookingSummary({ dates, needContact }: { dates: string[]; needContact: boolean }) {
-  const c = search.use(), [edit, setEdit] = useState(false), who = guestsText(c.adults, c.kids)
-  const missing = needContact && !(c.contactName.trim() && c.contactPhone.trim()), open = edit || missing
+  const c = search.use(), who = guestsText(c.adults, c.kids)
+  const missing = needContact && !(c.contactName.trim() && c.contactPhone.trim())
+  // the fields stay open while the guest types (they used to close when the last blank got its first letter); Done closes them
+  const [open, setOpen] = useState(missing)
   return (
     <div className="from-booking">
       <p className="from-booking__title"><Check size={14} aria-hidden="true" /> {t('From your booking. No need to type these again.')}</p>
@@ -150,12 +152,13 @@ function BookingSummary({ dates, needContact }: { dates: string[]; needContact: 
         <li><Users size={15} aria-hidden="true" />{who}</li>
         {needContact && !open && <li><UserRound size={15} aria-hidden="true" />{c.contactName}{c.contactPhone ? ` · ${c.contactPhone}` : ''}</li>}
       </ul>
-      {needContact && !open && <button type="button" className="link-btn" onClick={() => setEdit(true)}><Pencil size={13} aria-hidden="true" /> {t('Change contact')}</button>}
+      {needContact && !open && <button type="button" className="link-btn" onClick={() => setOpen(true)}><Pencil size={13} aria-hidden="true" /> {t('Change contact')}</button>}
       {needContact && open && (
         <div className="extra-fields from-booking__fields">
           <label className="input-label">{t('Lead guest name')}<input value={c.contactName} autoComplete="name" onChange={(e) => patchSearch({ contactName: e.target.value.slice(0, 80) })} /></label>
           <label className="input-label">{t('CP# (mobile number)')}<input type="tel" inputMode="tel" autoComplete="tel" value={c.contactPhone} onChange={(e) => patchSearch({ contactPhone: e.target.value.slice(0, 30) })} /></label>
           <label className="input-label extra-wide">Email <span className="opt">({t('optional')})</span><input type="email" inputMode="email" autoComplete="email" value={c.contactEmail} onChange={(e) => patchSearch({ contactEmail: e.target.value.slice(0, 120) })} /></label>
+          <Button variant="secondary" disabled={missing} onClick={() => setOpen(false)}>{t('Done')}</Button>
         </div>
       )}
     </div>
@@ -176,6 +179,9 @@ function ExtraForm({ service: sv, pax, dates, onAdd }: { service: Service; pax: 
   const singles = sv.options.filter((x) => !isPackage(x) && (standalone || !x.upgrade)), packs = sv.options.filter((x) => isPackage(x) && (standalone || !x.upgrade))
   // headings set by the super admin, in the order they first appear; options without one come last. No headings set = one plain list.
   const cats = singles.some((x) => x.category?.trim()) ? [...new Set(singles.map((x) => x.category?.trim() ?? ''))].sort((a, b) => (a === '' ? 1 : 0) - (b === '' ? 1 : 0)).map((name) => ({ name, items: singles.filter((x) => (x.category?.trim() ?? '') === name) })) : []
+  // the categories are a dropdown, so a long list of variants takes one line; it opens on the category of what is selected
+  const [catSel, setCatSel] = useState<string | null>(null)
+  const shownCat = catSel ?? cats.find((c) => c.items.some((x) => x.id === d.optionId))?.name ?? cats[0]?.name ?? ''
   const transfer = sv.kind === 'transfer', both = transfer && o?.leg === 'both'
   const airportIn = (x: ServiceOption) => sv.airports.length === 1 ? sv.airports[0] : sv.airports.find((a) => { const w = a.toLowerCase().split(/[\s,-]+/)[0]; return w.length > 2 && x.name.toLowerCase().includes(w) }) ?? ''
   const pickOption = (x: ServiceOption) => set({ airport: transfer ? airportIn(x) : '', airport2: transfer ? airportIn(x) : '', counts: x.basis === 'age' ? suggestedCounts(x.ages, q.adults, q.kids) : {}, optionId: x.id, qty: suggestedQty(x, pax), date: transfer && x.leg === 'departure' ? dates[dates.length - 1] : dates[0] })
@@ -186,11 +192,10 @@ function ExtraForm({ service: sv, pax, dates, onAdd }: { service: Service; pax: 
   const fees = o ? transferFees(sv, o, { time: d.time, foreignIds: d.foreignIds }) : []
   const upTotal = up ? optionTotal(up, up.basis === 'person' ? d.persons : pax, d.upQty) : 0
   const total = base + fees.reduce((n, f) => n + f.amount, 0) + upTotal
-  const tooBig = (x: ServiceOption) => x.basis === 'flat' && !!x.caps?.length && !capFor(x, pax)
   const row = (x: ServiceOption) => (
-    <label className={`extra-opt ${d.optionId === x.id ? 'is-on' : ''} ${tooBig(x) ? 'is-off' : ''}`} key={x.id}>
-      <input type="radio" name={`opt-${sv.id}`} checked={d.optionId === x.id} disabled={tooBig(x)} onChange={() => pickOption(x)} />
-      <span className="extra-opt__text"><b>{x.name}</b>{x.note && <small>{x.note}</small>}{isPackage(x) && <small className="extra-opt__inc">{t('Includes')}: {x.includes.join(', ')}</small>}{x.basis === 'age' && <small>{x.ages.map((a) => `${a.label} (${bandText(a)}): ${a.price ? peso(a.price) : t('free')}`).join(' · ')}</small>}{x.basis === 'flat' && (x.caps?.length ?? 0) > 1 && <small>{[...x.caps!].sort((a, b) => a.upTo - b.upTo).map((c) => `${t('Up to {n} people', { n: c.upTo })}: ${peso(c.price)}`).join(' · ')}</small>}{tooBig(x) && <small className="extra-opt__warn">{t('Your group of {n} is bigger than this covers. Message us and we will quote it.', { n: pax })}</small>}{x.basis === 'age' && (x.sizes ?? []).map((z, k) => <small key={k} className="extra-opt__size">{sizeText(z)}: {x.ages.map((a) => `${a.label} ${(z.prices[a.id] ?? a.price) ? peso(z.prices[a.id] ?? a.price) : t('free')}`).join(' · ')}</small>)}</span>
+    <label className={`extra-opt ${d.optionId === x.id ? 'is-on' : ''} `} key={x.id}>
+      <input type="radio" name={`opt-${sv.id}`} checked={d.optionId === x.id} onChange={() => pickOption(x)} />
+      <span className="extra-opt__text"><b>{x.name}</b>{x.note && <small>{x.note}</small>}{isPackage(x) && <small className="extra-opt__inc">{t('Includes')}: {x.includes.join(', ')}</small>}{x.basis === 'age' && <small>{x.ages.map((a) => `${a.label} (${bandText(a)}): ${a.price ? peso(a.price) : t('free')}`).join(' · ')}</small>}{x.basis === 'flat' && (x.caps?.length ?? 0) > 1 && <small>{[...x.caps!].sort((a, b) => a.upTo - b.upTo).map((c) => `${t('Up to {n} people', { n: c.upTo })}: ${peso(c.price)}`).join(' · ')}</small>}{x.basis === 'flat' && capParts(x, pax)!.length > 1 && <small>{t('Your group of {n} is more than the biggest size covers, so it is split: {parts}.', { n: pax, parts: capParts(x, pax)!.map((p) => `${p.n} ${t('people')} ${peso(p.price)}`).join(' + ') })}</small>}{x.basis === 'age' && (x.sizes ?? []).map((z, k) => <small key={k} className="extra-opt__size">{sizeText(z)}: {x.ages.map((a) => `${a.label} ${(z.prices[a.id] ?? a.price) ? peso(z.prices[a.id] ?? a.price) : t('free')}`).join(' · ')}</small>)}</span>
       <span className="extra-opt__price">{priceText(x, pax)}</span>
     </label>
   )
@@ -227,8 +232,9 @@ function ExtraForm({ service: sv, pax, dates, onAdd }: { service: Service; pax: 
     <div className="extra-form">
       <BookingSummary dates={dates} needContact={transfer || sv.kind === 'activity'} />
       <h3 className="extra-h">{t('What is offered')}</h3>
+      {cats.length > 1 && <label className="input-label extra-cat">{t('Category')}<select value={shownCat} onChange={(e) => setCatSel(e.target.value)}>{cats.map((c) => <option key={c.name} value={c.name}>{c.name || t('Other options')} ({c.items.length})</option>)}</select></label>}
       {singles.length > 0 && (cats.length > 0
-        ? cats.map((c) => <div className="extra-group" role="radiogroup" aria-label={`${sv.name} ${c.name}`} key={c.name}><h4>{c.name || t('Other options')}</h4>{c.items.map(row)}</div>)
+        ? cats.filter((c) => cats.length === 1 || c.name === shownCat).map((c) => <div className="extra-group" role="radiogroup" aria-label={`${sv.name} ${c.name}`} key={c.name}>{cats.length === 1 && <h4>{c.name || t('Other options')}</h4>}{c.items.map(row)}{o && !c.items.includes(o) && <p className="muted-note">{t('Selected')}: {o.name}</p>}</div>)
         : <div className="extra-group" role="radiogroup" aria-label={sv.name}>{packs.length > 0 && <h4>{t('Single options')}</h4>}{singles.map(row)}</div>)}
       {upgrades.length > 0 && <div className="extra-group" role="radiogroup" aria-label={`${sv.name} ${t('Upgrade service')}`}><h4>{t('Upgrade service')} <span className="opt">({t('optional, added to your trip')})</span></h4>{upgrades.map(upRow)}{up?.basis === 'unit' && <div className="extra-fields">{stepper(t('How many {unit}s', { unit: up.unitLabel || t('unit') }), d.upQty, 1, up.maxQty, (n) => set({ upQty: n }))}</div>}</div>}
       {packs.length > 0 && <div className="extra-group" role="radiogroup" aria-label={`${sv.name} ${t('packages')}`}><h4>{t('Packages')}</h4>{packs.map(row)}</div>}

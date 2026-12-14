@@ -522,4 +522,9 @@ export const TL: Record<string, string> = {
   "Up to {n} people": "Hanggang {n} tao",
   "From {price} for up to {n} people": "Mula {price} para sa hanggang {n} tao",
   "Your group of {n} is bigger than this covers. Message us and we will quote it.": "Mas malaki ang grupo mo ({n}) kaysa sa saklaw nito. Mag-message sa amin at bibigyan ka namin ng presyo.",
+  "Done": "Tapos na",
+  "{price} for your group of {n}": "{price} para sa grupo mong {n}",
+  "Your group of {n} is more than the biggest size covers, so it is split: {parts}.": "Mas marami ang grupo mo ({n}) kaysa sa pinakamalaking saklaw, kaya hinati ito: {parts}.",
+  "people": "tao",
+  "Category": "Kategorya",
 }

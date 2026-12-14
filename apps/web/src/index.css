@@ -1729,3 +1729,10 @@ body:has(.gt-row--drag) { cursor: grabbing; user-select: none; }
 .bot-holder--ask:not(.bot-holder--inline) { left: 50%; top: 50%; transform: translate(-50%, -50%); z-index: 9999; background: #fff; padding: 12px; border-radius: 12px; box-shadow: 0 12px 40px rgba(0, 0, 0, .25); }
 
 .extra-opt.is-off { opacity: .6; cursor: not-allowed; } .extra-opt__warn { color: var(--danger, #b3261e); }
+
+.extra-cat select { min-height: 46px; }
+
+/* a picture that may be zoomed sits in a frame that clips it */
+.bubble__frame { display: block; height: 120px; overflow: hidden; } .bubble__frame .bubble__photo { height: 100%; }
+.svc-sheet__frame { width: 100%; height: clamp(150px, 26vh, 260px); border-radius: 16px; overflow: hidden; } .svc-sheet__frame .svc-sheet__photo { width: 100%; height: 100%; margin: 0; border-radius: 0; }
+.svc-photo__frame { width: 160px; height: 100px; overflow: hidden; border-radius: 10px; } .svc-photo__frame img { width: 100%; height: 100%; object-fit: cover; display: block; }

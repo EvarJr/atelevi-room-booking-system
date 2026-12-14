@@ -1,0 +1,34 @@
+import { useRef, useState } from 'react'
+import type { PhotoFocus } from '@atelevi/domain/types'
+import { Button, Modal, Photo } from '../ui'
+import { Field } from './kit'
+
+/** Choose which part of a photo stays in view, and how close it is zoomed. */
+export function PhotoPlacement({ src, name, value, onSave, onClose, previews = [['16 / 10', 'Room card'], ['1 / 1', 'Small thumbnail', 96]] }: { src: string; name: string; value: PhotoFocus | null | undefined; onSave: (v: PhotoFocus | null) => void; onClose: () => void; previews?: [string, string, number?][] }) {
+  const [v, setV] = useState<PhotoFocus>({ x: value?.x ?? 50, y: value?.y ?? 50, z: value?.z ?? 1 })
+  const stage = useRef<HTMLDivElement>(null)
+  const drag = useRef(false)
+  const at = (e: React.PointerEvent) => { const b = stage.current!.getBoundingClientRect(); setV((p) => ({ ...p, x: Math.round(Math.min(100, Math.max(0, ((e.clientX - b.left) / b.width) * 100))), y: Math.round(Math.min(100, Math.max(0, ((e.clientY - b.top) / b.height) * 100))) })) }
+  const fx = { x: v.x, y: v.y, z: v.z }
+  const box = (ratio: string, w?: number) => <div className="placement__box" style={{ aspectRatio: ratio, ...(w ? { width: w } : {}) }}><Photo src={src} focus={fx} alt="" /></div>
+  return (
+    <Modal title={`Photo placement: ${name}`} onClose={onClose} wide>
+      <p className="muted-note">Click or drag on the picture to choose the part that must stay in view. The previews show how it is cropped.</p>
+      <div className="placement">
+        <div ref={stage} className="placement__stage" onPointerDown={(e) => { drag.current = true; (e.currentTarget as HTMLElement).setPointerCapture(e.pointerId); at(e) }} onPointerMove={(e) => { if (drag.current) at(e) }} onPointerUp={() => { drag.current = false }}>
+          <img src={src} alt={`${name}, full photo`} draggable={false} />
+          <i className="placement__dot" style={{ left: `${v.x}%`, top: `${v.y}%` }} />
+        </div>
+        <div className="placement__prev">
+          {previews.map(([ratio, label, w]) => <figure key={label}>{box(ratio, w)}<figcaption>{label}</figcaption></figure>)}
+          <Field label={`Zoom: ${(v.z ?? 1).toFixed(1)}×`} hint="1× fills the card. Higher moves in closer. Below 1× shows the whole photo, smaller, with space around it."><input type="range" min={0.4} max={3} step={0.1} value={v.z ?? 1} onChange={(e) => setV({ ...v, z: Number(e.target.value) })} /></Field>
+        </div>
+      </div>
+      <div className="sel-actions">
+        <Button onClick={() => { onSave(v.x === 50 && v.y === 50 && (v.z ?? 1) === 1 ? null : { x: v.x, y: v.y, ...((v.z ?? 1) !== 1 ? { z: v.z } : {}) }); onClose() }}>Save placement</Button>
+        <Button variant="ghost" onClick={() => setV({ x: 50, y: 50, z: 1 })}>Reset to centre</Button>
+        <Button variant="ghost" onClick={onClose}>Cancel</Button>
+      </div>
+    </Modal>
+  )
+}

@@ -48,7 +48,7 @@ with sync_playwright() as p:
     pg.get_by_role('button', name='Review and send').first.click(); pg.wait_for_selector('.extras-panel'); pg.wait_for_timeout(300)
     pg.locator('.bubble__open', has_text='Boat rides').first.click(); pg.wait_for_selector('.svc-sheet')
     sheet = pg.locator('.svc-sheet')
-    check('the option lists every size and what this group pays', 'Up to 2 people: ₱1,500' in sheet.inner_text() and 'Up to 6 people: ₱2,500' in sheet.inner_text() and '₱1,500 for up to 2 people' in sheet.inner_text(), sheet.inner_text()[:600])
+    check('the option lists every size and what this group pays', 'Up to 2 people: ₱1,500' in sheet.inner_text() and 'Up to 6 people: ₱2,500' in sheet.inner_text() and '₱1,500 for up to 2 people' in sheet.inner_text() and 'Your group of' not in sheet.inner_text(), sheet.inner_text()[:600])
     sheet.get_by_label('Private boat').check(); pg.wait_for_timeout(200)
     check('the form shows the cap price', 'Adds ₱1,500' in sheet.inner_text().replace('\n', ' '), sheet.inner_text()[-200:])
     check('no scripts broke', not errs, str(errs))

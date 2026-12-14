@@ -50,7 +50,7 @@ const runs = (amounts: number[]) => {
 
 /** One extra service in the short style: "Transfer: Arrival pickup  1,500 x 2 vans  Dec 20 2:30 PM". */
 const extraText = (l: ExtraLine) => {
-  const how = l.basis === 'age' ? ` ${(l.groups ?? []).map((g) => `${num(g.price)} x ${g.n} ${g.label}`).join(' + ')}` : l.basis === 'person' ? ` ${num(l.price)} x ${l.qty} pax` : l.basis === 'unit' ? ` ${num(l.price)} x ${plural(l.qty, l.unitLabel || 'unit')}` : l.cap ? ` ${num(l.price)} for up to ${l.cap} pax` : ` ${num(l.price)}`
+  const how = l.basis === 'age' ? ` ${(l.groups ?? []).map((g) => `${num(g.price)} x ${g.n} ${g.label}`).join(' + ')}` : l.basis === 'person' ? ` ${num(l.price)} x ${l.qty} pax` : l.basis === 'unit' ? ` ${num(l.price)} x ${plural(l.qty, l.unitLabel || 'unit')}` : l.parts ? ` ${l.parts.length === 1 ? `${num(l.price)} for up to ${l.parts[0].upTo} pax` : l.parts.map((p) => `${num(p.price)} for ${p.n} pax`).join(' + ')}` : ` ${num(l.price)}`
   const when = describeExtra(l, fmtShort, clockText, false).join('; ')
   const fees = (l.fees ?? []).map((f) => ` + ${f.label} ${num(f.amount)}`).join('')
   return `${l.service}: ${l.option}${how}${fees}${when ? `  ${when}` : ''}`

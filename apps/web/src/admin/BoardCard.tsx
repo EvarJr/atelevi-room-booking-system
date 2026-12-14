@@ -7,8 +7,9 @@ const ago = (t: number) => { const s = Math.max(0, Math.round((Date.now() - t) /
 
 /** Super admin: the staff board, a spreadsheet the site writes with every booking (site, booking sheet, second sheet), merged, coloured, with collisions noted. */
 export function BoardCard() {
+  const [seen, setSeen] = useState<{ at: number; date: string; cleared: boolean; ok: boolean; text: string } | null>(null)
   const [url, setUrl] = useState(''), [saved, setSaved] = useState(''), [status, setStatus] = useState<BoardStatus | null>(null), [ready, setReady] = useState(false), [busy, setBusy] = useState(false), [error, setError] = useState(''), [edit, setEdit] = useState<{ on: boolean; key: string | null }>({ on: false, key: null })
-  useEffect(() => { staffApi.board().then((r) => { setUrl(r.config.url); setSaved(r.config.url); setStatus(r.status); setEdit(r.edit ?? { on: false, key: null }); setReady(true) }).catch(() => setError('Could not load this. Try again in a moment.')) }, [])
+  useEffect(() => { staffApi.board().then((r) => { setUrl(r.config.url); setSaved(r.config.url); setStatus(r.status); setEdit(r.edit ?? { on: false, key: null }); setSeen(r.seen ?? null); setReady(true) }).catch(() => setError('Could not load this. Try again in a moment.')) }, [])
   const run = async () => {
     setBusy(true); setError('')
     try {
@@ -32,6 +33,7 @@ export function BoardCard() {
         </Field>
         <div><Button disabled={busy || !dirty} onClick={() => void run()}>{busy ? 'Working…' : url.trim() ? 'Save and update' : 'Save'}</Button></div>
         {!saved && <p className="muted-note">Not connected. Follow docs/BOARD.md, paste the link here, and press Save and update.</p>}
+        {edit.on && <p className="muted-note">{seen ? `Last change received from the sheet ${ago(seen.at)}: ${seen.cleared ? 'a stay was cleared' : 'a stay was typed'} on ${seen.date}. ${seen.text}` : 'No change has reached the site from the sheet yet. If you edited the sheet and this stays empty, run checkEditing in the sheet script.'}</p>}
         {status && status.at > 0 && (status.ok
           ? <p className="muted-note">Updated {ago(status.at)}: {status.stays} booking{status.stays === 1 ? '' : 's'} across {status.months} months{status.rebuilt ? `, ${status.rebuilt} month tab${status.rebuilt === 1 ? '' : 's'} redrawn` : ', nothing needed redrawing'}.{status.pending ? ` ${status.pending} more month tab${status.pending === 1 ? '' : 's'} will be drawn over the next minutes.` : ''} It then follows every change within about a minute.</p>
           : <Notice tone="danger" title="The staff board could not be updated">{status.error}</Notice>)}

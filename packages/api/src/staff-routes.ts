@@ -122,7 +122,18 @@ export function staffRoutes(deps: Deps, now: () => number) {
       if (!date || !room || oldText === null || newText === null) return err(400, 'bad-request', { message: 'That edit could not be read.' })
       const by = `${typeof o.by === 'string' && o.by ? o.by.replace(/[^\w@.\- ]/g, '').slice(0, 60) : 'someone'} (staff board)`
       const r = await applyGridEdit(repo, now(), todayIso(now()), { date, room, lane: o.lane === true, oldText, newText, rows: Math.max(1, Math.min(60, Number(o.rows) || 1)) }, by)
+      // remembered so staff can see on the site that the sheet's edits arrive (and what became of the last one)
+      await repo.putSetting('board_edit_seen', { at: now(), date, cleared: newText === '', ok: r.ok, text: r.ok ? r.text : 'That edit was not applied.' }, null)
       return r.ok ? json({ ok: true, text: r.text }) : reply(r)
+    }
+
+    // the board script asks whether the site is reachable and accepts its key
+    if (path === '/api/staff/board-ping' && req.method === 'POST') {
+      if (!deps.allow('board-move')) return err(429, 'slow-down', { message: 'Too many tries. Try again in a minute.' })
+      const o = (await body(req)) as Record<string, unknown>
+      const stored = (await repo.setting<{ key?: string }>('board_edit', {})).key
+      if (!stored || typeof o.key !== 'string' || !safeEqual(stored, o.key)) return err(403, 'edit-off', { message: 'Editing from the board is switched off, or its key is wrong.' })
+      return json({ ok: true })
     }
 
     // the staff board sheet moves a stay: it sends the board's own edit key, not a sign-in
@@ -645,7 +656,7 @@ export function staffRoutes(deps: Deps, now: () => number) {
         return json({ configured: true, status })
       }
       // the staff board: a spreadsheet the site writes with every booking from the site, both sheets and the calendar
-      if (path === '/api/admin/board' && req.method === 'GET') return json({ edit: { on: !!(await repo.setting<{ key?: string }>('board_edit', {})).key, key: self.role === 'super' ? (await repo.setting<{ key?: string }>('board_edit', {})).key ?? null : null }, config: { ...DEFAULT_BOARD, ...(await repo.setting<Partial<BoardConfig>>('board', {})) }, status: await repo.setting<BoardStatus | null>('board_status', null) })
+      if (path === '/api/admin/board' && req.method === 'GET') return json({ edit: { on: !!(await repo.setting<{ key?: string }>('board_edit', {})).key, key: self.role === 'super' ? (await repo.setting<{ key?: string }>('board_edit', {})).key ?? null : null }, config: { ...DEFAULT_BOARD, ...(await repo.setting<Partial<BoardConfig>>('board', {})) }, status: await repo.setting<BoardStatus | null>('board_status', null), seen: await repo.setting<unknown>('board_edit_seen', null) })
       if (path === '/api/admin/board' && req.method === 'PUT') {
         if (self.role !== 'super') return err(403, 'super-only')
         const b = boardBody(await body(req))

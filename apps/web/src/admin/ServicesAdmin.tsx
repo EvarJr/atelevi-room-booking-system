@@ -1,9 +1,10 @@
 import { useEffect, useRef, useState } from 'react'
-import { ArrowDown, ArrowUp, ImagePlus, Plus, Trash2 } from 'lucide-react'
+import { ArrowDown, ArrowUp, ImagePlus, Move, Plus, Trash2 } from 'lucide-react'
 import { DEFAULT_CATALOG, DEFAULT_TRANSFER_FEES, SERVICE_LIMITS as L, transferVariants, sizeText, capText, defaultAgeBands, isPackage, type AgeBand, type GroupCap, type SizeTier, type Catalog, type Service, type ServiceKind, type ServiceOption } from '@atelevi/domain/services'
 import { staffApi } from '../lib/staffApi'
 import { useDraft, dropDraft } from '../lib/drafts'
-import { Button, Notice, Switch, toast } from '../ui'
+import { Button, Notice, Photo, Switch, toast } from '../ui'
+import { PhotoPlacement } from './PhotoPlacement'
 import { Card, Field } from './kit'
 import { keep, resizeImage, whyPhotoFailed } from './RoomsContent'
 import { peso } from '../ui'
@@ -95,9 +96,9 @@ function Editor({ saved, onSaved, mode }: { saved: Catalog; onSaved: (c: Catalog
 }
 
 function ServiceBlock({ mode, s, open, onToggle, onChange, onMove, first, last, onDelete }: { mode: Mode; s: Service; open: boolean; onToggle: () => void; onChange: (p: Partial<Service>) => void; onMove: (d: number) => void; first: boolean; last: boolean; onDelete: () => void }) {
-  const file = useRef<HTMLInputElement>(null), prices = mode === 'pricing'
+  const file = useRef<HTMLInputElement>(null), prices = mode === 'pricing', [place, setPlace] = useState(false)
   const setOpt = (id: string, p: Partial<ServiceOption>) => onChange({ options: s.options.map((o) => (o.id === id ? { ...o, ...p } : o)) })
-  const pick = async (f?: File) => { if (!f) return; try { onChange({ photo: await keep(await resizeImage(f, 900, false, 300_000)) }); toast('Picture added. Press Save services.') } catch (e) { toast(whyPhotoFailed(e)) } }
+  const pick = async (f?: File) => { if (!f) return; try { onChange({ photo: await keep(await resizeImage(f, 900, false, 300_000)), photoFocus: undefined }); toast('Picture added. Press Save services.') } catch (e) { toast(whyPhotoFailed(e)) } }
   return (
     <div className={`svc-block ${open ? 'is-open' : ''}`}>
       <div className="svc-head">
@@ -116,9 +117,11 @@ function ServiceBlock({ mode, s, open, onToggle, onChange, onMove, first, last, 
             <Field label="Short line under the name"><input value={s.tagline} maxLength={L.tagline} onChange={(e) => onChange({ tagline: e.target.value })} placeholder="Caticlan airport and jetty pickups" /></Field>
             <Field label="Longer description (optional)"><textarea rows={2} value={s.description} maxLength={L.description} onChange={(e) => onChange({ description: e.target.value })} /></Field>
             <div className="svc-photo">
-              {s.photo ? <img src={s.photo} alt="" /> : <span>No picture</span>}
+              {s.photo ? <div className="svc-photo__frame"><Photo src={s.photo} alt="" focus={s.photoFocus} /></div> : <span>No picture</span>}
               <Button variant="secondary" onClick={() => file.current?.click()}><ImagePlus size={16} /> {s.photo ? 'Change' : 'Add picture'}</Button>
-              {s.photo && <Button variant="ghost" onClick={() => onChange({ photo: '' })}>Remove</Button>}
+              {s.photo && <Button variant="secondary" onClick={() => setPlace(true)}><Move size={16} /> Placement and zoom</Button>}
+              {s.photo && <Button variant="ghost" onClick={() => onChange({ photo: '', photoFocus: undefined })}>Remove</Button>}
+              {place && s.photo && <PhotoPlacement src={s.photo} name={s.name || 'service'} value={s.photoFocus} previews={[['16 / 7', 'Details screen'], ['5 / 3', 'Bubble card', 190]]} onSave={(v) => onChange({ photoFocus: v ?? undefined })} onClose={() => setPlace(false)} />}
               <input ref={file} type="file" accept="image/*,.heic,.heif,.avif,.bmp,.gif" hidden onChange={(e) => { void pick(e.target.files?.[0]); e.target.value = '' }} />
             </div>
           </div>
@@ -221,7 +224,7 @@ function CapTable({ caps, onChange }: { caps: GroupCap[]; onChange: (c: GroupCap
   return (
     <div className="age-table size-table svc-wide">
       <h5>Price for the whole group, by how many people it covers</h5>
-      <p className="muted-note">Each row is one price and the most people it covers. A group pays the smallest row that holds it: with “up to 4 people ₱1,500” and “up to 8 people ₱2,500”, 3 guests pay ₱1,500 and 6 guests pay ₱2,500. A group bigger than the biggest row cannot book this option online.</p>
+      <p className="muted-note">Each row is one price and the most people it covers. A group pays the smallest row that holds it: with “up to 4 people ₱1,500” and “up to 8 people ₱2,500”, 3 guests pay ₱1,500 and 6 guests pay ₱2,500. A group bigger than the biggest row is split: it pays the biggest row for as many people as that covers, then the right row for the rest. With rows up to 4, 8 and 12, a group of 15 pays the “up to 12” price plus the “up to 4” price for the other 3.</p>
       {sorted.map((c, k) => (
         <div className="age-row size-row" key={k}>
           <label className="input-label">Covers up to (people)<input type="number" inputMode="numeric" min={1} max={L.capacity} value={c.upTo} onChange={(e) => set(k, { upTo: Math.max(1, Math.min(L.capacity, Math.round(Number(e.target.value) || 1))) })} /></label>

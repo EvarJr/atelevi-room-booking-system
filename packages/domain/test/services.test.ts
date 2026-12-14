@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { DEFAULT_CATALOG, capFor, capText, flatPrice, bandFor, defaultAgeBands, suggestedCounts, guestCatalog, priceExtras, extraLineText, suggestedQty, type Catalog, type ServiceOption } from '../src/services'
+import { DEFAULT_CATALOG, capFor, capParts, capText, flatPrice, bandFor, defaultAgeBands, suggestedCounts, guestCatalog, priceExtras, extraLineText, suggestedQty, type Catalog, type ServiceOption } from '../src/services'
 
 const cat: Catalog = { services: [
   { ...DEFAULT_CATALOG.services[0], visible: true, airports: ['Caticlan Airport', 'Kalibo Airport'] },
@@ -18,11 +18,16 @@ describe('whole-group prices with caps', () => {
   const c2 = { services: [{ id: 'act', kind: 'activity' as const, name: 'Boat', tagline: '', description: '', photo: '', visible: true, askDate: false, askTime: false, detailLabel: '', airports: [], options: [boat] }] }
   const price = (pax: number) => priceExtras(c2, [{ serviceId: 'act', optionId: 'boat' }], { pax, checkIn: '2027-01-10', checkOut: '2027-01-13' })
   it('a group pays the smallest cap that holds it, whatever order the caps were typed in', () => {
-    for (const [pax, amount, cap] of [[1, 1500, 4], [4, 1500, 4], [5, 2500, 8], [8, 2500, 8], [9, 3200, 12], [12, 3200, 12]] as const) expect(price(pax)).toMatchObject({ ok: true, extras: { total: amount, lines: [{ amount, price: amount, cap }] } })
+    for (const [pax, amount, cap] of [[1, 1500, 4], [4, 1500, 4], [5, 2500, 8], [8, 2500, 8], [9, 3200, 12], [12, 3200, 12]] as const) expect(price(pax)).toMatchObject({ ok: true, extras: { total: amount, lines: [{ amount, price: amount, parts: [{ upTo: cap, price: amount, n: pax }] }] } })
   })
-  it('a group bigger than the biggest cap cannot book it, and the helpers agree', () => {
-    expect(price(13)).toMatchObject({ ok: false, reason: 'group-size' })
-    expect(capFor(boat, 13)).toBeUndefined(); expect(flatPrice(boat, 13)).toBeNull(); expect(flatPrice(boat, 6)).toBe(2500); expect(capText({ upTo: 1, price: 0 })).toBe('up to 1 person')
+  it('a group bigger than the biggest cap is cut: the biggest cap for as many as it covers, then the right cap for the rest', () => {
+    expect(price(13)).toMatchObject({ ok: true, extras: { total: 3200 + 1500, lines: [{ amount: 4700, parts: [{ upTo: 12, price: 3200, n: 12 }, { upTo: 4, price: 1500, n: 1 }] }] } })
+    expect(price(15)).toMatchObject({ ok: true, extras: { total: 3200 + 1500 } })
+    expect(price(18)).toMatchObject({ ok: true, extras: { total: 3200 + 2500 } }) // 12 + 6
+    expect(price(24)).toMatchObject({ ok: true, extras: { total: 3200 * 2 } }) // 12 + 12
+    expect(price(25)).toMatchObject({ ok: true, extras: { total: 3200 * 2 + 1500 } })
+    expect(capParts(boat, 6)).toEqual([{ upTo: 8, price: 2500, n: 6 }]); expect(flatPrice(boat, 13)).toBe(4700); expect(flatPrice({ price: 900 }, 40)).toBe(900); expect(capParts({}, 5)).toBeUndefined()
+    expect(capFor(boat, 13)).toBeUndefined(); expect(capText({ upTo: 1, price: 0 })).toBe('up to 1 person')
   })
   it('a flat option saved before caps existed keeps its one price for any size', () => {
     const old = { ...boat, caps: undefined, price: 6000 }
@@ -30,6 +35,7 @@ describe('whole-group prices with caps', () => {
   })
   it('the line says how big a group its price covers', () => {
     const r = price(6); expect(r.ok && extraLineText(r.extras.lines[0])).toContain('group of up to 8 pax')
+    const cut = price(15); expect(cut.ok && extraLineText(cut.extras.lines[0])).toContain('12 pax (up to 12) 3,200 + 3 pax (up to 4) 1,500')
   })
 })
 

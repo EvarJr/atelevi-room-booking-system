@@ -43,6 +43,18 @@ describe('typing in the staff board month grid', () => {
     expect((await repo.setting<any[]>('sheet_stays', []))[0].checkOut).toBe('2026-12-25')
     expect((await edit({ date: '2026-12-22', oldText: 'BO LIM 4 PAX', newText: 'BO LIM 4 PAX >2' }) as any).text).toBe('Nothing changed.')
   })
+  it('a booking written in two places is hidden from both when one is cleared, and comes back together on undo', async () => {
+    await repo.putSetting('grid_stays', [{ roomId: 'twin-b', checkIn: '2026-12-16', checkOut: '2026-12-19', name: 'CY DEE', pax: 2 }, { roomId: 'twin', checkIn: '2026-12-22', checkOut: '2026-12-25', name: 'BO LIM', pax: 2 }], null as never)
+    expect((await stays()).filter((s) => s.who.startsWith('BO LIM'))).toHaveLength(1)
+    expect((await edit({ date: '2026-12-22', oldText: 'BO LIM 2 PAX', newText: '' }) as any).ok).toBe(true)
+    expect((await stays()).some((s) => s.who.startsWith('BO LIM'))).toBe(false)
+    const hide = (await repo.setting<any[]>('board_edits', [])).filter((e) => e.kind === 'remove')
+    expect(hide).toHaveLength(2)
+    const first = hide.find((e) => !e.group)!
+    expect((await undoBoardEdit(repo, NOW, TODAY, first.id, 'ana', null)).ok).toBe(true)
+    expect(await repo.setting<any[]>('board_edits', [])).toHaveLength(0)
+    expect((await stays()).some((s) => s.who.startsWith('BO LIM'))).toBe(true)
+  })
   it('clearing a stay removes it from the board, without cancelling the booking', async () => {
     const r = await edit({ date: '2026-12-16', room: 'twin-b', oldText: 'CY DEE', newText: '' }) as any
     expect(r.text).toMatch(/CY DEE 2 PAX .* was removed from the staff board in twin-b/); expect(r.text).toMatch(/not cancelled/)

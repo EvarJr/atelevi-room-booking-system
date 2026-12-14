@@ -32,6 +32,14 @@ describe('the services catalog', () => {
     expect((await call('GET', '/api/admin/services', undefined, joy)).status).toBe(403)
     expect((await call('PUT', '/api/admin/services', { services: [] }, '')).status).toBe(401)
   })
+  it('keeps where a picture is placed and how far it is zoomed, within bounds', async () => {
+    expect((await call('PUT', '/api/admin/services', { services: [svc({ photoFocus: { x: 30, y: 140, z: 2.5 } })] })).status).toBe(200)
+    const g = await (await call('GET', '/api/services', undefined, '')).json()
+    expect(g.services[0].photoFocus).toEqual({ x: 30, y: 100, z: 2.5 })
+    expect((await call('PUT', '/api/admin/services', { services: [svc({ photoFocus: { x: 50, y: 50, z: 1 } })] })).status).toBe(200)
+    expect((await (await call('GET', '/api/services', undefined, '')).json()).services[0].photoFocus).toEqual({ x: 50, y: 50 })
+    expect((await call('PUT', '/api/admin/services', { services: [svc({ photoFocus: { x: 'a', y: 1 } })] })).status).toBe(400)
+  })
   it('guests see visible services only, with the prices', async () => {
     expect((await call('PUT', '/api/admin/services', { services: [svc(), svc({ id: 'secret', name: 'Hidden', visible: false })] })).status).toBe(200)
     const g = await (await call('GET', '/api/services', undefined, '')).json()

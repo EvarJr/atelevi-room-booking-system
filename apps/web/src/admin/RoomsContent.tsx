@@ -16,6 +16,7 @@ import { BoardCard } from './BoardCard'
 import type { PhotoFocus, RoomInfo } from '@atelevi/domain/types'
 import { Brand, Button, Modal, Notice, Photo, Switch, go, peso, toast } from '../ui'
 import { FormatsCard } from './FormatsCard'
+import { PhotoPlacement } from './PhotoPlacement'
 import { buildMessage, isPlaceholderPage, messengerLink } from '../guest/message'
 import { Card, Confirm, Field } from './kit'
 import { LocationPicker } from '../guest/LocationPicker'
@@ -367,37 +368,6 @@ function CopyChoice({ id, onClose, onDone }: { id: string; onClose: () => void; 
           <small>A new room that starts with the same details, photos and prices, so you can change what is different. Guests see it as its own room once you show it.</small>
         </button>
         <div className="modal__foot"><Button variant="ghost" onClick={onClose} disabled={busy}>Cancel</Button></div>
-      </div>
-    </Modal>
-  )
-}
-
-/** Choose which part of a photo stays in view in the room cards, and how close it is zoomed. */
-function PhotoPlacement({ src, name, value, onSave, onClose }: { src: string; name: string; value: PhotoFocus | null | undefined; onSave: (v: PhotoFocus | null) => void; onClose: () => void }) {
-  const [v, setV] = useState<PhotoFocus>({ x: value?.x ?? 50, y: value?.y ?? 50, z: value?.z ?? 1 })
-  const stage = useRef<HTMLDivElement>(null)
-  const drag = useRef(false)
-  const at = (e: React.PointerEvent) => { const b = stage.current!.getBoundingClientRect(); setV((p) => ({ ...p, x: Math.round(Math.min(100, Math.max(0, ((e.clientX - b.left) / b.width) * 100))), y: Math.round(Math.min(100, Math.max(0, ((e.clientY - b.top) / b.height) * 100))) })) }
-  const fx = { x: v.x, y: v.y, z: v.z }
-  const box = (ratio: string, w?: number) => <div className="placement__box" style={{ aspectRatio: ratio, ...(w ? { width: w } : {}) }}><Photo src={src} focus={fx} alt="" /></div>
-  return (
-    <Modal title={`Photo placement: ${name}`} onClose={onClose} wide>
-      <p className="muted-note">Click or drag on the picture to choose the part that must stay in view. The previews show how the room cards crop it.</p>
-      <div className="placement">
-        <div ref={stage} className="placement__stage" onPointerDown={(e) => { drag.current = true; (e.currentTarget as HTMLElement).setPointerCapture(e.pointerId); at(e) }} onPointerMove={(e) => { if (drag.current) at(e) }} onPointerUp={() => { drag.current = false }}>
-          <img src={src} alt={`${name}, full photo`} draggable={false} />
-          <i className="placement__dot" style={{ left: `${v.x}%`, top: `${v.y}%` }} />
-        </div>
-        <div className="placement__prev">
-          <figure>{box('16 / 10')}<figcaption>Room card</figcaption></figure>
-          <figure>{box('1 / 1', 96)}<figcaption>Small thumbnail</figcaption></figure>
-          <Field label={`Zoom: ${(v.z ?? 1).toFixed(1)}×`} hint="1× fills the card. Higher moves in closer. Below 1× shows the whole photo, smaller, with space around it."><input type="range" min={0.4} max={3} step={0.1} value={v.z ?? 1} onChange={(e) => setV({ ...v, z: Number(e.target.value) })} /></Field>
-        </div>
-      </div>
-      <div className="sel-actions">
-        <Button onClick={() => { onSave(v.x === 50 && v.y === 50 && (v.z ?? 1) === 1 ? null : { x: v.x, y: v.y, ...((v.z ?? 1) !== 1 ? { z: v.z } : {}) }); onClose() }}>Save placement</Button>
-        <Button variant="ghost" onClick={() => setV({ x: 50, y: 50, z: 1 })}>Reset to centre</Button>
-        <Button variant="ghost" onClick={onClose}>Cancel</Button>
       </div>
     </Modal>
   )

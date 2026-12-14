@@ -10,7 +10,7 @@
  *
  * SET UP: see docs/BOARD.md. Change SECRET below first, and nothing else.
  */
-var SCRIPT_VERSION = 'board-2026-12-14-k'; // shown when you open the link with &debug=1
+var SCRIPT_VERSION = 'board-2026-12-14-l'; // shown when you open the link with &debug=1
 
 var CONFIG = {
   SECRET: 'CHANGE-THIS-TO-A-LONG-RANDOM-TEXT',
@@ -464,6 +464,24 @@ function setupEditing() {
   ScriptApp.getProjectTriggers().forEach(function (t) { if (t.getHandlerFunction() === 'onBoardEdit') ScriptApp.deleteTrigger(t); });
   ScriptApp.newTrigger('onBoardEdit').forSpreadsheet(spreadsheet_()).onEdit().create();
   return 'Editing is on. The site answered and the edit trigger is installed.';
+}
+
+/**
+ * Run this when edits in the month tabs do not stick. It reports, in order: is the edit trigger installed, is the key pasted,
+ * does the site answer, and does it accept the key. Read the result under View > Logs (or the message that pops up).
+ */
+function checkEditing() {
+  var lines = [];
+  var trig = ScriptApp.getProjectTriggers().filter(function (t) { return t.getHandlerFunction() === 'onBoardEdit'; }).length;
+  lines.push(trig ? 'OK: the edit trigger is installed.' : 'PROBLEM: the edit trigger is not installed. Run setupEditing once.');
+  lines.push(CONFIG.EDIT_KEY ? 'OK: an edit key is pasted in the script.' : 'PROBLEM: EDIT_KEY is empty. Paste the key from the site (Staff board > Editing in the sheet).');
+  if (CONFIG.EDIT_KEY) {
+    var r = askSite_('/api/staff/board-ping', { key: CONFIG.EDIT_KEY });
+    lines.push(r.ok ? 'OK: the site answered and accepted the key.' : 'PROBLEM: ' + r.text);
+  }
+  var out = lines.join('\n'); Logger.log(out);
+  try { SpreadsheetApp.getActive().toast(out.replace(/\n/g, '  '), 'Atelevi board', 20); } catch (err) { /* not opened from the sheet */ }
+  return out;
 }
 
 /** The empty "Sheet1" a new spreadsheet starts with is removed once there is a month tab. */

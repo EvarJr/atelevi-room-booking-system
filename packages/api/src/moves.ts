@@ -28,7 +28,7 @@ export const addLog = (log: MoveLogEntry[], e: MoveLogEntry) => [e, ...log].slic
 export type BoardEdit =
   | { id: string; kind: 'add'; roomId: string; from: string; to: string; text: string; at: number; by: string }
   | { id: string; kind: 'edit'; target: string; text?: string; to?: string; label: string; at: number; by: string }
-  | { id: string; kind: 'remove'; target: string; label: string; at: number; by: string }
+  | { id: string; kind: 'remove'; target: string; label: string; at: number; by: string; group?: string }
 
 /** Everything laid over one stay: where it is shown, its words, its check-out, or that it is hidden. */
 export function layer(moves: StayMove[], edits: BoardEdit[], src: Source, roomId: string, from: string, to: string, ident: string): { oid: string; roomId: string; was?: string; to: string; text?: string; hidden: boolean } {

@@ -41,6 +41,8 @@ export interface ServiceOption {
 }
 export interface Service {
   id: string; kind: ServiceKind; name: string; tagline: string; description: string; photo: string; visible: boolean
+  /** Which part of the picture stays in view and how close it is zoomed (x and y in percent, z from 0.4 to 3). Unset = centred. */
+  photoFocus?: { x: number; y: number; z?: number }
   /** What the guest is asked to fill in. detailLabel empty = no free-text box. */
   askDate: boolean; askTime: boolean; detailLabel: string
   /** Transfers: the airports and jetties guests pick from. Empty = they type it. */
@@ -71,8 +73,8 @@ export const PICK_COUNT = ['adults', 'kids45', 'kids3', 'foreignIds', 'persons']
 export interface ExtraLine {
   serviceId: string; optionId: string; kind: ServiceKind; service: string; option: string; includes: string[]
   basis: PriceBasis; unitLabel: string; price: number; qty: number; amount: number
-  /** Whole-group price: the biggest group it covers, as sold. */
-  cap?: number
+  /** Whole-group price: the parts it was made of, as sold (one part for a group that fits a cap). */
+  parts?: CapPart[]
   date?: string; time?: string; detail?: string; detailLabel?: string
   leg?: TransferLeg; airport?: string; flight?: string; date2?: string; time2?: string; airport2?: string; flight2?: string
   adults?: number; kids45?: number; kids3?: number; foreignIds?: number; persons?: number
@@ -82,7 +84,7 @@ export interface ExtraLine {
   fees?: FeeLine[]
 }
 export interface ExtrasQuote { lines: ExtraLine[]; total: number }
-export type ExtrasResult = { ok: true; extras: ExtrasQuote } | { ok: false; reason: 'unknown-service' | 'unknown-option' | 'airport' | 'date-needed' | 'date-outside-stay' | 'time-format' | 'qty' | 'group-size' | 'duplicate' | 'too-many'; detail: string }
+export type ExtrasResult = { ok: true; extras: ExtrasQuote } | { ok: false; reason: 'unknown-service' | 'unknown-option' | 'airport' | 'date-needed' | 'date-outside-stay' | 'time-format' | 'qty' | 'duplicate' | 'too-many'; detail: string }
 
 export const emptyCatalog = (): Catalog => ({ services: [] })
 export const isPackage = (o: ServiceOption) => o.includes.length > 0
@@ -127,10 +129,25 @@ export const bandText = (b: AgeBand) => (b.to == null ? `${b.from} and up` : b.f
 
 /** The cap that covers a group of this size: the smallest one that holds it. Undefined when the group is bigger than every cap. */
 export const capFor = (o: Pick<ServiceOption, 'caps'>, pax: number): GroupCap | undefined => [...(o.caps ?? [])].sort((a, b) => a.upTo - b.upTo).find((c) => pax <= c.upTo)
-/** What a whole-group option costs this group; null when the group is bigger than the biggest cap. Without caps, the one price. */
-export const flatPrice = (o: Pick<ServiceOption, 'caps' | 'price'>, pax: number): number | null => (o.caps?.length ? capFor(o, pax)?.price ?? null : o.price)
+/** One priced part of a whole-group price: `n` people covered by a price that goes up to `upTo` people. */
+export interface CapPart { upTo: number; price: number; n: number }
+/** How a group is priced. A group bigger than the biggest cap is cut: the biggest cap is charged for as many people as it covers, and the rest is priced on its own the same way
+ *  (caps 4, 8 and 12: a group of 15 pays the 12 cap, then the 4 cap for the remaining 3). Undefined when the option has no caps. */
+export function capParts(o: Pick<ServiceOption, 'caps'>, pax: number): CapPart[] | undefined {
+  const caps = [...(o.caps ?? [])].sort((a, b) => a.upTo - b.upTo); if (!caps.length) return undefined
+  const big = caps[caps.length - 1], parts: CapPart[] = []
+  let rest = Math.max(1, pax)
+  while (rest > big.upTo) { parts.push({ upTo: big.upTo, price: big.price, n: big.upTo }); rest -= big.upTo }
+  const c = caps.find((x) => rest <= x.upTo) ?? big
+  parts.push({ upTo: c.upTo, price: c.price, n: rest })
+  return parts
+}
+/** What a whole-group option costs this group. Without caps, the one price. */
+export const flatPrice = (o: Pick<ServiceOption, 'caps' | 'price'>, pax: number): number => (capParts(o, pax) ?? [{ price: o.price }]).reduce((n, p) => n + p.price, 0)
+/** "group of up to 8 pax", or for a group that was cut: "12 pax (up to 12) 3,200 + 3 pax (up to 4) 1,500". */
+export const partsText = (parts: CapPart[], fmt: (n: number) => string = (n) => n.toLocaleString('en-US')) => parts.length === 1 ? `group of up to ${parts[0].upTo} pax` : parts.map((p) => `${p.n} pax (up to ${p.upTo}) ${fmt(p.price)}`).join(' + ')
 export const capText = (c: GroupCap) => `up to ${c.upTo} ${c.upTo === 1 ? 'person' : 'people'}`
-export const optionTotal = (o: ServiceOption, pax: number, qty: number) => o.basis === 'flat' ? flatPrice(o, pax) ?? 0 : o.price * (o.basis === 'person' ? pax : o.basis === 'unit' ? qty : 1)
+export const optionTotal = (o: ServiceOption, pax: number, qty: number) => o.basis === 'flat' ? flatPrice(o, pax) : o.price * (o.basis === 'person' ? pax : o.basis === 'unit' ? qty : 1)
 
 export function priceExtras(catalog: Catalog, picks: ExtraPick[], ctx: { pax: number; checkIn: string; checkOut: string }): ExtrasResult {
   if (picks.length > SERVICE_LIMITS.picks) return { ok: false, reason: 'too-many', detail: String(picks.length) }
@@ -193,12 +210,11 @@ export function priceExtras(catalog: Catalog, picks: ExtraPick[], ctx: { pax: nu
     if (o.basis === 'person' && p.persons != null) { if (!Number.isInteger(p.persons) || p.persons < 1 || p.persons > ctx.pax) return { ok: false, reason: 'qty', detail: `${s.name}: ${o.name}` }; persons = p.persons; extra.persons = p.persons }
     const qty = o.basis === 'age' ? agePeople : o.basis === 'person' ? Math.max(1, persons) : o.basis === 'flat' ? 1 : p.qty ?? 1
     if (!Number.isInteger(qty) || qty < 1 || (o.basis === 'unit' && qty > o.maxQty)) return { ok: false, reason: 'qty', detail: `${s.name}: ${o.name}` }
-    const group = o.basis === 'flat' && o.caps?.length ? capFor(o, ctx.pax) : undefined
-    if (o.basis === 'flat' && o.caps?.length && !group) return { ok: false, reason: 'group-size', detail: `${s.name}: ${o.name}` } // more people than the biggest cap covers
+    const parts = o.basis === 'flat' ? capParts(o, ctx.pax) : undefined
     const fees = transferFees(s, o, { time: transfer ? time : undefined, foreignIds: extra.foreignIds })
     if (transfer && (extra.foreignIds ?? 0) > ctx.pax) return { ok: false, reason: 'qty', detail: `${s.name}: foreign ID` }
     const detail = s.detailLabel ? (p.detail ?? '').replace(/\s+/g, ' ').trim().slice(0, SERVICE_LIMITS.detail) || undefined : undefined
-    lines.push({ serviceId: s.id, optionId: o.id, kind: s.kind, service: s.name, option: o.name, includes: [...o.includes], basis: o.basis, unitLabel: o.unitLabel, price: o.basis === 'age' ? 0 : o.basis === 'flat' ? group?.price ?? o.price : o.price, ...(group ? { cap: group.upTo } : {}), qty, amount: (o.basis === 'age' ? ageTotal(extra.groups!.map((g) => ({ id: g.id, label: g.label, from: 0, to: null, price: g.price })), p.counts ?? {}) : optionTotal(o, o.basis === 'flat' ? ctx.pax : persons, qty)) + feesTotal({ fees }), ...extra, ...(fees.length ? { fees } : {}),
+    lines.push({ serviceId: s.id, optionId: o.id, kind: s.kind, service: s.name, option: o.name, includes: [...o.includes], basis: o.basis, unitLabel: o.unitLabel, price: o.basis === 'age' ? 0 : o.basis === 'flat' ? flatPrice(o, ctx.pax) : o.price, ...(parts ? { parts } : {}), qty, amount: (o.basis === 'age' ? ageTotal(extra.groups!.map((g) => ({ id: g.id, label: g.label, from: 0, to: null, price: g.price })), p.counts ?? {}) : optionTotal(o, o.basis === 'flat' ? ctx.pax : persons, qty)) + feesTotal({ fees }), ...extra, ...(fees.length ? { fees } : {}),
       ...(date ? { date } : {}), ...(time ? { time } : {}), ...(detail ? { detail, detailLabel: s.detailLabel } : {}) })
   }
   return { ok: true, extras: { lines, total: lines.reduce((n, l) => n + l.amount, 0) } }
@@ -209,7 +225,7 @@ export const extrasTotal = (q: { extras?: ExtrasQuote }) => q.extras?.total ?? 0
 
 /** Short plain text for one line, used in the chat message and the quotation: "Island hopping, 4 pax: 4 x 800 = 3,200". */
 export function extraLineText(l: ExtraLine, fmt: (n: number) => string = (n) => n.toLocaleString('en-US')): string {
-  const how = l.basis === 'age' ? (l.groups ?? []).map((g) => `${g.n} ${g.label} x ${fmt(g.price)}`).join(', ') : l.basis === 'person' ? `${l.qty} pax x ${fmt(l.price)}` : l.basis === 'unit' ? `${l.qty} ${l.unitLabel || 'unit'}${l.qty > 1 ? 's' : ''} x ${fmt(l.price)}` : l.cap ? `group of up to ${l.cap} pax` : ''
+  const how = l.basis === 'age' ? (l.groups ?? []).map((g) => `${g.n} ${g.label} x ${fmt(g.price)}`).join(', ') : l.basis === 'person' ? `${l.qty} pax x ${fmt(l.price)}` : l.basis === 'unit' ? `${l.qty} ${l.unitLabel || 'unit'}${l.qty > 1 ? 's' : ''} x ${fmt(l.price)}` : l.parts ? partsText(l.parts, fmt) : ''
   const fees = (l.fees ?? []).map((f) => `${f.label} +${fmt(f.amount)}`).join(', ')
   return `${l.service}: ${l.option}${how || fees ? ` (${[how, fees].filter(Boolean).join(', ')})` : ''}`
 }
@@ -278,5 +294,5 @@ export const defaultAgeBands = (price = 0): AgeBand[] => [
 /** How an amount was worked out, as short pieces: "2 pax x 800", or one piece per age group. Empty for a flat price. */
 export const howPieces = (l: ExtraLine, fmt: (n: number) => string = (n) => n.toLocaleString('en-US')): string[] =>
   l.basis === 'age' ? (l.groups ?? []).map((g) => `${g.n} ${g.label} x ${g.price ? fmt(g.price) : 'free'}`)
-  : l.basis === 'person' ? [`${l.qty} pax x ${fmt(l.price)}`] : l.basis === 'unit' ? [`${l.qty} x ${fmt(l.price)}`] : l.cap ? [`group of up to ${l.cap} people`] : []
+  : l.basis === 'person' ? [`${l.qty} pax x ${fmt(l.price)}`] : l.basis === 'unit' ? [`${l.qty} x ${fmt(l.price)}`] : l.parts ? [partsText(l.parts, fmt)] : []
 export const howWithFees = (l: ExtraLine, fmt: (n: number) => string = (n) => n.toLocaleString('en-US')): string[] => [...howPieces(l, fmt), ...(l.fees ?? []).map((f) => `${f.label} +${fmt(f.amount)}`)]

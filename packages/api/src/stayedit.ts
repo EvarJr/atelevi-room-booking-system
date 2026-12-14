@@ -1,7 +1,7 @@
 // Changes staff make to stays: moving one to another room, and what they type in the staff board's month grid (a new stay, new words or a
 // new check-out, a removal). They are laid over what the sheets and the site say (see moves.ts); the sheets themselves are never edited.
 import { addDays } from '@atelevi/domain/dates'
-import { gatherStays, refreshConflicts, type Item } from './conflicts'
+import { gatherStays, refreshConflicts, sameBooking, type Item } from './conflicts'
 import { addLog, type BoardEdit, type MoveLogEntry, type StayMove } from './moves'
 import type { Repository } from './repository'
 import { randomToken } from './staff'
@@ -86,7 +86,12 @@ export async function applyGridEdit(repo: Repository, nowMs: number, today: stri
         return r
       }
       if (me.src === 'board') { const k = edits.findIndex((e) => e.kind === 'add' && e.id === me.ident); if (k >= 0) { recent.push({ kind: 'remove', first: me.first ?? '', from: me.from, roomId: me.roomId, at: nowMs, add: edits[k] }); edits.splice(k, 1) } }
-      else { edits.push({ id: `rm-${randomToken(8)}`, kind: 'remove', target: me.oid ?? '', label: me.label, at: nowMs, by }); recent.push({ kind: 'remove', first: me.first ?? '', from: me.from, roomId: me.roomId, at: nowMs, oid: me.oid }) }
+      else {
+        const gid = `rm-${randomToken(8)}`
+        edits.push({ id: gid, kind: 'remove', target: me.oid ?? '', label: me.label, at: nowMs, by })
+        // the same booking is often written in two places (the site and a sheet). Hiding one copy would let the other show it again, so its copies are hidden with it.
+        for (const x of all) if (x !== me && x.oid && x.oid !== me.oid && x.src !== 'board' && x.roomId === me.roomId && x.from < me.to && me.from < x.to && sameBooking(me, x) && !edits.some((e) => e.kind === 'remove' && e.target === x.oid)) edits.push({ id: `rm-${randomToken(8)}`, kind: 'remove', target: x.oid, label: x.label, at: nowMs, by, group: gid })
+        recent.push({ kind: 'remove', first: me.first ?? '', from: me.from, roomId: me.roomId, at: nowMs, oid: me.oid }) }
       return finish(`${label} (${me.from} to ${me.to}) was removed from the staff board in ${where(me.roomId)}${me.src === 'board' ? '' : '. The booking itself is not cancelled in the ' + (me.src === 'site' ? 'site' : 'sheet') + '.'}`)
     }
     const to = nights ? addDays(me.from, nights) : me.to
@@ -133,6 +138,7 @@ export async function undoBoardEdit(repo: Repository, nowMs: number, today: stri
   const k = edits.findIndex((e) => e.id === id)
   if (k < 0) return fail(404, 'gone', 'That change is already gone.')
   const e = edits[k]; edits.splice(k, 1)
+  if (e.kind === 'remove') for (let j = edits.length - 1; j >= 0; j--) { const o = edits[j]; if (o.kind === 'remove' && (o.group === e.id || (e.group && (o.group === e.group || o.id === e.group)))) edits.splice(j, 1) }
   await repo.putSetting('board_edits', edits, actorId)
   const text = e.kind === 'add' ? `The stay "${e.text.split('\n')[0]}" added on the board (${e.from} to ${e.to}) was taken away.` : `${e.label || 'A stay'}: the board ${e.kind === 'remove' ? 'removal' : 'edit'} was undone.`
   await note(repo, nowMs, by, text, actorId)
