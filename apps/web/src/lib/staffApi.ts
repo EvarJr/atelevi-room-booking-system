@@ -12,6 +12,7 @@ export class ApiError extends Error {
 import type { Expense, ExpenseBook } from '@atelevi/domain/expenses'
 import type { CleanState, CleanStatus, TurnoverRow } from '@atelevi/domain/housekeeping'
 import type { StockBook } from '@atelevi/domain/stock'
+import type { Payment, PaymentBook, ZReading } from '@atelevi/domain/payments'
 export type ExpenseBody = { date: string; scope: string; category: string; description: string; amount: number; method: string; receipt: string }
 export interface StaffUser { id: string; name: string; username: string; email: string; role: 'admin' | 'super'; /** Signs in with Google (no username or password). */ google?: boolean; mustChangePassword: boolean }
 export interface Person { id: string; name: string; username: string; email: string; role: 'admin' | 'super'; google?: boolean; active: boolean; mustChangePassword: boolean; lastSignIn: number | null; locked: boolean; signIn: string }
@@ -111,6 +112,11 @@ export const staffApi = {
   services: () => call<Catalog>('GET', '/api/admin/services'),
   housekeeping: () => call<{ today: string; turnovers: TurnoverRow[]; cleaners: string[] }>('GET', '/api/staff/housekeeping'),
   setClean: (b: { roomId: string; date: string; cleaner?: string; status?: CleanStatus }) => call<{ ok: true; state: CleanState; cleaners: string[] }>('PUT', '/api/staff/housekeeping', b),
+  payments: (id: string) => call<{ payments: Payment[]; methods: string[]; totalCents: number }>('GET', `/api/staff/inquiries/${id}/payments`),
+  addPayment: (id: string, b: { date: string; amount: number; method: string; note: string }) => call<{ payments: Payment[]; methods: string[]; totalCents: number }>('POST', `/api/staff/inquiries/${id}/payments`, b),
+  removePayment: (id: string, pid: string) => call<{ payments: Payment[]; methods: string[]; totalCents: number }>('DELETE', `/api/staff/inquiries/${id}/payments/${pid}`),
+  allPayments: () => call<PaymentBook>('GET', '/api/admin/payments'),
+  addZReading: (b: { date: string; float: number; counted: number; note: string }) => call<PaymentBook & { reading: ZReading }>('POST', '/api/admin/zreadings', b),
   stock: () => call<StockBook>('GET', '/api/staff/stock'),
   addStockItem: (b: { name: string; category: string; place: string; unit: string; qty: number; par: number }) => call<StockBook>('POST', '/api/staff/stock/items', b),
   editStockItem: (id: string, b: { name?: string; category?: string; place?: string; unit?: string; par?: number }) => call<StockBook>('PUT', `/api/staff/stock/items/${id}`, b),

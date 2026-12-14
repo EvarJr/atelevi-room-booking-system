@@ -18,6 +18,7 @@ import { buildBookingForm, buildQuotation } from '../lib/quotation'
 import { buildActivityForm, buildTransferForm } from '../lib/serviceForms'
 import { copyText } from '../guest/Sent'
 import { ConflictsAlert, useReport } from '../admin/Conflicts'
+import { PaymentBox } from './Payments'
 
 const STATUSES: InquiryStatus[] = ['New', 'Replied', 'Positive inquiry', 'Booked', 'Lost', 'Cancelled']
 
@@ -143,6 +144,7 @@ function InquiryDetail({ id, ids, onGo, onClose, onChanged, roomName }: { id: st
   }
 
   const today = todayIso(Date.now())
+  const sess = staffSession.use(), superNow = sess.phase === 'in' && sess.user.role === 'super'
   const q = data?.inquiry.quote
   const canEdit = data?.inquiry.canEdit !== false // the server says who may edit; tagged to another admin means view only
   const group = (roomId: string, piece?: number) => {
@@ -222,6 +224,7 @@ function InquiryDetail({ id, ids, onGo, onClose, onChanged, roomName }: { id: st
             </>}
             <div className="total-line"><span>Total quoted</span><strong>{peso(data.inquiry.total + (q!.extras?.total ?? 0))}</strong></div>
           </div>
+              {LIVE && <PaymentBox inquiry={data.inquiry} isSuper={superNow} disabled={!canEdit} />}
               <Quotation inquiry={data.inquiry} roomName={roomName} />
               <ServiceForms inquiry={data.inquiry} />
               <GuestForm inquiry={data.inquiry} />

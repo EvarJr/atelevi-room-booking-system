@@ -7,8 +7,9 @@ import { readFormats } from '@atelevi/domain/formats'
 import { EXPENSE_LIMITS, readExpenseBook } from '@atelevi/domain/expenses'
 import { HK_LIMITS, readHousekeeping, turnoverKey, turnovers, withState } from '@atelevi/domain/housekeeping'
 import { levelOf, readStock, STOCK_LIMITS } from '@atelevi/domain/stock'
+import { collectedOn, expectedDrawer, PAY_LIMITS, paidCents, readPayments } from '@atelevi/domain/payments'
 import { boardPayload } from './board'
-import { BadRequest, cleanBody, cleanersBody, stockAdjustBody, stockEditBody, stockItemBody, expenseBody, expenseListsBody, formatsBody, boardBody, gridBody, moveBody, servicesBody, splitBody, sheetWriteBody, googleBody, imageBody, inquiryListQuery, loginBody, maintenanceBody, meBody, passwordBody, personCreateBody, newRoomBody, closuresBody, roomMetaBody, unitsBody, roomContentBody, selectionBody, assignRoomsBody, messengerNameBody, bookedByBody, settingsBody, sheetBody, siteBody, personPatchBody, resendBody, verifyBody } from './validate'
+import { BadRequest, paymentBody, zReadingBody, cleanBody, cleanersBody, stockAdjustBody, stockEditBody, stockItemBody, expenseBody, expenseListsBody, formatsBody, boardBody, gridBody, moveBody, servicesBody, splitBody, sheetWriteBody, googleBody, imageBody, inquiryListQuery, loginBody, maintenanceBody, meBody, passwordBody, personCreateBody, newRoomBody, closuresBody, roomMetaBody, unitsBody, roomContentBody, selectionBody, assignRoomsBody, messengerNameBody, bookedByBody, settingsBody, sheetBody, siteBody, personPatchBody, resendBody, verifyBody } from './validate'
 import { clearCookie, CODE_MINUTES, CODE_TRIES, codeHash, hasEmail, LOCK_MINUTES, LOCK_TRIES, maskEmail, newCode, passwordProblem, placeholderEmail, randomToken, safeEqual, sessionCookie, SESSION_HOURS, sha256, shownEmail } from './staff'
 import { AvailabilityService } from '@atelevi/domain/availability'
 import { PricingService } from '@atelevi/domain/pricing'
@@ -301,7 +302,34 @@ export function staffRoutes(deps: Deps, now: () => number) {
       }
     }
 
-    // ---------- inquiries ----------
+    // ---------- money received against an inquiry ----------
+    const pay = path.match(/^\/api\/staff\/inquiries\/([0-9a-f-]{36})\/payments(?:\/(pay-[A-Za-z0-9_-]{4,40}))?$/)
+    if (pay) {
+      const view = await repo.inquiryView(pay[1]); if (!view) return json404()
+      const book = readPayments(await repo.setting('payments', {})), mine = () => book.items.filter((p) => p.inquiryId === pay[1])
+      const totalCents = (view.inquiry.total + (view.inquiry.quote.extras?.total ?? 0)) * 100
+      if (req.method === 'GET' && !pay[2]) return json({ payments: mine(), methods: book.methods, totalCents })
+      if (req.method === 'POST' && !pay[2]) {
+        if (!canEditInquiry(self, view.inquiry.bookedBy)) return err(LOCKED.status, LOCKED.code, { message: LOCKED.message })
+        const b = paymentBody(await body(req))
+        if (book.items.length >= PAY_LIMITS.items) return err(400, 'too-many', { message: 'The payment list is full. Ask the owner to clear old entries.' })
+        const item = { id: `pay-${randomToken(8)}`, inquiryId: pay[1], ref: view.inquiry.refCode, ...b, by: self.displayName ?? self.username ?? 'staff', at: now() }
+        if (!book.methods.some((m) => m.toLowerCase() === b.method.toLowerCase())) book.methods.push(b.method)
+        book.items.push(item)
+        await repo.putSetting('payments', book, self.id)
+        await repo.audit(self.id, 'payment.add', `${view.inquiry.refCode} ${b.method} ${b.cents / 100}`, {})
+        return json({ payment: item, payments: mine(), methods: book.methods, totalCents }, 201)
+      }
+      if (req.method === 'DELETE' && pay[2]) {
+        if (self.role !== 'super') return err(403, 'super-only', { message: 'Only a super admin can remove a payment. Ask the owner to correct it.' })
+        const k = book.items.findIndex((p) => p.id === pay[2] && p.inquiryId === pay[1]); if (k < 0) return json404()
+        const [gone] = book.items.splice(k, 1)
+        await repo.putSetting('payments', book, self.id)
+        await repo.audit(self.id, 'payment.remove', `${gone.ref} ${gone.method} ${gone.cents / 100}`, {})
+        return json({ payments: mine(), methods: book.methods, totalCents })
+      }
+    }
+
     // every inquiry goes out with who it is tagged to and whether this viewer may edit it
     const names = async () => new Map((await repo.listProfiles()).map((p) => [p.id, p.displayName]))
     const tagged = <T extends { bookedBy: string | null; status: InquiryStatus; selection: RoomSelection[] }>(i: T, nm: Map<string, string>, st: Settings) => ({ ...i, bookedByName: i.bookedBy ? nm.get(i.bookedBy) ?? 'a former admin' : null, canEdit: canEditInquiry(self, i.bookedBy), roomsToChoose: roomsToChoose(st, i) })
@@ -506,6 +534,17 @@ export function staffRoutes(deps: Deps, now: () => number) {
         await repo.putSetting('split_stay', b, self.id)
         await repo.audit(self.id, 'split.edit', 'Room by room booking', { on: b.on, minNights: b.minNights })
         return json({ ok: true, split: b })
+      }
+      // every payment, and the end-of-day cash count (super admins only)
+      if (path === '/api/admin/payments' && req.method === 'GET') return json(readPayments(await repo.setting('payments', {})))
+      if (path === '/api/admin/zreadings' && req.method === 'POST') {
+        const b = zReadingBody(await body(req)), book = readPayments(await repo.setting('payments', {}))
+        const collected = collectedOn(book.items, b.date), expected = expectedDrawer(b.float, collected)
+        const z = { id: `z-${randomToken(8)}`, date: b.date, by: self.displayName ?? self.username ?? 'staff', at: now(), float: b.float, counted: b.counted, expected, diff: b.counted - expected, note: b.note, collected }
+        book.z.unshift(z); book.z.length = Math.min(book.z.length, PAY_LIMITS.z)
+        await repo.putSetting('payments', book, self.id)
+        await repo.audit(self.id, 'payments.z-reading', b.date, { diff: z.diff })
+        return json({ ...book, z: book.z, reading: z }, 201)
       }
       // operating expenses (super admins only; everything under /api/admin is)
       if (path === '/api/admin/expenses' && req.method === 'GET') return json(readExpenseBook(await repo.setting('expenses', {})))

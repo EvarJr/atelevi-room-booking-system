@@ -1,0 +1,8 @@
+
+.pay-box{border:1px solid var(--line,#e4ddd0);border-radius:14px;padding:14px;margin:12px 0;display:grid;gap:10px}
+.pay-box header{display:flex;justify-content:space-between;align-items:center;gap:8px}.pay-box h3{margin:0;font-size:1rem}
+.pay-sum{display:flex;flex-wrap:wrap;gap:6px 18px;font-size:.92rem}.pay-sum strong{margin-left:4px}
+.pay-row{display:flex;align-items:center;gap:10px;justify-content:space-between;padding:8px 0;border-top:1px solid var(--line,#eee6d8)}
+.pay-row>span:first-child{display:grid;flex:1;min-width:0}.pay-row small{color:var(--muted,#6b6558);font-size:.8rem}
+.pay-form{display:grid;grid-template-columns:repeat(auto-fit,minmax(150px,1fr));gap:10px;align-items:end}
+.pay-page{display:grid;gap:16px}

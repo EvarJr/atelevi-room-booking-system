@@ -5,6 +5,7 @@ import { DEFAULT_FORMATS, FORMAT_LIMIT, unknownTokens, type FormatKey, type Form
 import { SPLIT_LIMITS } from '@atelevi/domain/split'
 import { EXPENSE_LIMITS } from '@atelevi/domain/expenses'
 import { HK_LIMITS } from '@atelevi/domain/housekeeping'
+import { PAY_LIMITS } from '@atelevi/domain/payments'
 import { STOCK_LIMITS } from '@atelevi/domain/stock'
 import { SERVICE_LIMITS as SL, PHOTO_RATIOS, type PhotoRatio, type Catalog, type ExtraPick, type PriceBasis, type ServiceKind, type TransferFees, type TransferLeg } from '@atelevi/domain/services'
 
@@ -558,4 +559,20 @@ export function stockAdjustBody(b: unknown) {
   const o = obj(b, 'body'); only(o, ['mode', 'amount', 'note'])
   if (o.mode !== 'in' && o.mode !== 'out' && o.mode !== 'set') throw new BadRequest('mode', 'pick in, out or set')
   return { mode: o.mode as 'in' | 'out' | 'set', amount: qty(o.amount, 'amount'), note: clean(o.note, 'note', STOCK_LIMITS.note) }
+}
+
+// ---------- payments received ----------
+export function paymentBody(b: unknown) {
+  const o = obj(b, 'body'); only(o, ['date', 'amount', 'method', 'note'])
+  if (typeof o.amount !== 'number' || !Number.isFinite(o.amount) || o.amount <= 0) throw new BadRequest('amount', 'enter an amount above zero')
+  const cents = Math.round(o.amount * 100)
+  if (cents > PAY_LIMITS.cents) throw new BadRequest('amount', 'that amount is too large')
+  const method = clean(o.method, 'method', PAY_LIMITS.name)
+  if (!method) throw new BadRequest('method', 'pick how it was paid')
+  return { date: date(o.date, 'date'), cents, method, note: clean(o.note, 'note', PAY_LIMITS.note) }
+}
+export function zReadingBody(b: unknown) {
+  const o = obj(b, 'body'); only(o, ['date', 'float', 'counted', 'note'])
+  const money = (v: unknown, f: string) => { if (typeof v !== 'number' || !Number.isFinite(v) || v < 0 || v * 100 > PAY_LIMITS.cents) throw new BadRequest(f, 'enter an amount, 0 or more'); return Math.round(v * 100) }
+  return { date: date(o.date, 'date'), float: money(o.float, 'float'), counted: money(o.counted, 'counted'), note: clean(o.note, 'note', PAY_LIMITS.note) }
 }

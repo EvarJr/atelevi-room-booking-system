@@ -691,3 +691,28 @@ describe('housekeeping', () => {
     expect((await call('GET', '/api/staff/housekeeping?from=2026-12-20&to=2026-01-01')).status).toBe(400)
   })
 })
+
+describe('payments received', () => {
+  it('records payments against an inquiry, learns new methods, and keeps removal to super admins', async () => {
+    const row = await repo.createInquiry({ idempotencyKey: 'pay1', refCode: 'BQ-PAY1', checkIn: '2026-12-20', checkOut: '2026-12-22', adults: 2, kids: [], rooms: [{ roomId: 'twin', adults: 2 }], quote: { nights: 2, total: 5000 } as never, priceVersion: 3 } as never)
+    const url = `/api/staff/inquiries/${row.id}/payments`
+    const r = await call('POST', url, { date: '2026-12-14', amount: 1500.5, method: 'Maya', note: 'deposit' })
+    expect(r.status).toBe(201)
+    const j = await r.json() as any
+    expect(j.payments[0]).toMatchObject({ cents: 150050, method: 'Maya', ref: 'BQ-PAY1' })
+    expect(j.methods).toContain('Maya')
+    expect((await call('POST', url, { date: '2026-12-14', amount: 0, method: 'Cash' })).status).toBe(400)
+    const del = await call('DELETE', `${url}/${j.payments[0].id}`)
+    expect(del.status).toBe(200)
+    expect(((await del.json()) as any).payments).toHaveLength(0)
+  })
+  it('refuses bad payments and a payment on an unknown inquiry', async () => {
+    const none = '00000000-0000-4000-8000-000000000000'
+    expect((await call('GET', `/api/staff/inquiries/${none}/payments`)).status).toBe(404)
+    expect((await call('POST', `/api/staff/inquiries/${none}/payments`, { date: '2026-12-14', amount: 100, method: 'Cash' })).status).toBe(404)
+    expect((await call('POST', '/api/admin/zreadings', { date: '2026-12-14', float: 500, counted: 1200 })).status).toBe(201)
+    const book = await (await call('GET', '/api/admin/payments')).json() as any
+    expect(book.z[0]).toMatchObject({ float: 50000, counted: 120000, expected: 50000, diff: 70000 })
+    expect((await call('POST', '/api/admin/zreadings', { date: 'x', float: 1, counted: 1 })).status).toBe(400)
+  })
+})
