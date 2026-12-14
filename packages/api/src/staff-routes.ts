@@ -13,7 +13,7 @@ import { archiveStays } from './archive'
 import { bookingRows } from './bookings'
 import { isStayKey, LEDGER_CAP, readLedger, salesByMonth } from '@atelevi/domain/ledger'
 import { readCapital } from '@atelevi/domain/finance'
-import { BadRequest, bookingPaymentBody, bookingPriceBody, manualBookingBody, moneyCheckBody, capitalBody, paymentBody, zReadingBody, cleanBody, cleanersBody, stockAdjustBody, stockEditBody, stockItemBody, expenseBody, expenseListsBody, formatsBody, boardBody, gridBody, moveBody, servicesBody, splitBody, sheetWriteBody, googleBody, imageBody, inquiryListQuery, loginBody, maintenanceBody, meBody, passwordBody, personCreateBody, newRoomBody, closuresBody, roomMetaBody, unitsBody, roomContentBody, selectionBody, assignRoomsBody, messengerNameBody, bookedByBody, settingsBody, sheetBody, siteBody, personPatchBody, resendBody, verifyBody } from './validate'
+import { BadRequest, hideBody, bookingPaymentBody, bookingPriceBody, manualBookingBody, moneyCheckBody, capitalBody, paymentBody, zReadingBody, cleanBody, cleanersBody, stockAdjustBody, stockEditBody, stockItemBody, expenseBody, expenseListsBody, formatsBody, boardBody, gridBody, moveBody, servicesBody, splitBody, sheetWriteBody, googleBody, imageBody, inquiryListQuery, loginBody, maintenanceBody, meBody, passwordBody, personCreateBody, newRoomBody, closuresBody, roomMetaBody, unitsBody, roomContentBody, selectionBody, assignRoomsBody, messengerNameBody, bookedByBody, settingsBody, sheetBody, siteBody, personPatchBody, resendBody, verifyBody } from './validate'
 import { clearCookie, CODE_MINUTES, CODE_TRIES, codeHash, hasEmail, LOCK_MINUTES, LOCK_TRIES, maskEmail, newCode, passwordProblem, placeholderEmail, randomToken, safeEqual, sessionCookie, SESSION_HOURS, sha256, shownEmail } from './staff'
 import { AvailabilityService } from '@atelevi/domain/availability'
 import { PricingService } from '@atelevi/domain/pricing'
@@ -561,8 +561,20 @@ export function staffRoutes(deps: Deps, now: () => number) {
         if (!(await bookingKnown(b.key))) return json404()
         const ledger = readLedger(await repo.setting('ledger', {})), keep = ledger[b.key]
         if (Object.keys(ledger).length >= LEDGER_CAP && !keep) return err(400, 'too-many', { message: 'The price list is full.' })
-        ledger[b.key] = { ...(keep?.manual ? { manual: keep.manual } : {}), cents: b.cents, by: self.displayName ?? self.username ?? 'staff', at: now() }
+        ledger[b.key] = { ...(keep?.manual ? { manual: keep.manual } : {}), ...(keep?.hidden ? { hidden: true } : {}), cents: b.cents, by: self.displayName ?? self.username ?? 'staff', at: now() }
         await repo.putSetting('ledger', ledger, self.id); await repo.audit(self.id, 'booking.price', b.key, { cents: b.cents })
+        return json({ ok: true })
+      }
+      if (path === '/api/admin/bookings/hide' && req.method === 'PUT') {
+        const b = hideBody(await body(req))
+        if (!isStayKey(b.key)) return err(422, 'inquiry-hide', { message: 'A site booking is a real inquiry. Change its status on the Inquiries tab instead.' })
+        if (b.hidden && readPayments(await repo.setting('payments', {})).items.some((p) => p.inquiryId === b.key)) return err(409, 'has-payments', { message: 'This booking has payments recorded. Remove them first, then hide it.' })
+        const ledger = readLedger(await repo.setting('ledger', {})), keep = ledger[b.key]
+        if (!keep && !b.hidden) return json({ ok: true })
+        ledger[b.key] = { ...(keep ?? { cents: null }), by: self.displayName ?? self.username ?? 'staff', at: now(), ...(b.hidden ? { hidden: true } : { hidden: undefined }) }
+        if (!b.hidden) delete ledger[b.key].hidden
+        if (!ledger[b.key].manual && ledger[b.key].cents == null && !ledger[b.key].hidden) delete ledger[b.key]
+        await repo.putSetting('ledger', ledger, self.id); await repo.audit(self.id, b.hidden ? 'booking.hide' : 'booking.restore', b.key, {})
         return json({ ok: true })
       }
       if (path === '/api/admin/bookings/manual' && req.method === 'POST') {

@@ -779,3 +779,20 @@ describe('finished stays from the sheets are kept', () => {
     expect(rows.some((r) => r.guest === 'Old Guest' && r.from === '2026-03-10')).toBe(true)
   })
 })
+
+describe('ghost bookings', () => {
+  it('lets a super admin hide a wrong sheet booking, keeps it out of the totals and the calendar, and refuses when money is recorded', async () => {
+    await repo.putSetting('sheet_stays', [{ roomId: 'twin', checkIn: '2026-09-29', checkOut: '2026-09-30', note: 'Lavinia\n2 PAX' }], null as never)
+    const list = async () => (await (await call('GET', '/api/admin/bookings')).json() as any).rows as any[]
+    const row = (await list()).find((r) => r.guest === 'Lavinia'); expect(row).toBeTruthy()
+    await call('PUT', '/api/admin/bookings/price', { key: row.id, amount: 1000 })
+    expect((await call('PUT', '/api/admin/bookings/hide', { key: row.id, hidden: true })).status).toBe(200)
+    expect((await list()).find((r) => r.guest === 'Lavinia')).toMatchObject({ hidden: true })
+    const f = await (await call('GET', '/api/admin/finance')).json() as any; expect(f.sales['2026-09'] ?? 0).toBe(0)
+    const cal = await (await call('GET', '/api/staff/calendar')).json() as any; expect(cal.stays.some((s: any) => s.who === 'Lavinia')).toBe(false)
+    expect((await call('PUT', '/api/admin/bookings/hide', { key: row.id, hidden: false })).status).toBe(200)
+    expect((await list()).find((r) => r.guest === 'Lavinia').hidden).toBeUndefined()
+    await call('POST', '/api/admin/bookings/payments', { key: row.id, date: '2026-09-29', amount: 100, method: 'Cash', note: '' })
+    expect((await call('PUT', '/api/admin/bookings/hide', { key: row.id, hidden: true })).status).toBe(409)
+  })
+})

@@ -52,7 +52,7 @@ export function ExportData() {
       if (on.expenses) sheets.push({ name: 'Expenses', rows: [['Date', 'Room or scope', 'Category', 'Description', 'Amount', 'Method', 'Receipt', 'Recorded by'], ...exps.map((e) => [e.date, e.scope ? names.get(e.scope) ?? e.scope : 'Whole guest house', e.category, e.description, peso(e.cents), e.method, e.receipt, e.by])] })
       if (on.balances) {
         const { rows, book } = await staffApi.bookings(), src = { site: 'Site', sheet: 'Sheet 1', grid: 'Sheet 2', board: 'Board', manual: 'Typed in' }
-        sheets.push({ name: 'Balances', rows: [['Reference', 'Guest', 'Source', 'Rooms', 'Booked by', 'Check-in', 'Check-out', 'Total', 'Received', 'Balance', 'Status', 'Verified by', 'Verified on'], ...rows.filter((r) => inRange(r.from, from, to)).sort((a, b) => (a.from < b.from ? -1 : 1)).map((r) => {
+        sheets.push({ name: 'Balances', rows: [['Reference', 'Guest', 'Source', 'Rooms', 'Booked by', 'Check-in', 'Check-out', 'Total', 'Received', 'Balance', 'Status', 'Verified by', 'Verified on'], ...rows.filter((r) => !r.hidden && inRange(r.from, from, to)).sort((a, b) => (a.from < b.from ? -1 : 1)).map((r) => {
           const got = book.items.filter((p) => p.inquiryId === r.id).reduce((n, p) => n + p.cents, 0) / 100, v = book.verified[r.id], tot = r.totalCents == null ? null : r.totalCents / 100
           return [r.ref, r.guest, src[r.source], r.rooms.join(', '), r.staff, r.from, r.to, tot, got, tot == null ? null : Math.max(0, tot - got), tot == null ? 'No price entered' : got <= 0 ? 'Unpaid' : got < tot ? 'Partly paid' : got === tot ? 'Paid in full' : 'Overpaid', v?.by ?? '', v ? stamp(v.at) : '']
         })] })

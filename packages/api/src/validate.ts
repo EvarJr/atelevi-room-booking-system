@@ -608,3 +608,9 @@ export function manualBookingBody(b: unknown) {
   const from = date(o.from, 'from'), to = date(o.to, 'to'); if (to <= from) throw new BadRequest('to', 'check-out must be after check-in')
   return { guest, roomId: o.roomId, from, to, cents: o.amount === null || o.amount === undefined ? null : pesoCents(o.amount, 'amount', true), note: clean(o.note, 'note', 200) }
 }
+
+export function hideBody(b: unknown) {
+  const o = obj(b, 'body'); only(o, ['key', 'hidden'])
+  if (typeof o.hidden !== 'boolean') throw new BadRequest('hidden', 'say whether to hide or restore it')
+  return { key: bookingKey(o.key), hidden: o.hidden }
+}

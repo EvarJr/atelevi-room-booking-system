@@ -90,7 +90,7 @@ export function StaffPayments() {
 }
 
 /** Balances: every booking from every source with its price, what was received, who booked it, and whether someone has checked the money. Super admins only. */
-type Filter = 'all' | 'owing' | 'late' | 'soon' | 'unpriced' | 'unverified' | 'over'
+type Filter = 'all' | 'owing' | 'late' | 'soon' | 'unpriced' | 'unverified' | 'over' | 'hidden'
 const SOURCE: Record<BookingRow['source'], string> = { site: 'Site', sheet: 'Sheet 1', grid: 'Sheet 2', board: 'Board', manual: 'Typed in' }
 
 function PriceInput({ r, onSaved }: { r: BookingRow; onSaved: () => void }) {
@@ -141,20 +141,22 @@ export function StaffBalances() {
   const owes = (x: Row) => x.r.totalCents != null && (x.s === 'unpaid' || x.s === 'partial')
   const test: Record<Filter, (x: Row) => boolean> = {
     all: () => true, owing: owes, late: (x) => owes(x) && x.r.from <= t0, soon: (x) => owes(x) && x.r.from > t0 && x.r.from <= soon,
-    unpriced: (x) => x.r.totalCents == null, unverified: (x) => !x.v && x.p > 0, over: (x) => x.r.totalCents != null && x.s === 'over',
+    hidden: (x) => !!x.r.hidden, unpriced: (x) => x.r.totalCents == null, unverified: (x) => !x.v && x.p > 0, over: (x) => x.r.totalCents != null && x.s === 'over',
   }
-  const months = [...new Set(all.map((x) => x.r.from.slice(0, 7)))].sort().reverse(), needle = q.trim().toLowerCase()
-  const list = all.filter((x) => test[filter](x) && (!month || x.r.from.startsWith(month)) && (!src || x.r.source === src) && (!needle || `${x.r.ref} ${x.guest} ${x.staff} ${x.r.rooms.join(' ')}`.toLowerCase().includes(needle)))
+  const base = all.filter((x) => !x.r.hidden), hiddenRows = all.filter((x) => x.r.hidden)
+  const months = [...new Set(base.map((x) => x.r.from.slice(0, 7)))].sort().reverse(), needle = q.trim().toLowerCase()
+  const list = (filter === 'hidden' ? hiddenRows : base).filter((x) => test[filter](x) && (!month || x.r.from.startsWith(month)) && (!src || x.r.source === src) && (!needle || `${x.r.ref} ${x.guest} ${x.staff} ${x.r.rooms.join(' ')}`.toLowerCase().includes(needle)))
   const sum = (a: Row[]) => ({ n: a.length, t: a.reduce((n, x) => n + x.t, 0), p: a.reduce((n, x) => n + x.p, 0) })
-  const tot = sum(all), shown = sum(list), count = (f: Filter) => all.filter(test[f]).length
-  const byStaff = [...new Set(all.map((x) => x.staff))].map((name) => ({ name, ...sum(all.filter((x) => x.staff === name)) })).sort((a, b) => b.t - a.t)
-  const bySource = (Object.keys(SOURCE) as BookingRow['source'][]).map((k) => ({ k, ...sum(all.filter((x) => x.r.source === k)) })).filter((x) => x.n)
+  const tot = sum(base), shown = sum(list), count = (f: Filter) => base.filter(test[f]).length
+  const byStaff = [...new Set(base.map((x) => x.staff))].map((name) => ({ name, ...sum(base.filter((x) => x.staff === name)) })).sort((a, b) => b.t - a.t)
+  const bySource = (Object.keys(SOURCE) as BookingRow['source'][]).map((k) => ({ k, ...sum(base.filter((x) => x.r.source === k)) })).filter((x) => x.n)
   const tiles: [Filter, string][] = [['unpriced', 'No price entered yet'], ['late', 'Stayed, still owing'], ['soon', 'Arriving in 3 days, owing'], ['unverified', 'Money received, not verified'], ['over', 'Paid more than the total']]
   const verify = async (id: string, on: boolean) => { setBusy(id); try { const b = await staffApi.verifyPayments(id, on); setData((d) => (d ? { ...d, book: b } : d)); toast(on ? 'Marked verified' : 'Verification removed') } catch (e) { toast(why(e, 'Could not save')) } finally { setBusy('') } }
   const addPay = async (x: Row) => {
     const n = amountOf(pd.amount); if (!(n > 0)) { toast('Enter the amount received'); return }
     setBusy(x.r.id); try { const b = await staffApi.addBookingPayment({ key: x.r.id, date: pd.date, amount: n, method: pd.method, note: pd.note.trim() }); setData((d) => (d ? { ...d, book: b } : d)); setPd({ ...pd, amount: '', note: '' }); toast('Payment saved') } catch (e) { toast(why(e, 'Could not save the payment')) } finally { setBusy('') }
   }
+  const hide = async (id: string, hidden: boolean) => { try { await staffApi.hideBooking(id, hidden); toast(hidden ? 'Hidden. It is out of every total.' : 'Restored'); await load() } catch (e) { toast(why(e, 'Could not change it')) } }
   const delPay = async (p: Payment) => { try { const b = await staffApi.removeBookingPayment(p.id); setData((d) => (d ? { ...d, book: b } : d)); toast('Payment removed') } catch (e) { toast(why(e, 'Could not remove it')) } }
   const statement = (x: Row) => {
     const text = [`Statement of account · ${x.r.ref || 'Booking'}${x.guest ? ` · ${x.guest}` : ''}`, `Stay: ${day(x.r.from)} to ${day(x.r.to)}`, `Total: ${x.r.totalCents == null ? 'not set' : money(x.t)}`, ...x.items.map((p) => `Paid ${day(p.date)} (${p.method}): ${money(p.cents)}`), `Balance: ${money(Math.max(0, x.t - x.p))}`].join('\n')
@@ -171,7 +173,7 @@ export function StaffBalances() {
           <article className="stat-card"><span>Bookings</span><strong>{tot.n}</strong><small>From the site, both sheets and typed in</small></article>
           <article className="stat-card"><span>Total sold</span><strong>{money(tot.t)}</strong><small>{count('unpriced') ? `${count('unpriced')} still have no price` : 'Every booking is priced'}</small></article>
           <article className="stat-card"><span>Received</span><strong>{money(tot.p)}</strong><small>{tot.t ? Math.round((tot.p / tot.t) * 100) : 0}% of what was sold</small></article>
-          <article className="stat-card"><span>Still owed</span><strong style={{ color: tot.t > tot.p ? 'var(--danger)' : undefined }}>{money(Math.max(0, tot.t - tot.p))}</strong><small>{all.filter((x) => x.v).length} of {all.length} verified</small></article>
+          <article className="stat-card"><span>Still owed</span><strong style={{ color: tot.t > tot.p ? 'var(--danger)' : undefined }}>{money(Math.max(0, tot.t - tot.p))}</strong><small>{base.filter((x) => x.v).length} of {base.length} verified</small></article>
         </div>
         <Card title="Needs your attention" sub="Tap one to see just those bookings. A booking with no price is not counted in the business totals.">
           <div className="attention">{tiles.map(([f, l]) => <button key={f} type="button" className={`attention__tile ${count(f) ? '' : 'is-ok'} ${filter === f ? 'on' : ''}`} onClick={() => setFilter(filter === f ? 'all' : f)}><strong>{count(f)}</strong><span>{l}</span></button>)}</div>
@@ -192,7 +194,7 @@ export function StaffBalances() {
             <Field label="Search"><input value={q} onChange={(e) => setQ(e.target.value)} placeholder="Guest, reference, room or staff" /></Field>
             <Field label="Check-in month"><select value={month} onChange={(e) => setMonth(e.target.value)}><option value="">All months</option>{months.map((m) => <option key={m} value={m}>{new Date(m + '-01T00:00:00').toLocaleDateString('en-PH', { month: 'long', year: 'numeric' })}</option>)}</select></Field>
             <Field label="Source"><select value={src} onChange={(e) => setSrc(e.target.value)}><option value="">All sources</option>{(Object.keys(SOURCE) as (keyof typeof SOURCE)[]).map((k) => <option key={k} value={k}>{SOURCE[k]}</option>)}</select></Field>
-            <Field label="Show"><select value={filter} onChange={(e) => setFilter(e.target.value as Filter)}><option value="all">All bookings</option><option value="owing">Owing</option><option value="unpriced">No price entered</option><option value="late">Stayed, still owing</option><option value="soon">Arriving in 3 days, owing</option><option value="unverified">Not verified</option><option value="over">Overpaid</option></select></Field>
+            <Field label="Show"><select value={filter} onChange={(e) => setFilter(e.target.value as Filter)}><option value="all">All bookings</option><option value="owing">Owing</option><option value="unpriced">No price entered</option><option value="late">Stayed, still owing</option><option value="soon">Arriving in 3 days, owing</option><option value="unverified">Not verified</option><option value="over">Overpaid</option>{hiddenRows.length > 0 && <option value="hidden">Hidden ({hiddenRows.length})</option>}</select></Field>
           </div>
           <div className="pay-sum"><span>Showing <strong>{shown.n}</strong></span><span>Sold <strong>{money(shown.t)}</strong></span><span>Received <strong>{money(shown.p)}</strong></span><span>Owed <strong>{money(Math.max(0, shown.t - shown.p))}</strong></span></div>
           {list.map((x) => (
@@ -213,6 +215,7 @@ export function StaffBalances() {
               {open === x.r.id && (
                 <div className="bal-detail">
                   {x.r.kind === 'stay' && <PriceInput r={x.r} onSaved={() => void load()} />}
+                  {x.r.kind === 'stay' && <div className="bal-price"><Button variant="secondary" onClick={() => void hide(x.r.id, !x.r.hidden)}>{x.r.hidden ? 'Restore this booking' : 'Not a real booking: hide it'}</Button><small className="muted-note">{x.r.hidden ? 'It is left out of every total and the calendar.' : 'For old or wrong sheet entries. It leaves the totals and the calendar.'}</small></div>}
                   {x.r.note && <p className="row-sub">{x.r.note}</p>}
                   {x.items.length === 0 ? <p className="muted-note">No payments recorded for this booking.</p> : x.items.map((p) => <div className="pay-row" key={p.id}><span>{day(p.date)} · {p.method}<small>recorded by {p.by}{p.note ? ` · ${p.note}` : ''}</small></span><strong>{money(p.cents)}</strong><button type="button" className="icon-btn" aria-label={`Remove payment of ${money(p.cents)}`} onClick={() => void delPay(p)}><Trash2 size={15} /></button></div>)}
                   <div className="pay-form">

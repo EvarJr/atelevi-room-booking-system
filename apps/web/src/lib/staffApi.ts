@@ -127,6 +127,7 @@ export const staffApi = {
   adjustStock: (id: string, b: { mode: 'in' | 'out' | 'set'; amount: number; note: string }) => call<StockBook>('POST', `/api/staff/stock/items/${id}/adjust`, b),
   bookings: () => call<{ rows: BookingRow[]; book: PaymentBook; rooms: { id: string; name: string }[] }>('GET', '/api/admin/bookings'),
   setBookingPrice: (key: string, amount: number | null) => call<{ ok: true }>('PUT', '/api/admin/bookings/price', { key, amount }),
+  hideBooking: (key: string, hidden: boolean) => call<{ ok: true }>('PUT', '/api/admin/bookings/hide', { key, hidden }),
   addManualBooking: (b: { guest: string; roomId: string; from: string; to: string; amount: number | null; note: string }) => call<{ id: string }>('POST', '/api/admin/bookings/manual', b),
   addBookingPayment: (b: { key: string; date: string; amount: number; method: string; note: string }) => call<PaymentBook>('POST', '/api/admin/bookings/payments', b),
   removeBookingPayment: (pid: string) => call<PaymentBook>('DELETE', `/api/admin/bookings/payments/${pid}`),

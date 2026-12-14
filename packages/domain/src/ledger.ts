@@ -14,8 +14,10 @@ export interface BookingRow {
   /** What the guest is charged, in centavos. null until someone enters it. A booking without one is not counted as sales. */
   totalCents: number | null
   note: string
+  /** marked by a super admin as not a real booking (stale or ghost data). Left out of every total. */
+  hidden?: boolean
 }
-export interface LedgerEntry { cents: number | null; by: string; at: number; /** a booking typed in by hand rather than found in a source */ manual?: { guest: string; roomId: string; from: string; to: string; note: string } }
+export interface LedgerEntry { cents: number | null; hidden?: boolean; by: string; at: number; /** a booking typed in by hand rather than found in a source */ manual?: { guest: string; roomId: string; from: string; to: string; note: string } }
 export type Ledger = Record<string, LedgerEntry>
 export const LEDGER_CAP = 6000
 export const isStayKey = (s: string) => /^stay-[0-9a-f]{12}$/.test(s)
@@ -32,6 +34,6 @@ export const readLedger = (v: unknown): Ledger => (v && typeof v === 'object' &&
 /** Booked value by month of check-in (YYYY-MM) for the rows that have a price. */
 export function salesByMonth(rows: BookingRow[]): Record<string, number> {
   const out: Record<string, number> = {}
-  for (const r of rows) if (r.totalCents != null) out[r.from.slice(0, 7)] = (out[r.from.slice(0, 7)] ?? 0) + r.totalCents
+  for (const r of rows) if (r.totalCents != null && !r.hidden) out[r.from.slice(0, 7)] = (out[r.from.slice(0, 7)] ?? 0) + r.totalCents
   return out
 }

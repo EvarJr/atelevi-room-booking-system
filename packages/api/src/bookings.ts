@@ -30,7 +30,7 @@ export function groupStays(stays: LooseStay[], inquiries: InquirySpan[], used: S
     const lead = g[0], who = (lead.who || lead.text.split('\n')[0] || '').trim()
     const keys = g.map((m) => stayKey(m.roomId, m.from, m.to, (m.who || m.text.split('\n')[0] || '').trim()))
     const id = keys.find((k) => used.has(k)) ?? keys[0]
-    return { id, kind: 'stay' as const, source: lead.src, ref: '', guest: who, staff: '', rooms: [roomName(lead.roomId)], from: lead.from, to: lead.to, totalCents: ledger[id]?.cents ?? null, note: lead.text.split('\n').slice(1).join(' · ').trim() }
+    return { id, kind: 'stay' as const, source: lead.src, ref: '', guest: who, staff: '', rooms: [roomName(lead.roomId)], from: lead.from, to: lead.to, totalCents: ledger[id]?.cents ?? null, note: lead.text.split('\n').slice(1).join(' · ').trim(), ...(ledger[id]?.hidden ? { hidden: true } : {}) }
   })
 }
 
@@ -39,7 +39,7 @@ export function groupStays(stays: LooseStay[], inquiries: InquirySpan[], used: S
  * and the books themselves (priced by whoever enters it). A sheet stay that is the same booking as a site inquiry is listed once, as the inquiry.
  */
 export async function bookingRows(repo: Repository, todayIso: string): Promise<{ rows: BookingRow[]; ledger: Ledger }> {
-  const [ledger, profiles, arch] = await Promise.all([repo.setting('ledger', {}).then(readLedger), repo.listProfiles(), archiveStays(repo, todayIso)])
+  const [ledger, profiles, arch] = await Promise.all([repo.setting('ledger', {}).then(readLedger), repo.listProfiles(), archiveStays(repo, todayIso, true)])
   const staff = new Map(profiles.map((p) => [p.id, p.displayName])), room = new Map(arch.rooms.map((r) => [r.id, r.name]))
   const rows: BookingRow[] = [], inquiries: InquirySpan[] = []
   for (let before: number | undefined; ;) {
@@ -55,7 +55,7 @@ export async function bookingRows(repo: Repository, todayIso: string): Promise<{
   rows.push(...groupStays(arch.stays.filter((s) => s.src !== 'site' && !s.key.startsWith('manual:')).map((s) => ({ src: s.src as BookingSource, roomId: s.roomId, from: s.from, to: s.to, who: s.who, text: s.text })), inquiries, new Set([...Object.keys(ledger), ...paid]), (id) => room.get(id) ?? id, ledger))
   for (const [key, e] of Object.entries(ledger)) {
     if (!e.manual) continue
-    rows.push({ id: key, kind: 'stay', source: 'manual', ref: '', guest: e.manual.guest, staff: e.by, rooms: [room.get(e.manual.roomId) ?? e.manual.roomId], from: e.manual.from, to: e.manual.to, totalCents: e.cents, note: e.manual.note })
+    rows.push({ id: key, kind: 'stay', source: 'manual', ref: '', guest: e.manual.guest, staff: e.by, rooms: [room.get(e.manual.roomId) ?? e.manual.roomId], from: e.manual.from, to: e.manual.to, totalCents: e.cents, note: e.manual.note, ...(e.hidden ? { hidden: true } : {}) })
   }
   rows.sort((a, b) => (a.from < b.from ? 1 : a.from > b.from ? -1 : 0))
   return { rows, ledger }
