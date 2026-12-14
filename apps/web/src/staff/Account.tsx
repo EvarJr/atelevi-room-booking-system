@@ -33,7 +33,7 @@ export function AccountPage() {
   const [name, setName] = useState(user?.name ?? ''), [username, setUsername] = useState(user?.username ?? '')
   const [busy, setBusy] = useState(false), [error, setError] = useState('')
   if (!user) return null
-  const admin = user.role === 'admin'
+  const admin = !user.google
   const dirty = name.trim() !== user.name || (admin && username !== user.username)
   const save = async () => {
     setBusy(true); setError('')

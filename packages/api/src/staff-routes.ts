@@ -25,8 +25,8 @@ import { applyGridEdit, performMove, undoBoardEdit, type EditResult } from './st
 import { err, json } from './http'
 import type { Deps, Staff } from './handler'
 
-const me = (p: Profile) => ({ id: p.id, name: p.displayName, username: p.username, email: shownEmail(p.email), role: p.role, mustChangePassword: p.mustChangePassword })
-const person = (p: Profile, now: number) => ({ id: p.id, name: p.displayName, username: p.username, email: shownEmail(p.email), role: p.role, active: p.active, mustChangePassword: p.mustChangePassword, lastSignIn: p.lastSignIn, locked: (p.lockedUntil ?? 0) > now, signIn: p.provider === 'google' ? 'Google' : 'Password and email code' })
+const me = (p: Profile) => ({ id: p.id, name: p.displayName, username: p.username, email: shownEmail(p.email), role: p.role, google: p.provider === 'google', mustChangePassword: p.mustChangePassword })
+const person = (p: Profile, now: number) => ({ id: p.id, name: p.displayName, username: p.username, email: shownEmail(p.email), role: p.role, google: p.provider === 'google', active: p.active, mustChangePassword: p.mustChangePassword, lastSignIn: p.lastSignIn, locked: (p.lockedUntil ?? 0) > now, signIn: p.provider === 'google' ? 'Google' : 'Password and email code' })
 const json404 = () => err(404, 'not-found')
 const body = async (req: Request) => req.json().catch(() => { throw new BadRequest('body', 'expected JSON') })
 
@@ -212,7 +212,7 @@ export function staffRoutes(deps: Deps, now: () => number) {
 
     if (path === '/api/staff/me' && req.method === 'PATCH') {
       const b = meBody(await body(req))
-      if (b.username && self.role === 'super') return err(400, 'bad-request', { field: 'username', message: 'Super admins sign in with Google and have no username to change.' })
+      if (b.username && self.provider === 'google') return err(400, 'bad-request', { field: 'username', message: 'Accounts that sign in with Google have no username to change.' })
       try { const p = await repo.updateProfile(self.id, b); await repo.audit(self.id, 'staff.edit-self', self.username, b); return json({ user: me(p!) }) }
       catch (e) { if (e instanceof ProfileTaken) return err(409, `${e.field}-taken`, { message: 'That username is already used.' }); throw e }
     }
@@ -356,7 +356,7 @@ export function staffRoutes(deps: Deps, now: () => number) {
 
       if (path === '/api/admin/people' && req.method === 'POST') {
         const b = personCreateBody(await body(req))
-        if (b.kind === 'super') {
+        if (b.kind === 'google') {
           let base = b.email.split('@')[0].replace(/[^a-z0-9._-]/g, '').slice(0, 28); if (base.length < 3) base = (base + 'super').slice(0, 28)
           let uname = base; for (let i = 2; await repo.profileByUsername(uname); i++) uname = `${base}${i}`
           try {
@@ -376,8 +376,8 @@ export function staffRoutes(deps: Deps, now: () => number) {
           throw e
         }
         try {
-          const p = await repo.createProfile({ username: b.username, displayName: b.displayName, email: mail, role: 'admin', authUserId: authId, mustChangePassword: true })
-          await repo.audit(self.id, 'people.add-admin', p.username)
+          const p = await repo.createProfile({ username: b.username, displayName: b.displayName, email: mail, role: b.kind, provider: 'password', authUserId: authId, mustChangePassword: true })
+          await repo.audit(self.id, b.kind === 'super' ? 'people.add-super' : 'people.add-admin', p.username)
           return json({ person: person(p, now()) }, 201)
         } catch (e) {
           await identity.deleteUser(authId).catch(() => undefined) // do not leave a sign-in account with no profile
@@ -394,18 +394,18 @@ export function staffRoutes(deps: Deps, now: () => number) {
           if (p.id === self.id) return err(400, 'cannot-disable-self', { message: 'You cannot turn off your own account.' })
           if (p.role === 'super' && p.active && (await repo.listProfiles()).filter((x) => x.role === 'super' && x.active).length <= 1) return err(400, 'last-super', { message: 'There must be at least one active super admin.' })
         }
-        if (p.role === 'super' && (b.username || b.newPassword)) return err(400, 'bad-request', { message: 'Super admins sign in with Google: there is no username or password to set.' })
+        if (p.provider === 'google' && (b.username || b.newPassword)) return err(400, 'bad-request', { message: 'This account signs in with Google: there is no username or password to set.' })
         const patch: Parameters<typeof repo.updateProfile>[1] = {}
         if (b.displayName) patch.displayName = b.displayName
         if (b.username) patch.username = b.username
         if (b.active !== undefined) patch.active = b.active
         if (b.email === '') {
-          if (p.role !== 'admin') return err(400, 'bad-request', { message: 'A super admin needs the Google email they sign in with.' })
+          if (p.provider === 'google') return err(400, 'bad-request', { message: 'A Google account needs the email it signs in with.' })
           if (hasEmail(p.email)) { const mail = placeholderEmail(); if (p.authUserId) await identity.setEmail(p.authUserId, mail); patch.email = mail }
         } else if (b.email && b.email !== p.email) {
-          if (p.role === 'admin' && p.authUserId) await identity.setEmail(p.authUserId, b.email)
+          if (p.provider === 'password' && p.authUserId) await identity.setEmail(p.authUserId, b.email)
           patch.email = b.email
-          if (p.role === 'super') patch.authUserId = null // a different Google account is a different identity
+          if (p.provider === 'google') patch.authUserId = null // a different Google account is a different identity
         }
         if (b.newPassword !== undefined) {
           const bad = passwordProblem(b.newPassword, b.username ?? p.username)

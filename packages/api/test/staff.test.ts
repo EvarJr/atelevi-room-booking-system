@@ -89,6 +89,32 @@ describe('an admin with no email', () => {
   })
 })
 
+describe('a super admin with no email', () => {
+  it('is created with a username and password, signs in with them alone, and has the full super admin powers', async () => {
+    const sup = await signInSuper()
+    const r = await call('POST', '/api/admin/people', { kind: 'super', displayName: 'Ben Owner', username: 'ben', email: '', password: GOOD }, sup)
+    expect(r.status).toBe(201)
+    const j = await r.json() as any
+    expect(j.person).toMatchObject({ role: 'super', email: '', google: false })
+    const login = await call('POST', '/api/staff/login', { username: 'ben', password: GOOD, turnstileToken: 'ok' })
+    expect(login.status).toBe(200)
+    let cookie = cookieOf(login)
+    expect((await call('GET', '/api/admin/formats', undefined, cookie)).status).toBe(403) // must choose their own password first, like an admin
+    const pc = await call('POST', '/api/staff/password', { current: GOOD, next: 'a-better-passphrase-9' }, cookie); expect(pc.status).toBe(200); cookie = cookieOf(pc) || cookie
+    expect((await call('GET', '/api/staff/me', undefined, cookie).then((x) => x.json()) as any).user).toMatchObject({ role: 'super', google: false })
+    expect((await call('GET', '/api/admin/formats', undefined, cookie)).status).toBe(200)
+    expect((await call('PATCH', '/api/staff/me', { username: 'ben2' }, cookie)).status).toBe(200)
+    expect((await call('PATCH', `/api/admin/people/${j.person.id}`, { newPassword: GOOD + 'x' }, sup)).status).toBe(200)
+    expect((await call('POST', '/api/admin/people', { kind: 'super', displayName: 'Weak', username: 'weak', email: '', password: 'short' }, sup)).status).toBe(400)
+  })
+  it('still needs the Google email when no password is given', async () => {
+    const sup = await signInSuper()
+    expect((await call('POST', '/api/admin/people', { kind: 'super', displayName: 'No Mail' }, sup)).status).toBe(400)
+    const ok = await call('POST', '/api/admin/people', { kind: 'super', displayName: 'Nina', email: 'nina@gmail.com' }, sup)
+    expect(ok.status).toBe(201); expect(((await ok.json()) as any).person.google).toBe(true)
+  })
+})
+
 describe('super admin sign-in with Google', () => {
   it('sends a person back to the sign-in page when Google sign-in is not wired', async () => {
     const r = await handle(new Request('https://site.test/api/staff/google-start'))

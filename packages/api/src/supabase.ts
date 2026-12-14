@@ -215,7 +215,7 @@ export class SupabaseRepository implements Repository {
   async listProfiles() { return this.profiles('order=created_at.asc') }
   async createProfile(n: NewProfile) {
     try {
-      const rows = await this.req('profiles', { method: 'POST', headers: { prefer: 'return=representation' }, body: JSON.stringify({ username: n.username, display_name: n.displayName, email: n.email.toLowerCase(), role: n.role, provider: n.role === 'super' ? 'google' : 'password', auth_user_id: n.authUserId, must_change_password: n.mustChangePassword, setup_done: true }) }) as ProfileRow[]
+      const rows = await this.req('profiles', { method: 'POST', headers: { prefer: 'return=representation' }, body: JSON.stringify({ username: n.username, display_name: n.displayName, email: n.email.toLowerCase(), role: n.role, provider: n.provider ?? (n.role === 'super' ? 'google' : 'password'), auth_user_id: n.authUserId, must_change_password: n.mustChangePassword, setup_done: true }) }) as ProfileRow[]
       return toProfile(rows[0])
     } catch (e) { return taken(e) }
   }

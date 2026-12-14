@@ -20,7 +20,7 @@ export interface Profile {
   active: boolean; mustChangePassword: boolean; authUserId: string | null
   failedAttempts: number; lockedUntil: number | null; lastSignIn: number | null; createdAt: number
 }
-export interface NewProfile { username: string; displayName: string; email: string; role: Role; authUserId: string | null; mustChangePassword: boolean }
+export interface NewProfile { username: string; displayName: string; email: string; role: Role; /** How they sign in. Unset: super admins use Google, admins a password. */ provider?: 'password' | 'google'; authUserId: string | null; mustChangePassword: boolean }
 export type ProfilePatch = Partial<Pick<Profile, 'username' | 'displayName' | 'email' | 'active' | 'mustChangePassword' | 'authUserId' | 'failedAttempts' | 'lockedUntil' | 'lastSignIn'>>
 export interface StaffSession { tokenHash: string; profileId: string; createdAt: number; expiresAt: number; lastSeen: number }
 export interface Challenge { id: string; profileId: string; codeHash: string; attempts: number; expiresAt: number }

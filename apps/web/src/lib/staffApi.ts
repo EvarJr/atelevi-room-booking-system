@@ -9,8 +9,8 @@ export class ApiError extends Error {
   get text() { return this.data.message ?? (this.status === 429 ? 'Too many tries. Wait a minute and try again.' : 'Something went wrong. Try again.') }
 }
 
-export interface StaffUser { id: string; name: string; username: string; email: string; role: 'admin' | 'super'; mustChangePassword: boolean }
-export interface Person { id: string; name: string; username: string; email: string; role: 'admin' | 'super'; active: boolean; mustChangePassword: boolean; lastSignIn: number | null; locked: boolean; signIn: string }
+export interface StaffUser { id: string; name: string; username: string; email: string; role: 'admin' | 'super'; /** Signs in with Google (no username or password). */ google?: boolean; mustChangePassword: boolean }
+export interface Person { id: string; name: string; username: string; email: string; role: 'admin' | 'super'; google?: boolean; active: boolean; mustChangePassword: boolean; lastSignIn: number | null; locked: boolean; signIn: string }
 export interface PreflightItem { id: string; level: 'ok' | 'warn' | 'block'; label: string; detail: string }
 export interface InquiryRow {
   id: string; refCode: string; status: InquiryStatus; checkIn: string; checkOut: string; adults: number; kids: number[]
@@ -101,7 +101,7 @@ export const staffApi = {
   updateSelection: (id: string, b: { checkIn: string; checkOut: string; rooms: RoomSelection[]; note?: string }) => call<{ inquiry: InquiryRow }>('PATCH', `/api/staff/inquiries/${id}/selection`, b),
   previewQuote: (b: { checkIn: string; checkOut: string; rooms: RoomSelection[]; promoCode?: string }) => call<{ quote: QuoteOk }>('POST', '/api/quote', b),
   people: () => call<{ people: Person[] }>('GET', '/api/admin/people'),
-  addAdmin: (b: { displayName: string; username: string; email: string; password: string }) => call<{ person: Person }>('POST', '/api/admin/people', { kind: 'admin', ...b }),
+  addAdmin: (b: { displayName: string; username: string; email: string; password: string }, kind: 'admin' | 'super' = 'admin') => call<{ person: Person }>('POST', '/api/admin/people', { kind, ...b }),
   addSuper: (b: { displayName: string; email: string }) => call<{ person: Person }>('POST', '/api/admin/people', { kind: 'super', ...b }),
   saveSite: (b: SitePayload) => call<{ ok: true }>('PUT', '/api/admin/site', b),
   services: () => call<Catalog>('GET', '/api/admin/services'),

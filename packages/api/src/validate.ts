@@ -236,9 +236,10 @@ export function meBody(b: unknown) {
 }
 export function personCreateBody(b: unknown) {
   const o = obj(b, 'body'); only(o, ['kind', 'displayName', 'username', 'email', 'password'])
-  if (o.kind === 'super') return { kind: 'super' as const, displayName: name(o.displayName), email: email(o.email) }
-  if (o.kind !== 'admin') throw new BadRequest('kind', 'expected admin or super')
-  return { kind: 'admin' as const, displayName: name(o.displayName), username: username(o.username), email: o.email === undefined || o.email === null || o.email === '' ? null : email(o.email), password: pw(o.password, 'password') }
+  // a super admin with a password has a username like an admin and needs no email; without one they sign in with Google and the email is who they are
+  if (o.kind === 'super' && (o.password === undefined || o.password === null || o.password === '')) return { kind: 'google' as const, displayName: name(o.displayName), email: email(o.email) }
+  if (o.kind !== 'admin' && o.kind !== 'super') throw new BadRequest('kind', 'expected admin or super')
+  return { kind: o.kind as 'admin' | 'super', displayName: name(o.displayName), username: username(o.username), email: o.email === undefined || o.email === null || o.email === '' ? null : email(o.email), password: pw(o.password, 'password') }
 }
 export function personPatchBody(b: unknown) {
   const o = obj(b, 'body'); only(o, ['displayName', 'username', 'email', 'active', 'newPassword'])
