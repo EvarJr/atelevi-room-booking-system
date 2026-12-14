@@ -2,7 +2,7 @@
 // for every area of the system, none, view (look only) or edit (look and change).
 // The Owner can adjust each job's checklist; the defaults below are what a fresh install starts with.
 
-export const AREAS = ['inquiries', 'calendar', 'payments', 'cashier', 'balances', 'verify', 'expenses', 'dashboard', 'reports', 'export', 'housekeeping', 'stock', 'log'] as const
+export const AREAS = ['inquiries', 'calendar', 'planner', 'payments', 'cashier', 'balances', 'verify', 'expenses', 'dashboard', 'reports', 'export', 'housekeeping', 'stock', 'log'] as const
 export type Area = (typeof AREAS)[number]
 export type Level = 'none' | 'view' | 'edit'
 export type Grants = Record<Area, Level>
@@ -21,7 +21,7 @@ export const JOB_BLURB: Record<Job, string> = {
 }
 
 export const AREA_NAME: Record<Area, string> = {
-  inquiries: 'Inquiries', calendar: 'Calendar', payments: 'Record a payment on a booking', cashier: 'Cashier and cash count (Z-reading)',
+  inquiries: 'Inquiries', calendar: 'Calendar', planner: 'Planner (move, add and change bookings)', payments: 'Record a payment on a booking', cashier: 'Cashier and cash count (Z-reading)',
   balances: 'Balances and booking prices', verify: 'Verify a booking’s money', expenses: 'Expenses', dashboard: 'Dashboard', reports: 'Reports',
   export: 'Excel download', housekeeping: 'Housekeeping', stock: 'Linens and stock', log: 'Change log',
 }
@@ -34,11 +34,11 @@ const all = (l: Level): Grants => Object.fromEntries(AREAS.map((a) => [a, l])) a
 const mk = (o: Partial<Grants>): Grants => ({ ...all('none'), ...o })
 
 export const DEFAULT_GRANTS: Record<Job, Grants> = {
-  manager: mk({ inquiries: 'edit', calendar: 'view', payments: 'edit', cashier: 'edit', balances: 'edit', verify: 'edit', expenses: 'edit', dashboard: 'view', reports: 'view', export: 'view', housekeeping: 'edit', stock: 'edit' }),
-  front: mk({ inquiries: 'edit', calendar: 'view', payments: 'edit', housekeeping: 'view' }),
+  manager: mk({ inquiries: 'edit', calendar: 'view', planner: 'edit', payments: 'edit', cashier: 'edit', balances: 'edit', verify: 'edit', expenses: 'edit', dashboard: 'view', reports: 'view', export: 'view', housekeeping: 'edit', stock: 'edit' }),
+  front: mk({ inquiries: 'edit', calendar: 'view', planner: 'edit', payments: 'edit', housekeeping: 'view' }),
   cashier: mk({ inquiries: 'view', calendar: 'view', payments: 'edit', cashier: 'edit', balances: 'view', expenses: 'edit', export: 'view' }),
   housekeeping: mk({ housekeeping: 'edit', stock: 'edit' }),
-  auditor: mk({ inquiries: 'view', calendar: 'view', payments: 'view', cashier: 'view', balances: 'view', expenses: 'view', dashboard: 'view', reports: 'view', export: 'view', housekeeping: 'view', stock: 'view', log: 'view' }),
+  auditor: mk({ inquiries: 'view', calendar: 'view', planner: 'view', payments: 'view', cashier: 'view', balances: 'view', expenses: 'view', dashboard: 'view', reports: 'view', export: 'view', housekeeping: 'view', stock: 'view', log: 'view' }),
 }
 
 const RANK: Record<Level, number> = { none: 0, view: 1, edit: 2 }
@@ -97,6 +97,7 @@ export function needFor(method: string, path: string): Need {
   const at = (any: readonly Area[], level: 'view' | 'edit' = lvl): Need => ({ any, level })
   let m: RegExpMatchArray | null
   if (path === '/api/staff/calendar') return read ? at(['calendar', 'dashboard', 'reports', 'export', 'balances'], 'view') : 'owner'
+  if (path.startsWith('/api/staff/planner')) return at(['planner'])
   if (path.startsWith('/api/staff/housekeeping')) return at(['housekeeping'])
   if (path.startsWith('/api/staff/stock')) return at(['stock'])
   if ((m = path.match(/^\/api\/staff\/inquiries\/[0-9a-f-]{36}\/payments(?:\/[^/]+)?$/))) {

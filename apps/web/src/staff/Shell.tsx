@@ -1,6 +1,6 @@
 import { needRoom, refreshNeedRoom } from './needRoom'
 import { Fragment, useEffect, useState } from 'react'
-import { LayoutDashboard, CalendarDays, ArrowLeft, BarChart3, BedDouble, ConciergeBell, Package, Receipt, Sparkles, Boxes, Ellipsis, FileText, Eye, FilePen, MessageCircle, ShieldCheck, KeyRound, UserRound, Users, Wrench, X } from 'lucide-react'
+import { GanttChart, LayoutDashboard, CalendarDays, ArrowLeft, BarChart3, BedDouble, ConciergeBell, Package, Receipt, Sparkles, Boxes, Ellipsis, FileText, Eye, FilePen, MessageCircle, ShieldCheck, KeyRound, UserRound, Users, Wrench, X } from 'lucide-react'
 import { can, JOB_NAME } from '@atelevi/domain/roles'
 import { Brand, go, usePath } from '../ui'
 import { StaffRoles } from './Roles'
@@ -21,6 +21,7 @@ import { StaffExpenses } from './Expenses'
 import { StaffHousekeeping } from './Housekeeping'
 import { StaffStock } from './Stock'
 import { StaffCalendar } from './Calendar'
+import { StaffPlanner } from './Planner'
 import { StaffDashboard } from './Dashboard'
 import { StaffBalances, StaffPayments } from './Payments'
 import { StaffLog, StaffMaintenance } from './Site'
@@ -31,6 +32,7 @@ const ITEMS = [
   { group: 'Work', id: 'inquiries', label: 'Inquiries', icon: MessageCircle, superOnly: false, area: 'inquiries' as const },
   { group: 'Work', id: 'dashboard', label: 'Dashboard', icon: LayoutDashboard, superOnly: false, area: 'dashboard' as const },
   { group: 'Work', id: 'calendar', label: 'Calendar', icon: CalendarDays, superOnly: false, area: 'calendar' as const },
+  { group: 'Work', id: 'planner', label: 'Planner', icon: GanttChart, superOnly: false, area: 'planner' as const },
   { group: 'Work', id: 'reports', label: 'Reports', icon: FileText, superOnly: false, area: 'reports' as const },
   { group: 'Work', id: 'housekeeping', label: 'Housekeeping', icon: Sparkles, superOnly: false, area: 'housekeeping' as const },
   { group: 'Work', id: 'stock', label: 'Linens and stock', icon: Boxes, superOnly: false, area: 'stock' as const },
@@ -71,7 +73,7 @@ export function StaffArea() {
 
   const user = ss.user
   if (user.mustChangePassword) return <ForcedPassword />
-  const items = ITEMS.filter((i) => (i.superOnly ? user.role === 'super' : i.area === null || user.role === 'super' || can(user.grants, i.area)) && (LIVE || !['services', 'packages', 'expenses', 'housekeeping', 'stock', 'payments', 'balances', 'calendar', 'dashboard'].includes(i.id)))
+  const items = ITEMS.filter((i) => (i.superOnly ? user.role === 'super' : i.area === null || user.role === 'super' || can(user.grants, i.area)) && (LIVE || !['services', 'packages', 'expenses', 'housekeeping', 'stock', 'payments', 'balances', 'calendar', 'planner', 'dashboard'].includes(i.id)))
   // on a phone the bottom bar holds the first four pages and a More sheet holds the rest
   const primary = items.length > 5 ? items.slice(0, 4) : items.filter((i) => i.id !== 'account'), rest = items.filter((i) => !primary.includes(i))
   const section = path.split('/')[2] ?? 'inquiries'
@@ -109,6 +111,7 @@ export function StaffArea() {
           {cur.id === 'housekeeping' && <StaffHousekeeping />}
           {cur.id === 'stock' && <StaffStock />}
           {cur.id === 'calendar' && <StaffCalendar />}
+          {cur.id === 'planner' && <StaffPlanner />}
           {cur.id === 'dashboard' && <StaffDashboard />}
           {cur.id === 'payments' && <StaffPayments />}
           {cur.id === 'balances' && <StaffBalances />}

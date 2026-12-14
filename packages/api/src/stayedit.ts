@@ -2,7 +2,10 @@
 // new check-out, a removal). They are laid over what the sheets and the site say (see moves.ts); the sheets themselves are never edited.
 import { addDays } from '@atelevi/domain/dates'
 import { gatherStays, refreshConflicts, sameBooking, type Item } from './conflicts'
-import { addLog, type BoardEdit, type MoveLogEntry, type StayMove } from './moves'
+import { addLog, moveId, type BoardEdit, type MoveLogEntry, type StayMove } from './moves'
+import { archiveStays } from './archive'
+import { isStayKey, readLedger, stayKey } from '@atelevi/domain/ledger'
+import { readPayments } from '@atelevi/domain/payments'
 import type { Repository } from './repository'
 import { randomToken } from './staff'
 
@@ -104,7 +107,7 @@ export async function applyGridEdit(repo: Repository, nowMs: number, today: stri
       if (k >= 0) { const a = edits[k] as Extract<BoardEdit, { kind: 'add' }>; edits[k] = { ...a, ...(textChanged ? { text } : {}), to } }
     } else {
       const k = edits.findIndex((e) => e.kind === 'edit' && e.target === me.oid), prev = k >= 0 ? (edits[k] as Extract<BoardEdit, { kind: 'edit' }>) : null
-      const next: BoardEdit = { id: prev?.id ?? `ed-${randomToken(8)}`, kind: 'edit', target: me.oid ?? '', ...(textChanged ? { text } : prev?.text ? { text: prev.text } : {}), ...(to !== me.to || prev?.to ? { to } : {}), label: me.label, at: nowMs, by }
+      const next: BoardEdit = { id: prev?.id ?? `ed-${randomToken(8)}`, kind: 'edit', target: me.oid ?? '', ...(textChanged ? { text } : prev?.text ? { text: prev.text } : {}), ...(prev?.from ? { from: prev.from } : {}), ...(to !== me.to || prev?.to ? { to } : {}), label: me.label, at: nowMs, by }
       if (k >= 0) edits[k] = next; else edits.push(next)
     }
     const parts = [textChanged ? `the words are now "${text.replace(/\n/g, ' / ')}"` : '', to !== me.to ? `check-out is now ${to}` : ''].filter(Boolean).join(' and ')
@@ -143,4 +146,140 @@ export async function undoBoardEdit(repo: Repository, nowMs: number, today: stri
   const text = e.kind === 'add' ? `The stay "${e.text.split('\n')[0]}" added on the board (${e.from} to ${e.to}) was taken away.` : `${e.label || 'A stay'}: the board ${e.kind === 'remove' ? 'removal' : 'edit'} was undone.`
   await note(repo, nowMs, by, text, actorId)
   return { ok: true, text, report: await refreshConflicts(repo, nowMs, today, true) }
+}
+
+
+// ---------------------------------------------------------------------------------------------------------------------------------
+// The planner: staff drag stays about on a timeline. Every change is laid over the sources like the board's edits (nothing is written
+// to the sheets), is logged, and can be undone. A site booking's dates belong to its inquiry, so only its room can change here.
+// ---------------------------------------------------------------------------------------------------------------------------------
+const NIGHTS_MAX = 60
+/** a stay's own address (room, check-in, check-out) in its source, read back from its name */
+const origin = (oid: string) => { const p = oid.split('|'); return { roomId: p[1] ?? '', from: p[2] ?? '', to: p[3] ?? '' } }
+/** the same booking written in other places (a sheet and the second sheet, say) */
+const copiesOf = (all: Item[], me: Item) => all.filter((x) => x !== me && x.roomId === me.roomId && overlaps(x, me) && sameBooking(me, x))
+
+/** The name a stay has in the books (where its price and payments hang), found by its overlay name. */
+async function bookKeyOf(repo: Repository, today: string, oid: string): Promise<string | null> {
+  const s = (await archiveStays(repo, today, true)).stays.find((x) => (x as { oid?: string }).oid === oid)
+  return s ? stayKey(s.roomId, s.from, s.to, (s.who || s.text.split('\n')[0] || '').trim()) : null
+}
+/** A stay changed room or dates, so its book key changed: carry its price and payments to the new key. */
+async function carryBooks(repo: Repository, from: string | null, to: string | null, actorId: string | null): Promise<void> {
+  if (!from || !to || from === to || !isStayKey(from) || !isStayKey(to)) return
+  const ledger = readLedger(await repo.setting('ledger', {}))
+  if (ledger[from] && !ledger[to]) { ledger[to] = ledger[from]; delete ledger[from]; await repo.putSetting('ledger', ledger, actorId) }
+  const book = readPayments(await repo.setting('payments', {}))
+  if (book.items.some((p) => p.inquiryId === from) || book.verified[from]) {
+    for (const p of book.items) if (p.inquiryId === from) p.inquiryId = to
+    if (book.verified[from] && !book.verified[to]) { book.verified[to] = book.verified[from]; delete book.verified[from] }
+    await repo.putSetting('payments', book, actorId)
+  }
+}
+const planOk = (g: Awaited<ReturnType<typeof gatherStays>>, roomId: string) => g.roomInfo.some((r) => r.id === roomId)
+
+export interface StayPatch { roomId?: string; from?: string; to?: string }
+export type PlannerResult = EditResult & { id?: string; before?: { roomId: string; from: string; to: string }; editId?: string; restore?: { roomId: string; from: string; to: string; text: string } }
+
+/** Move a stay to another room, shift it, or change its first or last night. */
+export async function plannerEdit(repo: Repository, nowMs: number, today: string, id: string, patch: StayPatch, by: string, actorId: string | null): Promise<PlannerResult> {
+  const g = await gatherStays(repo, today, true), all = allOf(g), me = all.find((i) => i.oid === id)
+  if (!me) return fail(404, 'gone', 'That stay is not listed any more. Refresh the planner.')
+  if (me.to <= today) return fail(409, 'finished', 'This stay is finished. Past stays are read-only here.')
+  const roomId = patch.roomId ?? me.roomId, from = patch.from ?? me.from, to = patch.to ?? me.to
+  if (!ISO.test(from) || !ISO.test(to)) return fail(400, 'bad-request', 'Those dates are not valid.')
+  if (to <= from) return fail(400, 'dates', 'The check-out must be after the check-in.')
+  if ((Date.parse(to) - Date.parse(from)) / 86_400_000 > NIGHTS_MAX) return fail(400, 'dates', `A stay can be at most ${NIGHTS_MAX} nights.`)
+  if (!planOk(g, roomId)) return fail(400, 'room', 'Choose a room from the list.')
+  const dates = from !== me.from || to !== me.to, room = roomId !== me.roomId
+  if (!dates && !room) return { ok: true, text: 'Nothing changed.' }
+  const group = [me, ...copiesOf(all, me)]
+  if (dates && group.some((x) => x.src === 'site')) return fail(409, 'site-dates', 'This is a booking from the site. Change its dates on the inquiry, so the guest\'s price and the books stay right.')
+  const clash = all.find((i) => !group.includes(i) && i.roomId === roomId && overlaps(i, { from, to }))
+  if (clash) return fail(409, 'taken', `${g.roomName(roomId)} already has ${clash.first || clash.label || 'a guest'} from ${clash.from} to ${clash.to}.`)
+  const before = { roomId: me.roomId, from: me.from, to: me.to }
+  const oldKey = await bookKeyOf(repo, today, me.oid ?? '')
+  const edits = g.edits.slice()
+  let moves = g.moves.slice(), newId = me.oid ?? ''
+  if (me.src === 'board') {
+    // a stay typed in the planner or on the board: its own record is changed
+    const k = edits.findIndex((e) => e.kind === 'add' && e.id === me.ident)
+    if (k < 0) return fail(404, 'gone', 'That stay is not listed any more. Refresh the planner.')
+    const a = edits[k] as Extract<BoardEdit, { kind: 'add' }>
+    edits[k] = { ...a, roomId, from, to }
+    moves = moves.filter((m) => m.id !== me.oid)
+    newId = moveId('board', roomId, from, to, a.id)
+  } else {
+    for (const x of group) {
+      const o = origin(x.oid ?? '')
+      if (dates) {
+        const k = edits.findIndex((e) => e.kind === 'edit' && e.target === x.oid), prev = k >= 0 ? (edits[k] as Extract<BoardEdit, { kind: 'edit' }>) : null
+        const next: BoardEdit = { id: prev?.id ?? `ed-${randomToken(8)}`, kind: 'edit', target: x.oid ?? '', ...(prev?.text ? { text: prev.text } : {}), ...(from !== o.from ? { from } : {}), ...(to !== o.to ? { to } : {}), label: x.label, at: nowMs, by }
+        const empty = !next.text && !next.from && !next.to
+        if (k >= 0) { if (empty) edits.splice(k, 1); else edits[k] = next } else if (!empty) edits.push(next)
+      }
+      if (room) {
+        const original = x.was ?? x.roomId
+        moves = moves.filter((m) => m.id !== x.oid)
+        if (roomId !== original) moves.push({ id: x.oid ?? '', src: x.src, roomId: original, from: o.from, to: o.to, ident: x.ident ?? '', label: x.label, toRoom: roomId, at: nowMs, by })
+      }
+    }
+  }
+  await repo.putSetting('board_edits', edits, actorId); await repo.putSetting('stay_moves', moves, actorId)
+  await carryBooks(repo, oldKey, await bookKeyOf(repo, today, newId), actorId)
+  const who = me.first || me.label || 'A stay'
+  const bits = [room ? `moved from ${g.roomName(me.roomId)} to ${g.roomName(roomId)}` : '', dates ? `now ${from} to ${to}` : ''].filter(Boolean).join(', ')
+  const text = `${who} (${me.from} to ${me.to}): ${bits}.`
+  await note(repo, nowMs, by, text, actorId)
+  return { ok: true, text, id: newId, before, report: await refreshConflicts(repo, nowMs, today, true) }
+}
+
+/** Add a booking by dragging across free nights. It closes the dates for guests like any stay on the board. */
+export async function plannerAdd(repo: Repository, nowMs: number, today: string, b: { roomId: string; from: string; to: string; text: string; cents: number | null }, by: string, actorId: string | null): Promise<PlannerResult> {
+  const g = await gatherStays(repo, today, true), all = allOf(g)
+  if (!planOk(g, b.roomId)) return fail(400, 'room', 'Choose a room from the list.')
+  if (!ISO.test(b.from) || !ISO.test(b.to) || b.to <= b.from) return fail(400, 'dates', 'The check-out must be after the check-in.')
+  if ((Date.parse(b.to) - Date.parse(b.from)) / 86_400_000 > NIGHTS_MAX) return fail(400, 'dates', `A stay can be at most ${NIGHTS_MAX} nights.`)
+  if (b.to <= today) return fail(400, 'dates', 'That stay would already be over. Pick dates from today on.')
+  const clash = taken(all, null, b.roomId, b.from, b.to)
+  if (clash) return fail(409, 'taken', `${g.roomName(b.roomId)} already has ${clash.first || clash.label || 'a guest'} from ${clash.from} to ${clash.to}.`)
+  const add: BoardEdit = { id: `add-${randomToken(8)}`, kind: 'add', roomId: b.roomId, from: b.from, to: b.to, text: b.text, at: nowMs, by }
+  await repo.putSetting('board_edits', [...g.edits, add], actorId)
+  const id = moveId('board', b.roomId, b.from, b.to, add.id)
+  if (b.cents != null) {
+    const key = await bookKeyOf(repo, today, id)
+    if (key) { const ledger = readLedger(await repo.setting('ledger', {})); ledger[key] = { ...(ledger[key] ?? {}), cents: b.cents, by, at: nowMs }; await repo.putSetting('ledger', ledger, actorId) }
+  }
+  const text = `${b.text.split('\n')[0]} added in ${g.roomName(b.roomId)}, ${b.from} to ${b.to}.`
+  await note(repo, nowMs, by, text, actorId)
+  return { ok: true, text, id, editId: add.id, report: await refreshConflicts(repo, nowMs, today, true) }
+}
+
+/** Take a stay off the planner. A booking with money recorded on it stays until its payments are cleared. */
+export async function plannerRemove(repo: Repository, nowMs: number, today: string, id: string, by: string, actorId: string | null): Promise<PlannerResult> {
+  const g = await gatherStays(repo, today, true), all = allOf(g), me = all.find((i) => i.oid === id)
+  if (!me) return fail(404, 'gone', 'That stay is not listed any more. Refresh the planner.')
+  if (me.to <= today) return fail(409, 'finished', 'This stay is finished. Past stays are read-only here.')
+  const group = [me, ...copiesOf(all, me)]
+  if (group.some((x) => x.src === 'site')) return fail(409, 'site-remove', 'This is a booking from the site. Change its status on the inquiry (for example to Cancelled).')
+  const key = await bookKeyOf(repo, today, me.oid ?? '')
+  if (key && readPayments(await repo.setting('payments', {})).items.some((p) => p.inquiryId === key)) return fail(409, 'has-payments', 'This booking has payments recorded. Remove them in Balances first.')
+  const edits = g.edits.slice(), who = me.first || me.label || 'A stay'
+  let editId: string | undefined, restore: PlannerResult['restore']
+  if (me.src === 'board') {
+    const k = edits.findIndex((e) => e.kind === 'add' && e.id === me.ident)
+    if (k < 0) return fail(404, 'gone', 'That stay is not listed any more. Refresh the planner.')
+    const a = edits[k] as Extract<BoardEdit, { kind: 'add' }>
+    restore = { roomId: a.roomId, from: a.from, to: a.to, text: a.text }
+    edits.splice(k, 1)
+  } else {
+    const gid = `rm-${randomToken(8)}`; editId = gid
+    edits.push({ id: gid, kind: 'remove', target: me.oid ?? '', label: me.label, at: nowMs, by })
+    for (const x of group.slice(1)) if (x.src !== 'board' && !edits.some((e) => e.kind === 'remove' && e.target === x.oid)) edits.push({ id: `rm-${randomToken(8)}`, kind: 'remove', target: x.oid ?? '', label: x.label, at: nowMs, by, group: gid })
+  }
+  await repo.putSetting('board_edits', edits, actorId)
+  await repo.putSetting('stay_moves', g.moves.filter((m) => m.id !== me.oid), actorId)
+  const text = `${who} (${me.from} to ${me.to}) was taken off the planner in ${g.roomName(me.roomId)}.`
+  await note(repo, nowMs, by, text, actorId)
+  return { ok: true, text, ...(editId ? { editId } : {}), ...(restore ? { restore } : {}), report: await refreshConflicts(repo, nowMs, today, true) }
 }

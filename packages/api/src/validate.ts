@@ -642,3 +642,27 @@ export function masterBody(b: unknown) {
   if (typeof o.on !== 'boolean') throw new BadRequest('on', 'expected true or false')
   return { on: o.on }
 }
+
+const planId = (v: unknown, f: string) => text(v, f, 400)!
+export function plannerStayBody(b: unknown) {
+  const o = obj(b, 'body'); only(o, ['id', 'roomId', 'from', 'to'])
+  const out: { id: string; roomId?: string; from?: string; to?: string } = { id: planId(o.id, 'id') }
+  if (o.roomId !== undefined) out.roomId = text(o.roomId, 'roomId', 80)!
+  if (o.from !== undefined) out.from = date(o.from, 'from')
+  if (o.to !== undefined) out.to = date(o.to, 'to')
+  if (out.roomId === undefined && out.from === undefined && out.to === undefined) throw new BadRequest('body', 'nothing to change')
+  return out
+}
+export function plannerAddBody(b: unknown) {
+  const o = obj(b, 'body'); only(o, ['roomId', 'from', 'to', 'text', 'price'])
+  const t = text(o.text, 'text', 300)!.replace(/\r/g, '').trim()
+  if (!t.split('\n')[0].trim()) throw new BadRequest('text', 'enter the guest’s name')
+  let cents: number | null = null
+  if (o.price !== undefined && o.price !== null && o.price !== '') {
+    if (typeof o.price !== 'number' || !Number.isFinite(o.price) || o.price < 0 || o.price > 10_000_000) throw new BadRequest('price', 'enter the price as a number')
+    cents = Math.round(o.price * 100)
+  }
+  return { roomId: text(o.roomId, 'roomId', 80)!, from: date(o.from, 'from'), to: date(o.to, 'to'), text: t, cents }
+}
+export function plannerRemoveBody(b: unknown) { const o = obj(b, 'body'); only(o, ['id']); return { id: planId(o.id, 'id') } }
+export function plannerUndoBody(b: unknown) { const o = obj(b, 'body'); only(o, ['editId']); return { editId: text(o.editId, 'editId', 60)! } }

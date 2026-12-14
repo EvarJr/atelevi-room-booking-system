@@ -83,10 +83,10 @@ export async function gatherStays(repo: Repository, todayIso: string, withPast =
   const raw = new Set<string>() // every stay the sources list, even one staff hid
   const gridClose = !!((cfg.grid ?? {}) as { close?: boolean }).close
   const freed: Range[] = [], took: Range[] = [] // what staff changed on the board, in nights: for guest availability (overlay.ts)
-  const track = (src: Source, r0: string, f: string, t0: string, ly: { roomId: string; was?: string; to: string; hidden: boolean }) => {
+  const track = (src: Source, r0: string, f: string, t0: string, ly: { roomId: string; was?: string; from?: string; to: string; hidden: boolean }) => {
     if (src === 'grid' && !gridClose) return // the second sheet closes nothing for guests unless it is switched on
     if (ly.hidden) freed.push({ roomId: r0, from: f, to: t0 })
-    else if (ly.was) { freed.push({ roomId: r0, from: f, to: t0 }); took.push({ roomId: ly.roomId, from: f, to: ly.to }) }
+    else if (ly.was || (ly.from && ly.from !== f)) { freed.push({ roomId: r0, from: f, to: t0 }); took.push({ roomId: ly.roomId, from: ly.from ?? f, to: ly.to }) }
     else if (ly.to > t0) took.push({ roomId: r0, from: t0, to: ly.to })
     else if (ly.to < t0) freed.push({ roomId: r0, from: ly.to, to: t0 })
   }
@@ -110,7 +110,7 @@ export async function gatherStays(repo: Repository, todayIso: string, withPast =
   for (const s of sheetStays) {
     if (s.checkOut < floor) continue
     const ly = layer(moves, edits, 'sheet', s.roomId, s.checkIn, s.checkOut, s.note ?? ''); raw.add(ly.oid); if (s.checkOut > todayIso) track('sheet', s.roomId, s.checkIn, s.checkOut, ly); if (ly.hidden || (s.checkOut <= todayIso && !withPast)) continue
-    sheet.push({ src: 'sheet', roomId: ly.roomId, was: ly.was, oid: ly.oid, from: s.checkIn, to: ly.to, label: (ly.text ?? s.note ?? '').trim(), first: (ly.text ?? s.note ?? '').split('\n')[0].trim(), ident: s.note ?? '' })
+    sheet.push({ src: 'sheet', roomId: ly.roomId, was: ly.was, oid: ly.oid, from: ly.from, to: ly.to, label: (ly.text ?? s.note ?? '').trim(), first: (ly.text ?? s.note ?? '').split('\n')[0].trim(), ident: s.note ?? '' })
   }
   const sheetStatus = (cfg.sheet_status ?? null) as SheetStatus | null
   const gridStatus = (cfg.grid_status ?? null) as GridStatus | null
@@ -119,7 +119,7 @@ export async function gatherStays(repo: Repository, todayIso: string, withPast =
   if (gridOn) for (const s of (cfg.grid_stays ?? []) as GridStay[]) {
     if (s.checkOut < floor) continue
     const ly = layer(moves, edits, 'grid', s.roomId, s.checkIn, s.checkOut, s.name); raw.add(ly.oid); if (s.checkOut > todayIso) track('grid', s.roomId, s.checkIn, s.checkOut, ly); if (ly.hidden || (s.checkOut <= todayIso && !withPast)) continue
-    grid.push({ src: 'grid', roomId: ly.roomId, was: ly.was, oid: ly.oid, from: s.checkIn, to: ly.to, label: ly.text ?? `${s.name}${s.pax ? ` ${s.pax} PAX` : ''}`.trim(), first: (ly.text ?? s.name).split('\n')[0], ident: s.name })
+    grid.push({ src: 'grid', roomId: ly.roomId, was: ly.was, oid: ly.oid, from: ly.from, to: ly.to, label: ly.text ?? `${s.name}${s.pax ? ` ${s.pax} PAX` : ''}`.trim(), first: (ly.text ?? s.name).split('\n')[0], ident: s.name })
   }
   // stays staff typed on the board itself
   const typed: Item[] = []

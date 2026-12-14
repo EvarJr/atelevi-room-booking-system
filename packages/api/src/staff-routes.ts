@@ -10,12 +10,13 @@ import { levelOf, readStock, STOCK_LIMITS } from '@atelevi/domain/stock'
 import { collectedOn, expectedDrawer, PAY_LIMITS, paidCents, readPayments } from '@atelevi/domain/payments'
 import { allowed, can, AREA_NAME, DEFAULT_GRANTS, differences, grantsOf, JOBS, JOB_NAME, readRoleSettings, type Grants } from '@atelevi/domain/roles'
 import { readMaster } from './master'
+import { plannerView } from './planner'
 import { boardPayload } from './board'
 import { archiveStays } from './archive'
 import { bookingRows } from './bookings'
 import { isStayKey, LEDGER_CAP, readLedger, salesByMonth } from '@atelevi/domain/ledger'
 import { readCapital } from '@atelevi/domain/finance'
-import { masterBody, BadRequest, rolesBody, hideBody, bookingPaymentBody, bookingPriceBody, manualBookingBody, moneyCheckBody, capitalBody, paymentBody, zReadingBody, cleanBody, cleanersBody, stockAdjustBody, stockEditBody, stockItemBody, expenseBody, expenseListsBody, formatsBody, boardBody, gridBody, moveBody, servicesBody, splitBody, sheetWriteBody, googleBody, imageBody, inquiryListQuery, loginBody, maintenanceBody, meBody, passwordBody, personCreateBody, newRoomBody, closuresBody, roomMetaBody, unitsBody, roomContentBody, selectionBody, assignRoomsBody, messengerNameBody, bookedByBody, settingsBody, sheetBody, siteBody, personPatchBody, resendBody, verifyBody } from './validate'
+import { plannerAddBody, plannerRemoveBody, plannerStayBody, plannerUndoBody, masterBody, BadRequest, rolesBody, hideBody, bookingPaymentBody, bookingPriceBody, manualBookingBody, moneyCheckBody, capitalBody, paymentBody, zReadingBody, cleanBody, cleanersBody, stockAdjustBody, stockEditBody, stockItemBody, expenseBody, expenseListsBody, formatsBody, boardBody, gridBody, moveBody, servicesBody, splitBody, sheetWriteBody, googleBody, imageBody, inquiryListQuery, loginBody, maintenanceBody, meBody, passwordBody, personCreateBody, newRoomBody, closuresBody, roomMetaBody, unitsBody, roomContentBody, selectionBody, assignRoomsBody, messengerNameBody, bookedByBody, settingsBody, sheetBody, siteBody, personPatchBody, resendBody, verifyBody } from './validate'
 import { clearCookie, CODE_MINUTES, CODE_TRIES, codeHash, hasEmail, LOCK_MINUTES, LOCK_TRIES, maskEmail, newCode, passwordProblem, placeholderEmail, randomToken, safeEqual, sessionCookie, SESSION_HOURS, sha256, shownEmail } from './staff'
 import { AvailabilityService } from '@atelevi/domain/availability'
 import { PricingService } from '@atelevi/domain/pricing'
@@ -32,7 +33,7 @@ import { DEFAULT_BOARD, syncBoard, type BoardConfig, type BoardStatus } from './
 import { refreshConflicts, type ConflictReport } from './conflicts'
 import type { BoardEdit, MoveLogEntry, StayMove } from './moves'
 import { closedNightsFor } from './overlay'
-import { applyGridEdit, performMove, undoBoardEdit, type EditResult } from './stayedit'
+import { applyGridEdit, performMove, plannerAdd, plannerEdit, plannerRemove, undoBoardEdit, type EditResult } from './stayedit'
 import { err, json } from './http'
 import type { Deps, Staff } from './handler'
 
@@ -268,6 +269,17 @@ export function staffRoutes(deps: Deps, now: () => number) {
     ctx.self = self
 
     // ---------- housekeeping and linens ----------
+    // ---------- the planner: see and change bookings on a timeline ----------
+    if (path === '/api/staff/planner' && req.method === 'GET') return json(await plannerView(repo, todayIso(now())))
+    if (path.startsWith('/api/staff/planner/') && req.method === 'POST') {
+      if (!deps.allow(`${self.id}:planner`)) return err(429, 'slow-down', { message: 'Too many changes at once. Try again in a moment.' })
+      const by = self.displayName ?? self.username ?? 'staff', today = todayIso(now())
+      const done = (r: Awaited<ReturnType<typeof plannerEdit>>) => (r.ok ? json({ ok: true, text: r.text, id: r.id ?? null, before: r.before ?? null, editId: r.editId ?? null, restore: r.restore ?? null }) : reply(r))
+      if (path === '/api/staff/planner/stay') { const b = plannerStayBody(await body(req)); return done(await plannerEdit(repo, now(), today, b.id, b, by, self.id)) }
+      if (path === '/api/staff/planner/add') { const b = plannerAddBody(await body(req)); return done(await plannerAdd(repo, now(), today, b, by, self.id)) }
+      if (path === '/api/staff/planner/remove') { const b = plannerRemoveBody(await body(req)); return done(await plannerRemove(repo, now(), today, b.id, by, self.id)) }
+      if (path === '/api/staff/planner/undo') { const b = plannerUndoBody(await body(req)); return done(await undoBoardEdit(repo, now(), today, b.editId, by, self.id)) }
+    }
     if (path === '/api/staff/calendar' && req.method === 'GET') { const b = await archiveStays(repo, todayIso(now())); return json({ today: b.today, months: b.months, rooms: b.rooms, stays: b.stays.map((s) => ({ key: s.key, roomId: s.roomId, from: s.from, to: s.to, who: s.who, text: s.text, pax: s.pax, ref: s.ref })) }) }
     if (path === '/api/staff/housekeeping' && req.method === 'GET') {
       const t0 = todayIso(now()), addDays = (iso: string, n: number) => new Date(Date.parse(iso + 'T00:00:00Z') + n * 86_400_000).toISOString().slice(0, 10)

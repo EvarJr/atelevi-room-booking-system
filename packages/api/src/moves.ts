@@ -27,13 +27,14 @@ export const addLog = (log: MoveLogEntry[], e: MoveLogEntry) => [e, ...log].slic
  */
 export type BoardEdit =
   | { id: string; kind: 'add'; roomId: string; from: string; to: string; text: string; at: number; by: string }
-  | { id: string; kind: 'edit'; target: string; text?: string; to?: string; label: string; at: number; by: string }
+  | { id: string; kind: 'edit'; target: string; text?: string; /** a new check-in (the planner moves a stay's dates) */ from?: string; to?: string; label: string; at: number; by: string }
   | { id: string; kind: 'remove'; target: string; label: string; at: number; by: string; group?: string }
 
 /** Everything laid over one stay: where it is shown, its words, its check-out, or that it is hidden. */
-export function layer(moves: StayMove[], edits: BoardEdit[], src: Source, roomId: string, from: string, to: string, ident: string): { oid: string; roomId: string; was?: string; to: string; text?: string; hidden: boolean } {
+export function layer(moves: StayMove[], edits: BoardEdit[], src: Source, roomId: string, from: string, to: string, ident: string): { oid: string; roomId: string; was?: string; from: string; to: string; text?: string; hidden: boolean } {
   const oid = moveId(src, roomId, from, to, ident), m = moves.find((x) => x.id === oid)
-  let ed: { text?: string; to?: string } | undefined, hidden = false
+  let ed: { text?: string; from?: string; to?: string } | undefined, hidden = false
   for (const e of edits) { if (e.kind === 'edit' && e.target === oid) ed = e; if (e.kind === 'remove' && e.target === oid) hidden = true }
-  return { oid, roomId: m ? m.toRoom : roomId, ...(m ? { was: roomId } : {}), to: ed?.to && ed.to > from ? ed.to : to, ...(ed?.text ? { text: ed.text } : {}), hidden }
+  const f = ed?.from ?? from, t = ed?.to ?? to, ok = t > f // a changed check-in and check-out only count together, when they still make a stay
+  return { oid, roomId: m ? m.toRoom : roomId, ...(m ? { was: roomId } : {}), from: ok ? f : from, to: ok ? t : to, ...(ed?.text ? { text: ed.text } : {}), hidden }
 }

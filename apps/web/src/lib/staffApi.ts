@@ -135,6 +135,11 @@ export const staffApi = {
   removeBookingPayment: (pid: string) => call<PaymentBook>('DELETE', `/api/admin/bookings/payments/${pid}`),
   finance: () => call<{ payments: PaymentBook; expenses: ExpenseBook; capital: Capital; sales: Record<string, number> }>('GET', '/api/admin/finance'),
   setCapital: (b: { amount: number; since: string; note: string }) => call<{ capital: Capital }>('PUT', '/api/admin/capital', b),
+  planner: () => call<PlannerData>('GET', '/api/staff/planner'),
+  plannerStay: (b: { id: string; roomId?: string; from?: string; to?: string }) => call<PlannerDone>('POST', '/api/staff/planner/stay', b),
+  plannerAdd: (b: { roomId: string; from: string; to: string; text: string; price?: number | null }) => call<PlannerDone>('POST', '/api/staff/planner/add', b),
+  plannerRemove: (id: string) => call<PlannerDone>('POST', '/api/staff/planner/remove', { id }),
+  plannerUndo: (editId: string) => call<PlannerDone>('POST', '/api/staff/planner/undo', { editId }),
   roomCalendar: () => call<{ today: string; months: string[]; rooms: { id: string; name: string }[]; stays: { key: string; roomId: string; from: string; to: string; who: string; text: string; pax: string; ref: string }[] }>('GET', '/api/staff/calendar'),
   expenses: () => call<ExpenseBook>('GET', '/api/admin/expenses'),
   addExpense: (b: ExpenseBody) => call<ExpenseBook & { item: Expense }>('POST', '/api/admin/expenses', b),
@@ -194,3 +199,7 @@ export interface MasterInfo {
   sheet1: { connected: boolean; lastRead: number | null; healthy: boolean; stays: number }
   sheet2: { connected: boolean; lastRead: number | null; healthy: boolean; stays: number }
 }
+
+export interface PlanStay { id: string; roomId: string; was?: string; from: string; to: string; who: string; text: string; pax: number | null; src: 'site' | 'sheet' | 'grid' | 'board'; also: string[]; ref: string; inquiryId: string | null; datesLocked: boolean; finished: boolean }
+export interface PlannerData { today: string; floor: string; rooms: { id: string; name: string; category: string | null; fits: number | null }[]; stays: PlanStay[] }
+export interface PlannerDone { ok: true; text: string; id: string | null; before: { roomId: string; from: string; to: string } | null; editId: string | null; restore: { roomId: string; from: string; to: string; text: string } | null }
