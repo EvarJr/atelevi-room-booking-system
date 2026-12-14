@@ -9,6 +9,10 @@ export interface MoveLogEntry { at: number; by: string; text: string }
 /** Stable name of a stay in its source: the booking code on the site, the written details in the sheets. */
 export const moveId = (src: Source, roomId: string, from: string, to: string, ident: string) => `${src}|${roomId}|${from}|${to}|${ident.trim().toLowerCase().slice(0, 80)}`
 
+/** The name a remembered stay (kept by the staff board after its source stops listing it) had when it was live; worked out again for stays saved before they carried one. */
+export const histOid = (b: { src: Source; roomId: string; from: string; to: string; ref: string; key: string; who: string; oid?: string }): string =>
+  b.oid ?? moveId(b.src, b.roomId, b.from, b.to, b.src === 'site' ? b.ref : b.src === 'board' ? b.key.replace(/^board:/, '') : b.who)
+
 /** The room a stay is shown in, and the room the source says when it was moved. */
 export function applyMove(moves: StayMove[], src: Source, roomId: string, from: string, to: string, ident: string): { roomId: string; was?: string } {
   const id = moveId(src, roomId, from, to, ident), m = moves.find((x) => x.id === id)

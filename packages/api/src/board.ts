@@ -1,4 +1,5 @@
 import { collectEvents, fingerprint, type BoardStay } from './calendar'
+import { histOid, type BoardEdit } from './moves'
 import type { Repository } from './repository'
 import { sheetUrlOk } from './sheet'
 
@@ -33,9 +34,22 @@ export async function boardPayload(repo: Repository, todayIso: string, collect: 
   const kept = new Map<string, BoardStay>()
   for (const b of before) if (b.to > monthStart) kept.set(sig(b), b)
   for (const b of board) if (b.to <= todayIso && b.to > monthStart) kept.set(sig(b), b)
+  // an older copy of a stay that is still listed (its words changed, say) is replaced by the live one, never kept beside it
+  const liveOid = new Set(board.map((b) => b.oid).filter(Boolean) as string[])
+  for (const [k, b] of kept) if (liveOid.has(histOid(b)) && !board.some((x) => sig(x) === k)) kept.delete(k)
   const hist = [...kept.values()]
   if (JSON.stringify(hist) !== JSON.stringify(before)) await repo.putSetting('board_hist', hist, null)
-  const merged = new Map<string, BoardStay>(hist.map((b) => [sig(b), b]))
+  // What staff changed on the board applies to the remembered stays too, or a finished stay they deleted would come straight back from this memory.
+  const edits = await repo.setting<BoardEdit[]>('board_edits', [])
+  const gone = new Set(edits.filter((e) => e.kind === 'remove').map((e) => e.target)), reworded = new Map(edits.flatMap((e) => (e.kind === 'edit' ? [[e.target, e] as const] : [])))
+  const typedIds = new Set(edits.filter((e) => e.kind === 'add').map((e) => e.id))
+  const merged = new Map<string, BoardStay>()
+  for (const b of hist) {
+    const o = histOid(b)
+    if (gone.has(o) || liveOid.has(o) || (b.src === 'board' && !typedIds.has(b.key.replace(/^board:/, '')))) continue
+    const e = reworded.get(o), text = e?.text
+    merged.set(sig(b), text ? { ...b, text, who: text.split('\n')[0].trim() } : b)
+  }
   for (const b of board) merged.set(sig(b), b)
   const months = boardMonths(todayIso), first = `${months[0]}-01`, [ly, lm] = months[months.length - 1].split('-').map(Number)
   const end = `${lm === 12 ? ly + 1 : ly}-${String(lm === 12 ? 1 : lm + 1).padStart(2, '0')}-01`

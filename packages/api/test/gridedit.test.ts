@@ -49,6 +49,41 @@ describe('typing in the staff board month grid', () => {
     expect((await stays()).some((s) => s.who === 'CY DEE')).toBe(false)
     expect((await repo.setting<any[]>('grid_stays', []))).toHaveLength(1)
   })
+  it('a stay that already finished this month is on the board, so deleting it sticks and survives every refresh', async () => {
+    await repo.putSetting('grid_stays', [{ roomId: 'twin-b', checkIn: '2026-12-03', checkOut: '2026-12-06', name: 'OLD GUEST', pax: 2 }, { roomId: 'twin', checkIn: '2026-11-25', checkOut: '2026-11-28', name: 'LAST MONTH', pax: 2 }], null as never)
+    expect((await stays()).some((s) => s.who === 'OLD GUEST')).toBe(true)
+    const r = await edit({ date: '2026-12-04', room: 'twin-b', oldText: '', newText: '', rows: 3 }) as any // a merged range gives no old text
+    expect(r.ok).toBe(true); expect(r.text).toMatch(/OLD GUEST .* was removed from the staff board/)
+    for (let i = 0; i < 3; i++) await computeConflicts(repo, NOW + i * 60_000, TODAY) // the minute-by-minute jobs must not bring it back
+    expect((await stays()).some((s) => s.who === 'OLD GUEST')).toBe(false)
+    expect(await repo.setting<any[]>('board_edits', [])).toHaveLength(1)
+    expect((await edit({ date: '2026-11-26', oldText: '', newText: '' }) as any).text).toMatch(/empty/) // last month is not on this board
+  })
+  it('a finished stay only the board remembers (its source stopped listing it) can be deleted, and it does not come back from that memory', async () => {
+    await repo.putSetting('grid_stays', [], null as never)
+    // saved by an earlier version: no oid on it
+    await repo.putSetting('board_hist', [{ key: 'grid:twin-b:2026-12-03:2026-12-06:0', roomId: 'twin-b', from: '2026-12-03', to: '2026-12-06', src: 'grid', text: 'OLD GUEST\n2 PAX', who: 'OLD GUEST', pax: '2 PAX', ref: '' }], null as never)
+    expect((await stays()).some((s) => s.who === 'OLD GUEST')).toBe(true)
+    const r = await edit({ date: '2026-12-04', room: 'twin-b', oldText: '', newText: '', rows: 3 }) as any
+    expect(r.ok).toBe(true); expect(r.text).toMatch(/OLD GUEST .* was removed from the staff board/)
+    for (let i = 0; i < 3; i++) { await computeConflicts(repo, NOW + i * 60_000, TODAY); await boardPayload(repo, TODAY) } // every minute's job
+    expect((await stays()).some((s) => s.who === 'OLD GUEST')).toBe(false)
+    expect(await repo.setting<any[]>('board_edits', [])).toHaveLength(1) // not retired: the memory still lists it
+    const id = (await repo.setting<any[]>('board_edits', []))[0].id
+    expect((await undoBoardEdit(repo, NOW, TODAY, id, 'Mara', null)).ok).toBe(true)
+    expect((await stays()).filter((s) => s.who === 'OLD GUEST')).toHaveLength(1) // undo brings it back, once
+  })
+  it('new words on a finished stay replace the remembered ones, and a finished stay typed on the board can be deleted too', async () => {
+    await repo.putSetting('grid_stays', [], null as never)
+    await repo.putSetting('board_hist', [{ key: 'grid:twin-b:2026-12-03:2026-12-06:0', roomId: 'twin-b', from: '2026-12-03', to: '2026-12-06', src: 'grid', text: 'OLD GUEST\n2 PAX', who: 'OLD GUEST', pax: '2 PAX', ref: '' }], null as never)
+    await edit({ date: '2026-12-04', room: 'twin-b', oldText: '', newText: 'NEW NAME', rows: 3 })
+    const after = (await stays()).filter((s) => s.roomId === 'twin-b' && s.from === '2026-12-03')
+    expect(after).toHaveLength(1); expect(after[0].who).toBe('NEW NAME')
+    await edit({ date: '2026-12-08', room: 'tiny', oldText: '', newText: 'TYPED GUEST >2' }) // typed in the past... a typed stay
+    await edit({ date: '2026-12-08', room: 'tiny', oldText: 'TYPED GUEST', newText: '' })
+    for (let i = 0; i < 2; i++) await computeConflicts(repo, NOW + i * 60_000, TODAY)
+    expect((await stays()).some((s) => s.who === 'TYPED GUEST')).toBe(false)
+  })
   it('dragging a stay to another room works in either order of the two events', async () => {
     // paste first, then the old cell is cleared
     await edit({ date: '2026-12-16', room: 'tiny', newText: 'CY DEE', rows: 3 })

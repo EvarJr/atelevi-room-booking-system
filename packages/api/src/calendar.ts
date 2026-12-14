@@ -60,7 +60,7 @@ export async function collectEvents(repo: Repository, todayIso: string): Promise
         const to = mv.to, rid = mv.roomId, gname = mv.text ? mv.text.split('\n')[0].toUpperCase().slice(0, 60) : guest, shift = mv.was ? `↪ moved from ${name.get(mv.was) ?? mv.was}` : ''
         stays.push({ room: name.get(rid) ?? rid, order: rooms.findIndex((x) => x.id === rid), from, to, who: gname, pax: `${pax} PAX${kidsNote}`, ref: i.refCode, key })
         items.push({ src: 'site', roomId: rid, from, to, label: `${gname} ${i.refCode}`.trim(), ref: i.refCode, key, pax, ident: i.refCode, was: mv.was, oid: mv.oid, first: gname })
-        board.push({ key, roomId: rid, from, to, src: 'site', text: mv.text ?? [gname, `${pax} PAX${kidsNote}`, i.refCode, shift].filter(Boolean).join('\n'), who: gname, pax: `${pax} PAX${kidsNote}`, ref: i.refCode })
+        board.push({ key, roomId: rid, from, to, src: 'site', text: mv.text ?? [gname, `${pax} PAX${kidsNote}`, i.refCode, shift].filter(Boolean).join('\n'), who: gname, pax: `${pax} PAX${kidsNote}`, ref: i.refCode, oid: mv.oid })
         if (to <= todayIso) continue // leaves today: only the check-out list needs it
         // a normal booking lists all its rooms, like the staff sheet ("10 PAX, RM 1 & 2"); a room by room piece lists its own room
         const roomsText = (r.from ? [r.roomId] : [...new Set(i.rooms.map((x) => x.roomId))]).map((id) => name.get(id === r.roomId ? rid : id) ?? id).join(' & ')
@@ -87,7 +87,7 @@ export async function collectEvents(repo: Repository, todayIso: string): Promise
     if (same(item)) return // already on the calendar from the site (it has its own event)
     stays.push({ room, order: rooms.findIndex((x) => x.id === rid), from: b.checkIn, to: co, who: note, pax: '', ref: '', key })
     items.push(item)
-    board.push({ key, roomId: rid, from: b.checkIn, to: co, src: 'sheet', text: [note, shift].filter(Boolean).join('\n'), who: note, pax: '', ref: '' })
+    board.push({ key, roomId: rid, from: b.checkIn, to: co, src: 'sheet', text: [note, shift].filter(Boolean).join('\n'), who: note, pax: '', ref: '', oid: mv.oid })
     if (co <= todayIso) return
     events.push({
       key, roomId: rid, from: b.checkIn, to: co,
@@ -106,7 +106,7 @@ export async function collectEvents(repo: Repository, todayIso: string): Promise
     if (same(item)) return
     stays.push({ room, order: rooms.findIndex((x) => x.id === rid), from: g.checkIn, to: co, who, pax, ref: '', key })
     items.push(item)
-    board.push({ key, roomId: rid, from: g.checkIn, to: co, src: 'grid', text: [who, pax, shift].filter(Boolean).join('\n'), who, pax, ref: '' })
+    board.push({ key, roomId: rid, from: g.checkIn, to: co, src: 'grid', text: [who, pax, shift].filter(Boolean).join('\n'), who, pax, ref: '', oid: mv.oid })
     if (co <= todayIso) return
     events.push({
       key, roomId: rid, from: g.checkIn, to: co,
@@ -121,7 +121,7 @@ export async function collectEvents(repo: Repository, todayIso: string): Promise
     const item: Item = { src: 'board', roomId: rid, from: a.from, to: a.to, label: a.text.replace(/\n/g, ' ').trim(), key, ident: a.id, was: mv.was, oid: mv.oid, first: who }
     stays.push({ room, order: rooms.findIndex((x) => x.id === rid), from: a.from, to: a.to, who, pax: '', ref: '', key })
     items.push(item)
-    board.push({ key, roomId: rid, from: a.from, to: a.to, src: 'board', text: [a.text, shift].filter(Boolean).join('\n'), who, pax: '', ref: '' })
+    board.push({ key, roomId: rid, from: a.from, to: a.to, src: 'board', text: [a.text, shift].filter(Boolean).join('\n'), who, pax: '', ref: '', oid: mv.oid })
     if (a.to <= todayIso) continue
     events.push({ key, roomId: rid, from: a.from, to: a.to, title: `${who} · ${room}`, description: numbered([`Details: ${a.text}`, `Room: ${room}`, `Stay: ${a.from} to ${a.to}`, shift, `Added on the staff board by ${a.by}`]) })
   }
@@ -153,7 +153,7 @@ export async function collectEvents(repo: Repository, todayIso: string): Promise
 }
 
 /** One booking as the staff board shows it: where it is written, the text for its cell, and what collides with it. */
-export interface BoardStay { key: string; roomId: string; from: string; to: string; src: Source; text: string; who: string; pax: string; ref: string; notes?: string[] }
+export interface BoardStay { key: string; roomId: string; from: string; to: string; src: Source; text: string; who: string; pax: string; ref: string; notes?: string[]; /** names the stay for edits, as in moves.ts; stays remembered before this existed lack it */ oid?: string }
 interface Stay { room: string; order: number; from: string; to: string; who: string; pax: string; ref: string; key?: string; warn?: boolean }
 /** Lines as a numbered list with a blank line between them. */
 const numbered = (lines: string[]) => lines.filter(Boolean).map((x, n) => `${n + 1}. ${x}`).join('\n\n')

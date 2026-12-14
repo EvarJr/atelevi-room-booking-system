@@ -18,7 +18,7 @@ async function note(repo: Repository, nowMs: number, by: string, text: string, a
   await repo.putSetting('stay_moves_log', addLog(await repo.setting<MoveLogEntry[]>('stay_moves_log', []), { at: nowMs, by, text }), actorId)
   await repo.audit(actorId, 'stay.edit', text.slice(0, 200))
 }
-const allOf = (g: Awaited<ReturnType<typeof gatherStays>>): Item[] => [...g.site, ...g.sheet, ...g.grid, ...g.typed]
+const allOf = (g: Awaited<ReturnType<typeof gatherStays>>): Item[] => [...g.site, ...g.sheet, ...g.grid, ...g.typed, ...g.past]
 const taken = (all: Item[], me: Item | null, roomId: string, from: string, to: string) => all.find((i) => i !== me && i.roomId === roomId && overlaps(i, { from, to }))
 
 /** Move a stay to another room (or back to the room its source says). */
@@ -51,7 +51,7 @@ const RECENT_MS = 5 * 60_000
 /** What someone typed in a cell of a month tab on the staff board. */
 export async function applyGridEdit(repo: Repository, nowMs: number, today: string, input: GridEdit, by: string): Promise<EditResult> {
   if (!ISO.test(input.date)) return fail(400, 'bad-request', 'That cell is not a day of the month.')
-  const g = await gatherStays(repo, today), all = allOf(g)
+  const g = await gatherStays(repo, today, true), all = allOf(g) // finished stays of this month are on the board too, so they can be edited
   const rooms = g.roomInfo.filter((r) => r.name === input.room.trim())
   if (rooms.length !== 1) return fail(422, 'room', rooms.length ? `Two rooms are called "${input.room}". Rename one on the site so edits know which one you mean.` : `The site has no room called "${input.room}". Wait for the board to update and try again.`)
   const room = rooms[0], date = input.date
