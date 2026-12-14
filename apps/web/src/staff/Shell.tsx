@@ -131,7 +131,7 @@ export function StaffArea() {
           <div className="more-sheet" role="dialog" aria-modal="true" aria-label="More pages" onClick={(e) => e.stopPropagation()}>
             <div className="more-sheet__head"><strong>{user.name}</strong><button className="icon-button" aria-label="Close menu" onClick={() => setMore(false)}><X /></button></div>
             <div className="more-sheet__grid">
-              {rest.map((i) => <button key={i.id} className={cur.id === i.id ? 'active' : ''} onClick={() => go(`/staff/${i.id}`)}><i.icon /><span>{i.label}</span></button>)}
+              {items.map((i) => <button key={i.id} className={cur.id === i.id ? 'active' : ''} onClick={() => go(`/staff/${i.id}`)}><i.icon /><span>{i.label}</span></button>)}
               <button onClick={() => go('/')}><Eye /><span>Preview as guest</span></button>
               <button onClick={() => void signOutStaff()}><ArrowLeft /><span>Sign out</span></button>
             </div>
