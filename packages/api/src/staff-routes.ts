@@ -9,12 +9,13 @@ import { HK_LIMITS, readHousekeeping, turnoverKey, turnovers, withState } from '
 import { levelOf, readStock, STOCK_LIMITS } from '@atelevi/domain/stock'
 import { collectedOn, expectedDrawer, PAY_LIMITS, paidCents, readPayments } from '@atelevi/domain/payments'
 import { allowed, can, AREA_NAME, DEFAULT_GRANTS, differences, grantsOf, JOBS, JOB_NAME, readRoleSettings, type Grants } from '@atelevi/domain/roles'
+import { readMaster } from './master'
 import { boardPayload } from './board'
 import { archiveStays } from './archive'
 import { bookingRows } from './bookings'
 import { isStayKey, LEDGER_CAP, readLedger, salesByMonth } from '@atelevi/domain/ledger'
 import { readCapital } from '@atelevi/domain/finance'
-import { BadRequest, rolesBody, hideBody, bookingPaymentBody, bookingPriceBody, manualBookingBody, moneyCheckBody, capitalBody, paymentBody, zReadingBody, cleanBody, cleanersBody, stockAdjustBody, stockEditBody, stockItemBody, expenseBody, expenseListsBody, formatsBody, boardBody, gridBody, moveBody, servicesBody, splitBody, sheetWriteBody, googleBody, imageBody, inquiryListQuery, loginBody, maintenanceBody, meBody, passwordBody, personCreateBody, newRoomBody, closuresBody, roomMetaBody, unitsBody, roomContentBody, selectionBody, assignRoomsBody, messengerNameBody, bookedByBody, settingsBody, sheetBody, siteBody, personPatchBody, resendBody, verifyBody } from './validate'
+import { masterBody, BadRequest, rolesBody, hideBody, bookingPaymentBody, bookingPriceBody, manualBookingBody, moneyCheckBody, capitalBody, paymentBody, zReadingBody, cleanBody, cleanersBody, stockAdjustBody, stockEditBody, stockItemBody, expenseBody, expenseListsBody, formatsBody, boardBody, gridBody, moveBody, servicesBody, splitBody, sheetWriteBody, googleBody, imageBody, inquiryListQuery, loginBody, maintenanceBody, meBody, passwordBody, personCreateBody, newRoomBody, closuresBody, roomMetaBody, unitsBody, roomContentBody, selectionBody, assignRoomsBody, messengerNameBody, bookedByBody, settingsBody, sheetBody, siteBody, personPatchBody, resendBody, verifyBody } from './validate'
 import { clearCookie, CODE_MINUTES, CODE_TRIES, codeHash, hasEmail, LOCK_MINUTES, LOCK_TRIES, maskEmail, newCode, passwordProblem, placeholderEmail, randomToken, safeEqual, sessionCookie, SESSION_HOURS, sha256, shownEmail } from './staff'
 import { AvailabilityService } from '@atelevi/domain/availability'
 import { PricingService } from '@atelevi/domain/pricing'
@@ -891,6 +892,35 @@ export function staffRoutes(deps: Deps, now: () => number) {
         await repo.putSetting('sheet', b, self.id)
         await repo.audit(self.id, 'sheet.edit', 'Availability sheet connection')
         return json({ ok: true })
+      }
+      // the master switch: is the site, or are the two sheets, the final truth for bookings
+      const masterInfo = async () => {
+        const all = await repo.settingsOf(['master', 'board', 'board_edit', 'sheet_status', 'grid_status', 'sheet', 'grid', 'sheet_stays', 'grid_stays'])
+        const ok = (s: unknown) => !!(s as { ok?: boolean } | null)?.ok
+        return {
+          master: readMaster(all.master),
+          board: { connected: !!(all.board as { url?: string } | undefined)?.url, editing: !!(all.board_edit as { key?: string } | undefined)?.key },
+          sheet1: { connected: !!(all.sheet as { url?: string } | undefined)?.url, lastRead: (all.sheet_status as { at?: number } | null)?.at ?? null, healthy: ok(all.sheet_status), stays: ((all.sheet_stays ?? []) as unknown[]).length },
+          sheet2: { connected: !!(all.grid as { url?: string } | undefined)?.url, lastRead: (all.grid_status as { at?: number } | null)?.at ?? null, healthy: ok(all.grid_status), stays: ((all.grid_stays ?? []) as unknown[]).length },
+        }
+      }
+      if (path === '/api/admin/master' && req.method === 'GET') return json(await masterInfo())
+      if (path === '/api/admin/master' && req.method === 'PUT') {
+        const b = masterBody(await body(req)), cur = await masterInfo()
+        if (b.on === cur.master.on) return json({ ...cur, fresh: null })
+        let fresh: { sheet1: boolean | null; sheet2: boolean | null } | null = null
+        if (b.on) {
+          if (!cur.board.connected) return err(409, 'no-board', { message: 'Connect the staff board first, so staff have a sheet to work in once the old sheets stop counting.' })
+          // one last read of both sheets, so what the site keeps is as new as it can be
+          const f = deps.fetcher ?? fetch, t = now(), day = todayIso(t)
+          const s1 = cur.sheet1.connected ? await syncSheet(repo, f, t, day).catch(() => null) : null
+          const s2 = cur.sheet2.connected ? await syncGrid(repo, f, t, day, true).catch(() => null) : null
+          fresh = { sheet1: cur.sheet1.connected ? !!s1?.ok : null, sheet2: cur.sheet2.connected ? !!s2?.ok : null }
+        }
+        await repo.putSetting('master', { on: b.on, since: now(), by: self.displayName ?? self.username ?? 'owner' }, self.id)
+        await repo.audit(self.id, b.on ? 'master.on' : 'master.off', b.on ? 'The site is the final truth' : 'The sheets are read again', { fresh })
+        if (b.on) await syncBoard(repo, deps.fetcher ?? fetch, now(), todayIso(now()), true).catch(() => null)
+        return json({ ...(await masterInfo()), fresh })
       }
       if (path === '/api/admin/sheet/sync' && req.method === 'POST') {
         if (!deps.allow(`${self.id}:sheet`)) return err(429, 'slow-down')

@@ -2,6 +2,7 @@
 // It is only read (docs/apps-script/month-grid-feed.gs runs as a staff member, so the sheet can stay private). Its stays are compared with the
 // site's bookings and the first booking sheet (conflicts.ts); nothing from it closes dates for guests and nothing is ever written back.
 import type { Repository } from './repository'
+import { masterOn } from './master'
 import { canonRoom, csvRows, keepPast, makeMatcher, sheetUrlOk } from './sheet'
 
 export interface GridConfig {
@@ -151,6 +152,7 @@ const SYNC_GAP_MS = 50_000 // the job runs every minute
 export async function syncGrid(repo: Repository, fetcher: typeof fetch, nowMs: number, todayIso: string, force = false): Promise<GridStatus | null> {
   const cfg = { ...DEFAULT_GRID, ...(await repo.setting<Partial<GridConfig>>('grid', {})) }
   if (!cfg.url) return null
+  if (await masterOn(repo)) return null // the site is the final truth: the sheet is not read any more
   const last = await repo.setting<GridStatus | null>('grid_status', null)
   if (!force && last && nowMs - last.at < SYNC_GAP_MS) return null
   const status: GridStatus = { at: nowMs, ok: false, days: 0, stays: 0, unmatched: [], seen: [], noRoom: 0, noRoomList: [], coverage: [], error: null }

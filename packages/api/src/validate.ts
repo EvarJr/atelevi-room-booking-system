@@ -636,3 +636,9 @@ export function hideBody(b: unknown) {
   if (typeof o.hidden !== 'boolean') throw new BadRequest('hidden', 'say whether to hide or restore it')
   return { key: bookingKey(o.key), hidden: o.hidden }
 }
+
+export function masterBody(b: unknown) {
+  const o = obj(b, 'body'); only(o, ['on'])
+  if (typeof o.on !== 'boolean') throw new BadRequest('on', 'expected true or false')
+  return { on: o.on }
+}

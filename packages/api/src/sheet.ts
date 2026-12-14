@@ -1,6 +1,7 @@
 // Reads the staff availability sheet. One row per stay: room, check-in, check-out (any extra columns are ignored).
 // The sheet is the truth for which nights are taken, so every room's dates here close that room for guests.
 import type { Repository } from './repository'
+import { masterOn } from './master'
 
 export interface SheetConfig {
   url: string; dateOrder: 'mdy' | 'dmy'; names: Record<string, string>
@@ -205,6 +206,7 @@ export function mergeBlocks(blocks: { roomId: string; checkIn: string; checkOut:
 export async function syncSheet(repo: Repository, fetcher: typeof fetch, nowMs: number, todayIso: string): Promise<SheetStatus | null> {
   const cfg = { ...DEFAULT_SHEET, ...(await repo.setting<Partial<SheetConfig>>('sheet', {})) }
   if (!cfg.url) return null
+  if (await masterOn(repo)) return null // the site is the final truth: the sheet is not read any more
   const status: SheetStatus = { at: nowMs, ok: false, rows: 0, applied: 0, unmatched: [], bad: [], error: null, sheetRooms: [], missingInSheet: [], listsAllRooms: isScript(cfg.url), coverage: [] }
   try {
     if (!sheetUrlOk(cfg.url)) throw new Error('The link must be a Google Sheets "Publish to web" link or your Apps Script web app link.')

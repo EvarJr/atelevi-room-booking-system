@@ -809,3 +809,36 @@ describe('room video', () => {
     for (const video of ['https://example.com/page', 'http://youtu.be/dQw4w9WgXcQ', 'javascript:alert(1)']) expect((await call('PUT', '/api/admin/rooms', { rooms: [{ ...room, video }] })).status).toBe(400)
   })
 })
+
+describe('the master switch', () => {
+  const sheetUrl = 'https://docs.google.com/spreadsheets/d/e/2PACX-abc/pub?output=csv', boardUrl = 'https://script.google.com/macros/s/AKboard/exec?key=abcdef123456'
+  const opts = { checkout: 'night', textCounts: false, tabs: '', colors: '' }
+  it('needs the staff board first, freezes both sheets, and reads them again when switched off', async () => {
+    await call('PUT', '/api/admin/sheet', { url: sheetUrl, dateOrder: 'dmy', names: { twin: 'Rm 1' }, ...opts })
+    const refused = await call('PUT', '/api/admin/master', { on: true })
+    expect(refused.status).toBe(409); expect(((await refused.json()) as any).error).toBe('no-board')
+    await call('PUT', '/api/admin/board', { url: boardUrl })
+    const on = await call('PUT', '/api/admin/master', { on: true })
+    expect(on.status).toBe(200)
+    const j = await on.json() as any
+    expect(j.master.on).toBe(true); expect(j.master.since).toBe(NOW); expect(j.master.by).toBe('Mara')
+    // frozen: a sync does not even ask Google, and the stays the site already holds are kept
+    let asked = 0
+    const { syncSheet } = await import('../src/sheet'), { syncGrid } = await import('../src/grid')
+    const f = (async () => { asked++; return new Response('') }) as unknown as typeof fetch
+    await repo.putSetting('sheet_stays', [{ roomId: 'twin', checkIn: '2026-12-20', checkOut: '2026-12-22' }], null)
+    expect(await syncSheet(repo, f, NOW, '2026-12-02')).toBeNull(); expect(await syncGrid(repo, f, NOW, '2026-12-02', true)).toBeNull()
+    expect(asked).toBe(0); expect(await repo.setting('sheet_stays', [])).toHaveLength(1)
+    expect(repo.auditLog.some((a) => a.action === 'master.on')).toBe(true)
+    // off again: the sheet is read once more
+    expect(((await (await call('PUT', '/api/admin/master', { on: false })).json()) as any).master.on).toBe(false)
+    await syncSheet(repo, f, NOW, '2026-12-02'); expect(asked).toBe(1)
+    expect(repo.auditLog.some((a) => a.action === 'master.off')).toBe(true)
+  })
+  it('is for owners only and refuses odd input', async () => {
+    expect((await call('GET', '/api/admin/master', undefined, await adminCookie())).status).toBe(403)
+    expect((await call('PUT', '/api/admin/master', { on: true }, await adminCookie())).status).toBe(403)
+    expect((await call('PUT', '/api/admin/master', { on: 'yes' })).status).toBe(400)
+    expect((await call('PUT', '/api/admin/master', {})).status).toBe(400)
+  })
+})

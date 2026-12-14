@@ -176,6 +176,8 @@ export const staffApi = {
   publishPrices: (settings: Settings, note: string) => call<{ version: number }>('POST', '/api/admin/prices/publish', { settings, note }),
   restorePrices: (version: number) => call<{ version: number }>('POST', '/api/admin/prices/restore', { version }),
   reports: (days: number) => call<Reports>('GET', `/api/admin/reports?days=${days}`),
+  master: () => call<MasterInfo>('GET', '/api/admin/master'),
+  setMaster: (on: boolean) => call<MasterInfo & { fresh: { sheet1: boolean | null; sheet2: boolean | null } | null }>('PUT', '/api/admin/master', { on }),
   roles: () => call<{ grants: Record<import('@atelevi/domain/roles').Job, import('@atelevi/domain/roles').Grants>; defaults: Record<import('@atelevi/domain/roles').Job, import('@atelevi/domain/roles').Grants> }>('GET', '/api/admin/roles'),
   saveRoles: (g: Record<import('@atelevi/domain/roles').Job, import('@atelevi/domain/roles').Grants>) => call<{ ok: true }>('PUT', '/api/admin/roles', g),
   log: (limit = 500) => call<{ log: LogRow[] }>('GET', `/api/admin/log?limit=${limit}`),
@@ -184,3 +186,11 @@ export const staffApi = {
 
 /** A stretch of nights the guest house is not taking bookings for. from and to are the first and last night that is closed. */
 export interface Closure { id: string; from: string; to: string; note: string; on: boolean }
+
+/** Who decides what is booked: the two sheets (off) or the site's own copy (on). */
+export interface MasterInfo {
+  master: { on: boolean; since: number | null; by: string | null }
+  board: { connected: boolean; editing: boolean }
+  sheet1: { connected: boolean; lastRead: number | null; healthy: boolean; stays: number }
+  sheet2: { connected: boolean; lastRead: number | null; healthy: boolean; stays: number }
+}
