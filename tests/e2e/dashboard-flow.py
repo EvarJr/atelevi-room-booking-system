@@ -14,7 +14,7 @@ with sync_playwright() as p:
     pg.goto(B + '/#/staff'); pg.get_by_role('link', name='Continue with Google').click(); pg.wait_for_selector('text=Sign out', timeout=8000)
     pg.get_by_role('button', name='Dashboard', exact=True).first.click(); pg.wait_for_selector('.ex-tiles')
     check('the tiles are shown', pg.locator('.ex-tile').count() >= 8)
-    check('today panel and make-the-numbers-true card', pg.locator('text=Make the Numbers True').count() == 1 and pg.locator('text=Live Room Availability').count() == 1)
+    check('today panel and make-the-numbers-true card', pg.locator('text=Make the numbers true').count() == 1 and pg.locator('text=Rooms tonight').count() == 1)
     pg.get_by_role('button', name='Last 30 Days').click(); pg.wait_for_timeout(200)
     check('switching period keeps the tiles', pg.locator('.ex-tile').count() >= 8 and 'Last 30 Days' in pg.locator('.ex-filter b').inner_text())
     pg.get_by_role('button', name='Custom Date').click(); check('custom date shows two date fields', pg.locator('.ex-custom input').count() == 2)
