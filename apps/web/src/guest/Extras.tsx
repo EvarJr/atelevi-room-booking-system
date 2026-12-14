@@ -77,7 +77,7 @@ export function ExtrasPanel({ selection }: { selection: RoomSelection[] }) {
               return (
                 <article className="bubble" role="listitem" key={sv.id}>
                   <button type="button" className="bubble__open" onClick={() => setOpen(sv.id)} aria-label={t('See details of {name}', { name: sv.name })}>
-                    {sv.photo ? <span className="bubble__frame"><Photo src={sv.photo} alt="" focus={sv.photoFocus} className="bubble__photo" /></span> : <span className="bubble__photo bubble__photo--icon"><Icon size={34} /></span>}
+                    {sv.photo ? <span className={`bubble__frame ${sv.photoFocus ? '' : 'bubble__frame--whole'}`}><Photo src={sv.photo} alt="" focus={sv.photoFocus} className="bubble__photo" /></span> : <span className="bubble__photo bubble__photo--icon"><Icon size={34} /></span>}
                     <span className="bubble__body">
                       <b>{sv.name}</b>
                       {sv.tagline && <small>{sv.tagline}</small>}
@@ -120,7 +120,7 @@ function ServiceSheet({ service: sv, pax, dates, onAdd, onClose }: { service: Se
         <div className="svc-sheet__inner">
           <div className="svc-grid">
             <aside className="svc-aside">
-              {sv.photo ? <div className="svc-sheet__frame"><Photo src={sv.photo} alt={sv.name} focus={sv.photoFocus} className="svc-sheet__photo" /></div> : <div className="svc-sheet__photo svc-sheet__photo--icon"><Icon size={48} /></div>}
+              {sv.photo ? <div className={`svc-sheet__frame ${sv.photoFocus ? '' : 'svc-sheet__frame--whole'}`}><Photo src={sv.photo} alt={sv.name} focus={sv.photoFocus} className="svc-sheet__photo" /></div> : <div className="svc-sheet__photo svc-sheet__photo--icon"><Icon size={48} /></div>}
               <h2>{sv.name}</h2>
               {sv.tagline && <p className="svc-sheet__tag">{sv.tagline}</p>}
               {sv.description && <p className="svc-sheet__desc">{sv.description}</p>}

@@ -1744,3 +1744,6 @@ body:has(.gt-row--drag) { cursor: grabbing; user-select: none; }
 .svc-sheet__frame { width: 100%; height: clamp(150px, 26vh, 260px); border-radius: 16px; overflow: hidden; } .svc-sheet__frame .svc-sheet__photo { width: 100%; height: 100%; margin: 0; border-radius: 0; }
 .svc-photo__frame { width: 160px; height: 100px; overflow: hidden; border-radius: 10px; } .svc-photo__frame img { width: 100%; height: 100%; object-fit: cover; display: block; }
 .unit-off { display: inline-flex; align-items: center; gap: 8px; flex-wrap: wrap; }
+/* no placement chosen: show the whole picture, never cut its words or edges. A chosen placement crops it as set. */
+.svc-sheet__frame--whole { height: auto; background: var(--sand-100, #f4efe6); } .svc-sheet__frame--whole .svc-sheet__photo { height: auto; max-height: min(46vh, 380px); object-fit: contain; }
+.bubble__frame--whole { background: var(--sand-100, #f4efe6); } .bubble__frame--whole .bubble__photo { object-fit: contain; }
