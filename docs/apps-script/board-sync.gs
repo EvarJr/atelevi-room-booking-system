@@ -10,7 +10,7 @@
  *
  * SET UP: see docs/BOARD.md. Change SECRET below first, and nothing else.
  */
-var SCRIPT_VERSION = 'board-2026-12-14-i'; // shown when you open the link with &debug=1
+var SCRIPT_VERSION = 'board-2026-12-14-j'; // shown when you open the link with &debug=1
 
 var CONFIG = {
   SECRET: 'CHANGE-THIS-TO-A-LONG-RANDOM-TEXT',
@@ -392,7 +392,7 @@ function askSite_(path, payload) {
     var res = UrlFetchApp.fetch(CONFIG.SITE_URL.replace(/\/+$/, '') + path, { method: 'post', contentType: 'application/json', muteHttpExceptions: true, payload: JSON.stringify(payload) });
     var data = {}; try { data = JSON.parse(res.getContentText()); } catch (err) { data = {}; }
     return res.getResponseCode() === 200 && data.ok ? { ok: true, text: data.text || 'Done.' } : { ok: false, text: data.message || data.error || ('The site did not accept it (' + res.getResponseCode() + ').') };
-  } catch (err) { return { ok: false, text: 'Could not reach the site: ' + String(err && err.message ? err.message : err).slice(0, 120) }; }
+  } catch (err) { return { ok: false, text: /permission/i.test(String(err)) ? 'The script is not allowed to contact the site yet. In the script editor choose setupEditing, press Run, and allow the permissions it asks for.' : 'Could not reach the site: ' + String(err && err.message ? err.message : err).slice(0, 120) }; }
 }
 
 /**
@@ -450,12 +450,17 @@ function moveTabEdit_(e, sh) {
   } finally { lock.releaseLock(); }
 }
 
-/** Run this once from the editor (Run > setupEditing) after filling in SITE_URL and EDIT_KEY. It installs the edit trigger. */
+/**
+ * Run this once from the editor (Run > setupEditing) after filling in SITE_URL and EDIT_KEY. It reaches the site (this is what makes Google
+ * ask you to allow the script to connect to an external service) and installs the edit trigger.
+ */
 function setupEditing() {
   if (!CONFIG.EDIT_KEY) throw new Error('Paste the edit key into EDIT_KEY first (the site shows it under Staff board > Editing in the sheet).');
+  var res = UrlFetchApp.fetch(CONFIG.SITE_URL.replace(/\/+$/, '') + '/api/health', { muteHttpExceptions: true });
+  if (res.getResponseCode() !== 200) throw new Error('The site did not answer (' + res.getResponseCode() + '). Check SITE_URL.');
   ScriptApp.getProjectTriggers().forEach(function (t) { if (t.getHandlerFunction() === 'onBoardEdit') ScriptApp.deleteTrigger(t); });
   ScriptApp.newTrigger('onBoardEdit').forSpreadsheet(spreadsheet_()).onEdit().create();
-  return 'Editing is on. Staff can now pick a room on the MOVE A STAY tab.';
+  return 'Editing is on. The site answered and the edit trigger is installed.';
 }
 
 /** The empty "Sheet1" a new spreadsheet starts with is removed once there is a month tab. */
