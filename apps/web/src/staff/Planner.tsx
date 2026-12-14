@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
-import { ChevronLeft, ChevronRight, Lock, Minus, Plus, Search, Trash2, Undo2, X } from 'lucide-react'
+import { ChevronLeft, ChevronRight, Lock, Maximize2, Minimize2, Minus, Plus, Search, Trash2, Undo2, X } from 'lucide-react'
 import { Button, Notice, go, toast } from '../ui'
 import { ApiError, staffApi, type PlanStay, type PlannerData } from '../lib/staffApi'
 import { copyText } from '../guest/Sent'
@@ -28,17 +28,26 @@ export function StaffPlanner() {
   const [sel, setSel] = useState<string | null>(null), [draft, setDraft] = useState<{ roomId: string; from: string; to: string } | null>(null)
   const [pend, setPend] = useState<Pending>(null), [undo, setUndo] = useState<Undo[]>([]), [shake, setShake] = useState('')
   const box = useRef<HTMLDivElement>(null), [width, setWidth] = useState(900)
+  // full screen: covers the page. On a phone held upright it turns the planner sideways (phones with rotation lock on never turn by themselves).
+  const [full, setFull] = useState(false), [portrait, setPortrait] = useState(() => typeof window !== 'undefined' && window.matchMedia('(orientation: portrait)').matches)
+  useEffect(() => { const m = window.matchMedia('(orientation: portrait)'), f = () => setPortrait(m.matches); m.addEventListener('change', f); return () => m.removeEventListener('change', f) }, [])
+  useEffect(() => {
+    if (!full) return
+    const prev = document.body.style.overflow; document.body.style.overflow = 'hidden'
+    const k = (e: KeyboardEvent) => { if (e.key === 'Escape') setFull(false) }; window.addEventListener('keydown', k)
+    return () => { document.body.style.overflow = prev; window.removeEventListener('keydown', k) }
+  }, [full])
 
   const load = useCallback(async () => { try { const d = await staffApi.planner(); setData(d); setStart((s) => s || d.today); setBad('') } catch (e) { setBad(msg(e)) } }, [])
   useEffect(() => { void load(); const t = setInterval(() => { if (document.visibilityState === 'visible') void load() }, 60_000); return () => clearInterval(t) }, [load])
   useEffect(() => {
     const el = box.current; if (!el) return
     const ro = new ResizeObserver(() => setWidth(el.clientWidth)); ro.observe(el); setWidth(el.clientWidth); return () => ro.disconnect()
-  }, [data !== null])
+  }, [data !== null, full, portrait])
 
   const rooms = data?.rooms ?? [], stays = data?.stays ?? []
   const first = start && data ? (start < data.floor ? data.floor : start) : '', last = first ? addDays(first, zoom) : ''
-  const dw = Math.max(zoom === 92 ? 12 : 30, Math.floor((width - ROOMCOL) / zoom)), touch = typeof window !== 'undefined' && window.matchMedia('(pointer: coarse)').matches
+  const dw = Math.max(zoom === 92 ? 12 : 30, Math.floor((width - ROOMCOL) / zoom)), touch = typeof window !== 'undefined' && window.matchMedia('(pointer: coarse)').matches, rot = full && portrait && touch
   const days = useMemo(() => (first ? Array.from({ length: zoom }, (_, i) => addDays(first, i)) : []), [first, zoom])
   const rowOf = useMemo(() => new Map(rooms.map((r, i) => [r.id, i])), [rooms])
   const sx = (d: string) => diff(first, d) * dw + dw / 2 // a stay starts and ends at mid-day, so a check-out and the next check-in meet
@@ -140,7 +149,7 @@ export function StaffPlanner() {
   const land = g && pend && pend.kind !== 'create' ? landing(g, pend) : null
 
   return (
-    <div className="pl">
+    <div className={`pl${full ? ' pl-full' : ''}${rot ? ' rot' : ''}`}>
       <div className="pl-bar">
         <div className="pl-nav">
           <Button variant="secondary" aria-label="Earlier" onClick={() => setStart(addDays(first, -Math.ceil(zoom * 0.75)))}><ChevronLeft size={16} /></Button>
@@ -151,6 +160,7 @@ export function StaffPlanner() {
         <div className="pl-tools">
           <div className="pl-seg" role="group" aria-label="How much to show">{ZOOMS.map((z) => <button key={z.id} type="button" className={zoom === z.id ? 'on' : ''} aria-pressed={zoom === z.id} onClick={() => setZoom(z.id)}>{z.label}</button>)}</div>
           <label className="pl-find"><Search size={14} aria-hidden /><input value={find} onChange={(e) => setFind(e.target.value)} placeholder="Find a guest" aria-label="Find a guest" />{find && <button type="button" aria-label="Clear" onClick={() => setFind('')}><X size={13} /></button>}</label>
+          <Button variant="secondary" onClick={() => setFull(!full)} aria-pressed={full} title={full ? 'Back to the page' : 'Full screen. On a phone it turns the planner sideways.'}>{full ? <><Minimize2 size={15} /> Exit</> : <><Maximize2 size={15} /> Full screen</>}</Button>
           {edit && <Button variant="secondary" onClick={() => void runUndo()} disabled={!undo.length || busy} title={undo.length ? 'Undo: ' + undo[undo.length - 1].label : 'Nothing to undo yet'}><Undo2 size={15} /> Undo</Button>}
         </div>
       </div>
@@ -170,8 +180,8 @@ export function StaffPlanner() {
             {rooms.map((r, ri) => (
               <div key={r.id} className="pl-row" style={{ top: ri * ROW, height: ROW }}>
                 <div className="pl-room" style={{ width: ROOMCOL }}><b>{r.name}</b>{r.fits ? <small>fits {r.fits}</small> : null}</div>
-                <div className="pl-lane" style={{ left: ROOMCOL, width: zoom * dw }} onPointerDown={(e) => begin(e, 'create')} onClick={(e) => { if (touch && edit) { const d = addDays(first, Math.floor((e.clientX - e.currentTarget.getBoundingClientRect().left) / dw)); if (d >= data.today && free(r.id, d, addDays(d, 1), [])) { setSel(null); setDraft({ roomId: r.id, from: d, to: addDays(d, 1) }) } } }}>
-                  {days.map((d, i) => <span key={d} className={`pl-cell${dow(d) === 0 || dow(d) === 6 ? ' wk' : ''}${d < data.today ? ' past' : ''}${d.endsWith('-01') ? ' ms' : ''}`} style={{ left: i * dw, width: dw }} />)}
+                <div className="pl-lane" style={{ left: ROOMCOL, width: zoom * dw }} onPointerDown={(e) => begin(e, 'create')}>
+                  {days.map((d, i) => <span key={d} className={`pl-cell${dow(d) === 0 || dow(d) === 6 ? ' wk' : ''}${d < data.today ? ' past' : ''}${d.endsWith('-01') ? ' ms' : ''}`} style={{ left: i * dw, width: dw }} onClick={() => { if (touch && edit && d >= data.today && free(r.id, d, addDays(d, 1), [])) { setSel(null); setDraft({ roomId: r.id, from: d, to: addDays(d, 1) }) } }} />)}
                 </div>
               </div>
             ))}

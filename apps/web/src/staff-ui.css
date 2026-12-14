@@ -591,3 +591,16 @@ html.staff-ui body { -webkit-text-size-adjust: 100%; }
 .input-label .pw-field input { width: 100%; box-sizing: border-box; padding-right: 76px; }
 .pw-toggle { position: absolute; right: 6px; top: 50%; transform: translateY(-50%); border: 0; background: transparent; color: var(--ocean-700); font: inherit; font-weight: 700; font-size: .9rem; padding: 8px 12px; border-radius: 8px; cursor: pointer; min-height: 40px; }
 .pw-toggle:hover, .pw-toggle:focus-visible { background: var(--ocean-50); }
+
+/* Planner full screen; on an upright phone it is turned sideways so it reads like a wide chart */
+.pl-full { position: fixed; inset: 0; z-index: 300; background: #fffdf6; padding: 8px 10px; gap: 6px; overflow: hidden; }
+.pl-full .pl-scroll { flex: 1; max-height: none; min-height: 0; }
+.pl-full .pl-hint, .pl-full .pl-legend { display: none; }
+.pl-full .pl-nav h2 { font-size: 1rem; }
+.pl-full.rot { inset: auto; top: 0; left: 0; width: 100vh; width: 100dvh; height: 100vw; height: 100dvw; transform-origin: 0 0; transform: translateX(100vw) rotate(90deg); transform: translateX(100dvw) rotate(90deg); }
+.pl-full .pl-panel { position: absolute; top: 56px; bottom: 8px; right: 12px; left: auto; width: min(340px, 60%); max-height: none; }
+.pl-full .pl-bar { flex-wrap: nowrap; gap: 8px; }
+.pl-full .pl-nav, .pl-full .pl-tools { flex-wrap: nowrap; gap: 6px; }
+.pl-full .pl-find input { width: 80px; }
+.pl-full .button { min-height: 38px; padding-top: 0; padding-bottom: 0; }
+.pl-full.rot .pl-nav h2 { display: none; }
