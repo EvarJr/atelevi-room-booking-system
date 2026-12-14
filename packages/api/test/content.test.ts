@@ -716,3 +716,14 @@ describe('payments received', () => {
     expect((await call('POST', '/api/admin/zreadings', { date: 'x', float: 1, counted: 1 })).status).toBe(400)
   })
 })
+
+describe('owner books and calendar', () => {
+  it('saves the capital and returns the books and the room calendar', async () => {
+    expect((await call('PUT', '/api/admin/capital', { amount: 250000, since: '2026-01-01', note: 'build' })).status).toBe(200)
+    expect((await call('PUT', '/api/admin/capital', { amount: -1 })).status).toBe(400)
+    const f = await (await call('GET', '/api/admin/finance')).json() as any
+    expect(f.capital).toEqual({ cents: 25000000, since: '2026-01-01', note: 'build' }); expect(f.payments.items).toEqual([]); expect(Array.isArray(f.expenses.items)).toBe(true)
+    const c = await (await call('GET', '/api/admin/calendar')).json() as any
+    expect(Array.isArray(c.rooms)).toBe(true); expect(Array.isArray(c.stays)).toBe(true)
+  })
+})

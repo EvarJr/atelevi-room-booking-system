@@ -9,7 +9,8 @@ import { HK_LIMITS, readHousekeeping, turnoverKey, turnovers, withState } from '
 import { levelOf, readStock, STOCK_LIMITS } from '@atelevi/domain/stock'
 import { collectedOn, expectedDrawer, PAY_LIMITS, paidCents, readPayments } from '@atelevi/domain/payments'
 import { boardPayload } from './board'
-import { BadRequest, paymentBody, zReadingBody, cleanBody, cleanersBody, stockAdjustBody, stockEditBody, stockItemBody, expenseBody, expenseListsBody, formatsBody, boardBody, gridBody, moveBody, servicesBody, splitBody, sheetWriteBody, googleBody, imageBody, inquiryListQuery, loginBody, maintenanceBody, meBody, passwordBody, personCreateBody, newRoomBody, closuresBody, roomMetaBody, unitsBody, roomContentBody, selectionBody, assignRoomsBody, messengerNameBody, bookedByBody, settingsBody, sheetBody, siteBody, personPatchBody, resendBody, verifyBody } from './validate'
+import { readCapital } from '@atelevi/domain/finance'
+import { BadRequest, capitalBody, paymentBody, zReadingBody, cleanBody, cleanersBody, stockAdjustBody, stockEditBody, stockItemBody, expenseBody, expenseListsBody, formatsBody, boardBody, gridBody, moveBody, servicesBody, splitBody, sheetWriteBody, googleBody, imageBody, inquiryListQuery, loginBody, maintenanceBody, meBody, passwordBody, personCreateBody, newRoomBody, closuresBody, roomMetaBody, unitsBody, roomContentBody, selectionBody, assignRoomsBody, messengerNameBody, bookedByBody, settingsBody, sheetBody, siteBody, personPatchBody, resendBody, verifyBody } from './validate'
 import { clearCookie, CODE_MINUTES, CODE_TRIES, codeHash, hasEmail, LOCK_MINUTES, LOCK_TRIES, maskEmail, newCode, passwordProblem, placeholderEmail, randomToken, safeEqual, sessionCookie, SESSION_HOURS, sha256, shownEmail } from './staff'
 import { AvailabilityService } from '@atelevi/domain/availability'
 import { PricingService } from '@atelevi/domain/pricing'
@@ -535,6 +536,16 @@ export function staffRoutes(deps: Deps, now: () => number) {
         await repo.audit(self.id, 'split.edit', 'Room by room booking', { on: b.on, minNights: b.minNights })
         return json({ ok: true, split: b })
       }
+      // the owners' books: money in, money out and the starting capital, plus the room calendar, for Reports
+      if (path === '/api/admin/finance' && req.method === 'GET') {
+        const all = await repo.settingsOf(['payments', 'expenses', 'capital'])
+        return json({ payments: readPayments(all.payments ?? {}), expenses: readExpenseBook(all.expenses ?? {}), capital: readCapital(all.capital) })
+      }
+      if (path === '/api/admin/capital' && req.method === 'PUT') {
+        const b = capitalBody(await body(req)); await repo.putSetting('capital', b, self.id)
+        await repo.audit(self.id, 'capital.set', String(b.cents / 100), {}); return json({ capital: b })
+      }
+      if (path === '/api/admin/calendar' && req.method === 'GET') { const b = await boardPayload(repo, todayIso(now())); return json({ today: b.today, months: b.months, rooms: b.rooms, stays: b.stays.map((s) => ({ key: s.key, roomId: s.roomId, from: s.from, to: s.to, who: s.who, text: s.text, pax: s.pax, ref: s.ref })) }) }
       // every payment, and the end-of-day cash count (super admins only)
       if (path === '/api/admin/payments' && req.method === 'GET') return json(readPayments(await repo.setting('payments', {})))
       if (path === '/api/admin/zreadings' && req.method === 'POST') {

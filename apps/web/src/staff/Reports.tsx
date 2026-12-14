@@ -3,6 +3,11 @@ import { staffApi, type Reports } from '../lib/staffApi'
 import { Bars } from '../admin/Overview'
 import { Card } from '../admin/kit'
 import { peso } from '../ui'
+import { LIVE } from '../state'
+import { SectionTabs, TabPanel, useTab } from '../admin/SectionTabs'
+import { BusinessHealth } from './Business'
+import { RoomCalendars } from './RoomCalendars'
+import { ExportData } from './Export'
 
 const STATUSES = ['New', 'Replied', 'Positive inquiry', 'Booked', 'Lost', 'Cancelled']
 const monthName = (m: string) => new Date(m + '-01T00:00:00').toLocaleDateString('en-PH', { month: 'short', year: 'numeric' })
@@ -14,8 +19,21 @@ function HBars({ rows }: { rows: { label: string; n: number }[] }) {
   return <div className="hbars">{rows.map((r) => <div key={r.label}><span>{r.label}</span><i style={{ width: `${(r.n / max) * 100}%` }} /><b>{r.n}</b></div>)}</div>
 }
 
-/** How the guest site is doing: counts only. No guest names, no tracking of individual visitors. */
+type Tab = 'business' | 'calendars' | 'site' | 'export'
+const TABS = ['business', 'calendars', 'site', 'export'] as const
+/** Reports for the owners: is the business prospering, who is in which room, how the guest site is doing, and the Excel download. */
 export function StaffReports() {
+  const [tab, setTab] = useTab<Tab>('reports', LIVE ? 'business' : 'site', TABS)
+  return (
+    <>
+      <SectionTabs label="Reports" value={tab} onChange={setTab} tabs={LIVE ? [{ id: 'business', label: 'Business' }, { id: 'calendars', label: 'Room calendars' }, { id: 'site', label: 'Guest site' }, { id: 'export', label: 'Excel download' }] : [{ id: 'site', label: 'Guest site' }]} />
+      <TabPanel id={tab}>{!LIVE ? <SiteReports /> : tab === 'business' ? <BusinessHealth /> : tab === 'calendars' ? <RoomCalendars /> : tab === 'export' ? <ExportData /> : <SiteReports />}</TabPanel>
+    </>
+  )
+}
+
+/** How the guest site is doing: counts only. No guest names, no tracking of individual visitors. */
+function SiteReports() {
   const [days, setDays] = useState(30), [r, setR] = useState<Reports | null>(null), [bad, setBad] = useState(false)
   useEffect(() => { setR(null); setBad(false); staffApi.reports(days).then(setR).catch(() => setBad(true)) }, [days])
   const t = r?.totals, span = days === 1 ? 'Today' : `Last ${days} days`

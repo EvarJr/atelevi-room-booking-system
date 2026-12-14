@@ -12,6 +12,7 @@ export class ApiError extends Error {
 import type { Expense, ExpenseBook } from '@atelevi/domain/expenses'
 import type { CleanState, CleanStatus, TurnoverRow } from '@atelevi/domain/housekeeping'
 import type { StockBook } from '@atelevi/domain/stock'
+import type { Capital } from '@atelevi/domain/finance'
 import type { Payment, PaymentBook, ZReading } from '@atelevi/domain/payments'
 export type ExpenseBody = { date: string; scope: string; category: string; description: string; amount: number; method: string; receipt: string }
 export interface StaffUser { id: string; name: string; username: string; email: string; role: 'admin' | 'super'; /** Signs in with Google (no username or password). */ google?: boolean; mustChangePassword: boolean }
@@ -122,6 +123,9 @@ export const staffApi = {
   editStockItem: (id: string, b: { name?: string; category?: string; place?: string; unit?: string; par?: number }) => call<StockBook>('PUT', `/api/staff/stock/items/${id}`, b),
   deleteStockItem: (id: string) => call<StockBook>('DELETE', `/api/staff/stock/items/${id}`),
   adjustStock: (id: string, b: { mode: 'in' | 'out' | 'set'; amount: number; note: string }) => call<StockBook>('POST', `/api/staff/stock/items/${id}/adjust`, b),
+  finance: () => call<{ payments: PaymentBook; expenses: ExpenseBook; capital: Capital }>('GET', '/api/admin/finance'),
+  setCapital: (b: { amount: number; since: string; note: string }) => call<{ capital: Capital }>('PUT', '/api/admin/capital', b),
+  roomCalendar: () => call<{ today: string; months: string[]; rooms: { id: string; name: string }[]; stays: { key: string; roomId: string; from: string; to: string; who: string; text: string; pax: string; ref: string }[] }>('GET', '/api/admin/calendar'),
   expenses: () => call<ExpenseBook>('GET', '/api/admin/expenses'),
   addExpense: (b: ExpenseBody) => call<ExpenseBook & { item: Expense }>('POST', '/api/admin/expenses', b),
   editExpense: (id: string, b: ExpenseBody) => call<ExpenseBook & { item: Expense }>('PUT', `/api/admin/expenses/${id}`, b),

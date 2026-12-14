@@ -576,3 +576,9 @@ export function zReadingBody(b: unknown) {
   const money = (v: unknown, f: string) => { if (typeof v !== 'number' || !Number.isFinite(v) || v < 0 || v * 100 > PAY_LIMITS.cents) throw new BadRequest(f, 'enter an amount, 0 or more'); return Math.round(v * 100) }
   return { date: date(o.date, 'date'), float: money(o.float, 'float'), counted: money(o.counted, 'counted'), note: clean(o.note, 'note', PAY_LIMITS.note) }
 }
+
+export function capitalBody(b: unknown) {
+  const o = obj(b, 'body'); only(o, ['amount', 'since', 'note'])
+  if (typeof o.amount !== 'number' || !Number.isFinite(o.amount) || o.amount < 0 || o.amount * 100 > PAY_LIMITS.cents) throw new BadRequest('amount', 'enter the capital, 0 or more')
+  return { cents: Math.round(o.amount * 100), since: o.since === '' || o.since == null ? '' : date(o.since, 'since'), note: clean(o.note, 'note', 200) }
+}
