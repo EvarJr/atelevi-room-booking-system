@@ -527,4 +527,6 @@ export const TL: Record<string, string> = {
   "Your group of {n} is more than the biggest size covers, so it is split: {parts}.": "Mas marami ang grupo mo ({n}) kaysa sa pinakamalaking saklaw, kaya hinati ito: {parts}.",
   "people": "tao",
   "Category": "Kategorya",
+  "option": "opsyon",
+  "options": "mga opsyon",
 }

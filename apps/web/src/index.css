@@ -1730,7 +1730,14 @@ body:has(.gt-row--drag) { cursor: grabbing; user-select: none; }
 
 .extra-opt.is-off { opacity: .6; cursor: not-allowed; } .extra-opt__warn { color: var(--danger, #b3261e); }
 
-.extra-cat select { min-height: 46px; }
+.extra-cats { display: grid; gap: 8px; }
+.extra-cat { border: 1px solid var(--sand-200, #e6dfd2); border-radius: 14px; background: #fff; overflow: hidden; }
+.extra-cat.is-open { border-color: var(--ocean-600, #106880); }
+.extra-cat__head { width: 100%; display: grid; grid-template-columns: 1fr auto; grid-template-areas: "n c" "s c"; align-items: center; text-align: left; gap: 0 10px; padding: 12px 14px; min-height: 52px; background: none; border: 0; cursor: pointer; font: inherit; color: inherit; }
+.extra-cat__head b { grid-area: n; } .extra-cat__head small { grid-area: s; color: var(--ink-600); } .extra-cat__head svg { grid-area: c; transition: transform .2s; }
+.extra-cat.is-open .extra-cat__head svg { transform: rotate(180deg); }
+.extra-cat .extra-group { padding: 0 12px 12px; }
+@media (prefers-reduced-motion: reduce) { .extra-cat__head svg { transition: none; } }
 
 /* a picture that may be zoomed sits in a frame that clips it */
 .bubble__frame { display: block; height: 120px; overflow: hidden; } .bubble__frame .bubble__photo { height: 100%; }

@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState } from 'react'
-import { X, Check, Car, Compass, Sparkles, ChevronLeft, ChevronRight, ShieldCheck, CalendarDays, Users, UserRound, Pencil } from 'lucide-react'
+import { ChevronDown, X, Check, Car, Compass, Sparkles, ChevronLeft, ChevronRight, ShieldCheck, CalendarDays, Users, UserRound, Pencil } from 'lucide-react'
 import { fromDay, fmtShort, fmtWeekday, toDay } from '@atelevi/domain/dates'
 import { ageTotal, bandText, capParts, pricedBands, sizeText, transferFees, describeExtra, isPackage, optionTotal, suggestedCounts, suggestedQty, type ExtraLine, type ExtraPick, type Service, type ServiceOption } from '@atelevi/domain/services'
 import { services, extrasOf, paxOf } from '../state'
@@ -99,15 +99,19 @@ export function ExtrasPanel({ selection }: { selection: RoomSelection[] }) {
 }
 
 /** Everything about one service, full screen, with the form to add it at the bottom. */
+const NONE = '\u0000' // every category closed
+
 function ServiceSheet({ service: sv, pax, dates, onAdd, onClose }: { service: Service; pax: number; dates: string[]; onAdd: (p: ExtraPick | ExtraPick[]) => void; onClose: () => void }) {
   const Icon = KIND_ICON[sv.kind], close = useRef<HTMLButtonElement>(null)
+  // the parent hands a fresh onClose on every render, so it is read through a ref: the effect must run once, or every keystroke in a field would send focus back to the close button
+  const closeRef = useRef(onClose); closeRef.current = onClose
   useEffect(() => {
     const prev = document.activeElement as HTMLElement | null, overflow = document.body.style.overflow
     document.body.style.overflow = 'hidden'; close.current?.focus()
-    const k = (e: KeyboardEvent) => { if (e.key === 'Escape') onClose() }
+    const k = (e: KeyboardEvent) => { if (e.key === 'Escape') closeRef.current() }
     window.addEventListener('keydown', k)
     return () => { window.removeEventListener('keydown', k); document.body.style.overflow = overflow; prev?.focus?.() }
-  }, [onClose])
+  }, [])
   const fees = sv.kind === 'transfer' && sv.fees ? [sv.fees.lateFee > 0 && sv.fees.lateAfter && `${t('Late arrival')} ${sv.fees.lateAfter} +${peso(sv.fees.lateFee)}`, sv.fees.foreignIdFee > 0 && `${t('Foreign ID')} +${peso(sv.fees.foreignIdFee)} ${t('per head')}`].filter(Boolean) : []
   return (
     <div className="svc-sheet" role="dialog" aria-modal="true" aria-label={sv.name}>
@@ -180,7 +184,7 @@ function ExtraForm({ service: sv, pax, dates, onAdd }: { service: Service; pax: 
   // headings set by the super admin, in the order they first appear; options without one come last. No headings set = one plain list.
   const cats = singles.some((x) => x.category?.trim()) ? [...new Set(singles.map((x) => x.category?.trim() ?? ''))].sort((a, b) => (a === '' ? 1 : 0) - (b === '' ? 1 : 0)).map((name) => ({ name, items: singles.filter((x) => (x.category?.trim() ?? '') === name) })) : []
   // the categories are a dropdown, so a long list of variants takes one line; it opens on the category of what is selected
-  const [catSel, setCatSel] = useState<string | null>(null)
+  const [catSel, setCatSel] = useState<string | null>(null) // null = the default one is open; NONE = all closed
   const shownCat = catSel ?? cats.find((c) => c.items.some((x) => x.id === d.optionId))?.name ?? cats[0]?.name ?? ''
   const transfer = sv.kind === 'transfer', both = transfer && o?.leg === 'both'
   const airportIn = (x: ServiceOption) => sv.airports.length === 1 ? sv.airports[0] : sv.airports.find((a) => { const w = a.toLowerCase().split(/[\s,-]+/)[0]; return w.length > 2 && x.name.toLowerCase().includes(w) }) ?? ''
@@ -232,9 +236,16 @@ function ExtraForm({ service: sv, pax, dates, onAdd }: { service: Service; pax: 
     <div className="extra-form">
       <BookingSummary dates={dates} needContact={transfer || sv.kind === 'activity'} />
       <h3 className="extra-h">{t('What is offered')}</h3>
-      {cats.length > 1 && <label className="input-label extra-cat">{t('Category')}<select value={shownCat} onChange={(e) => setCatSel(e.target.value)}>{cats.map((c) => <option key={c.name} value={c.name}>{c.name || t('Other options')} ({c.items.length})</option>)}</select></label>}
       {singles.length > 0 && (cats.length > 0
-        ? cats.filter((c) => cats.length === 1 || c.name === shownCat).map((c) => <div className="extra-group" role="radiogroup" aria-label={`${sv.name} ${c.name}`} key={c.name}>{cats.length === 1 && <h4>{c.name || t('Other options')}</h4>}{c.items.map(row)}{o && !c.items.includes(o) && <p className="muted-note">{t('Selected')}: {o.name}</p>}</div>)
+        ? cats.length === 1
+          ? <div className="extra-group" role="radiogroup" aria-label={`${sv.name} ${cats[0].name}`}><h4>{cats[0].name || t('Other options')}</h4>{cats[0].items.map(row)}</div>
+          : <div className="extra-cats">{cats.map((c, i) => { const isOpen = c.name === shownCat, hasSel = !!o && c.items.includes(o); return (
+              <section className={`extra-cat ${isOpen ? 'is-open' : ''}`} key={c.name}>
+                <button type="button" className="extra-cat__head" aria-expanded={isOpen} aria-controls={`cat-${sv.id}-${i}`} onClick={() => setCatSel(isOpen ? NONE : c.name)}>
+                  <b>{c.name || t('Other options')}</b><small>{hasSel ? `${t('Selected')}: ${o!.name}` : `${c.items.length} ${c.items.length === 1 ? t('option') : t('options')}`}</small><ChevronDown size={18} aria-hidden="true" />
+                </button>
+                {isOpen && <div id={`cat-${sv.id}-${i}`} className="extra-group" role="radiogroup" aria-label={`${sv.name} ${c.name}`}>{c.items.map(row)}</div>}
+              </section>) })}</div>
         : <div className="extra-group" role="radiogroup" aria-label={sv.name}>{packs.length > 0 && <h4>{t('Single options')}</h4>}{singles.map(row)}</div>)}
       {upgrades.length > 0 && <div className="extra-group" role="radiogroup" aria-label={`${sv.name} ${t('Upgrade service')}`}><h4>{t('Upgrade service')} <span className="opt">({t('optional, added to your trip')})</span></h4>{upgrades.map(upRow)}{up?.basis === 'unit' && <div className="extra-fields">{stepper(t('How many {unit}s', { unit: up.unitLabel || t('unit') }), d.upQty, 1, up.maxQty, (n) => set({ upQty: n }))}</div>}</div>}
       {packs.length > 0 && <div className="extra-group" role="radiogroup" aria-label={`${sv.name} ${t('packages')}`}><h4>{t('Packages')}</h4>{packs.map(row)}</div>}
