@@ -146,7 +146,9 @@ export function ReviewPage() {
             {q.charges.map((c) => <div className="price-line" key={c.id}><span>{c.name}{c.mode === 'included' && <small>{t('Already included in the price')}</small>}</span><strong>{c.mode === 'added' ? `+${peso(c.amount)}` : peso(c.amount)}</strong></div>)}
             {extras && <>
               <div className="price-sub"><span>{t('Rooms and stay')}</span><strong>{peso(q.total)}</strong></div>
+              <h4 className="price-group">{t('Extra services')}</h4>
               {extras.lines.map((l) => <div className="price-line" key={`${l.serviceId}/${l.optionId}/${l.date ?? ''}`}><span>{l.service}: {l.option}<small>{[...describeExtra(l, fmtWeekday, clock, false), ...howWithFees(l, peso)].filter(Boolean).join(' · ')}</small></span><strong>+{peso(l.amount)}</strong></div>)}
+              <div className="price-sub"><span>{t('Extra services total')}</span><strong>+{peso(extras.lines.reduce((n, l) => n + l.amount, 0))}</strong></div>
             </>}
             <div className="total-line"><span>{t('Total')}</span><strong>{peso(grand)}</strong></div>
             {seasons.map((x) => <p className="season-note" key={x.id}><Sparkles size={14} /> {t('{name} (+{percent}%) applies to {dates}.', { name: x.name, percent: x.percent ?? 0, dates: fmtRange(x.start, x.end) })}</p>)}

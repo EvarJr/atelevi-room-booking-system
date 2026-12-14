@@ -32,6 +32,8 @@ export interface ServiceOption {
   capacity?: number
   /** Transfers: listed under "Upgrade service" instead of the normal choices. */
   upgrade?: boolean
+  /** Set by the super admin: the heading this option is listed under for guests (a pick-up point, a type of trip). Empty = no heading. */
+  category?: string
 }
 export interface Service {
   id: string; kind: ServiceKind; name: string; tagline: string; description: string; photo: string; visible: boolean
@@ -45,7 +47,7 @@ export interface Service {
 }
 export interface Catalog { services: Service[] }
 
-export const SERVICE_LIMITS = { services: 12, options: 20, includes: 12, name: 60, tagline: 100, description: 500, note: 140, include: 80, price: 1_000_000, unitLabel: 20, detail: 80, picks: 20, maxQty: 20, airports: 10, airport: 40, flight: 20, count: 50, ages: 10, ageLabel: 40, age: 120, tiers: 8, capacity: 200 } as const
+export const SERVICE_LIMITS = { services: 12, options: 20, includes: 12, name: 60, tagline: 100, description: 500, note: 140, include: 80, price: 1_000_000, unitLabel: 20, detail: 80, picks: 20, maxQty: 20, airports: 10, airport: 40, flight: 20, count: 50, ages: 10, ageLabel: 40, category: 40, age: 120, tiers: 8, capacity: 200 } as const
 
 /** What the guest chose. Only ids and the guest's own answers; names and prices always come from the catalog. */
 export interface ExtraPick {
@@ -211,7 +213,7 @@ export const DEFAULT_TRANSFER_FEES: TransferFees = { lateAfter: '19:00', lateFee
 export const transferVariants = (): ServiceOption[] => [
   ...[{ name: 'Caticlan', slug: 'caticlan', adult: 400 }, { name: 'Port', slug: 'port', adult: 400 }, { name: 'Kalibo', slug: 'kalibo', adult: 2400 }].flatMap(({ name, slug, adult }) => {
     const bands = (a: number): AgeBand[] => defaultAgeBands(a).map((b) => ({ ...b, price: b.id === 'adults' ? a : b.id === 'kids-4-5' ? Math.round(a / 2) : 0 }))
-    const one = { note: '', price: 0, basis: 'age' as const, unitLabel: '', maxQty: 1, includes: [] as string[] }
+    const one = { category: name, note: '', price: 0, basis: 'age' as const, unitLabel: '', maxQty: 1, includes: [] as string[] }
     return [
       { ...one, id: `${slug}-roundtrip`, name: `${name} Roundtrip`, note: 'Pickup and return', leg: 'both' as const, ages: bands(adult) },
       { ...one, id: `${slug}-oneway-arrival`, name: `${name} One way (Arrival)`, note: 'To the hotel', leg: 'arrival' as const, ages: bands(adult / 2) },

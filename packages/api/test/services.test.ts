@@ -131,6 +131,12 @@ describe('group-size prices, transfer charges and upgrades', () => {
     const got = (await (await call('GET', '/api/services', undefined, '')).json()).services[0]
     expect(got.fees).toEqual(fees); expect(got.options[0].sizes).toEqual(sizes); expect(got.options[1]).toMatchObject({ capacity: 10, upgrade: true })
   })
+  it('keeps the category the super admin gave an option, and trims it', async () => {
+    const put = await call('PUT', '/api/admin/services', { services: [svc({ options: [opt({ id: 'a', category: '  Caticlan ' }), opt({ id: 'b' })] })] }); expect(put.status).toBe(200)
+    const got = (await (await call('GET', '/api/services', undefined, '')).json()).services[0]
+    expect(got.options[0].category).toBe('Caticlan'); expect(got.options[1].category).toBeUndefined()
+    const long = await call('PUT', '/api/admin/services', { services: [svc({ options: [opt({ id: 'a', category: 'x'.repeat(41) })] })] }); expect(long.status).toBe(400)
+  })
   it('rejects overlapping sizes, unknown groups and bad times', async () => {
     const fees = { lateAfter: '19:00', lateFee: 300, foreignIdFee: 150 }
     for (const bad of [

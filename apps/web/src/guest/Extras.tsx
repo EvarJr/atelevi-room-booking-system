@@ -41,7 +41,8 @@ export function ExtrasPanel({ selection }: { selection: RoomSelection[] }) {
   const add = (picks: ExtraPick | ExtraPick[]) => {
     const list = Array.isArray(picks) ? picks : [picks], key = (x: ExtraPick) => `${x.serviceId}/${x.optionId}/${x.date ?? ''}`
     patchSearch({ extras: [...s.extras.filter((x) => !list.some((p) => key(x) === key(p))), ...list] }) // the same option on the same day is replaced, never doubled
-    setOpen(null); toast(t('Added to your stay'))
+    setOpen(null); toast(t('Added to your stay. It is now in your price breakdown.'))
+    setTimeout(() => { const el = document.querySelector<HTMLElement>('.price-panel'); if (!el) return; el.scrollIntoView({ behavior: 'smooth', block: 'center' }); el.classList.remove('price-flash'); void el.offsetWidth; el.classList.add('price-flash') }, 250)
   }
   const hide = (id: string) => { const next = [...hidden, id]; setHidden(next); saveHidden(next) }
   const showAll = () => { setHidden([]); saveHidden([]) }
@@ -173,6 +174,8 @@ function ExtraForm({ service: sv, pax, dates, onAdd }: { service: Service; pax: 
   const o = sv.options.find((x) => x.id === d.optionId && (standalone || !x.upgrade))
   const upgrades = standalone ? [] : sv.options.filter((x) => x.upgrade), up = upgrades.find((x) => x.id === d.upId)
   const singles = sv.options.filter((x) => !isPackage(x) && (standalone || !x.upgrade)), packs = sv.options.filter((x) => isPackage(x) && (standalone || !x.upgrade))
+  // headings set by the super admin, in the order they first appear; options without one come last. No headings set = one plain list.
+  const cats = singles.some((x) => x.category?.trim()) ? [...new Set(singles.map((x) => x.category?.trim() ?? ''))].sort((a, b) => (a === '' ? 1 : 0) - (b === '' ? 1 : 0)).map((name) => ({ name, items: singles.filter((x) => (x.category?.trim() ?? '') === name) })) : []
   const transfer = sv.kind === 'transfer', both = transfer && o?.leg === 'both'
   const airportIn = (x: ServiceOption) => sv.airports.length === 1 ? sv.airports[0] : sv.airports.find((a) => { const w = a.toLowerCase().split(/[\s,-]+/)[0]; return w.length > 2 && x.name.toLowerCase().includes(w) }) ?? ''
   const pickOption = (x: ServiceOption) => set({ airport: transfer ? airportIn(x) : '', airport2: transfer ? airportIn(x) : '', counts: x.basis === 'age' ? suggestedCounts(x.ages, q.adults, q.kids) : {}, optionId: x.id, qty: suggestedQty(x, pax), date: transfer && x.leg === 'departure' ? dates[dates.length - 1] : dates[0] })
@@ -223,7 +226,9 @@ function ExtraForm({ service: sv, pax, dates, onAdd }: { service: Service; pax: 
     <div className="extra-form">
       <BookingSummary dates={dates} needContact={transfer || sv.kind === 'activity'} />
       <h3 className="extra-h">{t('What is offered')}</h3>
-      {singles.length > 0 && <div className="extra-group" role="radiogroup" aria-label={sv.name}>{packs.length > 0 && <h4>{t('Single options')}</h4>}{singles.map(row)}</div>}
+      {singles.length > 0 && (cats.length > 0
+        ? cats.map((c) => <div className="extra-group" role="radiogroup" aria-label={`${sv.name} ${c.name}`} key={c.name}><h4>{c.name || t('Other options')}</h4>{c.items.map(row)}</div>)
+        : <div className="extra-group" role="radiogroup" aria-label={sv.name}>{packs.length > 0 && <h4>{t('Single options')}</h4>}{singles.map(row)}</div>)}
       {upgrades.length > 0 && <div className="extra-group" role="radiogroup" aria-label={`${sv.name} ${t('Upgrade service')}`}><h4>{t('Upgrade service')} <span className="opt">({t('optional, added to your trip')})</span></h4>{upgrades.map(upRow)}{up?.basis === 'unit' && <div className="extra-fields">{stepper(t('How many {unit}s', { unit: up.unitLabel || t('unit') }), d.upQty, 1, up.maxQty, (n) => set({ upQty: n }))}</div>}</div>}
       {packs.length > 0 && <div className="extra-group" role="radiogroup" aria-label={`${sv.name} ${t('packages')}`}><h4>{t('Packages')}</h4>{packs.map(row)}</div>}
       {sv.kind === 'transfer' && sv.fees && (sv.fees.lateFee > 0 || sv.fees.foreignIdFee > 0) && <p className="muted-note extra-fees">{t('Extra charges')}: {[sv.fees.lateFee > 0 && sv.fees.lateAfter && `${t('Late arrival')} ${sv.fees.lateAfter} +${peso(sv.fees.lateFee)}`, sv.fees.foreignIdFee > 0 && `${t('Foreign ID')} +${peso(sv.fees.foreignIdFee)} ${t('per head')}`].filter(Boolean).join(' · ')}</p>}

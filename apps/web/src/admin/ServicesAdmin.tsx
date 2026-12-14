@@ -161,6 +161,7 @@ function ServiceBlock({ mode, s, open, onToggle, onChange, onMove, first, last, 
                 {!prices && <Field label="Note (optional)"><input value={o.note} maxLength={L.note} onChange={(e) => setOpt(o.id, { note: e.target.value })} placeholder="Up to 6 guests per van" /></Field>}
                 {prices && o.basis !== 'age' && <Field label="Price in pesos"><input type="number" inputMode="numeric" min={0} step={50} value={o.price} onChange={(e) => setOpt(o.id, { price: Math.max(0, Math.round(Number(e.target.value) || 0)) })} /></Field>}
                 {prices && <Field label="Price is"><select value={o.basis} onChange={(e) => { const basis = e.target.value as ServiceOption['basis']; setOpt(o.id, { basis, ...(basis === 'age' && !o.ages.length ? { ages: defaultAgeBands(o.price) } : {}) }) }}>{Object.entries(BASIS).map(([k, v]) => <option key={k} value={k}>{v}</option>)}</select></Field>}
+                {!prices && <Field label="Category (the heading guests see it under)"><input list={`cats-${s.id}`} value={o.category ?? ''} maxLength={L.category} onChange={(e) => setOpt(o.id, { category: e.target.value })} placeholder={s.kind === 'transfer' ? 'Caticlan' : 'Island tours'} /></Field>}
                 {!prices && s.kind === 'transfer' && <Field label="Trip"><select value={o.leg} onChange={(e) => setOpt(o.id, { leg: e.target.value as ServiceOption['leg'] })}><option value="arrival">Arrival (airport to hotel)</option><option value="departure">Departure (hotel to airport)</option><option value="both">Round trip (arrival and return flight)</option></select></Field>}
                 {prices && o.basis === 'unit' && <Field label="One unit is called"><input value={o.unitLabel} maxLength={L.unitLabel} onChange={(e) => setOpt(o.id, { unitLabel: e.target.value })} placeholder="van" /></Field>}
                 {prices && o.basis === 'unit' && <Field label="Most the guest can book"><input type="number" min={1} max={L.maxQty} value={o.maxQty} onChange={(e) => setOpt(o.id, { maxQty: Math.min(L.maxQty, Math.max(1, Math.round(Number(e.target.value) || 1))) })} /></Field>}
@@ -180,6 +181,7 @@ function ServiceBlock({ mode, s, open, onToggle, onChange, onMove, first, last, 
               </div>
             </div>
           ))}
+          {!prices && <datalist id={`cats-${s.id}`}>{[...new Set(s.options.map((o) => (o.category ?? '').trim()).filter(Boolean))].map((c) => <option key={c} value={c} />)}</datalist>}
           {!prices && <div className="svc-foot"><Button variant="secondary" disabled={s.options.length >= L.options} onClick={() => onChange({ options: [...s.options, blankOption(s.options.map((o) => o.id), s.kind)] })}><Plus size={16} /> Add option</Button>{s.kind === 'transfer' && <Button variant="secondary" disabled={s.options.length + transferVariants().length > L.options} onClick={() => onChange({ options: [...s.options, ...transferVariants().filter((v) => !s.options.some((o) => o.id === v.id))] })}>Add the standard variants and upgrades</Button>}<Button variant="ghost" onClick={onDelete}><Trash2 size={16} /> Delete this service</Button></div>}
         </div>
       )}

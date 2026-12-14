@@ -514,4 +514,8 @@ export const TL: Record<string, string> = {
   "Enter the time.": "Ilagay ang oras.",
   "Enter the flight number.": "Ilagay ang flight number.",
   "optional, added to your trip": "opsyonal, idinadagdag sa iyong biyahe",
+  "Other options": "Iba pang opsyon",
+  "Added to your stay. It is now in your price breakdown.": "Naidagdag sa iyong stay. Nasa hati ng presyo mo na ito.",
+  "Extra services": "Mga dagdag na serbisyo",
+  "Extra services total": "Kabuuan ng mga dagdag na serbisyo",
 }

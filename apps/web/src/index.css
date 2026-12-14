@@ -1709,3 +1709,8 @@ body:has(.gt-row--drag) { cursor: grabbing; user-select: none; }
 .extra-foot small { display: block; }
 .extra-foot .btn, .extra-foot button { flex: none; white-space: nowrap; }
 @media (max-width: 560px) { .extra-foot { margin: 4px -16px 0; padding-left: 12px; padding-right: 12px; } .svc-main { padding: 14px 14px 0; border-radius: 16px; } }
+
+.price-group { margin: 10px 0 2px; font-size: .9rem; color: var(--ocean-700); }
+@keyframes price-flash { 0% { box-shadow: 0 0 0 0 rgba(27,110,168,.55); } 60% { box-shadow: 0 0 0 10px rgba(27,110,168,0); } 100% { box-shadow: none; } }
+.price-flash { animation: price-flash 1.2s ease-out 1; }
+@media (prefers-reduced-motion: reduce) { .price-flash { animation: none; } }

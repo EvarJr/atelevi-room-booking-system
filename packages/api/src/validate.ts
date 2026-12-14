@@ -81,7 +81,7 @@ export function servicesBody(b: unknown): Catalog {
     if (!['transfer', 'activity', 'other'].includes(s.kind as string)) throw new BadRequest(`${f}.kind`, 'unknown kind')
     const oids = new Set<string>()
     const options = arr(s.options, `${f}.options`, SL.options).map((y, j) => {
-      const g = `${f}.options[${j}]`, p = obj(y, g); only(p, ['id', 'name', 'note', 'price', 'basis', 'leg', 'ages', 'unitLabel', 'maxQty', 'includes', 'sizes', 'capacity', 'upgrade'])
+      const g = `${f}.options[${j}]`, p = obj(y, g); only(p, ['id', 'name', 'note', 'price', 'basis', 'leg', 'ages', 'unitLabel', 'maxQty', 'includes', 'sizes', 'capacity', 'upgrade', 'category'])
       const oid = slug(p.id, `${g}.id`); if (oids.has(oid)) throw new BadRequest(`${g}.id`, 'two options share an id'); oids.add(oid)
       if (!['person', 'age', 'unit', 'flat'].includes(p.basis as string)) throw new BadRequest(`${g}.basis`, 'unknown price type')
       if (!['arrival', 'departure', 'both'].includes((p.leg ?? 'arrival') as string)) throw new BadRequest(`${g}.leg`, 'unknown trip')
@@ -105,7 +105,7 @@ export function servicesBody(b: unknown): Catalog {
       }) : []
       const bySize = [...sizes].sort((x, y) => x.from - y.from)
       bySize.forEach((x, k) => { if (k && (bySize[k - 1].to == null || bySize[k - 1].to! >= x.from)) throw new BadRequest(`${g}.sizes`, 'group sizes must not overlap') })
-      return { id: oid, ages: p.basis === 'age' ? ages : [], ...(sizes.length ? { sizes } : {}), ...(p.capacity ? { capacity: int(p.capacity, `${g}.capacity`, 0, SL.capacity) } : {}), ...(p.upgrade ? { upgrade: bool(p.upgrade, `${g}.upgrade`) } : {}), leg: (p.leg ?? 'arrival') as TransferLeg, name: text(p.name, `${g}.name`, SL.name)!, note: text(p.note, `${g}.note`, SL.note, true) ?? '', price: int(p.price, `${g}.price`, 0, SL.price), basis: p.basis as PriceBasis,
+      return { id: oid, ages: p.basis === 'age' ? ages : [], ...(sizes.length ? { sizes } : {}), ...(p.capacity ? { capacity: int(p.capacity, `${g}.capacity`, 0, SL.capacity) } : {}), ...(text(p.category, `${g}.category`, SL.category, true)?.trim() ? { category: text(p.category, `${g}.category`, SL.category, true)!.trim() } : {}), ...(p.upgrade ? { upgrade: bool(p.upgrade, `${g}.upgrade`) } : {}), leg: (p.leg ?? 'arrival') as TransferLeg, name: text(p.name, `${g}.name`, SL.name)!, note: text(p.note, `${g}.note`, SL.note, true) ?? '', price: int(p.price, `${g}.price`, 0, SL.price), basis: p.basis as PriceBasis,
         unitLabel: text(p.unitLabel, `${g}.unitLabel`, SL.unitLabel, true) ?? '', maxQty: int(p.maxQty ?? 1, `${g}.maxQty`, 1, SL.maxQty),
         includes: arr(p.includes ?? [], `${g}.includes`, SL.includes).map((z, k) => text(z, `${g}.includes[${k}]`, SL.include)!) }
     })
