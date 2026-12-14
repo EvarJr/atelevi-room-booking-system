@@ -1,5 +1,5 @@
 import { useState } from 'react'
-import { Download } from 'lucide-react'
+import { Download, Eye } from 'lucide-react'
 import { monthly, monthSpan, occupancy } from '@atelevi/domain/finance'
 import { Button, Notice, toast } from '../ui'
 import { ApiError, staffApi, type InquiryRow } from '../lib/staffApi'
@@ -32,10 +32,11 @@ async function allInquiries(): Promise<InquiryRow[]> {
 /** Tick what you want, get one Excel file with a sheet for each. Super admins only. */
 export function ExportData() {
   const [on, setOn] = useState<Record<PartId, boolean>>({ summary: true, payments: true, expenses: true, balances: true, zreadings: true, inquiries: false, calendar: false, stock: false })
-  const [from, setFrom] = useState(''), [to, setTo] = useState(''), [busy, setBusy] = useState(false), [bad, setBad] = useState('')
-  const picked = PARTS.filter((p) => on[p.id])
-  const go = async () => {
-    setBusy(true); setBad('')
+  const [sheets, setSheets] = useState<Sheet[] | null>(null), [sel, setSel] = useState(0), [from, setFrom] = useState(''), [to, setTo] = useState(''), [busy, setBusy] = useState(false), [bad, setBad] = useState('')
+  const picked = PARTS.filter((p) => on[p.id]), stale = () => setSheets(null)
+  const download = async () => { if (!sheets) return; const { buildXlsx, saveBlob } = await import('../lib/xlsx'); saveBlob(await buildXlsx(sheets), `atelevi-audit-${new Date().toLocaleDateString('en-CA', { timeZone: 'Asia/Manila' })}.xlsx`); toast('Excel file downloaded') }
+  const build = async () => {
+    setBusy(true); setBad(''); setSheets(null)
     try {
       const [{ payments, expenses, capital }, cal] = await Promise.all([staffApi.finance(), staffApi.roomCalendar()])
       const sheets: Sheet[] = [], names = new Map(cal.rooms.map((r) => [r.id, r.name]))
@@ -63,22 +64,36 @@ export function ExportData() {
         sheets.push({ name: 'Stays', rows: [['Room', 'Check-in', 'Check-out', 'Nights', 'Guest', 'Guests', 'Reference'], ...cal.stays.map((s) => [names.get(s.roomId) ?? s.roomId, s.from, s.to, Math.round((Date.parse(s.to) - Date.parse(s.from)) / 86_400_000), s.who, s.pax, s.ref])] })
       }
       if (on.stock) { const st = await staffApi.stock(); sheets.push({ name: 'Stock', rows: [['Item', 'Category', 'Kept at', 'Unit', 'On hand', 'Par level', 'Level'], ...st.items.map((i) => [i.name, i.category, i.place, i.unit, i.qty, i.par, i.qty <= 0 ? 'Out' : i.qty < i.par ? 'Low' : 'OK'])] }) }
-      const { buildXlsx, saveBlob } = await import('../lib/xlsx')
-      saveBlob(await buildXlsx(sheets), `atelevi-audit-${new Date().toLocaleDateString('en-CA', { timeZone: 'Asia/Manila' })}.xlsx`)
-      toast('Excel file downloaded')
-    } catch (e) { setBad(e instanceof ApiError ? e.text : 'Could not build the file. Check your connection and try again.') } finally { setBusy(false) }
+      setSheets(sheets); setSel(0)
+    } catch (e) { setBad(e instanceof ApiError ? e.text : 'Could not prepare the preview. Check your connection and try again.') } finally { setBusy(false) }
   }
   return (
     <Card title="Download for the audit" sub="Tick what to include. You get one Excel file with a sheet for each.">
       <fieldset className="exp-checks"><legend className="sr-only">What to include</legend>
-        {PARTS.map((p) => <label key={p.id} className="exp-check"><input type="checkbox" checked={on[p.id]} onChange={(e) => setOn({ ...on, [p.id]: e.target.checked })} /><span><strong>{p.label}</strong><small>{p.hint}</small></span></label>)}
+        {PARTS.map((p) => <label key={p.id} className="exp-check"><input type="checkbox" checked={on[p.id]} onChange={(e) => { setOn({ ...on, [p.id]: e.target.checked }); stale() }} /><span><strong>{p.label}</strong><small>{p.hint}</small></span></label>)}
       </fieldset>
       <div className="pay-form">
-        <label className="field"><span>From</span><input type="date" value={from} onChange={(e) => setFrom(e.target.value)} aria-label="From date" /></label>
-        <label className="field"><span>To</span><input type="date" value={to} onChange={(e) => setTo(e.target.value)} aria-label="To date" /></label>
-        <Button disabled={busy || picked.length === 0} onClick={() => void go()}><Download size={15} /> {busy ? 'Building…' : 'Download Excel'}</Button>
+        <label className="field"><span>From</span><input type="date" value={from} onChange={(e) => { setFrom(e.target.value); stale() }} aria-label="From date" /></label>
+        <label className="field"><span>To</span><input type="date" value={to} onChange={(e) => { setTo(e.target.value); stale() }} aria-label="To date" /></label>
+        <Button disabled={busy || picked.length === 0} onClick={() => void build()}><Eye size={15} /> {busy ? 'Preparing…' : sheets ? 'Refresh preview' : 'Preview'}</Button>
       </div>
-      <p className="muted-note">Leave the dates empty for everything. Amounts are in pesos. The file has guest names from Messenger, so keep it private.</p>
+      <p className="muted-note">Press Preview to see the sheets before downloading. Leave the dates empty for everything. Amounts are in pesos. The file has guest names from Messenger, so keep it private.</p>
+      {sheets && (
+        <div className="xl-preview" aria-label="Preview of the Excel file">
+          <div className="xl-head"><div><strong>This is what the file will contain</strong><small>{sheets.length} sheet{sheets.length === 1 ? '' : 's'}. Nothing has been downloaded yet.</small></div><Button onClick={() => void download()}><Download size={15} /> Download Excel</Button></div>
+          <div className="xl-tabs" role="tablist" aria-label="Sheets">{sheets.map((sh, i) => <button key={sh.name} type="button" role="tab" aria-selected={sel === i} className={sel === i ? 'on' : ''} onClick={() => setSel(i)}>{sh.name}<small>{Math.max(0, sh.rows.length - 1)}</small></button>)}</div>
+          {sheets[sel] && (
+            <div className="xl-scroll">
+              <table className="xl-table" aria-label={`${sheets[sel].name} preview`}>
+                <thead><tr><th className="xl-n" />{(sheets[sel].rows[0] ?? []).map((_, c) => <th key={c} className="xl-n">{String.fromCharCode(65 + (c % 26))}</th>)}</tr></thead>
+                <tbody>{sheets[sel].rows.slice(0, 201).map((r, y) => <tr key={y} className={y === 0 ? 'xl-hdr' : ''}><th className="xl-n">{y + 1}</th>{(sheets[sel].rows[0] ?? []).map((_, c) => <td key={c} className={typeof r[c] === 'number' ? 'num' : ''}>{typeof r[c] === 'number' ? (r[c] as number).toLocaleString('en-PH') : r[c] ?? ''}</td>)}</tr>)}</tbody>
+              </table>
+              {sheets[sel].rows.length === 1 && <p className="muted-note">This sheet has no rows for the chosen dates. It will still be in the file with its headings.</p>}
+              {sheets[sel].rows.length > 201 && <p className="muted-note">Showing the first 200 rows here. The file has all {sheets[sel].rows.length - 1}.</p>}
+            </div>
+          )}
+        </div>
+      )}
       {bad && <Notice tone="danger" title="That did not work">{bad}</Notice>}
     </Card>
   )

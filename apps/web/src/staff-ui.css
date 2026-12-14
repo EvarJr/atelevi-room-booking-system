@@ -408,3 +408,12 @@ html.staff-ui body { -webkit-text-size-adjust: 100%; }
 .cal-legend .dot{display:inline-block;width:10px;height:10px;border-radius:50%;margin-right:6px;vertical-align:middle}
 .cal-legend .dot--in{background:var(--success)}.cal-legend .dot--out{background:var(--coral-500)}.cal-legend .dot--stay{background:var(--ocean-600)}
 .cal-panel .row-sub{display:flex;gap:6px;align-items:center;margin:4px 0 0}
+
+.xl-preview{margin-top:14px;border:1px solid var(--line);border-radius:14px;overflow:hidden;background:#fff}
+.xl-head{display:flex;flex-wrap:wrap;gap:10px;justify-content:space-between;align-items:center;padding:12px 14px;background:var(--sand-100)}.xl-head small{display:block;color:var(--ink-600)}
+.xl-tabs{display:flex;gap:2px;overflow:auto;padding:8px 10px 0;background:#e9efe9;border-bottom:1px solid var(--line)}
+.xl-tabs button{border:1px solid var(--line);border-bottom:0;background:#f4f7f4;padding:7px 14px;border-radius:8px 8px 0 0;font:inherit;font-size:.85rem;cursor:pointer;white-space:nowrap}.xl-tabs button.on{background:#fff;font-weight:700;color:#1d6b43}.xl-tabs small{margin-left:6px;color:var(--ink-600)}
+.xl-scroll{max-height:420px;overflow:auto}.xl-table{border-collapse:collapse;font-size:.82rem;min-width:100%}
+.xl-table th,.xl-table td{border:1px solid #dfe5df;padding:5px 9px;white-space:nowrap;text-align:left}.xl-table td.num{text-align:right;font-variant-numeric:tabular-nums}
+.xl-table .xl-n{background:#eef1ee;color:var(--ink-600);text-align:center;font-weight:400;position:sticky;top:0;min-width:34px}
+.xl-table tbody .xl-n{position:static;left:0}.xl-hdr td{background:#efe8da;font-weight:700}
