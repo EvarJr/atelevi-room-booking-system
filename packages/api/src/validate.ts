@@ -3,6 +3,7 @@ import type { InquiryStatus, RoomSelection } from '@atelevi/domain/types'
 import { sheetUrlOk } from './sheet'
 import { DEFAULT_FORMATS, FORMAT_LIMIT, unknownTokens, type FormatKey, type Formats } from '@atelevi/domain/formats'
 import { SPLIT_LIMITS } from '@atelevi/domain/split'
+import { EXPENSE_LIMITS } from '@atelevi/domain/expenses'
 import { SERVICE_LIMITS as SL, PHOTO_RATIOS, type PhotoRatio, type Catalog, type ExtraPick, type PriceBasis, type ServiceKind, type TransferFees, type TransferLeg } from '@atelevi/domain/services'
 
 export class BadRequest extends Error { constructor(public field: string, msg: string) { super(msg) } }
@@ -493,4 +494,27 @@ export function roomMetaBody(b: unknown) {
   const o = obj(b, 'body'); only(o, ['label', 'category', 'off'])
   if (o.off !== undefined && typeof o.off !== 'boolean') throw new BadRequest('off', 'expected true or false')
   return { label: text(o.label, 'label', 40, true) ?? '', category: text(o.category, 'category', 30, true) ?? '', ...(o.off === undefined ? {} : { off: o.off }) }
+}
+
+// ---------- expenses (super admins) ----------
+const clean = (v: unknown, field: string, max: number) => (text(v, field, max, true) ?? '').replace(/\s+/g, ' ').trim()
+export function expenseBody(b: unknown) {
+  const o = obj(b, 'body'); only(o, ['date', 'scope', 'category', 'description', 'amount', 'method', 'receipt'])
+  if (typeof o.amount !== 'number' || !Number.isFinite(o.amount) || o.amount <= 0) throw new BadRequest('amount', 'enter an amount above zero')
+  const cents = Math.round(o.amount * 100)
+  if (cents > EXPENSE_LIMITS.cents) throw new BadRequest('amount', 'that amount is too large')
+  const category = clean(o.category, 'category', EXPENSE_LIMITS.name), method = clean(o.method, 'method', EXPENSE_LIMITS.name)
+  if (!category) throw new BadRequest('category', 'pick a category')
+  return { date: date(o.date, 'date'), scope: clean(o.scope, 'scope', 80), category, description: clean(o.description, 'description', EXPENSE_LIMITS.description), cents, method, receipt: clean(o.receipt, 'receipt', EXPENSE_LIMITS.receipt) }
+}
+export function expenseListsBody(b: unknown) {
+  const o = obj(b, 'body'); only(o, ['categories', 'methods'])
+  const list = (v: unknown, field: string, max: number) => {
+    if (!Array.isArray(v) || v.length > max) throw new BadRequest(field, `expected a list of up to ${max}`)
+    const seen = new Set<string>(), out: string[] = []
+    for (const x of v) { const t = clean(x, field, EXPENSE_LIMITS.name); if (t && !seen.has(t.toLowerCase())) { seen.add(t.toLowerCase()); out.push(t) } }
+    if (!out.length) throw new BadRequest(field, 'keep at least one')
+    return out
+  }
+  return { categories: list(o.categories, 'categories', EXPENSE_LIMITS.categories), methods: list(o.methods, 'methods', EXPENSE_LIMITS.methods) }
 }

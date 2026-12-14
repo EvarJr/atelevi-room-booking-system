@@ -1751,3 +1751,17 @@ body:has(.gt-row--drag) { cursor: grabbing; user-select: none; }
 .svc-sheet__frame.is-shaped { height: auto; } .svc-sheet__frame.is-shaped .svc-sheet__photo { height: 100%; max-height: none; }
 .bubble__frame.is-shaped { height: auto; max-height: 200px; } .bubble__frame.is-shaped .bubble__photo { height: 100%; }
 .placement__ratios { display: flex; flex-wrap: wrap; gap: 6px; } .placement__ratios button { min-height: 36px; padding: 0 12px; border-radius: 999px; border: 1px solid var(--sand-200, #e6dfd2); background: #fff; font: inherit; cursor: pointer; } .placement__ratios button.active { background: var(--ocean-600, #106880); color: #fff; border-color: transparent; }
+
+/* expenses */
+.exp-form { display: grid; grid-template-columns: repeat(auto-fit, minmax(210px, 1fr)); gap: 14px; align-items: start; }
+.exp-pick { display: grid; grid-template-columns: 1fr auto; gap: 8px; align-items: center; } .exp-pick > select { min-width: 0; }
+.exp-filter { display: flex; flex-wrap: wrap; gap: 10px 14px; align-items: end; } .exp-filter label { display: grid; gap: 2px; font-size: .78rem; color: var(--ink-600); }
+.exp-total { font-size: 1.15rem; color: var(--ink-900, #1f2a2e); }
+.exp-cats { display: flex; flex-wrap: wrap; gap: 8px; margin-bottom: 14px; }
+.exp-cats button { display: inline-flex; gap: 8px; align-items: baseline; min-height: 40px; padding: 6px 12px; border-radius: 999px; border: 1px solid var(--sand-200, #e6dfd2); background: #fff; font: inherit; cursor: pointer; }
+.exp-cats button.active { background: var(--ocean-600, #106880); color: #fff; border-color: transparent; }
+.exp-table { display: grid; }
+.exp-row { display: grid; grid-template-columns: 110px 1fr 1.1fr 2fr 110px 110px auto; gap: 10px; align-items: center; padding: 10px 4px; border-bottom: 1px solid var(--sand-200, #e6dfd2); }
+.exp-row small { display: block; color: var(--ink-600); } .exp-head { font-size: .78rem; color: var(--ink-600); font-weight: 600; }
+.exp-row .num { text-align: right; font-variant-numeric: tabular-nums; }
+@media (max-width: 860px) { .exp-head { display: none; } .exp-row { grid-template-columns: 1fr auto; } .exp-row > span:nth-child(n+2):nth-child(-n+6) { grid-column: 1 / -1; } .exp-row .num { text-align: left; font-weight: 600; } }

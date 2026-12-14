@@ -9,6 +9,8 @@ export class ApiError extends Error {
   get text() { return this.data.message ?? (this.status === 429 ? 'Too many tries. Wait a minute and try again.' : 'Something went wrong. Try again.') }
 }
 
+import type { Expense, ExpenseBook } from '@atelevi/domain/expenses'
+export type ExpenseBody = { date: string; scope: string; category: string; description: string; amount: number; method: string; receipt: string }
 export interface StaffUser { id: string; name: string; username: string; email: string; role: 'admin' | 'super'; /** Signs in with Google (no username or password). */ google?: boolean; mustChangePassword: boolean }
 export interface Person { id: string; name: string; username: string; email: string; role: 'admin' | 'super'; google?: boolean; active: boolean; mustChangePassword: boolean; lastSignIn: number | null; locked: boolean; signIn: string }
 export interface PreflightItem { id: string; level: 'ok' | 'warn' | 'block'; label: string; detail: string }
@@ -105,6 +107,11 @@ export const staffApi = {
   addSuper: (b: { displayName: string; email: string }) => call<{ person: Person }>('POST', '/api/admin/people', { kind: 'super', ...b }),
   saveSite: (b: SitePayload) => call<{ ok: true }>('PUT', '/api/admin/site', b),
   services: () => call<Catalog>('GET', '/api/admin/services'),
+  expenses: () => call<ExpenseBook>('GET', '/api/admin/expenses'),
+  addExpense: (b: ExpenseBody) => call<ExpenseBook & { item: Expense }>('POST', '/api/admin/expenses', b),
+  editExpense: (id: string, b: ExpenseBody) => call<ExpenseBook & { item: Expense }>('PUT', `/api/admin/expenses/${id}`, b),
+  deleteExpense: (id: string) => call<{ ok: true }>('DELETE', `/api/admin/expenses/${id}`),
+  saveExpenseLists: (b: { categories: string[]; methods: string[] }) => call<{ ok: true }>('PUT', '/api/admin/expenses/lists', b),
   formats: () => call<Formats>('GET', '/api/admin/formats'),
   saveFormats: (f: Formats) => call<{ ok: true; formats: Formats }>('PUT', '/api/admin/formats', f),
   saveServices: (c: Catalog) => call<{ ok: true }>('PUT', '/api/admin/services', c),

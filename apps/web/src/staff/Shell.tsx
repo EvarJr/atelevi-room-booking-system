@@ -1,6 +1,6 @@
 import { needRoom, refreshNeedRoom } from './needRoom'
 import { Fragment, useEffect, useState } from 'react'
-import { ArrowLeft, BarChart3, BedDouble, ConciergeBell, Package, Ellipsis, FileText, Eye, FilePen, MessageCircle, ShieldCheck, UserRound, Users, Wrench, X } from 'lucide-react'
+import { ArrowLeft, BarChart3, BedDouble, ConciergeBell, Package, Receipt, Ellipsis, FileText, Eye, FilePen, MessageCircle, ShieldCheck, UserRound, Users, Wrench, X } from 'lucide-react'
 import { Brand, go, usePath } from '../ui'
 import { refreshStaff, signOutStaff, staffSession } from './session'
 import { StaffLogin } from './Login'
@@ -15,6 +15,7 @@ import { ServicesAdmin } from '../admin/ServicesAdmin'
 import { PackagesAdmin } from '../admin/PackagesAdmin'
 import { ErrorBoundary } from '../lib/ErrorBoundary'
 import { StaffReports } from './Reports'
+import { StaffExpenses } from './Expenses'
 import { StaffLog, StaffMaintenance } from './Site'
 import { loadAdminData, startSiteSync } from '../lib/siteSync'
 
@@ -22,6 +23,7 @@ import { loadAdminData, startSiteSync } from '../lib/siteSync'
 const ITEMS = [
   { group: 'Work', id: 'inquiries', label: 'Inquiries', icon: MessageCircle, superOnly: false },
   { group: 'Work', id: 'reports', label: 'Reports', icon: FileText, superOnly: true },
+  { group: 'Work', id: 'expenses', label: 'Expenses', icon: Receipt, superOnly: true },
   { group: 'The hotel', id: 'rooms', label: 'Rooms', icon: BedDouble, superOnly: true },
   { group: 'The hotel', id: 'pricing', label: 'Pricing', icon: BarChart3, superOnly: true },
   { group: 'The hotel', id: 'services', label: 'Services', icon: ConciergeBell, superOnly: true },
@@ -88,6 +90,7 @@ export function StaffArea() {
           {user.role === 'super' && ready && cur.id === 'packages' && <div className="cards-col content-col"><PackagesAdmin /></div>}
           {user.role === 'super' && ready && cur.id === 'content' && <ContentAdmin />}
           {user.role === 'super' && cur.id === 'reports' && <StaffReports />}
+          {user.role === 'super' && ready && cur.id === 'expenses' && <StaffExpenses />}
           {user.role === 'super' && cur.id === 'log' && <StaffLog />}
           {user.role === 'super' && ready && cur.id === 'system' && <StaffMaintenance />}
           {cur.id === 'account' && <AccountPage />}

@@ -627,3 +627,31 @@ describe('quotation and form formats', () => {
     expect((await call('GET', '/api/admin/formats', undefined, await adminCookie())).status).toBe(403)
   })
 })
+
+describe('expenses ledger (super admins)', () => {
+  const ex = (over: Record<string, unknown> = {}) => ({ date: '2026-12-14', scope: '', category: 'Electricity', description: 'Meralco Nov', amount: 4520.5, method: 'GCash', receipt: 'OR 1234', ...over })
+  it('adds, lists, edits and deletes an expense, keeping the money in exact centavos', async () => {
+    const add = await call('POST', '/api/admin/expenses', ex())
+    expect(add.status).toBe(201)
+    const { item } = await add.json() as any
+    expect(item).toMatchObject({ cents: 452050, category: 'Electricity', method: 'GCash' })
+    expect(((await (await call('GET', '/api/admin/expenses')).json()) as any).items).toHaveLength(1)
+    expect((await call('PUT', `/api/admin/expenses/${item.id}`, ex({ amount: 100.1, description: 'fixed' }))).status).toBe(200)
+    expect(((await (await call('GET', '/api/admin/expenses')).json()) as any).items[0]).toMatchObject({ cents: 10010, description: 'fixed' })
+    expect((await call('DELETE', `/api/admin/expenses/${item.id}`)).status).toBe(200)
+    expect(((await (await call('GET', '/api/admin/expenses')).json()) as any).items).toHaveLength(0)
+    expect((await call('DELETE', `/api/admin/expenses/${item.id}`)).status).toBe(404)
+  })
+  it('learns a new category or payment method, lets the lists be edited, and refuses bad input', async () => {
+    await call('POST', '/api/admin/expenses', ex({ category: 'Pest control', method: 'Maya' }))
+    const book = await (await call('GET', '/api/admin/expenses')).json() as any
+    expect(book.categories).toContain('Pest control'); expect(book.methods).toContain('Maya'); expect(book.categories).toContain('Water')
+    expect((await call('PUT', '/api/admin/expenses/lists', { categories: ['Water', 'water', 'Fuel'], methods: ['Cash'] })).status).toBe(200)
+    expect(((await (await call('GET', '/api/admin/expenses')).json()) as any).categories).toEqual(['Water', 'Fuel'])
+    expect((await call('PUT', '/api/admin/expenses/lists', { categories: [], methods: ['Cash'] })).status).toBe(400)
+    for (const bad of [{ amount: 0 }, { amount: -5 }, { amount: 'x' }, { date: '12/14/2026' }, { category: '' }, { oops: 1 }]) expect((await call('POST', '/api/admin/expenses', ex(bad))).status).toBe(400)
+  })
+  it('is for super admins only', async () => {
+    expect((await call('GET', '/api/admin/expenses', undefined, '')).status).toBeGreaterThanOrEqual(401)
+  })
+})

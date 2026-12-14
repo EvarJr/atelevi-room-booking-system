@@ -4,7 +4,8 @@ import { ProfileTaken, type Profile } from './repository'
 import { canEditInquiry, LOCKED } from './inquiry-access'
 import { groupOf, Preflight, roomsToChoose } from './preflight'
 import { readFormats } from '@atelevi/domain/formats'
-import { BadRequest, formatsBody, boardBody, gridBody, moveBody, servicesBody, splitBody, sheetWriteBody, googleBody, imageBody, inquiryListQuery, loginBody, maintenanceBody, meBody, passwordBody, personCreateBody, newRoomBody, closuresBody, roomMetaBody, unitsBody, roomContentBody, selectionBody, assignRoomsBody, messengerNameBody, bookedByBody, settingsBody, sheetBody, siteBody, personPatchBody, resendBody, verifyBody } from './validate'
+import { EXPENSE_LIMITS, readExpenseBook } from '@atelevi/domain/expenses'
+import { BadRequest, expenseBody, expenseListsBody, formatsBody, boardBody, gridBody, moveBody, servicesBody, splitBody, sheetWriteBody, googleBody, imageBody, inquiryListQuery, loginBody, maintenanceBody, meBody, passwordBody, personCreateBody, newRoomBody, closuresBody, roomMetaBody, unitsBody, roomContentBody, selectionBody, assignRoomsBody, messengerNameBody, bookedByBody, settingsBody, sheetBody, siteBody, personPatchBody, resendBody, verifyBody } from './validate'
 import { clearCookie, CODE_MINUTES, CODE_TRIES, codeHash, hasEmail, LOCK_MINUTES, LOCK_TRIES, maskEmail, newCode, passwordProblem, placeholderEmail, randomToken, safeEqual, sessionCookie, SESSION_HOURS, sha256, shownEmail } from './staff'
 import { AvailabilityService } from '@atelevi/domain/availability'
 import { PricingService } from '@atelevi/domain/pricing'
@@ -437,6 +438,42 @@ export function staffRoutes(deps: Deps, now: () => number) {
         await repo.putSetting('split_stay', b, self.id)
         await repo.audit(self.id, 'split.edit', 'Room by room booking', { on: b.on, minNights: b.minNights })
         return json({ ok: true, split: b })
+      }
+      // operating expenses (super admins only; everything under /api/admin is)
+      if (path === '/api/admin/expenses' && req.method === 'GET') return json(readExpenseBook(await repo.setting('expenses', {})))
+      if (path === '/api/admin/expenses' && req.method === 'POST') {
+        const b = expenseBody(await body(req)), book = readExpenseBook(await repo.setting('expenses', {}))
+        if (book.items.length >= EXPENSE_LIMITS.items) return err(400, 'too-many', { message: 'The ledger is full. Download it and clear old entries first.' })
+        const item = { id: `ex-${randomToken(8)}`, ...b, by: self.displayName ?? self.username ?? 'staff', at: now() }
+        if (!book.categories.some((c) => c.toLowerCase() === b.category.toLowerCase())) book.categories.push(b.category)
+        if (b.method && !book.methods.some((m) => m.toLowerCase() === b.method.toLowerCase())) book.methods.push(b.method)
+        book.items.push(item)
+        await repo.putSetting('expenses', book, self.id)
+        await repo.audit(self.id, 'expenses.add', `${b.category} ${b.cents / 100}`, {})
+        return json({ item, ...book }, 201)
+      }
+      if (path === '/api/admin/expenses/lists' && req.method === 'PUT') {
+        const b = expenseListsBody(await body(req)), book = readExpenseBook(await repo.setting('expenses', {}))
+        await repo.putSetting('expenses', { ...book, ...b }, self.id)
+        return json({ ok: true, ...b })
+      }
+      const ex = path.match(/^\/api\/admin\/expenses\/(ex-[A-Za-z0-9_-]{4,40})$/)
+      if (ex && (req.method === 'PUT' || req.method === 'DELETE')) {
+        const book = readExpenseBook(await repo.setting('expenses', {})), k = book.items.findIndex((x) => x.id === ex[1])
+        if (k < 0) return json404()
+        if (req.method === 'DELETE') {
+          const [gone] = book.items.splice(k, 1)
+          await repo.putSetting('expenses', book, self.id)
+          await repo.audit(self.id, 'expenses.delete', `${gone.category} ${gone.cents / 100}`, {})
+          return json({ ok: true })
+        }
+        const b = expenseBody(await body(req))
+        if (!book.categories.some((c) => c.toLowerCase() === b.category.toLowerCase())) book.categories.push(b.category)
+        if (b.method && !book.methods.some((m) => m.toLowerCase() === b.method.toLowerCase())) book.methods.push(b.method)
+        book.items[k] = { ...book.items[k], ...b }
+        await repo.putSetting('expenses', book, self.id)
+        await repo.audit(self.id, 'expenses.edit', `${b.category} ${b.cents / 100}`, {})
+        return json({ item: book.items[k], ...book })
       }
       // the wording of the quotation and the forms (super admins only)
       if (path === '/api/admin/formats' && req.method === 'GET') { if (self.role !== 'super') return err(403, 'super-only'); return json(readFormats(await repo.setting('formats', {}))) }

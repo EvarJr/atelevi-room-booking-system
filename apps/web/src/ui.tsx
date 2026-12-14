@@ -46,10 +46,10 @@ export function Toaster() {
   return t ? <div className="toast" role="status"><Check size={16} /> {t.msg}</div> : null
 }
 
-export function Button({ children, variant = 'primary', onClick, disabled, className = '', type = 'button', title }: {
-  children: ReactNode; variant?: 'primary' | 'secondary' | 'ghost' | 'danger'; onClick?: () => void; disabled?: boolean; className?: string; type?: 'button' | 'submit'; title?: string
+export function Button({ children, variant = 'primary', onClick, disabled, className = '', type = 'button', title, 'aria-label': ariaLabel }: {
+  children: ReactNode; variant?: 'primary' | 'secondary' | 'ghost' | 'danger'; onClick?: () => void; disabled?: boolean; className?: string; type?: 'button' | 'submit'; title?: string; 'aria-label'?: string
 }) {
-  return <button type={type} title={title} className={`button button--${variant} ${className}`} onClick={onClick} disabled={disabled}>{children}</button>
+  return <button type={type} title={title} aria-label={ariaLabel} className={`button button--${variant} ${className}`} onClick={onClick} disabled={disabled}>{children}</button>
 }
 
 export function Brand({ compact = false, name = 'Boracay Rooms', onClick }: { compact?: boolean; name?: string; onClick?: () => void }) {
