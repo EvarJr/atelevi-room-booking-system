@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
-import { ChevronLeft, ChevronRight, Clock, Copy, DoorOpen, PlaneLanding, RefreshCw, Search, UserCheck } from 'lucide-react'
+import { AlertTriangle, ChevronLeft, ChevronRight, Clock, Copy, DoorOpen, PlaneLanding, RefreshCw, Search, UserCheck, X } from 'lucide-react'
 import type { InquiryStatus } from '@atelevi/domain/types'
 import { describeExtra, howWithFees } from '@atelevi/domain/services'
 import { fmtRange, fmtWeekday, timeAgo, todayIso } from '@atelevi/domain/dates'
@@ -17,7 +17,7 @@ import { SelectionEditor } from './SelectionEditor'
 import { buildBookingForm, buildQuotation } from '../lib/quotation'
 import { buildActivityForm, buildTransferForm } from '../lib/serviceForms'
 import { copyText } from '../guest/Sent'
-import { ConflictsAlert } from '../admin/Conflicts'
+import { ConflictsAlert, useReport } from '../admin/Conflicts'
 
 const STATUSES: InquiryStatus[] = ['New', 'Replied', 'Positive inquiry', 'Booked', 'Lost', 'Cancelled']
 
@@ -49,31 +49,44 @@ export function StaffInquiries() {
   const need = needRoom.use(), sum = inboxSummary.use(), [onlyRoom, setOnlyRoom] = useState(false)
   const today = todayIso(Date.now())
   useEffect(() => { void refreshNeedRoom() }, [rows])
-  const shown = onlyRoom ? rows.filter((i) => i.roomsToChoose) : rows
+  const [recv, setRecv] = useState<'' | 'today' | '7' | '30'>('')
+  const since = recv === 'today' ? Date.parse(today + 'T00:00:00+08:00') : recv ? Date.now() - Number(recv) * 86_400_000 : 0
+  const shown = rows.filter((i) => (!onlyRoom || i.roomsToChoose) && i.createdAt >= since)
+  const filtered = !!(status || q || onlyRoom || recv)
+  const clear = () => { setStatus(''); setQ(''); setOnlyRoom(false); setRecv('') }
+  const conflicts = useReport(), [showClash, setShowClash] = useState(false), clashes = LIVE ? conflicts[0]?.collisions.length ?? 0 : 0
   return (
-    <>
-      {LIVE && <ConflictsAlert />}
-      <div className="attention" aria-label="What needs attention">
-        {(sum.counts.New ?? 0) + sum.needsRoom + sum.arriving === 0
-          ? <p className="attention__clear">All caught up. Nothing is waiting for a reply, a room or an arrival.</p>
-          : <>
-              <button type="button" className={`attention__tile ${sum.waiting ? 'is-hot' : 'is-info'} ${status === 'New' ? 'on' : ''}`} disabled={!sum.counts.New} onClick={() => { setOnlyRoom(false); setStatus(status === 'New' ? '' : 'New') }}><Clock size={18} /><b>{sum.counts.New ?? 0}</b><span>new, waiting for a reply{sum.waiting > 0 && <em>{sum.waiting} over 2 hours</em>}</span></button>
-              <button type="button" className={`attention__tile ${sum.needsRoom ? 'is-warn' : ''} ${onlyRoom ? 'on' : ''}`} disabled={!sum.needsRoom} onClick={() => { setStatus(''); setOnlyRoom(!onlyRoom) }}><DoorOpen size={18} /><b>{sum.needsRoom}</b><span>need a room chosen</span></button>
-              <button type="button" className={`attention__tile ${sum.arriving ? 'is-ok' : ''} ${status === 'Booked' ? 'on' : ''}`} disabled={!sum.arriving} onClick={() => { setOnlyRoom(false); setStatus(status === 'Booked' ? '' : 'Booked') }}><PlaneLanding size={18} /><b>{sum.arriving}</b><span>booked guests arriving in 3 days</span></button>
-            </>}
-      </div>
-      <Card>
-        <div className="filter-bar">
-          <label className="search-box"><Search size={16} /><input value={q} onChange={(e) => setQ(e.target.value)} placeholder="Find a reference or Messenger name" aria-label="Search by reference code or Messenger name" /></label>
-          <div className="chip-filters" role="group" aria-label="Filter by status">
-            <button className={status === '' ? 'active' : ''} aria-pressed={status === ''} onClick={() => setStatus('')}>All</button>
-            {STATUSES.map((s) => <button key={s} className={status === s ? 'active' : ''} aria-pressed={status === s} onClick={() => setStatus(status === s ? '' : s)}>{s}{!!sum.counts[s] && <b className="chip-count">{sum.counts[s]}</b>}</button>)}
-          </div>
-          <Button variant="ghost" onClick={() => void load(false)} title="Refresh"><RefreshCw size={16} /> Refresh</Button>
+    <div className="inq-page">
+      <section aria-label="What needs attention">
+        <h2 className="inq-h">Needs attention</h2>
+        <div className="attention attention--tiles">
+          <button type="button" className={`attention__tile ${sum.waiting ? 'is-hot' : 'is-info'} ${status === 'New' ? 'on' : ''}`} disabled={!sum.counts.New} onClick={() => { setOnlyRoom(false); setStatus(status === 'New' ? '' : 'New') }}><Clock size={20} /><b>{sum.counts.New ?? 0}</b><span>New, waiting for a reply{sum.waiting > 0 && <em>{sum.waiting} over 2 hours</em>}</span></button>
+          <button type="button" className={`attention__tile ${sum.needsRoom ? 'is-warn' : ''} ${onlyRoom ? 'on' : ''}`} disabled={!sum.needsRoom} onClick={() => { setStatus(''); setOnlyRoom(!onlyRoom) }}><DoorOpen size={20} /><b>{sum.needsRoom}</b><span>Need a room chosen</span></button>
+          <button type="button" className={`attention__tile ${sum.arriving ? 'is-ok' : ''} ${status === 'Booked' ? 'on' : ''}`} disabled={!sum.arriving} onClick={() => { setOnlyRoom(false); setStatus(status === 'Booked' ? '' : 'Booked') }}><PlaneLanding size={20} /><b>{sum.arriving}</b><span>Booked guests arriving in 3 days</span></button>
+          {LIVE && <button type="button" className={`attention__tile ${clashes ? 'is-hot' : ''} ${showClash ? 'on' : ''}`} disabled={!clashes} onClick={() => setShowClash(!showClash)}><AlertTriangle size={20} /><b>{clashes}</b><span>Room collisions{clashes === 0 && <em>None. All clear</em>}</span></button>}
         </div>
-      </Card>
+      </section>
+      {LIVE && <ConflictsAlert shared={conflicts} open={showClash} onToggle={() => setShowClash(!showClash)} />}
+
+      <section className="dash-card inq-card" aria-label="Inquiries">
+        <div className="inq-card__head">
+          <div><h2 className="inq-h">Inquiries</h2><span className="inq-count" aria-live="polite">{loading && rows.length === 0 ? 'Loading…' : `${shown.length} shown${next !== null ? ', more below' : ''}`}</span></div>
+          <div className="inq-card__tools"><Button variant="ghost" onClick={() => void load(false)} title="Refresh"><RefreshCw size={16} /> Refresh</Button>{filtered && <Button variant="secondary" onClick={clear}><X size={15} /> Clear filters</Button>}</div>
+        </div>
+        <div className="inq-filters">
+          <label className="search-box"><Search size={16} /><input value={q} onChange={(e) => setQ(e.target.value)} placeholder="Find a reference or Messenger name" aria-label="Search by reference code or Messenger name" /></label>
+          <div className="inq-filter"><span id="f-status">Status</span>
+            <div className="chip-filters" role="group" aria-labelledby="f-status">
+              <button className={status === '' ? 'active' : ''} aria-pressed={status === ''} onClick={() => setStatus('')}>All</button>
+              {STATUSES.map((s) => <button key={s} className={status === s ? 'active' : ''} aria-pressed={status === s} onClick={() => setStatus(status === s ? '' : s)}>{s}{!!sum.counts[s] && <b className="chip-count">{sum.counts[s]}</b>}</button>)}
+            </div></div>
+          <div className="inq-filter"><span id="f-recv">Received</span>
+            <div className="chip-filters" role="group" aria-labelledby="f-recv">
+              {([['', 'Any time'], ['today', 'Today'], ['7', 'Last 7 days'], ['30', 'Last 30 days']] as const).map(([v, label]) => <button key={v} className={recv === v ? 'active' : ''} aria-pressed={recv === v} onClick={() => setRecv(v)}>{label}</button>)}
+            </div></div>
+        </div>
       {error && <Notice tone="danger" title={error} />}
-      <div className="table-card dash-card inq-table">
+      <div className="table-card inq-table">
         <div className="table-head"><span>Reference</span><span>Stay</span><span>Rooms</span><span>Total</span><span>Status</span><span>Received</span></div>
         {shown.map((i) => (
           <button className="table-row" key={i.id} onClick={() => setOpen(i.id)}>
@@ -89,8 +102,9 @@ export function StaffInquiries() {
         {loading && <div className="empty-row" aria-busy="true">Loading…</div>}
       </div>
       {next !== null && !loading && <div className="load-more"><Button variant="secondary" onClick={() => void load(true)}>Show older inquiries</Button></div>}
+      </section>
       {open && <InquiryDetail id={open} ids={shown.map((i) => i.id)} onGo={setOpen} onClose={() => setOpen(null)} onChanged={() => void load(false)} roomName={roomName} />}
-    </>
+    </div>
   )
 }
 
