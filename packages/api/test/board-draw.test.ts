@@ -156,6 +156,11 @@ describe('staff board: typing in a month tab', () => {
   it('ignores the header rows, the date column, wide pastes and days after the month ends', () => {
     for (const over of [{ row: 3 }, { col: 1 }, { cols: 2 }, { row: 40 }]) { const t = setup({ code: 200, body: { ok: true } }, over); t.ctx.onBoardEdit(t.e); expect(t.sent, JSON.stringify(over)).toEqual([]) }
   })
+  it('deleting a stay that spans several nights (a merged range with no old value) is still sent', () => {
+    const t = setup({ code: 200, body: { ok: true, text: 'removed' } }, { value: '', rows: 3 }); t.ctx.onBoardEdit(t.e)
+    expect(t.sent).toHaveLength(1); expect(t.sent[0]).toMatchObject({ oldText: '', newText: '', rows: 3 })
+    const one = setup({ code: 200, body: { ok: true } }, { value: '' }); one.ctx.onBoardEdit(one.e); expect(one.sent).toEqual([]) // an empty single cell stays quiet
+  })
   it('a cleared cell is sent with the old text', () => {
     const t = setup({ code: 200, body: { ok: true, text: 'removed' } }, { value: '', old: 'BO LIM' }); t.ctx.onBoardEdit(t.e)
     expect(t.sent[0]).toMatchObject({ oldText: 'BO LIM', newText: '' })

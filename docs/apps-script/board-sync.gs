@@ -10,7 +10,7 @@
  *
  * SET UP: see docs/BOARD.md. Change SECRET below first, and nothing else.
  */
-var SCRIPT_VERSION = 'board-2026-12-14-j'; // shown when you open the link with &debug=1
+var SCRIPT_VERSION = 'board-2026-12-14-k'; // shown when you open the link with &debug=1
 
 var CONFIG = {
   SECRET: 'CHANGE-THIS-TO-A-LONG-RANDOM-TEXT',
@@ -415,7 +415,10 @@ function gridEdit_(e, sh, month) {
   try {
     var oldText = e.oldValue === undefined || e.oldValue === null ? '' : String(e.oldValue);
     var newText = String(sh.getRange(row, col).getValue() || '').trim();
-    if (oldText.trim() === newText) return;
+    // Deleting a stay that spans several nights clears a merged range, and Google then gives no old text (it only does for a single cell).
+    // That is still a delete: the site finds the stay by the room and the first night that was cleared.
+    var clearedRange = newText === '' && e.oldValue === undefined && r.getNumRows() > 1;
+    if (oldText.trim() === newText && !clearedRange) return;
     var by = (e.user && e.user.getEmail && e.user.getEmail()) || 'staff';
     var out = askSite_('/api/staff/board-edit', { key: CONFIG.EDIT_KEY, date: date, room: room, lane: lane, oldText: oldText, newText: newText, rows: r.getNumRows(), by: by });
     if (!out.ok) {
