@@ -493,6 +493,16 @@ describe('adding several identical rooms by their spreadsheet names', () => {
 })
 
 describe('staff-only room labels and categories', () => {
+  it('a room turned off is taken for guests on every night, and saving its label keeps it off', async () => {
+    expect((await call('PUT', '/api/admin/room-meta/twin', { label: '', category: '', off: true })).status).toBe(200)
+    const nights = async () => (await (await call('GET', '/api/availability?from=2026-12-20&to=2026-12-25', undefined, '')).json() as any).closed
+    expect((await nights()).filter((c: any) => c.roomId === 'twin')).toHaveLength(1)
+    expect((await call('PUT', '/api/admin/room-meta/twin', { label: 'Back room', category: '' })).status).toBe(200)
+    expect(((await (await call('GET', '/api/admin/room-meta')).json() as any).meta.twin)).toEqual({ label: 'Back room', category: '', off: true })
+    expect((await nights()).filter((c: any) => c.roomId === 'twin')).toHaveLength(1)
+    expect((await call('PUT', '/api/admin/room-meta/twin', { label: '', category: '', off: false })).status).toBe(200)
+    expect((await nights()).filter((c: any) => c.roomId === 'twin')).toHaveLength(0)
+  })
   it('stores a label and category per room, never shows them to guests, and drops them with the room', async () => {
     expect((await call('PUT', '/api/admin/room-meta/twin', { label: 'Ground floor, left', category: 'Private' })).status).toBe(200)
     const got = await (await call('GET', '/api/admin/room-meta')).json() as any

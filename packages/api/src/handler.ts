@@ -48,9 +48,12 @@ export function createHandler(deps: Deps) {
 
   /** What guests see as closed: bookings, the staff spreadsheet, and any closed dates the super admin has switched on. */
   async function guestClosedNights(from: string, to: string): Promise<ClosedNight[]> {
-    const [nights, closures] = await Promise.all([closedNightsFor(repo, from, to), repo.setting<Closure[]>('closures', [])])
-    if (!closures.some((c) => c.on)) return nights
-    return [...nights, ...closureNights(closures, (await repo.rooms()).map((r) => r.id), from, to)]
+    const [nights, closures, meta] = await Promise.all([closedNightsFor(repo, from, to), repo.setting<Closure[]>('closures', []), repo.setting<Record<string, { off?: boolean }>>('room_meta', {})])
+    // a room staff turned off is never offered to guests: it counts as taken on every night asked about
+    const off = Object.keys(meta).filter((id) => meta[id]?.off).map((roomId) => ({ roomId, checkIn: from, checkOut: to }))
+    const all = off.length ? [...nights, ...off] : nights
+    if (!closures.some((c) => c.on)) return all
+    return [...all, ...closureNights(closures, (await repo.rooms()).map((r) => r.id), from, to)]
   }
 
   async function bookedMap(from: string, to: string): Promise<BookedMap> {

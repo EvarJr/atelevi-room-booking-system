@@ -489,6 +489,7 @@ export function closuresBody(b: unknown) {
 
 /** Staff-only notes about a room: a short label and a category. Never sent to guests. */
 export function roomMetaBody(b: unknown) {
-  const o = obj(b, 'body'); only(o, ['label', 'category'])
-  return { label: text(o.label, 'label', 40, true) ?? '', category: text(o.category, 'category', 30, true) ?? '' }
+  const o = obj(b, 'body'); only(o, ['label', 'category', 'off'])
+  if (o.off !== undefined && typeof o.off !== 'boolean') throw new BadRequest('off', 'expected true or false')
+  return { label: text(o.label, 'label', 40, true) ?? '', category: text(o.category, 'category', 30, true) ?? '', ...(o.off === undefined ? {} : { off: o.off }) }
 }

@@ -1743,3 +1743,4 @@ body:has(.gt-row--drag) { cursor: grabbing; user-select: none; }
 .bubble__frame { display: block; height: 120px; overflow: hidden; } .bubble__frame .bubble__photo { height: 100%; }
 .svc-sheet__frame { width: 100%; height: clamp(150px, 26vh, 260px); border-radius: 16px; overflow: hidden; } .svc-sheet__frame .svc-sheet__photo { width: 100%; height: 100%; margin: 0; border-radius: 0; }
 .svc-photo__frame { width: 160px; height: 100px; overflow: hidden; border-radius: 10px; } .svc-photo__frame img { width: 100%; height: 100%; object-fit: cover; display: block; }
+.unit-off { display: inline-flex; align-items: center; gap: 8px; flex-wrap: wrap; }

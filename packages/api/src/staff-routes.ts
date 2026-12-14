@@ -595,9 +595,10 @@ export function staffRoutes(deps: Deps, now: () => number) {
         const id = rmeta[1], b = roomMetaBody(await body(req))
         const room = (await repo.roomNames()).find((r) => r.id === id)
         if (!room) return json404()
-        const meta = await repo.setting<Record<string, { label: string; category: string }>>('room_meta', {})
-        const { [id]: _old, ...others } = meta
-        await repo.putSetting('room_meta', b.label || b.category ? { ...others, [id]: b } : others, self.id)
+        const meta = await repo.setting<Record<string, { label: string; category: string; off?: boolean }>>('room_meta', {})
+        const { [id]: old, ...others } = meta
+        const next = { ...b, off: b.off ?? old?.off } // saving a label or category never switches a room back on
+        await repo.putSetting('room_meta', next.label || next.category || next.off ? { ...others, [id]: { label: next.label, category: next.category, ...(next.off ? { off: true } : {}) } } : others, self.id)
         await repo.audit(self.id, 'rooms.meta', room.name, { id, ...b })
         return json({ ok: true })
       }
