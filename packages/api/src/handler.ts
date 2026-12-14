@@ -48,8 +48,7 @@ export function createHandler(deps: Deps) {
 
   /** What guests see as closed: bookings, the staff spreadsheet, and any closed dates the super admin has switched on. */
   async function guestClosedNights(from: string, to: string): Promise<ClosedNight[]> {
-    const nights = await closedNightsFor(repo, from, to)
-    const closures = await repo.setting<Closure[]>('closures', [])
+    const [nights, closures] = await Promise.all([closedNightsFor(repo, from, to), repo.setting<Closure[]>('closures', [])])
     if (!closures.some((c) => c.on)) return nights
     return [...nights, ...closureNights(closures, (await repo.rooms()).map((r) => r.id), from, to)]
   }
@@ -171,12 +170,15 @@ export function createHandler(deps: Deps) {
       if (req.method === 'POST' && path === '/api/inquiries') {
         const b = inquiryBody(await req.json().catch(() => { throw new BadRequest('body', 'expected JSON') }))
         if (b.trap) return json({ refCode: 'BQ-0000', total: 0 }, 200) // looks like success, stores nothing
-        if (!(await deps.turnstile(b.turnstileToken, ip))) return err(403, 'bot-check-failed')
-
-        const again = await repo.inquiryByKey(b.idempotencyKey)
+        // everything this needs is read at the same time as the security check is verified, so the guest waits for the slowest one, not for all of them in a row
+        const badDates = checkDates(b.checkIn, b.checkOut)
+        const [human, again, live, catalog, booked] = await Promise.all([
+          deps.turnstile(b.turnstileToken, ip), repo.inquiryByKey(b.idempotencyKey),
+          badDates ? null : repo.livePrices(), badDates || !b.extras.length ? null : repo.setting<Catalog>('services', DEFAULT_CATALOG), badDates ? null : bookedMap(b.checkIn, b.checkOut),
+        ])
+        if (!human) return err(403, 'bot-check-failed')
         if (again) return json({ refCode: again.refCode, total: again.quote.total + (again.quote.extras?.total ?? 0), replayed: true })
-
-        const bad = checkDates(b.checkIn, b.checkOut); if (bad) return bad
+        if (badDates) return badDates
         // a split stay (rooms moving on from one to the next) only when a super admin turned it on, and only if every guest's rooms cover the stay
         if (b.rooms.some((r) => r.slot != null)) {
           const split = readSplit(await repo.setting('split_stay', SPLIT_DEFAULT))
@@ -184,20 +186,20 @@ export function createHandler(deps: Deps) {
           const why = splitProblem(b.rooms, b.checkIn, b.checkOut, split.minNights)
           if (why) return err(422, 'bad-split', { reason: why, message: 'The rooms you chose do not cover every night of your stay.' })
         }
-        const { version, settings } = await repo.livePrices()
+        const { version, settings } = live!
         const quote = new PricingService(settings).quote(b)
         if (!quote.ok) return err(422, 'no-quote', { reason: quote.reason, detail: quote.detail ?? null })
         // extra services are priced here from the saved catalog, never from what the page sent
         let withExtras = quote
         if (b.extras.length) {
-          const r = priceExtras(await repo.setting<Catalog>('services', DEFAULT_CATALOG), b.extras, { pax: ((g) => g.adults + g.extra + g.kids.length)(guestsOf(b.rooms)), checkIn: b.checkIn, checkOut: b.checkOut })
+          const r = priceExtras(catalog!, b.extras, { pax: ((g) => g.adults + g.extra + g.kids.length)(guestsOf(b.rooms)), checkIn: b.checkIn, checkOut: b.checkOut })
           if (!r.ok) return err(422, 'bad-extras', { reason: r.reason, detail: r.detail, message: 'One of the extra services is no longer available. Review them and try again.' })
           withExtras = { ...quote, extras: r.extras }
         }
         const grand = withExtras.total + (withExtras.extras?.total ?? 0)
         if (b.shownTotal != null && b.shownTotal !== grand) return err(409, 'price-changed', { quote: withExtras, grandTotal: grand })
 
-        const avail = new AvailabilityService(settings.rooms, await bookedMap(b.checkIn, b.checkOut))
+        const avail = new AvailabilityService(settings.rooms, booked!)
         const span = (r: (typeof b.rooms)[number]) => ({ roomId: r.roomId, from: toDay(r.from ?? b.checkIn), to: toDay(r.to ?? b.checkOut) })
         const taken = b.rooms.filter((r) => { const x = span(r); return avail.roomStatus(x.roomId, x.from, x.to).status !== 'available' }).map((r) => r.roomId)
         if (taken.length) return err(409, 'unavailable', { rooms: taken })

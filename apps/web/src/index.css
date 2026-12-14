@@ -1722,3 +1722,8 @@ body:has(.gt-row--drag) { cursor: grabbing; user-select: none; }
 .fmt-tokens .chip { font: 12px ui-monospace, Menlo, monospace; border: 1px solid var(--line); background: #fff; border-radius: 999px; padding: 3px 9px; cursor: pointer; }
 .fmt-tokens .chip:hover { border-color: var(--ocean-600, #1b6ea8); }
 .fmt-prev .msg-preview { white-space: pre-wrap; }
+
+/* the security check waits off screen until the guest needs it; if it ever needs a tap, it appears in the middle of the page */
+.bot-holder { position: fixed; left: -10000px; top: 0; width: 300px; min-height: 65px; }
+.bot-holder--inline { position: static; width: auto; min-height: 0; }
+.bot-holder--ask:not(.bot-holder--inline) { left: 50%; top: 50%; transform: translate(-50%, -50%); z-index: 9999; background: #fff; padding: 12px; border-radius: 12px; box-shadow: 0 12px 40px rgba(0, 0, 0, .25); }

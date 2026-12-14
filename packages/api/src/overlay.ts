@@ -51,6 +51,6 @@ export function applyOverlay(base: ClosedNight[], ov: BoardOverlay | null, from:
 
 /** Closed nights for guests and for staff checks: the database, then the board's changes. */
 export async function closedNightsFor(repo: Repository, from: string, to: string): Promise<ClosedNight[]> {
-  const base = await repo.closedNights(from, to)
-  return applyOverlay(base, await repo.setting<BoardOverlay | null>('board_overlay', null), from, to)
+  const [base, overlay] = await Promise.all([repo.closedNights(from, to), repo.setting<BoardOverlay | null>('board_overlay', null)])
+  return applyOverlay(base, overlay, from, to)
 }

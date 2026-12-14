@@ -1,3 +1,4 @@
+import { warmTurnstile } from './Turnstile'
 import { useEffect, useRef, useState } from 'react'
 import { CalendarDays, CalendarCheck, ChevronDown, CircleHelp, Search, ShieldCheck, Sparkles, Users, X } from 'lucide-react'
 import { patchSearch, search } from '../state'
@@ -33,6 +34,7 @@ const ageText = (n: number) => (n === 0 ? t('Under 1') : t(n === 1 ? '1 year' : 
 function AgePicker({ label, value, onChange }: { label: string; value: number; onChange: (n: number) => void }) {
   const [open, setOpen] = useState(false)
   const list = useRef<HTMLDivElement>(null)
+  useEffect(() => { warmTurnstile() }, []) // start the security check now, so Send is instant later
   useEffect(() => { // show the chosen age in the middle of the list, without moving the page
     const box = list.current, on = box?.querySelector<HTMLElement>('[aria-selected="true"]')
     if (open && box && on) box.scrollTop = on.offsetTop - box.clientHeight / 2 + on.clientHeight / 2

@@ -1,4 +1,4 @@
-import { useState } from 'react'
+import { useEffect, useState } from 'react'
 import { ArrowLeft, ArrowRight, Check, Clock3, MessageCircle, ShieldCheck, Sparkles } from 'lucide-react'
 import { app, extrasOf, grandTotal, checkSelection, contactOf, contactProblem, guestRoomName, leadRoom, nightsOf, patchSearch, pricing, search, sendInquiry, type Check as CheckResult } from '../state'
 import { fmtRange, fmtWeekday, toDay } from '@atelevi/domain/dates'
@@ -55,15 +55,16 @@ export function ReviewPage() {
     if (!isPlaceholderPage(st.hotel.messengerPage)) window.open(messengerLink(st.hotel.messengerPage), '_blank', 'noopener')
     else if (st.hotel.whatsapp) window.open(whatsappLink(st.hotel.whatsapp, text), '_blank', 'noopener')
   }
+  const [waiting, setWaiting] = useState<number | null>(null)
   const send = async (shown: number) => {
     if (busy) return
     if (formBad) { toast(t('Please check the phone number and email in the booking form.')); return }
     if (turnstileEnabled && !bot.token && bot.failed) { sendByHand(); return }
-    if (turnstileEnabled && !bot.token) { toast(t('One moment, we are checking the page is safe to use.')); return }
-    setBusy(true)
+    if (turnstileEnabled && !bot.token) { setWaiting(shown); return } // the check finishes in a moment: send by itself as soon as it does
+    setWaiting(null); setBusy(true)
     const r = await sendInquiry(shown, { turnstileToken: bot.token ?? undefined, website: trap })
     setBusy(false)
-    if (r.ok) { go('/sent'); return }
+    if (r.ok) { bot.reset(); go('/sent'); return }
     bot.reset()
     if (r.reason === 'price-changed') setModal({ kind: 'price', was: r.shown, now: r.quote ? grandTotal(r.quote) : undefined })
     else if (r.reason === 'extras-changed') toast(t('One of your extra services is no longer available. Please review them and send again.'))
@@ -75,6 +76,8 @@ export function ReviewPage() {
     else toast(t('Something in your inquiry needs a second look. Go back and check your dates and rooms.'))
   }
 
+  useEffect(() => { if (waiting != null && bot.token) void send(waiting) }, [waiting, bot.token]) // eslint-disable-line react-hooks/exhaustive-deps
+  useEffect(() => { if (waiting != null && bot.failed) setWaiting(null) }, [waiting, bot.failed])
   return (
     <main className="review-page">
       <div className="container narrow">
@@ -161,7 +164,7 @@ export function ReviewPage() {
                 <Button variant="secondary" onClick={sendByHand}>{t('Copy details and open chat')}</Button>
               </Notice>
             )}
-            <Button className="cta-twitch" disabled={busy} onClick={() => send(grand)}><MessageCircle size={19} /> {busy ? t('Sending…') : t('Send inquiry on Messenger')}</Button>
+            <Button className="cta-twitch" disabled={busy || waiting != null} onClick={() => send(grand)}><MessageCircle size={19} /> {busy || waiting != null ? t('Sending…') : t('Send inquiry on Messenger')}</Button>
             <small className="center-note">{t('Nothing is charged. Your message will be ready to send.')}</small>
           </aside>
         </div>
