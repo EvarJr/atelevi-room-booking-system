@@ -2,7 +2,7 @@
 // second spreadsheet (grid.ts). A collision is two different guests in one room on the same night. A difference is a booking one place
 // has and another does not (or with other dates). Staff are told on the dashboard; the Google Calendar stays the place they look at.
 import type { Repository } from './repository'
-import { staffRoomName } from './roomname'
+import { inSavedOrder, staffRoomName } from './roomname'
 import type { SheetStatus } from './sheet'
 import type { GridStay, GridStatus } from './grid'
 import { subtractRanges, type BoardOverlay, type Range } from './overlay'
@@ -70,8 +70,8 @@ export function findDifferences(pairs: { from: Item[]; to: Item[]; other: Source
 /** Every stay the three places list from today on, in the room staff see it in (moves applied), plus what the moves need. */
 export async function gatherStays(repo: Repository, todayIso: string) {
   const cfg = await repo.settingsOf(['room_content', 'room_meta', 'sheet', 'sheet_stays', 'sheet_status', 'grid', 'grid_status', 'grid_stays', 'stay_moves', 'board_edits'])
-  const rooms = await repo.roomNames(), names = new Map(rooms.map((r) => [r.id, r.name]))
   const content = (cfg.room_content ?? []) as { id: string; name?: string; floor?: string; floorNote?: string }[]
+  const rooms = inSavedOrder(await repo.roomNames(), content), names = new Map(rooms.map((r) => [r.id, r.name]))
   const meta = (cfg.room_meta ?? {}) as Record<string, { label?: string; category?: string }>, sheetNames = ((cfg.sheet ?? null) as { names?: Record<string, string> } | null)?.names ?? {}
   // the same full name staff see on the calendars: sheet name, admin label, room name, floor
   const label = new Map(content.map((c) => [c.id, staffRoomName(meta[c.id]?.label, c.name || names.get(c.id) || c.id, c.floorNote || c.floor, (sheetNames[c.id] ?? '').split(';')[0])]))

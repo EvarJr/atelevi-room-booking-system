@@ -22,7 +22,7 @@ export function fingerprint(v: unknown): string {
   return h.toString(36) + ':' + s.length
 }
 
-import { staffRoomName } from './roomname'
+import { inSavedOrder, staffRoomName } from './roomname'
 export { staffRoomName }
 
 /** One event per booked room, for stays that have not finished: the three places bookings live (the site's Booked inquiries, the booking sheet, the second spreadsheet), merged: a booking written in more than one place is one event, and different guests in one room are marked as a collision. */
@@ -41,7 +41,7 @@ export async function collectEvents(repo: Repository, todayIso: string): Promise
   const content = (cfg.room_content ?? []) as { id: string; name?: string; floor?: string; floorNote?: string }[]
   const meta = (cfg.room_meta ?? {}) as Record<string, { label?: string; category?: string }>
   const sheetNames = ((cfg.sheet ?? null) as { names?: Record<string, string> } | null)?.names ?? {}
-  const rooms = (await repo.roomNames()).map((r) => { const c = content.find((x) => x.id === r.id); return { id: r.id, name: staffRoomName(meta[r.id]?.label, c?.name || r.name, c?.floorNote || c?.floor, sheetNames[r.id]) } })
+  const rooms = inSavedOrder(await repo.roomNames(), content).map((r) => { const c = content.find((x) => x.id === r.id); return { id: r.id, name: staffRoomName(meta[r.id]?.label, c?.name || r.name, c?.floorNote || c?.floor, sheetNames[r.id]) } })
   const name = new Map(rooms.map((r) => [r.id, r.name]))
   const events: CalendarEvent[] = [], stays: Stay[] = [], items: Item[] = [], board: BoardStay[] = []
   const floor = todayIso.slice(0, 8) + '01' // the staff board shows the whole month, so this month's finished stays are read too (the calendar only uses what is still ahead)

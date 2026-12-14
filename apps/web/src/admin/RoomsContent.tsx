@@ -164,7 +164,7 @@ export function RoomsAdmin() {
   const keyMove = (e: React.KeyboardEvent, id: string) => {
     if (e.key !== 'ArrowUp' && e.key !== 'ArrowDown') return
     e.preventDefault()
-    const list = st.rooms.filter((r) => !isUnit(r.id) && catOf(r.id) === catOf(id)), i = list.findIndex((r) => r.id === id)
+    const list = st.rooms.filter((r) => catOf(r.id) === catOf(id)), i = list.findIndex((r) => r.id === id) // copies and identical rooms move like any other room
     if (e.key === 'ArrowUp' && i > 0) moveRoom(id, list[i - 1].id)
     if (e.key === 'ArrowDown' && i < list.length - 1) moveRoom(id, list[i + 2]?.id ?? (st.rooms[st.rooms.findIndex((r) => r.id === list[i + 1].id) + 1]?.id ?? null))
     window.setTimeout(() => document.querySelector<HTMLElement>(`[data-room-id="${id}"] .drag-handle`)?.focus(), 0)
@@ -197,7 +197,7 @@ export function RoomsAdmin() {
             </div>}
           </div>
         )}
-        <p className="muted-note order-hint"><GripVertical size={14} aria-hidden="true" /><span>Drag the handle to set the order guests see. The first 3 shown rooms are the favourites on the home page.</span></p>
+        <p className="muted-note order-hint"><GripVertical size={14} aria-hidden="true" /><span>Drag the handle to arrange the rooms, copies and identical rooms included, within their category. This is the order guests see, and the order of the rooms in the staff board, the calendars and the room lists. The first 3 shown rooms are the favourites on the home page.</span></p>
         <div className="grid-table rooms-table"><div className="gt-head"><span>Room</span><span>Sleeps</span><span>Extra</span><span>Photos</span><span>Visible</span><span /></div>
           {groups.length === 0 && <p className="muted-note">No rooms match.</p>}
           {groups.map((g) => <Fragment key={g.c || 'none'}>
@@ -207,8 +207,8 @@ export function RoomsAdmin() {
             if (lead) { // an identical room: guests see its listing instead
               const leadName = st.rooms.find((x) => x.id === lead.id)?.name ?? lead.id
               return (
-                <div className="gt-row gt-row--unit" key={r.id}>
-                  <span className="room-cell"><Photo src={r.photos[0]} alt="" /><span><strong>{meta[r.id]?.label && <span className="room-label">{meta[r.id]!.label}</span>}{r.name}</strong><small>{[sheet[r.id] && `Sheet: ${sheet[r.id]}`, `Same as ${leadName}`].filter(Boolean).join(' · ')}</small></span></span>
+                <div className={`gt-row gt-row--unit ${drag?.id === r.id ? 'gt-row--drag' : ''} ${drag?.over === r.id ? (drag.below ? 'gt-row--over-below' : 'gt-row--over') : ''}`} key={r.id} data-room-id={r.id}>
+                  <span className="room-cell">{canDrag && <button type="button" className="drag-handle" aria-label={`Move ${r.name}. Drag, or use the up and down arrow keys`} onPointerDown={(e) => startDrag(e, r.id)} onKeyDown={(e) => keyMove(e, r.id)}><GripVertical size={18} /></button>}<Photo src={r.photos[0]} alt="" /><span><strong>{meta[r.id]?.label && <span className="room-label">{meta[r.id]!.label}</span>}{r.name}</strong><small>{[sheet[r.id] && `Sheet: ${sheet[r.id]}`, `Same as ${leadName}`].filter(Boolean).join(' · ')}</small></span></span>
                   <span>{lead.capacity}</span><span>Priced as {leadName}</span><span>-</span>
                   <span className="muted-note">Shown as {leadName}</span>
                   <span className="row-actions"><Button variant="secondary" onClick={() => setEditing(r.id)}>Edit this room</Button><Button variant="ghost" onClick={() => setEditing(lead.id)}>Open {leadName}</Button><Button variant="danger" onClick={() => setDeleting(r.id)}>Delete</Button></span>

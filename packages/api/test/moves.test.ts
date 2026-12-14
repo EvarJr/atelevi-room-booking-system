@@ -59,3 +59,11 @@ describe('moving a stay to another room', () => {
     expect((await repo.setting<any[]>('stay_moves_log', []))[0].text).toMatch(/no longer listed in the second sheet/)
   })
 })
+
+describe('rooms in the order staff arranged them', () => {
+  it('the board lists rooms in the saved Rooms order, copies included; unsaved rooms follow', async () => {
+    await repo.putSetting('room_content', [{ id: 'tiny', name: 'Tiny' }, { id: 'twin-b', name: 'Twin B' }], null as never)
+    const p = await boardPayload(repo, TODAY)
+    expect(p.rooms.map((r) => r.id)).toEqual(['tiny', 'twin-b', 'twin'])
+  })
+})
