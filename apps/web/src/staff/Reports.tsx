@@ -6,7 +6,6 @@ import { peso } from '../ui'
 import { LIVE } from '../state'
 import { SectionTabs, TabPanel, useTab } from '../admin/SectionTabs'
 import { BusinessHealth } from './Business'
-import { RoomCalendars } from './RoomCalendars'
 import { ExportData } from './Export'
 
 const STATUSES = ['New', 'Replied', 'Positive inquiry', 'Booked', 'Lost', 'Cancelled']
@@ -19,15 +18,15 @@ function HBars({ rows }: { rows: { label: string; n: number }[] }) {
   return <div className="hbars">{rows.map((r) => <div key={r.label}><span>{r.label}</span><i style={{ width: `${(r.n / max) * 100}%` }} /><b>{r.n}</b></div>)}</div>
 }
 
-type Tab = 'business' | 'calendars' | 'site' | 'export'
-const TABS = ['business', 'calendars', 'site', 'export'] as const
+type Tab = 'business' | 'site' | 'export'
+const TABS = ['business', 'site', 'export'] as const
 /** Reports for the owners: is the business prospering, who is in which room, how the guest site is doing, and the Excel download. */
 export function StaffReports() {
   const [tab, setTab] = useTab<Tab>('reports', LIVE ? 'business' : 'site', TABS)
   return (
     <>
-      <SectionTabs label="Reports" value={tab} onChange={setTab} tabs={LIVE ? [{ id: 'business', label: 'Business' }, { id: 'calendars', label: 'Room calendars' }, { id: 'site', label: 'Guest site' }, { id: 'export', label: 'Excel download' }] : [{ id: 'site', label: 'Guest site' }]} />
-      <TabPanel id={tab}>{!LIVE ? <SiteReports /> : tab === 'business' ? <BusinessHealth /> : tab === 'calendars' ? <RoomCalendars /> : tab === 'export' ? <ExportData /> : <SiteReports />}</TabPanel>
+      <SectionTabs label="Reports" value={tab} onChange={setTab} tabs={LIVE ? [{ id: 'business', label: 'Business' }, { id: 'site', label: 'Guest site' }, { id: 'export', label: 'Excel download' }] : [{ id: 'site', label: 'Guest site' }]} />
+      <TabPanel id={tab}>{!LIVE ? <SiteReports /> : tab === 'business' ? <BusinessHealth />  : tab === 'export' ? <ExportData /> : <SiteReports />}</TabPanel>
     </>
   )
 }

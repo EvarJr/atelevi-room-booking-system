@@ -239,6 +239,7 @@ export function staffRoutes(deps: Deps, now: () => number) {
     }
 
     // ---------- housekeeping and linens (every signed-in staff member) ----------
+    if (path === '/api/staff/calendar' && req.method === 'GET') { const b = await boardPayload(repo, todayIso(now())); return json({ today: b.today, months: b.months, rooms: b.rooms, stays: b.stays.map((s) => ({ key: s.key, roomId: s.roomId, from: s.from, to: s.to, who: s.who, text: s.text, pax: s.pax, ref: s.ref })) }) }
     if (path === '/api/staff/housekeeping' && req.method === 'GET') {
       const t0 = todayIso(now()), addDays = (iso: string, n: number) => new Date(Date.parse(iso + 'T00:00:00Z') + n * 86_400_000).toISOString().slice(0, 10)
       const from = url.searchParams.get('from') ?? addDays(t0, -1), to = url.searchParams.get('to') ?? addDays(t0, 14)
@@ -545,7 +546,6 @@ export function staffRoutes(deps: Deps, now: () => number) {
         const b = capitalBody(await body(req)); await repo.putSetting('capital', b, self.id)
         await repo.audit(self.id, 'capital.set', String(b.cents / 100), {}); return json({ capital: b })
       }
-      if (path === '/api/admin/calendar' && req.method === 'GET') { const b = await boardPayload(repo, todayIso(now())); return json({ today: b.today, months: b.months, rooms: b.rooms, stays: b.stays.map((s) => ({ key: s.key, roomId: s.roomId, from: s.from, to: s.to, who: s.who, text: s.text, pax: s.pax, ref: s.ref })) }) }
       // every payment, and the end-of-day cash count (super admins only)
       if (path === '/api/admin/payments' && req.method === 'GET') return json(readPayments(await repo.setting('payments', {})))
       if (path === '/api/admin/zreadings' && req.method === 'POST') {

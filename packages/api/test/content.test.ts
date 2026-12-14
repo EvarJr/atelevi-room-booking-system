@@ -723,7 +723,7 @@ describe('owner books and calendar', () => {
     expect((await call('PUT', '/api/admin/capital', { amount: -1 })).status).toBe(400)
     const f = await (await call('GET', '/api/admin/finance')).json() as any
     expect(f.capital).toEqual({ cents: 25000000, since: '2026-01-01', note: 'build' }); expect(f.payments.items).toEqual([]); expect(Array.isArray(f.expenses.items)).toBe(true)
-    const c = await (await call('GET', '/api/admin/calendar')).json() as any
+    const c = await (await call('GET', '/api/staff/calendar')).json() as any
     expect(Array.isArray(c.rooms)).toBe(true); expect(Array.isArray(c.stays)).toBe(true)
   })
 })
