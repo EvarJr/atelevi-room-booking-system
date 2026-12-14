@@ -1,6 +1,7 @@
 import { useEffect, useRef, useState } from 'react'
 import { ArrowDown, ArrowUp, ImagePlus, Move, Plus, Trash2 } from 'lucide-react'
 import { DEFAULT_CATALOG, DEFAULT_TRANSFER_FEES, SERVICE_LIMITS as L, transferVariants, sizeText, capText, defaultAgeBands, isPackage, type AgeBand, type GroupCap, type SizeTier, type Catalog, type Service, type ServiceKind, type ServiceOption } from '@atelevi/domain/services'
+import { ApiError } from '../lib/staffApi'
 import { staffApi } from '../lib/staffApi'
 import { useDraft, dropDraft } from '../lib/drafts'
 import { Button, Notice, Photo, Switch, toast } from '../ui'
@@ -72,7 +73,7 @@ function Editor({ saved, onSaved, mode }: { saved: Catalog; onSaved: (c: Catalog
   }
   const save = async () => {
     const c = clean(x); setBusy(true)
-    try { await staffApi.saveServices(c); onSaved(c); dropDraft('content:services'); toast('Saved. Guests see it now.') } catch { toast('We could not save. Check your connection and try again.') }
+    try { await staffApi.saveServices(c); onSaved(c); dropDraft('content:services'); toast('Saved. Guests see it now.') } catch (e) { toast(e instanceof ApiError && e.status !== 0 ? `We could not save: ${e.data.message ?? e.code}` : 'We could not save. Check your connection and try again.') }
     setBusy(false)
   }
   return (

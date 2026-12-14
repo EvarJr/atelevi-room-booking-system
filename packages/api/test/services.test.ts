@@ -32,12 +32,19 @@ describe('the services catalog', () => {
     expect((await call('GET', '/api/admin/services', undefined, joy)).status).toBe(403)
     expect((await call('PUT', '/api/admin/services', { services: [] }, '')).status).toBe(401)
   })
+  it('a whole-group price saved before caps existed still saves, as one cap for any group', async () => {
+    expect((await call('PUT', '/api/admin/services', { services: [svc({ options: [opt({ basis: 'flat', price: 2000, leg: undefined })] })] })).status).toBe(200)
+    const o = (await (await call('GET', '/api/services', undefined, '')).json()).services[0].options[0]
+    expect(o.caps).toHaveLength(1); expect(o.caps[0].price).toBe(2000)
+  })
   it('keeps where a picture is placed and how far it is zoomed, within bounds', async () => {
     expect((await call('PUT', '/api/admin/services', { services: [svc({ photoFocus: { x: 30, y: 140, z: 2.5 } })] })).status).toBe(200)
     const g = await (await call('GET', '/api/services', undefined, '')).json()
     expect(g.services[0].photoFocus).toEqual({ x: 30, y: 100, z: 2.5 })
     expect((await call('PUT', '/api/admin/services', { services: [svc({ photoFocus: { x: 50, y: 50, z: 1 } })] })).status).toBe(200)
     expect((await (await call('GET', '/api/services', undefined, '')).json()).services[0].photoFocus).toEqual({ x: 50, y: 50 })
+    const r = await call('PUT', '/api/admin/services', { services: [svc({ photo: '/api/img/123e4567-e89b-12d3-a456-426614174000', photoFocus: { x: 42, y: 61, z: 1.3000000000000003 } })] })
+    expect([r.status, await r.text()]).toEqual([200, expect.any(String)])
     expect((await call('PUT', '/api/admin/services', { services: [svc({ photoFocus: { x: 'a', y: 1 } })] })).status).toBe(400)
   })
   it('guests see visible services only, with the prices', async () => {
@@ -150,8 +157,8 @@ describe('group-size prices, transfer charges and upgrades', () => {
     const ok = await call('PUT', '/api/admin/services', { services: [svc({ options: [boat([{ upTo: 8, price: 2500 }, { upTo: 4, price: 1500 }])] })] }); expect(ok.status).toBe(200)
     const got = (await (await call('GET', '/api/services', undefined, '')).json()).services[0].options[0]
     expect(got.caps).toEqual([{ upTo: 4, price: 1500 }, { upTo: 8, price: 2500 }]); expect(got.price).toBe(1500)
-    expect((await call('PUT', '/api/admin/services', { services: [svc({ options: [boat()] })] })).status).toBe(400)
-    expect((await call('PUT', '/api/admin/services', { services: [svc({ options: [boat([])] })] })).status).toBe(400)
+    expect((await call('PUT', '/api/admin/services', { services: [svc({ options: [boat()] })] })).status).toBe(200)
+    expect((await call('PUT', '/api/admin/services', { services: [svc({ options: [boat([])] })] })).status).toBe(200)
     expect((await call('PUT', '/api/admin/services', { services: [svc({ options: [boat([{ upTo: 4, price: 1 }, { upTo: 4, price: 2 }])] })] })).status).toBe(400)
     expect((await call('PUT', '/api/admin/services', { services: [svc({ options: [boat([{ upTo: 0, price: 1 }])] })] })).status).toBe(400)
   })

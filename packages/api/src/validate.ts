@@ -119,7 +119,8 @@ export function servicesBody(b: unknown): Catalog {
       }) : []
       // whole-group price: the caps, each one a size the price covers; they must differ, and a whole-group option needs at least one
       const caps = p.basis === 'flat' ? arr(p.caps ?? [], `${g}.caps`, SL.caps).map((z, k) => { const c = obj(z, `${g}.caps[${k}]`); only(c, ['upTo', 'price']); return { upTo: int(c.upTo, `${g}.caps[${k}].upTo`, 1, SL.capacity), price: int(c.price, `${g}.caps[${k}].price`, 0, SL.price) } }).sort((a, b) => a.upTo - b.upTo) : []
-      if (p.basis === 'flat' && !caps.length) throw new BadRequest(`${g}.caps`, 'add at least one group size this price covers')
+      // a whole-group price saved before caps existed covers any group: it becomes one cap as big as allowed, so old catalogs still save
+      if (p.basis === 'flat' && !caps.length) caps.push({ upTo: SL.capacity, price: int(p.price, `${g}.price`, 0, SL.price) })
       caps.forEach((c, k) => { if (k && caps[k - 1].upTo === c.upTo) throw new BadRequest(`${g}.caps`, 'two prices cover the same group size') })
       const bySize = [...sizes].sort((x, y) => x.from - y.from)
       bySize.forEach((x, k) => { if (k && (bySize[k - 1].to == null || bySize[k - 1].to! >= x.from)) throw new BadRequest(`${g}.sizes`, 'group sizes must not overlap') })
