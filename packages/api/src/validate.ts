@@ -3,7 +3,7 @@ import type { InquiryStatus, RoomSelection } from '@atelevi/domain/types'
 import { sheetUrlOk } from './sheet'
 import { DEFAULT_FORMATS, FORMAT_LIMIT, unknownTokens, type FormatKey, type Formats } from '@atelevi/domain/formats'
 import { SPLIT_LIMITS } from '@atelevi/domain/split'
-import { SERVICE_LIMITS as SL, type Catalog, type ExtraPick, type PriceBasis, type ServiceKind, type TransferFees, type TransferLeg } from '@atelevi/domain/services'
+import { SERVICE_LIMITS as SL, PHOTO_RATIOS, type PhotoRatio, type Catalog, type ExtraPick, type PriceBasis, type ServiceKind, type TransferFees, type TransferLeg } from '@atelevi/domain/services'
 
 export class BadRequest extends Error { constructor(public field: string, msg: string) { super(msg) } }
 
@@ -90,7 +90,7 @@ export function servicesBody(b: unknown): Catalog {
   const o = obj(b, 'body'); only(o, ['services'])
   const ids = new Set<string>()
   const services = arr(o.services, 'services', SL.services).map((x, i) => {
-    const f = `services[${i}]`, s = obj(x, f); only(s, ['id', 'kind', 'name', 'tagline', 'description', 'photo', 'photoFocus', 'visible', 'askDate', 'askTime', 'detailLabel', 'airports', 'fees', 'options'])
+    const f = `services[${i}]`, s = obj(x, f); only(s, ['id', 'kind', 'name', 'tagline', 'description', 'photo', 'photoFocus', 'photoRatio', 'visible', 'askDate', 'askTime', 'detailLabel', 'airports', 'fees', 'options'])
     const id = slug(s.id, `${f}.id`); if (ids.has(id)) throw new BadRequest(`${f}.id`, 'two services share an id'); ids.add(id)
     if (!['transfer', 'activity', 'other'].includes(s.kind as string)) throw new BadRequest(`${f}.kind`, 'unknown kind')
     const oids = new Set<string>()
@@ -129,7 +129,7 @@ export function servicesBody(b: unknown): Catalog {
         includes: arr(p.includes ?? [], `${g}.includes`, SL.includes).map((z, k) => text(z, `${g}.includes[${k}]`, SL.include)!) }
     })
     return { id, kind: s.kind as ServiceKind, name: text(s.name, `${f}.name`, SL.name)!, tagline: text(s.tagline, `${f}.tagline`, SL.tagline, true) ?? '', description: text(s.description, `${f}.description`, SL.description, true) ?? '',
-      photo: picture(s.photo, `${f}.photo`), ...(((pf) => pf ? { photoFocus: pf } : {})((() => { if (s.photoFocus == null) return null; const o = obj(s.photoFocus, `${f}.photoFocus`); only(o, ['x', 'y', 'z']); const n = (v: unknown, k: string, lo: number, hi: number) => { if (typeof v !== 'number' || !Number.isFinite(v)) throw new BadRequest(`${f}.photoFocus.${k}`, 'expected a number'); return Math.round(Math.min(hi, Math.max(lo, v)) * 10) / 10 }; const z = o.z === undefined ? 1 : n(o.z, 'z', 0.4, 3); return { x: n(o.x, 'x', 0, 100), y: n(o.y, 'y', 0, 100), ...(z !== 1 ? { z } : {}) } })())), visible: bool(s.visible, `${f}.visible`), askDate: bool(s.askDate, `${f}.askDate`), askTime: bool(s.askTime, `${f}.askTime`), detailLabel: text(s.detailLabel, `${f}.detailLabel`, 40, true) ?? '', options,
+      photo: picture(s.photo, `${f}.photo`), ...(s.photoRatio == null || s.photoRatio === '' ? {} : { photoRatio: ((v) => { if (typeof v !== 'string' || !(PHOTO_RATIOS as readonly string[]).includes(v)) throw new BadRequest(`${f}.photoRatio`, 'pick one of the frame shapes'); return v as PhotoRatio })(s.photoRatio) }), ...(((pf) => pf ? { photoFocus: pf } : {})((() => { if (s.photoFocus == null) return null; const o = obj(s.photoFocus, `${f}.photoFocus`); only(o, ['x', 'y', 'z']); const n = (v: unknown, k: string, lo: number, hi: number) => { if (typeof v !== 'number' || !Number.isFinite(v)) throw new BadRequest(`${f}.photoFocus.${k}`, 'expected a number'); return Math.round(Math.min(hi, Math.max(lo, v)) * 10) / 10 }; const z = o.z === undefined ? 1 : n(o.z, 'z', 0.4, 3); return { x: n(o.x, 'x', 0, 100), y: n(o.y, 'y', 0, 100), ...(z !== 1 ? { z } : {}) } })())), visible: bool(s.visible, `${f}.visible`), askDate: bool(s.askDate, `${f}.askDate`), askTime: bool(s.askTime, `${f}.askTime`), detailLabel: text(s.detailLabel, `${f}.detailLabel`, 40, true) ?? '', options,
       airports: arr(s.airports ?? [], `${f}.airports`, SL.airports).map((z, k) => text(z, `${f}.airports[${k}]`, SL.airport)!),
       ...(s.kind === 'transfer' && s.fees ? { fees: feesBody(s.fees, `${f}.fees`) } : {}) }
   })

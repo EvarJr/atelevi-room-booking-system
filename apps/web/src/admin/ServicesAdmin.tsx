@@ -18,6 +18,7 @@ const unique = (base: string, taken: string[]) => { let id = base, n = 2; while 
 const blankOption = (taken: string[], kind?: ServiceKind): ServiceOption => ({ id: unique('option', taken), name: '', note: '', price: 0, basis: kind === 'transfer' ? 'age' : 'person', leg: 'arrival', ages: kind === 'transfer' ? defaultAgeBands() : [], unitLabel: '', maxQty: 1, includes: [] })
 const move = <T,>(a: T[], i: number, d: number) => { const j = i + d; if (j < 0 || j >= a.length) return a; const n = [...a]; [n[i], n[j]] = [n[j], n[i]]; return n }
 /** Trim and drop empty rows, and give a new option an id from its name. What is sent to the server. */
+const SHAPES: Record<string, string> = { whole: 'Whole picture', '2 / 1': 'Banner', '16 / 9': 'Wide', '4 / 3': 'Standard', '1 / 1': 'Square', '3 / 4': 'Tall' }
 const clean = (c: Catalog): Catalog => ({ services: c.services.map((s) => {
   const taken: string[] = []
   return { ...s, askDate: s.kind === 'other' ? s.askDate : true, askTime: s.kind === 'transfer' ? true : s.askTime, name: s.name.trim(), tagline: s.tagline.trim(), description: s.description.trim(), detailLabel: s.detailLabel.trim(), airports: s.kind === 'transfer' ? s.airports.map((a) => a.trim()).filter(Boolean) : [],
@@ -124,7 +125,7 @@ function ServiceBlock({ mode, s, open, onToggle, onChange, onMove, first, last, 
               {s.photo && <Button variant="ghost" onClick={() => onChange({ photo: '', photoFocus: undefined })}>Remove</Button>}
               <input ref={file} type="file" accept="image/*,.heic,.heif,.avif,.bmp,.gif" hidden onChange={(e) => { void pick(e.target.files?.[0]); e.target.value = '' }} />
             </div>
-            {place && s.photo && <PhotoPlacement src={s.photo} name={s.name || 'service'} value={s.photoFocus} previews={[['16 / 7', 'Details screen'], ['5 / 3', 'Bubble card', 190]]} onSave={(v) => onChange({ photoFocus: v ?? undefined })} onClose={() => setPlace(false)} />}
+            {place && s.photo && <PhotoPlacement src={s.photo} name={s.name || 'service'} value={s.photoFocus} previews={[['16 / 7', 'Details screen'], ['5 / 3', 'Bubble card', 190]]} shapes={{ value: s.photoRatio ?? '', names: SHAPES }} onSave={(v, shape) => onChange({ photoFocus: v ?? undefined, photoRatio: (shape || undefined) as Service['photoRatio'] })} onClose={() => setPlace(false)} />}
           </div>
           <h4 className="svc-sub">What the guest fills in</h4>
           {s.kind === 'transfer' ? (

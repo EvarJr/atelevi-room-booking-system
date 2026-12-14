@@ -4,13 +4,16 @@ import { Button, Modal, Photo } from '../ui'
 import { Field } from './kit'
 
 /** Choose which part of a photo stays in view, and how close it is zoomed. */
-export function PhotoPlacement({ src, name, value, onSave, onClose, previews = [['16 / 10', 'Room card'], ['1 / 1', 'Small thumbnail', 96]] }: { src: string; name: string; value: PhotoFocus | null | undefined; onSave: (v: PhotoFocus | null) => void; onClose: () => void; previews?: [string, string, number?][] }) {
+export function PhotoPlacement({ src, name, value, onSave, onClose, previews = [['16 / 10', 'Room card'], ['1 / 1', 'Small thumbnail', 96]], shapes }: { src: string; name: string; value: PhotoFocus | null | undefined; onSave: (v: PhotoFocus | null, shape?: string) => void; onClose: () => void; previews?: [string, string, number?][]; shapes?: { value: string; names: Record<string, string> } }) {
+  const [shape, setShape] = useState(shapes?.value || (value ? '16 / 9' : 'whole'))
   const [v, setV] = useState<PhotoFocus>({ x: value?.x ?? 50, y: value?.y ?? 50, z: value?.z ?? 1 })
   const stage = useRef<HTMLDivElement>(null)
   const drag = useRef(false)
   const at = (e: React.PointerEvent) => { const b = stage.current!.getBoundingClientRect(); setV((p) => ({ ...p, x: Math.round(Math.min(100, Math.max(0, ((e.clientX - b.left) / b.width) * 100))), y: Math.round(Math.min(100, Math.max(0, ((e.clientY - b.top) / b.height) * 100))) })) }
   const fx = { x: v.x, y: v.y, z: v.z }
-  const box = (ratio: string, w?: number) => <div className="placement__box" style={{ aspectRatio: ratio, ...(w ? { width: w } : {}) }}><Photo src={src} focus={fx} alt="" /></div>
+  const whole = shape === 'whole'
+  // with a chosen shape every preview takes that shape; "whole picture" shows it uncropped
+  const box = (ratio: string, w?: number) => <div className="placement__box" style={{ ...(whole ? {} : { aspectRatio: shapes && shape ? shape : ratio }), ...(w ? { width: w } : {}) }}>{whole ? <img src={src} alt="" style={{ height: 'auto', objectFit: 'contain' }} /> : <Photo src={src} focus={fx} alt="" />}</div>
   return (
     <Modal title={`Photo placement: ${name}`} onClose={onClose} wide>
       <p className="muted-note">Click or drag on the picture to choose the part that must stay in view. The previews show how it is cropped.</p>
@@ -20,6 +23,7 @@ export function PhotoPlacement({ src, name, value, onSave, onClose, previews = [
           <i className="placement__dot" style={{ left: `${v.x}%`, top: `${v.y}%` }} />
         </div>
         <div className="placement__prev">
+          {shapes && <Field label="Card shape" hint="How tall the picture's frame is on the cards. Whole picture shows it uncropped."><div className="placement__ratios" role="group" aria-label="Card shape">{Object.entries(shapes.names).map(([k, label]) => <button type="button" key={k} className={shape === k ? 'active' : ''} aria-pressed={shape === k} onClick={() => setShape(k)}>{label}</button>)}</div></Field>}
           {previews.map(([ratio, label, w]) => <figure key={label}>{box(ratio, w)}<figcaption>{label}</figcaption></figure>)}
           <Field label={`Horizontal: ${v.x}%`} hint="Left to right. Moves which part of the picture stays in view."><input type="range" min={0} max={100} step={1} value={v.x} onChange={(e) => setV({ ...v, x: Number(e.target.value) })} /></Field>
           <Field label={`Vertical: ${v.y}%`} hint="Top to bottom."><input type="range" min={0} max={100} step={1} value={v.y} onChange={(e) => setV({ ...v, y: Number(e.target.value) })} /></Field>
@@ -27,7 +31,7 @@ export function PhotoPlacement({ src, name, value, onSave, onClose, previews = [
         </div>
       </div>
       <div className="sel-actions">
-        <Button onClick={() => { onSave(v.x === 50 && v.y === 50 && (v.z ?? 1) === 1 ? null : { x: v.x, y: v.y, ...((v.z ?? 1) !== 1 ? { z: v.z } : {}) }); onClose() }}>Save placement</Button>
+        <Button onClick={() => { onSave(v.x === 50 && v.y === 50 && (v.z ?? 1) === 1 ? null : { x: v.x, y: v.y, ...((v.z ?? 1) !== 1 ? { z: v.z } : {}) }, shape); onClose() }}>Save placement</Button>
         <Button variant="ghost" onClick={() => setV({ x: 50, y: 50, z: 1 })}>Reset to centre</Button>
         <Button variant="ghost" onClick={onClose}>Cancel</Button>
       </div>

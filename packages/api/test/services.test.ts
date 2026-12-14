@@ -37,6 +37,11 @@ describe('the services catalog', () => {
     const o = (await (await call('GET', '/api/services', undefined, '')).json()).services[0].options[0]
     expect(o.caps).toHaveLength(1); expect(o.caps[0].price).toBe(2000)
   })
+  it('keeps the frame shape chosen for a picture, and refuses an unknown one', async () => {
+    expect((await call('PUT', '/api/admin/services', { services: [svc({ photoRatio: '4 / 3' })] })).status).toBe(200)
+    expect((await (await call('GET', '/api/services', undefined, '')).json()).services[0].photoRatio).toBe('4 / 3')
+    expect((await call('PUT', '/api/admin/services', { services: [svc({ photoRatio: '7 / 1' })] })).status).toBe(400)
+  })
   it('keeps where a picture is placed and how far it is zoomed, within bounds', async () => {
     expect((await call('PUT', '/api/admin/services', { services: [svc({ photoFocus: { x: 30, y: 140, z: 2.5 } })] })).status).toBe(200)
     const g = await (await call('GET', '/api/services', undefined, '')).json()

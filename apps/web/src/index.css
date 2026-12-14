@@ -1745,5 +1745,9 @@ body:has(.gt-row--drag) { cursor: grabbing; user-select: none; }
 .svc-photo__frame { width: 160px; height: 100px; overflow: hidden; border-radius: 10px; } .svc-photo__frame img { width: 100%; height: 100%; object-fit: cover; display: block; }
 .unit-off { display: inline-flex; align-items: center; gap: 8px; flex-wrap: wrap; }
 /* no placement chosen: show the whole picture, never cut its words or edges. A chosen placement crops it as set. */
-.svc-sheet__frame--whole { height: auto; background: var(--sand-100, #f4efe6); } .svc-sheet__frame--whole .svc-sheet__photo { height: auto; max-height: min(46vh, 380px); object-fit: contain; }
-.bubble__frame--whole { background: var(--sand-100, #f4efe6); } .bubble__frame--whole .bubble__photo { object-fit: contain; }
+.svc-sheet__frame.is-whole { height: auto; background: var(--sand-100, #f4efe6); } .svc-sheet__frame.is-whole .svc-sheet__photo { height: auto; max-height: min(46vh, 380px); object-fit: contain; }
+.bubble__frame.is-whole { background: var(--sand-100, #f4efe6); } .bubble__frame.is-whole .bubble__photo { object-fit: contain; }
+/* a shape picked by the super admin: the frame takes that shape and the picture is cropped to it as placed */
+.svc-sheet__frame.is-shaped { height: auto; } .svc-sheet__frame.is-shaped .svc-sheet__photo { height: 100%; max-height: none; }
+.bubble__frame.is-shaped { height: auto; max-height: 200px; } .bubble__frame.is-shaped .bubble__photo { height: 100%; }
+.placement__ratios { display: flex; flex-wrap: wrap; gap: 6px; } .placement__ratios button { min-height: 36px; padding: 0 12px; border-radius: 999px; border: 1px solid var(--sand-200, #e6dfd2); background: #fff; font: inherit; cursor: pointer; } .placement__ratios button.active { background: var(--ocean-600, #106880); color: #fff; border-color: transparent; }

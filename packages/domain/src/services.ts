@@ -20,6 +20,10 @@ export type ServiceKind = 'transfer' | 'activity' | 'other'
 /** One way to buy a service. `includes` filled in makes it a package (for example three activities for one price). */
 /** Transfers only: which trip an option is. 'both' asks for the arrival and the return flight. */
 export type TransferLeg = 'arrival' | 'departure' | 'both'
+/** Frame shapes the super admin can pick for a service picture: the whole picture as it is, or a fixed shape the picture is cropped to. */
+export const PHOTO_RATIOS = ['whole', '2 / 1', '16 / 9', '4 / 3', '1 / 1', '3 / 4'] as const
+export type PhotoRatio = (typeof PHOTO_RATIOS)[number]
+
 export interface ServiceOption {
   id: string; name: string; note: string; price: number; basis: PriceBasis
   /** Transfers: arrival, departure or both. Ignored for other kinds. */
@@ -43,6 +47,8 @@ export interface Service {
   id: string; kind: ServiceKind; name: string; tagline: string; description: string; photo: string; visible: boolean
   /** Which part of the picture stays in view and how close it is zoomed (x and y in percent, z from 0.4 to 3). Unset = centred. */
   photoFocus?: { x: number; y: number; z?: number }
+  /** The shape of the picture's frame on the cards. Unset = the whole picture. */
+  photoRatio?: PhotoRatio
   /** What the guest is asked to fill in. detailLabel empty = no free-text box. */
   askDate: boolean; askTime: boolean; detailLabel: string
   /** Transfers: the airports and jetties guests pick from. Empty = they type it. */
