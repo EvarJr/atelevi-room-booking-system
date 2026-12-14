@@ -37,7 +37,7 @@ export function BoardCard() {
           : <Notice tone="danger" title="The staff board could not be updated">{status.error}</Notice>)}
         <div className="board-edit">
           <h4 className="conflict-h">Editing in the sheet</h4>
-          <p className="muted-note">Lets staff move a stay to another room from the MOVE A STAY tab of the board: they pick a room in a yellow cell and the site checks it, moves the stay everywhere and writes the answer next to it. It uses a key that only the sheet's script knows. Give staff Editor access to the board sheet; only that yellow column can be typed in.</p>
+          <p className="muted-note">Lets staff move a stay to another room from the MOVE A STAY tab of the board: they pick a room in a yellow cell and the site checks it, moves the stay everywhere and writes the answer next to it. It uses a key that only the sheet's script knows. Give staff Editor access to the board sheet; only that yellow column can be typed in. Whatever staff change on the board (a stay moved, added, shortened or removed) also decides which rooms guests can book: a room the board shows free is open to guests, and one it shows taken is closed.</p>
           {edit.on && edit.key
             ? <>
                 <Field label="Edit key" hint="Paste it into the script as EDIT_KEY, then run setupEditing once (steps in docs/BOARD.md). Keep it private."><input readOnly value={edit.key} onFocus={(e) => e.currentTarget.select()} /></Field>

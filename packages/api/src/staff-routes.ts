@@ -19,6 +19,7 @@ import { DEFAULT_GRID, syncGrid, type GridConfig, type GridStatus } from './grid
 import { DEFAULT_BOARD, syncBoard, type BoardConfig, type BoardStatus } from './board'
 import { refreshConflicts, type ConflictReport } from './conflicts'
 import type { BoardEdit, MoveLogEntry, StayMove } from './moves'
+import { closedNightsFor } from './overlay'
 import { applyGridEdit, performMove, undoBoardEdit, type EditResult } from './stayedit'
 import { err, json } from './http'
 import type { Deps, Staff } from './handler'
@@ -287,7 +288,7 @@ export function staffRoutes(deps: Deps, now: () => number) {
       const i = cur.inquiry, { version, settings } = await repo.livePrices()
       if (ids.length !== i.selection.length) return err(400, 'rooms', { message: 'Pick a room for every line.' })
       const booked: BookedMap = {}
-      for (const c of await repo.closedNights(i.checkIn, i.checkOut)) (booked[c.roomId] ??= []).push([toDay(c.checkIn), toDay(c.checkOut)])
+      for (const c of await closedNightsFor(repo, i.checkIn, i.checkOut)) (booked[c.roomId] ??= []).push([toDay(c.checkIn), toDay(c.checkOut)])
       const avail = new AvailabilityService(settings.rooms, booked)
       for (let n = 0; n < ids.length; n++) {
         if (!groupOf(settings, i.selection[n].roomId).includes(ids[n])) return err(422, 'wrong-room', { message: 'That room is not the same type the guest picked.' })
@@ -323,7 +324,7 @@ export function staffRoutes(deps: Deps, now: () => number) {
       const quote = new PricingService(settings).quote({ checkIn: b.checkIn, checkOut: b.checkOut, rooms: b.rooms, promoCode: cur.inquiry.promoCode ?? undefined })
       if (!quote.ok) return err(422, 'no-quote', { reason: quote.reason, detail: quote.detail ?? null, message: quote.reason === 'kids-limit' ? 'A room has more kids than it takes. Move a kid to another room or add a room.' : 'That selection cannot be priced. Check the guests per room and the minimum stay.' })
       const booked: BookedMap = {}
-      for (const c of await repo.closedNights(b.checkIn, b.checkOut)) (booked[c.roomId] ??= []).push([toDay(c.checkIn), toDay(c.checkOut)])
+      for (const c of await closedNightsFor(repo, b.checkIn, b.checkOut)) (booked[c.roomId] ??= []).push([toDay(c.checkIn), toDay(c.checkOut)])
       const avail = new AvailabilityService(settings.rooms, booked)
       const taken = b.rooms.filter((r) => avail.roomStatus(r.roomId, toDay(b.checkIn), toDay(b.checkOut)).status !== 'available').map((r) => r.roomId)
       if (taken.length) return err(409, 'unavailable', { rooms: taken, message: 'One of those rooms is already taken for these nights.' })

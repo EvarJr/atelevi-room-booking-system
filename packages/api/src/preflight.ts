@@ -24,6 +24,7 @@ export function groupOf(settings: Settings, roomId: string): string[] {
   return lead ? [lead.id, ...(lead.units ?? [])] : [roomId]
 }
 
+import { closedNightsFor } from './overlay'
 export class Preflight {
   constructor(private repo: Repository, private today: string) {}
 
@@ -45,7 +46,7 @@ export class Preflight {
 
     // 3. are the chosen rooms really free for these nights (closures, the sheet, other booked inquiries)
     const booked: BookedMap = {}
-    for (const c of await this.repo.closedNights(i.checkIn, i.checkOut)) (booked[c.roomId] ??= []).push([toDay(c.checkIn), toDay(c.checkOut)])
+    for (const c of await closedNightsFor(this.repo, i.checkIn, i.checkOut)) (booked[c.roomId] ??= []).push([toDay(c.checkIn), toDay(c.checkOut)])
     const taken = i.selection.map((r) => r.roomId).filter((id) => new AvailabilityService(settings.rooms, booked).freeUnits(id, toDay(i.checkIn), toDay(i.checkOut)).indexOf(id) < 0)
     items.push(taken.length
       ? { id: 'free', level: 'block', label: 'Room availability', detail: 'A chosen room is already taken for some of these nights. Pick another room or change the dates.' }

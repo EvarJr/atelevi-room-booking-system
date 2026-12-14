@@ -17,6 +17,7 @@ import type { CalendarTarget } from './calendar'
 import { err, json } from './http'
 import { Preflight } from './preflight'
 import { staffRoutes } from './staff-routes'
+import { closedNightsFor } from './overlay'
 
 export interface Staff { id: string; role: 'admin' | 'super'; name?: string; username?: string; email?: string; mustChangePassword?: boolean; sessionHash?: string }
 export interface Deps {
@@ -46,7 +47,7 @@ export function createHandler(deps: Deps) {
 
   /** What guests see as closed: bookings, the staff spreadsheet, and any closed dates the super admin has switched on. */
   async function guestClosedNights(from: string, to: string): Promise<ClosedNight[]> {
-    const nights = await repo.closedNights(from, to)
+    const nights = await closedNightsFor(repo, from, to)
     const closures = await repo.setting<Closure[]>('closures', [])
     if (!closures.some((c) => c.on)) return nights
     return [...nights, ...closureNights(closures, (await repo.rooms()).map((r) => r.id), from, to)]

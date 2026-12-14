@@ -87,3 +87,7 @@ With editing switched on (see above), staff can type straight into the month tab
 | **Cut** a stay and paste it in another room's column | Read as a room move (either order of cut and paste works). |
 
 Every change is saved in **Room moves and board edits** on the site with who and when, can be undone there, and is laid over the sheets without editing them. If the site refuses an edit, the cell goes back to what it was and a message says why. A change retires itself when the sheet it was laid over stops listing that stay. After a script update, redeploy a new version and press Update now; editing needs the same `EDIT_KEY` and `setupEditing` steps as the MOVE A STAY tab.
+
+## The board decides what guests can book
+
+Changes staff make on the board (a stay moved to another room, added, shortened or removed, from the MOVE A STAY tab, the month tabs or the Move buttons on the site) are laid over the database before the site works out which rooms are free. So a room the board shows empty is open to guests, and a room it shows taken is closed, for the guest search, the guest's inquiry, and the staff checks when marking Booked or choosing a room. The change is live the moment staff make it. A night stays closed if any other stay on the board still holds it. Stays nobody has changed behave as before (site Booked inquiries and the booking sheet close dates; the second sheet only when "Close these dates for guests" is on). Undo or "Move back" on the site gives the original picture back.
