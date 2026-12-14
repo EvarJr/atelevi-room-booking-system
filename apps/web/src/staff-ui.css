@@ -585,3 +585,9 @@ html.staff-ui body { -webkit-text-size-adjust: 100%; }
   .pl-txt small { display: none; }
 }
 @media (prefers-reduced-motion: reduce) { .pl-panel, .pl-bar-s.shake { animation: none; } .pl-bar-s { transition: none; } }
+
+/* sign-in password field: one wide box with the Show/Hide button inside it, on every screen size */
+.pw-field { position: relative; display: block; width: 100%; }
+.input-label .pw-field input { width: 100%; box-sizing: border-box; padding-right: 76px; }
+.pw-toggle { position: absolute; right: 6px; top: 50%; transform: translateY(-50%); border: 0; background: transparent; color: var(--ocean-700); font: inherit; font-weight: 700; font-size: .9rem; padding: 8px 12px; border-radius: 8px; cursor: pointer; min-height: 40px; }
+.pw-toggle:hover, .pw-toggle:focus-visible { background: var(--ocean-50); }

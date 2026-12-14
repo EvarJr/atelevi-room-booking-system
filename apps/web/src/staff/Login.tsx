@@ -67,7 +67,7 @@ export function StaffLogin() {
           <p>Admins sign in with the username and password a super admin gave you.</p>
           <form className="login-form" onSubmit={(e) => { e.preventDefault(); void login() }}>
             <label className="input-label">Username<input value={user} onChange={(e) => setUser(e.target.value)} autoComplete="username" autoCapitalize="none" spellCheck={false} /></label>
-            <label className="input-label">Password<span className="promo-row"><input type={show ? 'text' : 'password'} value={pass} onChange={(e) => setPass(e.target.value)} autoComplete="current-password" /><Button variant="ghost" onClick={() => setShow(!show)}>{show ? 'Hide' : 'Show'}</Button></span></label>
+            <label className="input-label">Password<span className="pw-field"><input type={show ? 'text' : 'password'} value={pass} onChange={(e) => setPass(e.target.value)} autoComplete="current-password" /><button type="button" className="pw-toggle" aria-pressed={show} onClick={() => setShow(!show)}>{show ? 'Hide' : 'Show'}</button></span></label>
             <div ref={bot.box} className="bot-check" />
             {error && <p className="field-error" role="alert">{error}</p>}
             <Button type="submit" disabled={busy}><LockKeyhole size={17} /> {busy ? 'Checking…' : 'Continue'}</Button>
