@@ -10,6 +10,8 @@ export class ApiError extends Error {
 }
 
 import type { Expense, ExpenseBook } from '@atelevi/domain/expenses'
+import type { CleanState, CleanStatus, TurnoverRow } from '@atelevi/domain/housekeeping'
+import type { StockBook } from '@atelevi/domain/stock'
 export type ExpenseBody = { date: string; scope: string; category: string; description: string; amount: number; method: string; receipt: string }
 export interface StaffUser { id: string; name: string; username: string; email: string; role: 'admin' | 'super'; /** Signs in with Google (no username or password). */ google?: boolean; mustChangePassword: boolean }
 export interface Person { id: string; name: string; username: string; email: string; role: 'admin' | 'super'; google?: boolean; active: boolean; mustChangePassword: boolean; lastSignIn: number | null; locked: boolean; signIn: string }
@@ -107,6 +109,13 @@ export const staffApi = {
   addSuper: (b: { displayName: string; email: string }) => call<{ person: Person }>('POST', '/api/admin/people', { kind: 'super', ...b }),
   saveSite: (b: SitePayload) => call<{ ok: true }>('PUT', '/api/admin/site', b),
   services: () => call<Catalog>('GET', '/api/admin/services'),
+  housekeeping: () => call<{ today: string; turnovers: TurnoverRow[]; cleaners: string[] }>('GET', '/api/staff/housekeeping'),
+  setClean: (b: { roomId: string; date: string; cleaner?: string; status?: CleanStatus }) => call<{ ok: true; state: CleanState; cleaners: string[] }>('PUT', '/api/staff/housekeeping', b),
+  stock: () => call<StockBook>('GET', '/api/staff/stock'),
+  addStockItem: (b: { name: string; category: string; place: string; unit: string; qty: number; par: number }) => call<StockBook>('POST', '/api/staff/stock/items', b),
+  editStockItem: (id: string, b: { name?: string; category?: string; place?: string; unit?: string; par?: number }) => call<StockBook>('PUT', `/api/staff/stock/items/${id}`, b),
+  deleteStockItem: (id: string) => call<StockBook>('DELETE', `/api/staff/stock/items/${id}`),
+  adjustStock: (id: string, b: { mode: 'in' | 'out' | 'set'; amount: number; note: string }) => call<StockBook>('POST', `/api/staff/stock/items/${id}/adjust`, b),
   expenses: () => call<ExpenseBook>('GET', '/api/admin/expenses'),
   addExpense: (b: ExpenseBody) => call<ExpenseBook & { item: Expense }>('POST', '/api/admin/expenses', b),
   editExpense: (id: string, b: ExpenseBody) => call<ExpenseBook & { item: Expense }>('PUT', `/api/admin/expenses/${id}`, b),

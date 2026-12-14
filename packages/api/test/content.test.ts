@@ -655,3 +655,39 @@ describe('expenses ledger (super admins)', () => {
     expect((await call('GET', '/api/admin/expenses', undefined, '')).status).toBeGreaterThanOrEqual(401)
   })
 })
+
+describe('linens and stock', () => {
+  it('adds an item, adjusts it in and out with a log, refuses taking out more than is there, edits and removes it', async () => {
+    const add = await call('POST', '/api/staff/stock/items', { name: 'Bath towels', category: 'Linens', place: 'Linen closet', unit: 'pcs', qty: 24, par: 12 })
+    expect(add.status).toBe(201)
+    const { item } = await add.json() as any
+    expect((await call('POST', `/api/staff/stock/items/${item.id}/adjust`, { mode: 'out', amount: 20, note: 'to laundry' })).status).toBe(200)
+    let book = await (await call('GET', '/api/staff/stock')).json() as any
+    expect(book.items[0].qty).toBe(4); expect(book.log[0]).toMatchObject({ from: 24, to: 4, note: 'to laundry' })
+    const over = await call('POST', `/api/staff/stock/items/${item.id}/adjust`, { mode: 'out', amount: 9 })
+    expect(over.status).toBe(400); expect(((await over.json()) as any).message).toContain('Only 4')
+    expect((await call('POST', `/api/staff/stock/items/${item.id}/adjust`, { mode: 'set', amount: 30 })).status).toBe(200)
+    expect((await call('PUT', `/api/staff/stock/items/${item.id}`, { par: 20, name: 'Bath towels (white)' })).status).toBe(200)
+    book = await (await call('GET', '/api/staff/stock')).json() as any
+    expect(book.items[0]).toMatchObject({ qty: 30, par: 20, name: 'Bath towels (white)' })
+    expect((await call('POST', '/api/staff/stock/items', { name: '' })).status).toBe(400)
+    expect((await call('POST', `/api/staff/stock/items/${item.id}/adjust`, { mode: 'in', amount: -1 })).status).toBe(400)
+    expect((await call('DELETE', `/api/staff/stock/items/${item.id}`)).status).toBe(200)
+    expect(((await (await call('GET', '/api/staff/stock')).json()) as any).items).toHaveLength(0)
+  })
+})
+
+describe('housekeeping', () => {
+  it('lists turnovers, remembers the cleaner and the status, and learns cleaner names', async () => {
+    const got = await call('GET', '/api/staff/housekeeping')
+    expect(got.status).toBe(200)
+    expect(Array.isArray(((await got.json()) as any).turnovers)).toBe(true)
+    const put = await call('PUT', '/api/staff/housekeeping', { roomId: 'twin', date: '2026-12-20', cleaner: 'Maria', status: 'cleaning' })
+    expect(put.status).toBe(200)
+    expect(((await put.json()) as any)).toMatchObject({ state: { cleaner: 'Maria', status: 'cleaning' }, cleaners: ['Maria'] })
+    expect((await call('PUT', '/api/staff/housekeeping', { roomId: 'twin', date: '2026-12-20', status: 'ready' })).status).toBe(200)
+    expect((await call('PUT', '/api/staff/housekeeping', { roomId: 'twin', date: 'nope', status: 'ready' })).status).toBe(400)
+    expect((await call('PUT', '/api/staff/housekeeping', { roomId: 'twin', date: '2026-12-20', status: 'dirty' })).status).toBe(400)
+    expect((await call('GET', '/api/staff/housekeeping?from=2026-12-20&to=2026-01-01')).status).toBe(400)
+  })
+})

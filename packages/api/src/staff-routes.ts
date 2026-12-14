@@ -5,7 +5,10 @@ import { canEditInquiry, LOCKED } from './inquiry-access'
 import { groupOf, Preflight, roomsToChoose } from './preflight'
 import { readFormats } from '@atelevi/domain/formats'
 import { EXPENSE_LIMITS, readExpenseBook } from '@atelevi/domain/expenses'
-import { BadRequest, expenseBody, expenseListsBody, formatsBody, boardBody, gridBody, moveBody, servicesBody, splitBody, sheetWriteBody, googleBody, imageBody, inquiryListQuery, loginBody, maintenanceBody, meBody, passwordBody, personCreateBody, newRoomBody, closuresBody, roomMetaBody, unitsBody, roomContentBody, selectionBody, assignRoomsBody, messengerNameBody, bookedByBody, settingsBody, sheetBody, siteBody, personPatchBody, resendBody, verifyBody } from './validate'
+import { HK_LIMITS, readHousekeeping, turnoverKey, turnovers, withState } from '@atelevi/domain/housekeeping'
+import { levelOf, readStock, STOCK_LIMITS } from '@atelevi/domain/stock'
+import { boardPayload } from './board'
+import { BadRequest, cleanBody, cleanersBody, stockAdjustBody, stockEditBody, stockItemBody, expenseBody, expenseListsBody, formatsBody, boardBody, gridBody, moveBody, servicesBody, splitBody, sheetWriteBody, googleBody, imageBody, inquiryListQuery, loginBody, maintenanceBody, meBody, passwordBody, personCreateBody, newRoomBody, closuresBody, roomMetaBody, unitsBody, roomContentBody, selectionBody, assignRoomsBody, messengerNameBody, bookedByBody, settingsBody, sheetBody, siteBody, personPatchBody, resendBody, verifyBody } from './validate'
 import { clearCookie, CODE_MINUTES, CODE_TRIES, codeHash, hasEmail, LOCK_MINUTES, LOCK_TRIES, maskEmail, newCode, passwordProblem, placeholderEmail, randomToken, safeEqual, sessionCookie, SESSION_HOURS, sha256, shownEmail } from './staff'
 import { AvailabilityService } from '@atelevi/domain/availability'
 import { PricingService } from '@atelevi/domain/pricing'
@@ -231,6 +234,71 @@ export function staffRoutes(deps: Deps, now: () => number) {
       await repo.deleteSessionsFor(self.id, who.sessionHash)
       await repo.audit(self.id, 'staff.password-changed', self.username)
       return json({ ok: true })
+    }
+
+    // ---------- housekeeping and linens (every signed-in staff member) ----------
+    if (path === '/api/staff/housekeeping' && req.method === 'GET') {
+      const t0 = todayIso(now()), addDays = (iso: string, n: number) => new Date(Date.parse(iso + 'T00:00:00Z') + n * 86_400_000).toISOString().slice(0, 10)
+      const from = url.searchParams.get('from') ?? addDays(t0, -1), to = url.searchParams.get('to') ?? addDays(t0, 14)
+      if (!/^\d{4}-\d{2}-\d{2}$/.test(from) || !/^\d{4}-\d{2}-\d{2}$/.test(to) || to < from || Date.parse(to) - Date.parse(from) > 120 * 86_400_000) return err(400, 'bad-request', { message: 'Pick a shorter, valid range of dates.' })
+      const [b, book] = await Promise.all([boardPayload(repo, t0), repo.setting('housekeeping', {})])
+      const hk = readHousekeeping(book)
+      return json({ today: t0, turnovers: withState(turnovers(b.stays, b.rooms, from, to), hk), cleaners: hk.cleaners })
+    }
+    if (path === '/api/staff/housekeeping' && req.method === 'PUT') {
+      const b = cleanBody(await body(req)), hk = readHousekeeping(await repo.setting('housekeeping', {})), key = turnoverKey(b.roomId, b.date), cur = hk.state[key]
+      const by = self.displayName ?? self.username ?? 'staff'
+      hk.state[key] = { cleaner: b.cleaner ?? cur?.cleaner ?? '', status: b.status ?? cur?.status ?? 'pending', at: now(), by }
+      if (b.cleaner && !hk.cleaners.some((c) => c.toLowerCase() === b.cleaner!.toLowerCase())) hk.cleaners.push(b.cleaner)
+      for (const [k, v] of Object.entries(hk.state)) if (now() - v.at > HK_LIMITS.keep) delete hk.state[k] // old turnovers are forgotten
+      await repo.putSetting('housekeeping', hk, self.id)
+      return json({ ok: true, state: hk.state[key], cleaners: hk.cleaners })
+    }
+    if (path === '/api/staff/housekeeping/cleaners' && req.method === 'PUT') {
+      const b = cleanersBody(await body(req)), hk = readHousekeeping(await repo.setting('housekeeping', {}))
+      await repo.putSetting('housekeeping', { ...hk, cleaners: b.cleaners }, self.id)
+      return json({ ok: true, cleaners: b.cleaners })
+    }
+    if (path === '/api/staff/stock' && req.method === 'GET') return json(readStock(await repo.setting('stock', {})))
+    if (path === '/api/staff/stock/items' && req.method === 'POST') {
+      const b = stockItemBody(await body(req)), book = readStock(await repo.setting('stock', {}))
+      if (book.items.length >= STOCK_LIMITS.items) return err(400, 'too-many', { message: 'That is the most items the list can hold.' })
+      const item = { id: `st-${randomToken(8)}`, ...b }
+      book.items.push(item)
+      book.log.unshift({ at: now(), by: self.displayName ?? self.username ?? 'staff', itemId: item.id, item: item.name, from: 0, to: item.qty, note: 'Item added' })
+      book.log.length = Math.min(book.log.length, STOCK_LIMITS.log)
+      await repo.putSetting('stock', book, self.id)
+      return json({ item, ...book }, 201)
+    }
+    const st = path.match(/^\/api\/staff\/stock\/items\/(st-[A-Za-z0-9_-]{4,40})(\/adjust)?$/)
+    if (st) {
+      const book = readStock(await repo.setting('stock', {})), k = book.items.findIndex((x) => x.id === st[1])
+      if (k < 0) return json404()
+      const by = self.displayName ?? self.username ?? 'staff'
+      if (st[2] && req.method === 'POST') {
+        const b = stockAdjustBody(await body(req)), it = book.items[k], from = it.qty
+        const to = b.mode === 'set' ? b.amount : b.mode === 'in' ? from + b.amount : from - b.amount
+        if (to < 0) return err(400, 'not-enough', { message: `Only ${from} ${it.unit} on hand. You cannot take out ${b.amount}.` })
+        if (to > STOCK_LIMITS.qty) return err(400, 'too-many', { message: 'That is too many.' })
+        it.qty = to
+        book.log.unshift({ at: now(), by, itemId: it.id, item: it.name, from, to, note: b.note })
+        book.log.length = Math.min(book.log.length, STOCK_LIMITS.log)
+        await repo.putSetting('stock', book, self.id)
+        return json({ item: it, ...book, level: levelOf(it) })
+      }
+      if (!st[2] && req.method === 'PUT') {
+        const b = stockEditBody(await body(req))
+        book.items[k] = { ...book.items[k], ...b }
+        await repo.putSetting('stock', book, self.id)
+        return json({ item: book.items[k], ...book })
+      }
+      if (!st[2] && req.method === 'DELETE') {
+        const [gone] = book.items.splice(k, 1)
+        book.log.unshift({ at: now(), by, itemId: gone.id, item: gone.name, from: gone.qty, to: 0, note: 'Item removed' })
+        book.log.length = Math.min(book.log.length, STOCK_LIMITS.log)
+        await repo.putSetting('stock', book, self.id)
+        return json({ ok: true, ...book })
+      }
     }
 
     // ---------- inquiries ----------

@@ -4,6 +4,8 @@ import { sheetUrlOk } from './sheet'
 import { DEFAULT_FORMATS, FORMAT_LIMIT, unknownTokens, type FormatKey, type Formats } from '@atelevi/domain/formats'
 import { SPLIT_LIMITS } from '@atelevi/domain/split'
 import { EXPENSE_LIMITS } from '@atelevi/domain/expenses'
+import { HK_LIMITS } from '@atelevi/domain/housekeeping'
+import { STOCK_LIMITS } from '@atelevi/domain/stock'
 import { SERVICE_LIMITS as SL, PHOTO_RATIOS, type PhotoRatio, type Catalog, type ExtraPick, type PriceBasis, type ServiceKind, type TransferFees, type TransferLeg } from '@atelevi/domain/services'
 
 export class BadRequest extends Error { constructor(public field: string, msg: string) { super(msg) } }
@@ -517,4 +519,43 @@ export function expenseListsBody(b: unknown) {
     return out
   }
   return { categories: list(o.categories, 'categories', EXPENSE_LIMITS.categories), methods: list(o.methods, 'methods', EXPENSE_LIMITS.methods) }
+}
+
+// ---------- housekeeping and stock (every staff member) ----------
+export function cleanBody(b: unknown) {
+  const o = obj(b, 'body'); only(o, ['roomId', 'date', 'cleaner', 'status'])
+  const status = o.status === undefined ? undefined : o.status
+  if (status !== undefined && status !== 'pending' && status !== 'cleaning' && status !== 'ready') throw new BadRequest('status', 'pick a cleaning status')
+  if (o.cleaner !== undefined && typeof o.cleaner !== 'string') throw new BadRequest('cleaner', 'expected a name')
+  return { roomId: text(o.roomId, 'roomId', 80)!, date: date(o.date, 'date'), ...(o.cleaner === undefined ? {} : { cleaner: clean(o.cleaner, 'cleaner', HK_LIMITS.name) }), ...(status ? { status: status as 'pending' | 'cleaning' | 'ready' } : {}) }
+}
+export function cleanersBody(b: unknown) {
+  const o = obj(b, 'body'); only(o, ['cleaners'])
+  if (!Array.isArray(o.cleaners) || o.cleaners.length > HK_LIMITS.cleaners) throw new BadRequest('cleaners', `expected a list of up to ${HK_LIMITS.cleaners}`)
+  const seen = new Set<string>(), out: string[] = []
+  for (const x of o.cleaners) { const t = clean(x, 'cleaners', HK_LIMITS.name); if (t && !seen.has(t.toLowerCase())) { seen.add(t.toLowerCase()); out.push(t) } }
+  return { cleaners: out }
+}
+const qty = (v: unknown, field: string) => { if (typeof v !== 'number' || !Number.isInteger(v) || v < 0 || v > STOCK_LIMITS.qty) throw new BadRequest(field, `expected a whole number from 0 to ${STOCK_LIMITS.qty}`); return v }
+export function stockItemBody(b: unknown) {
+  const o = obj(b, 'body'); only(o, ['name', 'category', 'place', 'unit', 'qty', 'par'])
+  const name = clean(o.name, 'name', STOCK_LIMITS.name)
+  if (!name) throw new BadRequest('name', 'give the item a name')
+  return { name, category: clean(o.category, 'category', STOCK_LIMITS.short), place: clean(o.place, 'place', STOCK_LIMITS.short), unit: clean(o.unit, 'unit', 20) || 'pcs', qty: o.qty === undefined ? 0 : qty(o.qty, 'qty'), par: o.par === undefined ? 0 : qty(o.par, 'par') }
+}
+export function stockEditBody(b: unknown) {
+  const o = obj(b, 'body'); only(o, ['name', 'category', 'place', 'unit', 'par'])
+  const out: { name?: string; category?: string; place?: string; unit?: string; par?: number } = {}
+  if (o.name !== undefined) { out.name = clean(o.name, 'name', STOCK_LIMITS.name); if (!out.name) throw new BadRequest('name', 'give the item a name') }
+  if (o.category !== undefined) out.category = clean(o.category, 'category', STOCK_LIMITS.short)
+  if (o.place !== undefined) out.place = clean(o.place, 'place', STOCK_LIMITS.short)
+  if (o.unit !== undefined) out.unit = clean(o.unit, 'unit', 20) || 'pcs'
+  if (o.par !== undefined) out.par = qty(o.par, 'par')
+  if (!Object.keys(out).length) throw new BadRequest('body', 'nothing to change')
+  return out
+}
+export function stockAdjustBody(b: unknown) {
+  const o = obj(b, 'body'); only(o, ['mode', 'amount', 'note'])
+  if (o.mode !== 'in' && o.mode !== 'out' && o.mode !== 'set') throw new BadRequest('mode', 'pick in, out or set')
+  return { mode: o.mode as 'in' | 'out' | 'set', amount: qty(o.amount, 'amount'), note: clean(o.note, 'note', STOCK_LIMITS.note) }
 }

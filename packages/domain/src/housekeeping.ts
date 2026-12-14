@@ -1,0 +1,44 @@
+/** Housekeeping: every checkout is a room to turn over. Built from the stays staff see on the board, so it follows moves and edits. */
+export type CleanStatus = 'pending' | 'cleaning' | 'ready'
+export const CLEAN_STATUSES: { id: CleanStatus; label: string }[] = [{ id: 'pending', label: 'Needs cleaning' }, { id: 'cleaning', label: 'Being cleaned' }, { id: 'ready', label: 'Ready' }]
+
+export interface CleanState { cleaner: string; status: CleanStatus; at: number; by: string }
+export interface HousekeepingBook { state: Record<string, CleanState>; cleaners: string[] }
+export interface Turnover {
+  key: string; roomId: string; room: string
+  /** The checkout day, YYYY-MM-DD. */
+  date: string
+  /** Who is leaving (staff only). */
+  guest: string
+  /** The next guest in this room: same day, or later. */
+  next: { from: string; guest: string } | null
+  sameDay: boolean
+}
+export interface TurnoverRow extends Turnover { cleaner: string; status: CleanStatus; at: number | null; by: string }
+
+export const HK_LIMITS = { cleaners: 30, name: 40, keep: 60 * 86_400_000 } as const
+export const turnoverKey = (roomId: string, date: string) => `${roomId}|${date}`
+
+export function readHousekeeping(v: unknown): HousekeepingBook {
+  const o = (v && typeof v === 'object' ? v : {}) as Partial<HousekeepingBook>
+  return { state: o.state && typeof o.state === 'object' ? o.state : {}, cleaners: Array.isArray(o.cleaners) ? o.cleaners.filter((s): s is string => typeof s === 'string') : [] }
+}
+
+interface Stay { roomId: string; from: string; to: string; who?: string; text?: string }
+const who = (s: Stay) => (s.who || (s.text ?? '').split('\n')[0] || '').trim()
+
+/** Checkouts from `from` to `to` (inclusive), one per room and day, in date then room order. */
+export function turnovers(stays: Stay[], rooms: { id: string; name: string }[], from: string, to: string): Turnover[] {
+  const order = new Map(rooms.map((r, i) => [r.id, i])), name = new Map(rooms.map((r) => [r.id, r.name]))
+  const out = new Map<string, Turnover>()
+  for (const s of stays) {
+    if (s.to < from || s.to > to || s.to <= s.from) continue
+    const next = stays.filter((x) => x !== s && x.roomId === s.roomId && x.from >= s.to && x.to > x.from).sort((a, b) => (a.from < b.from ? -1 : 1))[0]
+    const key = turnoverKey(s.roomId, s.to), prev = out.get(key)
+    out.set(key, { key, roomId: s.roomId, room: name.get(s.roomId) ?? s.roomId, date: s.to, guest: prev ? `${prev.guest}, ${who(s)}` : who(s), next: next ? { from: next.from, guest: who(next) } : null, sameDay: next?.from === s.to })
+  }
+  return [...out.values()].sort((a, b) => (a.date < b.date ? -1 : a.date > b.date ? 1 : (order.get(a.roomId) ?? 99) - (order.get(b.roomId) ?? 99)))
+}
+
+export const withState = (list: Turnover[], book: HousekeepingBook): TurnoverRow[] =>
+  list.map((t) => { const s = book.state[t.key]; return { ...t, cleaner: s?.cleaner ?? '', status: s?.status ?? 'pending', at: s?.at ?? null, by: s?.by ?? '' } })
