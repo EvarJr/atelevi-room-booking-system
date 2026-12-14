@@ -510,4 +510,8 @@ export const TL: Record<string, string> = {
   "check-out": "check-out",
   "From your booking. No need to type these again.": "Galing sa iyong booking. Hindi na kailangang i-type muli.",
   "Change contact": "Baguhin ang contact",
+  "Time": "Oras",
+  "Enter the time.": "Ilagay ang oras.",
+  "Enter the flight number.": "Ilagay ang flight number.",
+  "optional, added to your trip": "opsyonal, idinadagdag sa iyong biyahe",
 }
