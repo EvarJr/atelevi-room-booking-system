@@ -506,4 +506,8 @@ export const TL: Record<string, string> = {
   "Late arrival": "Late na pagdating",
   "Foreign ID": "Foreign ID",
   "per head": "bawat tao",
+  "check-in": "check-in",
+  "check-out": "check-out",
+  "From your booking. No need to type these again.": "Galing sa iyong booking. Hindi na kailangang i-type muli.",
+  "Change contact": "Baguhin ang contact",
 }

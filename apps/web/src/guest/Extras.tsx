@@ -1,12 +1,12 @@
 import { useEffect, useRef, useState } from 'react'
-import { X, Check, Car, Compass, Sparkles, ChevronLeft, ChevronRight } from 'lucide-react'
+import { X, Check, Car, Compass, Sparkles, ChevronLeft, ChevronRight, ShieldCheck, CalendarDays, Users, UserRound, Pencil } from 'lucide-react'
 import { fromDay, fmtShort, fmtWeekday, toDay } from '@atelevi/domain/dates'
 import { ageTotal, bandText, pricedBands, sizeText, transferFees, describeExtra, isPackage, optionTotal, suggestedCounts, suggestedQty, type ExtraLine, type ExtraPick, type Service, type ServiceOption } from '@atelevi/domain/services'
 import { services, extrasOf, paxOf } from '../state'
 import { search, patchSearch } from '../state'
 import type { RoomSelection } from '@atelevi/domain/types'
 import { Button, Photo, peso, toast } from '../ui'
-import { nightsText, t } from '../i18n'
+import { guestsText, nightsText, t } from '../i18n'
 
 const KIND_ICON = { transfer: Car, activity: Compass, other: Sparkles } as const
 const priceText = (o: ServiceOption) => o.basis === 'age' ? t('By age') : o.basis === 'person' ? t('{price} per person', { price: peso(o.price) }) : o.basis === 'unit' ? t('{price} per {unit}', { price: peso(o.price), unit: o.unitLabel || t('unit') }) : t('{price} for the group', { price: peso(o.price) })
@@ -113,30 +113,50 @@ function ServiceSheet({ service: sv, pax, dates, onAdd, onClose }: { service: Se
       <div className="svc-sheet__bar"><b>{sv.name}</b><button ref={close} type="button" className="svc-sheet__close" aria-label={t('Close')} onClick={onClose}><X size={20} /></button></div>
       <div className="svc-sheet__scroll">
         <div className="svc-sheet__inner">
-          {sv.photo ? <Photo src={sv.photo} alt={sv.name} zoom={false} className="svc-sheet__photo" /> : <div className="svc-sheet__photo svc-sheet__photo--icon"><Icon size={56} /></div>}
-          <h2>{sv.name}</h2>
-          {sv.tagline && <p className="svc-sheet__tag">{sv.tagline}</p>}
-          {sv.description && <p className="svc-sheet__desc">{sv.description}</p>}
-          <h3>{t('What is offered')}</h3>
-          <ul className="svc-list">
-            {sv.options.map((o) => (
-              <li key={o.id}>
-                <div className="svc-list__top"><b>{o.name}</b><span>{priceText(o)}</span></div>
-                {o.note && <small>{o.note}</small>}
-                {isPackage(o) && <small className="extra-opt__inc">{t('Includes')}: {o.includes.join(', ')}</small>}
-                {o.basis === 'age' && <small>{o.ages.map((a) => `${a.label} (${bandText(a)}): ${a.price ? peso(a.price) : t('free')}`).join(' · ')}</small>}
-                {o.basis === 'age' && (o.sizes ?? []).map((z, k) => <small key={k} className="extra-opt__size">{sizeText(z)}: {o.ages.map((a) => `${a.label} ${(z.prices[a.id] ?? a.price) ? peso(z.prices[a.id] ?? a.price) : t('free')}`).join(' · ')}</small>)}
-                {o.basis === 'unit' && o.capacity ? <small>{t('One {unit} takes up to {n} guests', { unit: o.unitLabel || t('unit'), n: o.capacity })}</small> : null}
-              </li>
-            ))}
-          </ul>
-          {sv.airports.length > 0 && <p className="svc-fact"><b>{t('Airports and jetties')}:</b> {sv.airports.join(', ')}</p>}
-          {fees.length > 0 && <p className="svc-fact"><b>{t('Extra charges')}:</b> {fees.join(' · ')}</p>}
-          <p className="svc-fact svc-fact--soft">{t('Prices are fixed. We confirm availability with you in the chat before anything is final.')}</p>
-          <h3>{t('Add it to your stay')}</h3>
-          <ExtraForm service={sv} pax={pax} dates={dates} onAdd={onAdd} />
+          <div className="svc-grid">
+            <aside className="svc-aside">
+              {sv.photo ? <Photo src={sv.photo} alt={sv.name} zoom={false} className="svc-sheet__photo" /> : <div className="svc-sheet__photo svc-sheet__photo--icon"><Icon size={48} /></div>}
+              <h2>{sv.name}</h2>
+              {sv.tagline && <p className="svc-sheet__tag">{sv.tagline}</p>}
+              {sv.description && <p className="svc-sheet__desc">{sv.description}</p>}
+              {(sv.airports.length > 0 || fees.length > 0) && (
+                <dl className="svc-facts">
+                  {sv.airports.length > 0 && <><dt>{t('Airports and jetties')}</dt><dd>{sv.airports.join(', ')}</dd></>}
+                  {fees.length > 0 && <><dt>{t('Extra charges')}</dt><dd>{fees.join(' · ')}</dd></>}
+                </dl>
+              )}
+              <p className="svc-fact svc-fact--soft"><ShieldCheck size={16} aria-hidden="true" /> {t('Prices are fixed. We confirm availability with you in the chat before anything is final.')}</p>
+            </aside>
+            <section className="svc-main" aria-label={t('Add it to your stay')}>
+              <ExtraForm service={sv} pax={pax} dates={dates} onAdd={onAdd} />
+            </section>
+          </div>
         </div>
       </div>
+    </div>
+  )
+}
+
+/** What the guest already told us on this page, shown once so the form never asks it again. Contact details can be fixed right here. */
+function BookingSummary({ dates, needContact }: { dates: string[]; needContact: boolean }) {
+  const c = search.use(), [edit, setEdit] = useState(false), who = guestsText(c.adults, c.kids)
+  const missing = needContact && !(c.contactName.trim() && c.contactPhone.trim()), open = edit || missing
+  return (
+    <div className="from-booking">
+      <p className="from-booking__title"><Check size={14} aria-hidden="true" /> {t('From your booking. No need to type these again.')}</p>
+      <ul className="from-booking__chips">
+        <li><CalendarDays size={15} aria-hidden="true" />{fmtShort(dates[0])} – {fmtShort(dates[dates.length - 1])}</li>
+        <li><Users size={15} aria-hidden="true" />{who}</li>
+        {needContact && !open && <li><UserRound size={15} aria-hidden="true" />{c.contactName}{c.contactPhone ? ` · ${c.contactPhone}` : ''}</li>}
+      </ul>
+      {needContact && !open && <button type="button" className="link-btn" onClick={() => setEdit(true)}><Pencil size={13} aria-hidden="true" /> {t('Change contact')}</button>}
+      {needContact && open && (
+        <div className="extra-fields from-booking__fields">
+          <label className="input-label">{t('Lead guest name')}<input value={c.contactName} autoComplete="name" onChange={(e) => patchSearch({ contactName: e.target.value.slice(0, 80) })} /></label>
+          <label className="input-label">{t('CP# (mobile number)')}<input type="tel" inputMode="tel" autoComplete="tel" value={c.contactPhone} onChange={(e) => patchSearch({ contactPhone: e.target.value.slice(0, 30) })} /></label>
+          <label className="input-label extra-wide">Email <span className="opt">({t('optional')})</span><input type="email" inputMode="email" autoComplete="email" value={c.contactEmail} onChange={(e) => patchSearch({ contactEmail: e.target.value.slice(0, 120) })} /></label>
+        </div>
+      )}
     </div>
   )
 }
@@ -152,6 +172,7 @@ function ExtraForm({ service: sv, pax, dates, onAdd }: { service: Service; pax: 
   const upgrades = sv.options.filter((x) => x.upgrade), singles = sv.options.filter((x) => !isPackage(x) && !x.upgrade), packs = sv.options.filter((x) => isPackage(x) && !x.upgrade)
   const transfer = sv.kind === 'transfer', both = transfer && o?.leg === 'both'
   const pickOption = (x: ServiceOption) => set({ counts: x.basis === 'age' ? suggestedCounts(x.ages, q.adults, q.kids) : {}, optionId: x.id, qty: suggestedQty(x, pax), date: transfer && x.leg === 'departure' ? dates[dates.length - 1] : dates[0] })
+  useEffect(() => { if (sv.options.length === 1 && !d.optionId) pickOption(sv.options[0]) }, []) // eslint-disable-line react-hooks/exhaustive-deps
   const people = o?.basis === 'age' ? Object.values(d.counts).reduce((n, v) => n + v, 0) : 0
   const need = !o ? t('Choose one option first.') : o.basis === 'age' && (people < 1 || people > pax) ? (people < 1 ? t('Choose how many people.') : t('That is more people than your booking has.')) : sv.askDate && !d.date ? t('Choose a date.') : transfer && sv.airports.length && (!d.airport || (both && !d.airport2)) ? t('Choose the airport.') : ''
   const base = o ? (o.basis === 'age' ? ageTotal(pricedBands(o, people), d.counts) : optionTotal(o, o.basis === 'person' ? d.persons : pax, d.qty)) : 0
@@ -164,7 +185,7 @@ function ExtraForm({ service: sv, pax, dates, onAdd }: { service: Service; pax: 
       <span className="extra-opt__price">{priceText(x)}</span>
     </label>
   )
-  const dateSel = (value: string, on: (v: string) => void, label = t('Date')) => <label className="input-label">{label}<select value={value} onChange={(e) => on(e.target.value)}>{dates.map((x) => <option key={x} value={x}>{fmtWeekday(x)}</option>)}</select></label>
+  const dateSel = (value: string, on: (v: string) => void, label = t('Date')) => <label className="input-label">{label}<select value={value} onChange={(e) => on(e.target.value)}>{dates.map((x) => <option key={x} value={x}>{fmtWeekday(x)}{x === dates[0] ? ` · ${t('check-in')}` : x === dates[dates.length - 1] ? ` · ${t('check-out')}` : ''}</option>)}</select></label>
   const airportField = (value: string, on: (v: string) => void) => sv.airports.length
     ? <label className="input-label">{t('Airport')}<select value={value} onChange={(e) => on(e.target.value)}><option value="">{t('Choose…')}</option>{sv.airports.map((a) => <option key={a}>{a}</option>)}</select></label>
     : <label className="input-label">{t('Airport')}<input value={value} maxLength={40} onChange={(e) => on(e.target.value)} /></label>
@@ -187,14 +208,14 @@ function ExtraForm({ service: sv, pax, dates, onAdd }: { service: Service; pax: 
   const c = search.use()
   return (
     <div className="extra-form">
-      {sv.description && <p className="muted-note">{sv.description}</p>}
+      <BookingSummary dates={dates} needContact={transfer || sv.kind === 'activity'} />
+      <h3 className="extra-h">{t('What is offered')}</h3>
       {singles.length > 0 && <div className="extra-group" role="radiogroup" aria-label={sv.name}>{packs.length > 0 && <h4>{t('Single options')}</h4>}{singles.map(row)}</div>}
       {upgrades.length > 0 && <div className="extra-group" role="radiogroup" aria-label={`${sv.name} ${t('Upgrade service')}`}><h4>{t('Upgrade service')}</h4>{upgrades.map(row)}</div>}
       {packs.length > 0 && <div className="extra-group" role="radiogroup" aria-label={`${sv.name} ${t('packages')}`}><h4>{t('Packages')}</h4>{packs.map(row)}</div>}
       {sv.kind === 'transfer' && sv.fees && (sv.fees.lateFee > 0 || sv.fees.foreignIdFee > 0) && <p className="muted-note extra-fees">{t('Extra charges')}: {[sv.fees.lateFee > 0 && sv.fees.lateAfter && `${t('Late arrival')} ${sv.fees.lateAfter} +${peso(sv.fees.lateFee)}`, sv.fees.foreignIdFee > 0 && `${t('Foreign ID')} +${peso(sv.fees.foreignIdFee)} ${t('per head')}`].filter(Boolean).join(' · ')}</p>}
       {o && (
         <>
-          {(transfer || sv.kind === 'activity') && <p className="muted-note extra-who">{t('Lead guest')}: <b>{c.contactName || '—'}</b> · CP#: <b>{c.contactPhone || '—'}</b> · Email: <b>{c.contactEmail || '—'}</b>{!(c.contactName && c.contactPhone) && <small> {t('Fill in the Room booking form so we do not have to ask again.')}</small>}</p>}
           {transfer ? (
             <>
               <fieldset className="extra-leg"><legend>{o.leg === 'departure' ? t('Departure (return flight)') : t('Arrival')}</legend>
@@ -235,7 +256,7 @@ function ExtraForm({ service: sv, pax, dates, onAdd }: { service: Service; pax: 
         </>
       )}
       <div className="extra-foot">
-        <span>{o ? <>{t('Adds')} <strong>{peso(total)}</strong>{o.basis === 'person' && <small> · {d.persons} {t('pax')}</small>}</> : need}{o && need && <small className="extra-need"> {need}</small>}{fees.map((f) => <small key={f.label} className="extra-fee"> · {f.label} +{peso(f.amount)}</small>)}</span>
+        <span>{o ? <>{t('Adds')} <strong>{peso(total)}</strong>{o.basis === 'person' && <small> · {d.persons} {t('pax')}</small>}</> : need}{o && need && <small className="extra-need"> {need}</small>}{fees.map((f) => <small key={f.label} className="extra-fee">{f.label} +{peso(f.amount)}</small>)}</span>
         <Button disabled={Boolean(need)} onClick={() => onAdd(build())}>{t('Add to my stay')}</Button>
       </div>
     </div>

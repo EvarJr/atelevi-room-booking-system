@@ -1673,3 +1673,39 @@ body:has(.gt-row--drag) { cursor: grabbing; user-select: none; }
 .svc-list__top { display: flex; justify-content: space-between; gap: 12px; align-items: baseline; } .svc-list__top span { font-weight: 700; color: var(--ocean-700); white-space: nowrap; }
 .svc-fact { margin: 0; line-height: 1.5; } .svc-fact--soft { color: var(--ink-600); font-size: .9rem; }
 .extras-panel .extras-head + .muted-note { margin: 4px 0 8px; }
+
+/* service sheet, second pass: info beside the form on wide screens, what the guest already told us shown once, a total that stays in view */
+.svc-sheet { background: var(--cream, #faf7f1); }
+.svc-sheet__inner { max-width: 1040px; padding: 16px 16px 0; }
+.svc-grid { display: grid; gap: 20px; align-items: start; }
+@media (min-width: 900px) { .svc-grid { grid-template-columns: minmax(0, 5fr) minmax(0, 7fr); gap: 32px; } .svc-aside { position: sticky; top: 16px; } }
+.svc-aside { display: grid; gap: 10px; }
+.svc-sheet__photo { width: 100%; margin: 0; height: clamp(150px, 26vh, 260px); border-radius: 16px; }
+.svc-sheet h2 { margin: 6px 0 0; font-size: 1.5rem; line-height: 1.2; }
+.svc-facts { margin: 0; display: grid; gap: 2px; font-size: .92rem; } .svc-facts dt { font-weight: 700; color: var(--ocean-700); margin-top: 8px; } .svc-facts dd { margin: 0; color: var(--ink-700, inherit); }
+.svc-fact--soft { display: flex; gap: 8px; align-items: flex-start; } .svc-fact--soft svg { flex: none; margin-top: 2px; color: var(--ocean-700); }
+.svc-main { background: var(--white, #fff); border: 1px solid var(--line); border-radius: 20px; padding: 16px 16px 0; box-shadow: 0 6px 24px rgba(11, 79, 99, .06); margin-bottom: 24px; }
+.svc-main .extra-form { margin-top: 0; }
+.extra-h { margin: 6px 0 -4px !important; font-size: 1rem !important; color: var(--ink-900, inherit) !important; }
+.from-booking { background: var(--ocean-50, #eef5fb); border-radius: 14px; padding: 10px 12px; display: grid; gap: 6px; }
+.from-booking__title { margin: 0; display: flex; align-items: center; gap: 6px; font-size: .8rem; font-weight: 600; color: var(--ocean-700); }
+.from-booking__chips { list-style: none; margin: 0; padding: 0; display: flex; flex-wrap: wrap; gap: 6px; }
+.from-booking__chips li { display: inline-flex; align-items: center; gap: 6px; background: #fff; border: 1px solid var(--line); border-radius: 999px; padding: 4px 10px; font-size: .88rem; font-weight: 600; }
+.from-booking__fields { margin-top: 4px; }
+.extra-opt { transition: border-color .15s, background-color .15s; } .extra-opt:hover { border-color: var(--ocean-600, #1b6ea8); }
+.extra-opt:has(input:focus-visible) { outline: 3px solid var(--ocean-600, #1b6ea8); outline-offset: 2px; }
+.extra-foot { position: sticky; bottom: 0; z-index: 2; margin: 4px -16px 0; padding: 12px 16px calc(12px + env(safe-area-inset-bottom)); background: rgba(255, 255, 255, .96); backdrop-filter: blur(6px); border-top: 1px solid var(--line); border-radius: 0 0 20px 20px; box-shadow: 0 -8px 18px rgba(11, 79, 99, .06); }
+.extra-foot strong { font-size: 1.25rem; }
+.extra-leg legend { font-size: .9rem; }
+.svc-main .input-label { display: block; font-size: .85rem; font-weight: 600; }
+.svc-main .input-label > input, .svc-main .input-label > select { display: block; width: 100%; margin-top: 6px; min-height: 46px; box-sizing: border-box; font-weight: 400; font-size: 1rem; }
+.svc-main .input-label .opt { font-weight: 400; color: var(--ink-600); }
+.svc-main .extra-fields { align-items: end; }
+.stepper-inline b { min-width: 32px; text-align: center; font-size: 1.15rem; }
+.extra-age small { font-size: .8rem; }
+@media (min-width: 900px) { .extra-fees { display: none; } }
+.extra-foot { flex-wrap: nowrap; }
+.extra-foot > span { flex: 1; min-width: 0; line-height: 1.35; }
+.extra-foot small { display: block; }
+.extra-foot .btn, .extra-foot button { flex: none; white-space: nowrap; }
+@media (max-width: 560px) { .extra-foot { margin: 4px -16px 0; padding-left: 12px; padding-right: 12px; } .svc-main { padding: 14px 14px 0; border-radius: 16px; } }
