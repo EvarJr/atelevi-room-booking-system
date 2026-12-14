@@ -1,6 +1,6 @@
 import { needRoom, refreshNeedRoom } from './needRoom'
 import { Fragment, useEffect, useState } from 'react'
-import { CalendarDays, ArrowLeft, BarChart3, BedDouble, ConciergeBell, Package, Receipt, Sparkles, Boxes, Ellipsis, FileText, Eye, FilePen, MessageCircle, ShieldCheck, UserRound, Users, Wrench, X } from 'lucide-react'
+import { LayoutDashboard, CalendarDays, ArrowLeft, BarChart3, BedDouble, ConciergeBell, Package, Receipt, Sparkles, Boxes, Ellipsis, FileText, Eye, FilePen, MessageCircle, ShieldCheck, UserRound, Users, Wrench, X } from 'lucide-react'
 import { Brand, go, usePath } from '../ui'
 import { refreshStaff, signOutStaff, staffSession } from './session'
 import { StaffLogin } from './Login'
@@ -19,6 +19,7 @@ import { StaffExpenses } from './Expenses'
 import { StaffHousekeeping } from './Housekeeping'
 import { StaffStock } from './Stock'
 import { StaffCalendar } from './Calendar'
+import { StaffDashboard } from './Dashboard'
 import { StaffBalances, StaffPayments } from './Payments'
 import { StaffLog, StaffMaintenance } from './Site'
 import { loadAdminData, startSiteSync } from '../lib/siteSync'
@@ -26,6 +27,7 @@ import { loadAdminData, startSiteSync } from '../lib/siteSync'
 /** group: where the item sits in the side menu. */
 const ITEMS = [
   { group: 'Work', id: 'inquiries', label: 'Inquiries', icon: MessageCircle, superOnly: false },
+  { group: 'Work', id: 'dashboard', label: 'Dashboard', icon: LayoutDashboard, superOnly: true },
   { group: 'Work', id: 'calendar', label: 'Calendar', icon: CalendarDays, superOnly: false },
   { group: 'Work', id: 'reports', label: 'Reports', icon: FileText, superOnly: true },
   { group: 'Work', id: 'housekeeping', label: 'Housekeeping', icon: Sparkles, superOnly: false },
@@ -65,7 +67,7 @@ export function StaffArea() {
 
   const user = ss.user
   if (user.mustChangePassword) return <ForcedPassword />
-  const items = ITEMS.filter((i) => (!i.superOnly || user.role === 'super') && (LIVE || !['services', 'packages', 'expenses', 'housekeeping', 'stock', 'payments', 'balances', 'calendar'].includes(i.id)))
+  const items = ITEMS.filter((i) => (!i.superOnly || user.role === 'super') && (LIVE || !['services', 'packages', 'expenses', 'housekeeping', 'stock', 'payments', 'balances', 'calendar', 'dashboard'].includes(i.id)))
   // on a phone the bottom bar holds the first four pages and a More sheet holds the rest
   const primary = items.length > 5 ? items.slice(0, 4) : items.filter((i) => i.id !== 'account'), rest = items.filter((i) => !primary.includes(i))
   const section = path.split('/')[2] ?? 'inquiries'
@@ -103,6 +105,7 @@ export function StaffArea() {
           {cur.id === 'housekeeping' && <StaffHousekeeping />}
           {cur.id === 'stock' && <StaffStock />}
           {cur.id === 'calendar' && <StaffCalendar />}
+          {user.role === 'super' && cur.id === 'dashboard' && <StaffDashboard />}
           {cur.id === 'payments' && <StaffPayments />}
           {cur.id === 'balances' && <StaffBalances />}
           {user.role === 'super' && cur.id === 'log' && <StaffLog />}

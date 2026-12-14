@@ -12,7 +12,7 @@ const monthName = (m: string) => new Date(m + '-01T00:00:00').toLocaleDateString
 const nowMonth = () => new Date().toLocaleDateString('en-CA', { timeZone: 'Asia/Manila' }).slice(0, 7)
 
 /** Money in against money out, month by month. */
-function InOut({ rows }: { rows: MonthRow[] }) {
+export function InOut({ rows }: { rows: MonthRow[] }) {
   const W = 640, H = 220, P = { l: 8, r: 8, t: 12, b: 28 }, max = Math.max(1, ...rows.flatMap((r) => [r.income, r.expense])), bw = (W - P.l - P.r) / rows.length
   const y = (v: number) => P.t + (1 - v / max) * (H - P.t - P.b)
   return (
@@ -29,7 +29,7 @@ function InOut({ rows }: { rows: MonthRow[] }) {
 }
 
 /** The running net since the books began, with the capital as a dashed line to reach. */
-function Climb({ rows, capital }: { rows: MonthRow[]; capital: number }) {
+export function Climb({ rows, capital }: { rows: MonthRow[]; capital: number }) {
   const W = 640, H = 220, P = { l: 8, r: 8, t: 12, b: 28 }, vals = rows.map((r) => r.cumNet), hi = Math.max(1, capital, ...vals), lo = Math.min(0, ...vals)
   const x = (i: number) => P.l + (rows.length === 1 ? (W - P.l - P.r) / 2 : (i * (W - P.l - P.r)) / (rows.length - 1)), y = (v: number) => P.t + ((hi - v) / (hi - lo || 1)) * (H - P.t - P.b)
   return (
@@ -42,7 +42,7 @@ function Climb({ rows, capital }: { rows: MonthRow[]; capital: number }) {
     </svg>
   )
 }
-const Rank = ({ rows }: { rows: { name: string; cents: number }[] }) => {
+export const Rank = ({ rows }: { rows: { name: string; cents: number }[] }) => {
   const max = Math.max(1, ...rows.map((r) => r.cents))
   return rows.length ? <div className="hbars">{rows.map((r) => <div key={r.name}><span>{r.name}</span><i style={{ width: `${(r.cents / max) * 100}%` }} /><b>{money(r.cents)}</b></div>)}</div> : <p className="muted-note">Nothing recorded yet.</p>
 }

@@ -424,3 +424,8 @@ html.staff-ui body { -webkit-text-size-adjust: 100%; }
 .bal-detail{margin:0 0 8px 12px;padding-left:12px;border-left:3px solid var(--sand-300)}
 
 .bal-price{display:flex;flex-wrap:wrap;gap:10px;align-items:end;margin-bottom:8px}.bal-src{font-weight:500;font-size:.72rem;background:var(--sand-100);border:1px solid var(--sand-300);border-radius:99px;padding:1px 8px;margin-left:6px;color:var(--ink-600)}
+
+.kpis{grid-template-columns:repeat(auto-fit,minmax(190px,1fr))}.kpi small{display:inline-flex;align-items:center;gap:3px}
+.kpi-d.is-good{color:var(--success)}.kpi-d.is-bad{color:var(--danger)}
+.dash-today{grid-template-columns:repeat(auto-fit,minmax(120px,1fr))}.dash-today strong{font-size:1.15rem}
+.dash-how{border:1px solid var(--line);border-radius:14px;padding:12px 16px;background:#fff}.dash-how summary{cursor:pointer;font-weight:600}.dash-how ul{margin:10px 0 0;padding-left:18px;display:grid;gap:6px;color:var(--ink-600)}
