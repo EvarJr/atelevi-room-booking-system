@@ -1,3 +1,4 @@
+import { AREAS, DEFAULT_GRANTS, isJob, JOBS, type Grants, type Job } from '@atelevi/domain/roles'
 // Strict input checks: every field has a type and range, unknown fields are rejected.
 import type { InquiryStatus, RoomSelection } from '@atelevi/domain/types'
 import { sheetUrlOk } from './sheet'
@@ -239,21 +240,39 @@ export function meBody(b: unknown) {
   if (!Object.keys(out).length) throw new BadRequest('body', 'nothing to change')
   return out
 }
+const jobOf = (v: unknown): Job => { if (!isJob(v)) throw new BadRequest('job', 'expected manager, front, cashier, housekeeping or auditor'); return v }
+/** The owner's checklist for every job: for each area none, view or edit. */
+export function rolesBody(b: unknown): Record<Job, Grants> {
+  const o = obj(b, 'body'); only(o, [...JOBS])
+  const out = {} as Record<Job, Grants>
+  for (const j of JOBS) {
+    const row = o[j] === undefined ? {} : obj(o[j], j); only(row, [...AREAS])
+    const g = { ...DEFAULT_GRANTS[j] }
+    for (const a of AREAS) {
+      const l = row[a]; if (l === undefined) continue
+      if (l !== 'none' && l !== 'view' && l !== 'edit') throw new BadRequest(`${j}.${a}`, 'expected none, view or edit')
+      g[a] = l
+    }
+    out[j] = g
+  }
+  return out
+}
 export function personCreateBody(b: unknown) {
-  const o = obj(b, 'body'); only(o, ['kind', 'displayName', 'username', 'email', 'password'])
+  const o = obj(b, 'body'); only(o, ['kind', 'displayName', 'username', 'email', 'password', 'job'])
   // a super admin with a password has a username like an admin and needs no email; without one they sign in with Google and the email is who they are
   if (o.kind === 'super' && (o.password === undefined || o.password === null || o.password === '')) return { kind: 'google' as const, displayName: name(o.displayName), email: email(o.email) }
   if (o.kind !== 'admin' && o.kind !== 'super') throw new BadRequest('kind', 'expected admin or super')
-  return { kind: o.kind as 'admin' | 'super', displayName: name(o.displayName), username: username(o.username), email: o.email === undefined || o.email === null || o.email === '' ? null : email(o.email), password: pw(o.password, 'password') }
+  return { kind: o.kind as 'admin' | 'super', job: o.kind === 'admin' ? jobOf(o.job ?? 'front') : null, displayName: name(o.displayName), username: username(o.username), email: o.email === undefined || o.email === null || o.email === '' ? null : email(o.email), password: pw(o.password, 'password') }
 }
 export function personPatchBody(b: unknown) {
-  const o = obj(b, 'body'); only(o, ['displayName', 'username', 'email', 'active', 'newPassword'])
-  const out: { displayName?: string; username?: string; email?: string; active?: boolean; newPassword?: string } = {}
+  const o = obj(b, 'body'); only(o, ['displayName', 'username', 'email', 'active', 'newPassword', 'job'])
+  const out: { job?: Job; displayName?: string; username?: string; email?: string; active?: boolean; newPassword?: string } = {}
   if (o.displayName !== undefined) out.displayName = name(o.displayName)
   if (o.username !== undefined) out.username = username(o.username)
   if (o.email !== undefined) out.email = o.email === '' ? '' : email(o.email)
   if (o.active !== undefined) { if (typeof o.active !== 'boolean') throw new BadRequest('active', 'expected true or false'); out.active = o.active }
   if (o.newPassword !== undefined) out.newPassword = pw(o.newPassword, 'newPassword')
+  if (o.job !== undefined) out.job = jobOf(o.job)
   if (!Object.keys(out).length) throw new BadRequest('body', 'nothing to change')
   return out
 }

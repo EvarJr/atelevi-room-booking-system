@@ -15,13 +15,14 @@ export interface StoredInquiry extends NewInquiry { id: string; status: InquiryS
 
 // ---------- staff ----------
 export type Role = 'admin' | 'super'
+export type Job = import('@atelevi/domain/roles').Job
 export interface Profile {
-  id: string; username: string; displayName: string; email: string; role: Role; provider: 'password' | 'google'
+  id: string; username: string; displayName: string; email: string; role: Role; /** What an admin does here (manager, front desk...). Owners (super) have none. */ job: Job | null; provider: 'password' | 'google'
   active: boolean; mustChangePassword: boolean; authUserId: string | null
   failedAttempts: number; lockedUntil: number | null; lastSignIn: number | null; createdAt: number
 }
-export interface NewProfile { username: string; displayName: string; email: string; role: Role; /** How they sign in. Unset: super admins use Google, admins a password. */ provider?: 'password' | 'google'; authUserId: string | null; mustChangePassword: boolean }
-export type ProfilePatch = Partial<Pick<Profile, 'username' | 'displayName' | 'email' | 'active' | 'mustChangePassword' | 'authUserId' | 'failedAttempts' | 'lockedUntil' | 'lastSignIn'>>
+export interface NewProfile { username: string; displayName: string; email: string; role: Role; job?: Job | null; /** How they sign in. Unset: super admins use Google, admins a password. */ provider?: 'password' | 'google'; authUserId: string | null; mustChangePassword: boolean }
+export type ProfilePatch = Partial<Pick<Profile, 'username' | 'displayName' | 'email' | 'active' | 'mustChangePassword' | 'authUserId' | 'failedAttempts' | 'lockedUntil' | 'lastSignIn' | 'job'>>
 export interface StaffSession { tokenHash: string; profileId: string; createdAt: number; expiresAt: number; lastSeen: number }
 export interface Challenge { id: string; profileId: string; codeHash: string; attempts: number; expiresAt: number }
 export interface InquiryView {

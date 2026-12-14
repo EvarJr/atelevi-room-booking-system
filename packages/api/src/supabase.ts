@@ -1,15 +1,16 @@
 // The real storage: Supabase's REST interface (PostgREST), called with the service key from the server only.
 import type { InquiryStatus, Settings } from '@atelevi/domain/types'
+import { isJob } from '@atelevi/domain/roles'
 import { ProfileTaken, RefCodeTaken, RoomAlreadyBooked, selectionFromQuote, type Challenge, type ClosedNight, type InquiryEvent, type InquiryQuery, type InquiryView, type NewInquiry, type NewProfile, type Profile, type ProfilePatch, type PublicRoom, type Repository, type StaffSession, type StoredInquiry } from './repository'
 
 type Fetch = typeof fetch
 const iso = (ms: number | null) => (ms == null ? null : new Date(ms).toISOString())
 const ms = (v: string | null) => (v ? Date.parse(v) : null)
-interface ProfileRow { id: string; username: string; display_name: string; email: string; role: 'admin' | 'super'; provider: 'password' | 'google'; active: boolean; must_change_password: boolean; auth_user_id: string | null; failed_attempts: number; locked_until: string | null; last_sign_in: string | null; created_at: string }
-const toProfile = (r: ProfileRow): Profile => ({ id: r.id, username: r.username, displayName: r.display_name, email: r.email, role: r.role, provider: r.provider, active: r.active, mustChangePassword: r.must_change_password, authUserId: r.auth_user_id, failedAttempts: r.failed_attempts, lockedUntil: ms(r.locked_until), lastSignIn: ms(r.last_sign_in), createdAt: Date.parse(r.created_at) })
+interface ProfileRow { id: string; username: string; display_name: string; email: string; role: 'admin' | 'super'; job?: string | null; provider: 'password' | 'google'; active: boolean; must_change_password: boolean; auth_user_id: string | null; failed_attempts: number; locked_until: string | null; last_sign_in: string | null; created_at: string }
+const toProfile = (r: ProfileRow): Profile => ({ id: r.id, username: r.username, displayName: r.display_name, email: r.email, role: r.role, job: r.role === 'super' ? null : isJob(r.job) ? r.job : null, provider: r.provider, active: r.active, mustChangePassword: r.must_change_password, authUserId: r.auth_user_id, failedAttempts: r.failed_attempts, lockedUntil: ms(r.locked_until), lastSignIn: ms(r.last_sign_in), createdAt: Date.parse(r.created_at) })
 const profileCols = (p: ProfilePatch) => ({
   ...(p.username !== undefined && { username: p.username }), ...(p.displayName !== undefined && { display_name: p.displayName }), ...(p.email !== undefined && { email: p.email.toLowerCase() }),
-  ...(p.active !== undefined && { active: p.active }), ...(p.mustChangePassword !== undefined && { must_change_password: p.mustChangePassword }), ...(p.authUserId !== undefined && { auth_user_id: p.authUserId }),
+  ...(p.job !== undefined && { job: p.job }), ...(p.active !== undefined && { active: p.active }), ...(p.mustChangePassword !== undefined && { must_change_password: p.mustChangePassword }), ...(p.authUserId !== undefined && { auth_user_id: p.authUserId }),
   ...(p.failedAttempts !== undefined && { failed_attempts: p.failedAttempts }), ...(p.lockedUntil !== undefined && { locked_until: iso(p.lockedUntil) }), ...(p.lastSignIn !== undefined && { last_sign_in: iso(p.lastSignIn) }),
 })
 const taken = (e: unknown): never => {
@@ -215,7 +216,7 @@ export class SupabaseRepository implements Repository {
   async listProfiles() { return this.profiles('order=created_at.asc') }
   async createProfile(n: NewProfile) {
     try {
-      const rows = await this.req('profiles', { method: 'POST', headers: { prefer: 'return=representation' }, body: JSON.stringify({ username: n.username, display_name: n.displayName, email: n.email.toLowerCase(), role: n.role, provider: n.provider ?? (n.role === 'super' ? 'google' : 'password'), auth_user_id: n.authUserId, must_change_password: n.mustChangePassword, setup_done: true }) }) as ProfileRow[]
+      const rows = await this.req('profiles', { method: 'POST', headers: { prefer: 'return=representation' }, body: JSON.stringify({ username: n.username, display_name: n.displayName, email: n.email.toLowerCase(), role: n.role, ...(n.job ? { job: n.job } : {}), provider: n.provider ?? (n.role === 'super' ? 'google' : 'password'), auth_user_id: n.authUserId, must_change_password: n.mustChangePassword, setup_done: true }) }) as ProfileRow[]
       return toProfile(rows[0])
     } catch (e) { return taken(e) }
   }

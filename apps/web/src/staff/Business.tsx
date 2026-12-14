@@ -6,6 +6,7 @@ import type { PaymentBook } from '@atelevi/domain/payments'
 import { Button, Notice, toast } from '../ui'
 import { ApiError, staffApi } from '../lib/staffApi'
 import { Card, Field } from '../admin/kit'
+import { useAccess } from './access'
 
 export const money = (c: number) => (c < 0 ? '−' : '') + '₱' + (Math.abs(c) / 100).toLocaleString('en-PH', { maximumFractionDigits: 0 })
 const monthName = (m: string) => new Date(m + '-01T00:00:00').toLocaleDateString('en-PH', { month: 'short', year: '2-digit' })
@@ -49,6 +50,7 @@ export const Rank = ({ rows }: { rows: { name: string; cents: number }[] }) => {
 
 /** Is the business prospering? Money received against money spent, and the climb back to the capital. Super admins only. */
 export function BusinessHealth() {
+  const { owner } = useAccess()
   const [d, setD] = useState<{ payments: PaymentBook; expenses: ExpenseBook; capital: Capital; sales: Record<string, number> } | null>(null), [cal, setCal] = useState<Awaited<ReturnType<typeof staffApi.roomCalendar>> | null>(null), [bad, setBad] = useState('')
   const [amt, setAmt] = useState(''), [since, setSince] = useState(''), [note, setNote] = useState(''), [busy, setBusy] = useState(false)
   useEffect(() => {
@@ -98,14 +100,14 @@ export function BusinessHealth() {
         <Card title="Where the money goes" sub="Spending by category"><Rank rows={totalsBy(d.expenses.items, (e) => e.category, (e) => e.cents)} /></Card>
         <Card title="How guests pay" sub="Received by method"><Rank rows={totalsBy(d.payments.items, (p) => p.method, (p) => p.cents)} /></Card>
       </div>
-      <Card className="report-gap" title="Starting capital" sub="What was put in to start the business. The page compares the running net against it.">
+      {owner && <Card className="report-gap" title="Starting capital" sub="What was put in to start the business. The page compares the running net against it.">
         <div className="pay-form">
           <Field label="Capital (₱)"><input inputMode="decimal" value={amt} onChange={(e) => setAmt(e.target.value.replace(/[^\d.,]/g, ''))} placeholder="0" /></Field>
           <Field label="Books start on" hint="Optional. Months before this day are not shown."><input type="date" value={since} onChange={(e) => setSince(e.target.value)} /></Field>
           <Field label="Note"><input value={note} maxLength={200} onChange={(e) => setNote(e.target.value)} placeholder="Build, furniture, licences" /></Field>
           <Button disabled={busy} onClick={() => void saveCap()}>Save capital</Button>
         </div>
-      </Card>
+      </Card>}
     </div>
   )
 }

@@ -16,8 +16,8 @@ import type { Capital } from '@atelevi/domain/finance'
 import type { BookingRow } from '@atelevi/domain/ledger'
 import type { Payment, PaymentBook, ZReading } from '@atelevi/domain/payments'
 export type ExpenseBody = { date: string; scope: string; category: string; description: string; amount: number; method: string; receipt: string }
-export interface StaffUser { id: string; name: string; username: string; email: string; role: 'admin' | 'super'; /** Signs in with Google (no username or password). */ google?: boolean; mustChangePassword: boolean }
-export interface Person { id: string; name: string; username: string; email: string; role: 'admin' | 'super'; google?: boolean; active: boolean; mustChangePassword: boolean; lastSignIn: number | null; locked: boolean; signIn: string }
+export interface StaffUser { id: string; name: string; username: string; email: string; role: 'admin' | 'super'; /** What this admin does (owners have none). */ job: import('@atelevi/domain/roles').Job | null; /** What they may do, area by area. */ grants: import('@atelevi/domain/roles').Grants; /** Signs in with Google (no username or password). */ google?: boolean; mustChangePassword: boolean }
+export interface Person { id: string; name: string; username: string; email: string; role: 'admin' | 'super'; job: import('@atelevi/domain/roles').Job | null; google?: boolean; active: boolean; mustChangePassword: boolean; lastSignIn: number | null; locked: boolean; signIn: string }
 export interface PreflightItem { id: string; level: 'ok' | 'warn' | 'block'; label: string; detail: string }
 export interface InquiryRow {
   id: string; refCode: string; status: InquiryStatus; checkIn: string; checkOut: string; adults: number; kids: number[]
@@ -31,6 +31,8 @@ export interface InquiryRow {
   bookedByName?: string | null
   /** Whether the person looking may edit it (the server decides). */
   canEdit?: boolean
+  /** may this person record money against it (their job, and not tagged to someone else) */
+  canPay?: boolean
   /** The Room booking form the guest filled in on the review page, if they did. Staff only. */
   contact?: import('@atelevi/domain/types').Contact | null
 }
@@ -108,7 +110,7 @@ export const staffApi = {
   updateSelection: (id: string, b: { checkIn: string; checkOut: string; rooms: RoomSelection[]; note?: string }) => call<{ inquiry: InquiryRow }>('PATCH', `/api/staff/inquiries/${id}/selection`, b),
   previewQuote: (b: { checkIn: string; checkOut: string; rooms: RoomSelection[]; promoCode?: string }) => call<{ quote: QuoteOk }>('POST', '/api/quote', b),
   people: () => call<{ people: Person[] }>('GET', '/api/admin/people'),
-  addAdmin: (b: { displayName: string; username: string; email: string; password: string }, kind: 'admin' | 'super' = 'admin') => call<{ person: Person }>('POST', '/api/admin/people', { kind, ...b }),
+  addAdmin: (b: { displayName: string; username: string; email: string; password: string; job?: import('@atelevi/domain/roles').Job }, kind: 'admin' | 'super' = 'admin') => call<{ person: Person }>('POST', '/api/admin/people', { kind, ...b }),
   addSuper: (b: { displayName: string; email: string }) => call<{ person: Person }>('POST', '/api/admin/people', { kind: 'super', ...b }),
   saveSite: (b: SitePayload) => call<{ ok: true }>('PUT', '/api/admin/site', b),
   services: () => call<Catalog>('GET', '/api/admin/services'),
@@ -174,8 +176,10 @@ export const staffApi = {
   publishPrices: (settings: Settings, note: string) => call<{ version: number }>('POST', '/api/admin/prices/publish', { settings, note }),
   restorePrices: (version: number) => call<{ version: number }>('POST', '/api/admin/prices/restore', { version }),
   reports: (days: number) => call<Reports>('GET', `/api/admin/reports?days=${days}`),
+  roles: () => call<{ grants: Record<import('@atelevi/domain/roles').Job, import('@atelevi/domain/roles').Grants>; defaults: Record<import('@atelevi/domain/roles').Job, import('@atelevi/domain/roles').Grants> }>('GET', '/api/admin/roles'),
+  saveRoles: (g: Record<import('@atelevi/domain/roles').Job, import('@atelevi/domain/roles').Grants>) => call<{ ok: true }>('PUT', '/api/admin/roles', g),
   log: (limit = 500) => call<{ log: LogRow[] }>('GET', `/api/admin/log?limit=${limit}`),
-  editPerson: (id: string, patch: { displayName?: string; username?: string; email?: string; active?: boolean; newPassword?: string }) => call<{ person: Person }>('PATCH', `/api/admin/people/${id}`, patch),
+  editPerson: (id: string, patch: { job?: import('@atelevi/domain/roles').Job; displayName?: string; username?: string; email?: string; active?: boolean; newPassword?: string }) => call<{ person: Person }>('PATCH', `/api/admin/people/${id}`, patch),
 }
 
 /** A stretch of nights the guest house is not taking bookings for. from and to are the first and last night that is closed. */

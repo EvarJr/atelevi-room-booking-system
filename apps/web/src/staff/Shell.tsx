@@ -1,7 +1,9 @@
 import { needRoom, refreshNeedRoom } from './needRoom'
 import { Fragment, useEffect, useState } from 'react'
-import { LayoutDashboard, CalendarDays, ArrowLeft, BarChart3, BedDouble, ConciergeBell, Package, Receipt, Sparkles, Boxes, Ellipsis, FileText, Eye, FilePen, MessageCircle, ShieldCheck, UserRound, Users, Wrench, X } from 'lucide-react'
+import { LayoutDashboard, CalendarDays, ArrowLeft, BarChart3, BedDouble, ConciergeBell, Package, Receipt, Sparkles, Boxes, Ellipsis, FileText, Eye, FilePen, MessageCircle, ShieldCheck, KeyRound, UserRound, Users, Wrench, X } from 'lucide-react'
+import { can, JOB_NAME } from '@atelevi/domain/roles'
 import { Brand, go, usePath } from '../ui'
+import { StaffRoles } from './Roles'
 import { refreshStaff, signOutStaff, staffSession } from './session'
 import { StaffLogin } from './Login'
 import { StaffInquiries } from './Inquiries'
@@ -26,24 +28,25 @@ import { loadAdminData, startSiteSync } from '../lib/siteSync'
 
 /** group: where the item sits in the side menu. */
 const ITEMS = [
-  { group: 'Work', id: 'inquiries', label: 'Inquiries', icon: MessageCircle, superOnly: false },
-  { group: 'Work', id: 'dashboard', label: 'Dashboard', icon: LayoutDashboard, superOnly: true },
-  { group: 'Work', id: 'calendar', label: 'Calendar', icon: CalendarDays, superOnly: false },
-  { group: 'Work', id: 'reports', label: 'Reports', icon: FileText, superOnly: true },
-  { group: 'Work', id: 'housekeeping', label: 'Housekeeping', icon: Sparkles, superOnly: false },
-  { group: 'Work', id: 'stock', label: 'Linens and stock', icon: Boxes, superOnly: false },
-  { group: 'Work', id: 'payments', label: 'Cashier', icon: Receipt, superOnly: true },
-  { group: 'Work', id: 'balances', label: 'Balances', icon: FileText, superOnly: true },
-  { group: 'Work', id: 'expenses', label: 'Expenses', icon: Receipt, superOnly: true },
-  { group: 'The hotel', id: 'rooms', label: 'Rooms', icon: BedDouble, superOnly: true },
-  { group: 'The hotel', id: 'pricing', label: 'Pricing', icon: BarChart3, superOnly: true },
-  { group: 'The hotel', id: 'services', label: 'Services', icon: ConciergeBell, superOnly: true },
-  { group: 'The hotel', id: 'packages', label: 'Packages', icon: Package, superOnly: true },
-  { group: 'The hotel', id: 'content', label: 'Content', icon: FilePen, superOnly: true },
-  { group: 'Team', id: 'people', label: 'People', icon: Users, superOnly: true },
-  { group: 'Team', id: 'log', label: 'Change log', icon: ShieldCheck, superOnly: true },
-  { group: 'Team', id: 'system', label: 'Maintenance', icon: Wrench, superOnly: true },
-  { group: 'Me', id: 'account', label: 'My account', icon: UserRound, superOnly: false },
+  { group: 'Work', id: 'inquiries', label: 'Inquiries', icon: MessageCircle, superOnly: false, area: 'inquiries' as const },
+  { group: 'Work', id: 'dashboard', label: 'Dashboard', icon: LayoutDashboard, superOnly: false, area: 'dashboard' as const },
+  { group: 'Work', id: 'calendar', label: 'Calendar', icon: CalendarDays, superOnly: false, area: 'calendar' as const },
+  { group: 'Work', id: 'reports', label: 'Reports', icon: FileText, superOnly: false, area: 'reports' as const },
+  { group: 'Work', id: 'housekeeping', label: 'Housekeeping', icon: Sparkles, superOnly: false, area: 'housekeeping' as const },
+  { group: 'Work', id: 'stock', label: 'Linens and stock', icon: Boxes, superOnly: false, area: 'stock' as const },
+  { group: 'Work', id: 'payments', label: 'Cashier', icon: Receipt, superOnly: false, area: 'cashier' as const },
+  { group: 'Work', id: 'balances', label: 'Balances', icon: FileText, superOnly: false, area: 'balances' as const },
+  { group: 'Work', id: 'expenses', label: 'Expenses', icon: Receipt, superOnly: false, area: 'expenses' as const },
+  { group: 'The hotel', id: 'rooms', label: 'Rooms', icon: BedDouble, superOnly: true, area: null },
+  { group: 'The hotel', id: 'pricing', label: 'Pricing', icon: BarChart3, superOnly: true, area: null },
+  { group: 'The hotel', id: 'services', label: 'Services', icon: ConciergeBell, superOnly: true, area: null },
+  { group: 'The hotel', id: 'packages', label: 'Packages', icon: Package, superOnly: true, area: null },
+  { group: 'The hotel', id: 'content', label: 'Content', icon: FilePen, superOnly: true, area: null },
+  { group: 'Team', id: 'people', label: 'People', icon: Users, superOnly: true, area: null },
+  { group: 'Team', id: 'roles', label: 'Roles', icon: KeyRound, superOnly: true, area: null },
+  { group: 'Team', id: 'log', label: 'Change log', icon: ShieldCheck, superOnly: false, area: 'log' as const },
+  { group: 'Team', id: 'system', label: 'Maintenance', icon: Wrench, superOnly: true, area: null },
+  { group: 'Me', id: 'account', label: 'My account', icon: UserRound, superOnly: false, area: null },
 ] as const
 
 /** The whole signed-in area. Anyone not signed in sees the sign-in screen instead. */
@@ -57,7 +60,8 @@ export function StaffArea() {
   useEffect(() => setMore(false), [path0])
   useEffect(() => { if (!more) return; const k = (e: KeyboardEvent) => { if (e.key === 'Escape') setMore(false) }; window.addEventListener('keydown', k); return () => window.removeEventListener('keydown', k) }, [more])
   const signedIn = ss.phase === 'in'
-  useEffect(() => { if (!signedIn) return; void refreshNeedRoom(); const t = setInterval(() => { if (!document.hidden) void refreshNeedRoom() }, 60_000); return () => clearInterval(t) }, [signedIn])
+  const seesInquiries = ss.phase === 'in' && (ss.user.role === 'super' || can(ss.user.grants, 'inquiries'))
+  useEffect(() => { if (!signedIn || !seesInquiries) return; void refreshNeedRoom(); const t = setInterval(() => { if (!document.hidden) void refreshNeedRoom() }, 60_000); return () => clearInterval(t) }, [signedIn, seesInquiries])
   const isSuper = ss.phase === 'in' && ss.user.role === 'super'
   const [ready, setReady] = useState(false)
   useEffect(() => { if (isSuper) void loadAdminData().then(() => { startSiteSync(); setReady(true) }) }, [isSuper])
@@ -67,7 +71,7 @@ export function StaffArea() {
 
   const user = ss.user
   if (user.mustChangePassword) return <ForcedPassword />
-  const items = ITEMS.filter((i) => (!i.superOnly || user.role === 'super') && (LIVE || !['services', 'packages', 'expenses', 'housekeeping', 'stock', 'payments', 'balances', 'calendar', 'dashboard'].includes(i.id)))
+  const items = ITEMS.filter((i) => (i.superOnly ? user.role === 'super' : i.area === null || user.role === 'super' || can(user.grants, i.area)) && (LIVE || !['services', 'packages', 'expenses', 'housekeeping', 'stock', 'payments', 'balances', 'calendar', 'dashboard'].includes(i.id)))
   // on a phone the bottom bar holds the first four pages and a More sheet holds the rest
   const primary = items.length > 5 ? items.slice(0, 4) : items.filter((i) => i.id !== 'account'), rest = items.filter((i) => !primary.includes(i))
   const section = path.split('/')[2] ?? 'inquiries'
@@ -88,7 +92,7 @@ export function StaffArea() {
         {st.maintenance.on && <div className="maint-banner">Maintenance mode is ON. Guests only see a notice.</div>}
         <header className="dash-header">
           <div><span className="eyebrow">{user.role === 'super' ? 'Owners workspace' : 'Staff workspace'}</span><h1>{cur.label}</h1></div>
-          <div className="dash-actions"><span className="role-badge">{user.role === 'super' ? 'Super admin' : 'Admin'}</span><div className="avatar" title={user.name}>{initials}</div></div>
+          <div className="dash-actions"><span className="role-badge">{user.role === 'super' ? 'Owner' : JOB_NAME[user.job ?? 'front']}</span><div className="avatar" title={user.name}>{initials}</div></div>
         </header>
         <div className="dash-content">
           <ErrorBoundary key={cur.id}>
@@ -100,15 +104,16 @@ export function StaffArea() {
           {user.role === 'super' && ready && cur.id === 'services' && <div className="cards-col content-col"><ServicesAdmin mode="services" /></div>}
           {user.role === 'super' && ready && cur.id === 'packages' && <div className="cards-col content-col"><PackagesAdmin /></div>}
           {user.role === 'super' && ready && cur.id === 'content' && <ContentAdmin />}
-          {user.role === 'super' && cur.id === 'reports' && <StaffReports />}
-          {user.role === 'super' && ready && cur.id === 'expenses' && <StaffExpenses />}
+          {cur.id === 'reports' && <StaffReports />}
+          {cur.id === 'expenses' && <StaffExpenses />}
           {cur.id === 'housekeeping' && <StaffHousekeeping />}
           {cur.id === 'stock' && <StaffStock />}
           {cur.id === 'calendar' && <StaffCalendar />}
-          {user.role === 'super' && cur.id === 'dashboard' && <StaffDashboard />}
+          {cur.id === 'dashboard' && <StaffDashboard />}
           {cur.id === 'payments' && <StaffPayments />}
           {cur.id === 'balances' && <StaffBalances />}
-          {user.role === 'super' && cur.id === 'log' && <StaffLog />}
+          {cur.id === 'log' && <StaffLog />}
+          {user.role === 'super' && cur.id === 'roles' && <StaffRoles />}
           {user.role === 'super' && ready && cur.id === 'system' && <StaffMaintenance />}
           {cur.id === 'account' && <AccountPage />}
           </ErrorBoundary>

@@ -8,12 +8,13 @@ import { EXPENSE_LIMITS, readExpenseBook } from '@atelevi/domain/expenses'
 import { HK_LIMITS, readHousekeeping, turnoverKey, turnovers, withState } from '@atelevi/domain/housekeeping'
 import { levelOf, readStock, STOCK_LIMITS } from '@atelevi/domain/stock'
 import { collectedOn, expectedDrawer, PAY_LIMITS, paidCents, readPayments } from '@atelevi/domain/payments'
+import { allowed, can, AREA_NAME, DEFAULT_GRANTS, differences, grantsOf, JOBS, JOB_NAME, readRoleSettings, type Grants } from '@atelevi/domain/roles'
 import { boardPayload } from './board'
 import { archiveStays } from './archive'
 import { bookingRows } from './bookings'
 import { isStayKey, LEDGER_CAP, readLedger, salesByMonth } from '@atelevi/domain/ledger'
 import { readCapital } from '@atelevi/domain/finance'
-import { BadRequest, hideBody, bookingPaymentBody, bookingPriceBody, manualBookingBody, moneyCheckBody, capitalBody, paymentBody, zReadingBody, cleanBody, cleanersBody, stockAdjustBody, stockEditBody, stockItemBody, expenseBody, expenseListsBody, formatsBody, boardBody, gridBody, moveBody, servicesBody, splitBody, sheetWriteBody, googleBody, imageBody, inquiryListQuery, loginBody, maintenanceBody, meBody, passwordBody, personCreateBody, newRoomBody, closuresBody, roomMetaBody, unitsBody, roomContentBody, selectionBody, assignRoomsBody, messengerNameBody, bookedByBody, settingsBody, sheetBody, siteBody, personPatchBody, resendBody, verifyBody } from './validate'
+import { BadRequest, rolesBody, hideBody, bookingPaymentBody, bookingPriceBody, manualBookingBody, moneyCheckBody, capitalBody, paymentBody, zReadingBody, cleanBody, cleanersBody, stockAdjustBody, stockEditBody, stockItemBody, expenseBody, expenseListsBody, formatsBody, boardBody, gridBody, moveBody, servicesBody, splitBody, sheetWriteBody, googleBody, imageBody, inquiryListQuery, loginBody, maintenanceBody, meBody, passwordBody, personCreateBody, newRoomBody, closuresBody, roomMetaBody, unitsBody, roomContentBody, selectionBody, assignRoomsBody, messengerNameBody, bookedByBody, settingsBody, sheetBody, siteBody, personPatchBody, resendBody, verifyBody } from './validate'
 import { clearCookie, CODE_MINUTES, CODE_TRIES, codeHash, hasEmail, LOCK_MINUTES, LOCK_TRIES, maskEmail, newCode, passwordProblem, placeholderEmail, randomToken, safeEqual, sessionCookie, SESSION_HOURS, sha256, shownEmail } from './staff'
 import { AvailabilityService } from '@atelevi/domain/availability'
 import { PricingService } from '@atelevi/domain/pricing'
@@ -34,8 +35,8 @@ import { applyGridEdit, performMove, undoBoardEdit, type EditResult } from './st
 import { err, json } from './http'
 import type { Deps, Staff } from './handler'
 
-const me = (p: Profile) => ({ id: p.id, name: p.displayName, username: p.username, email: shownEmail(p.email), role: p.role, google: p.provider === 'google', mustChangePassword: p.mustChangePassword })
-const person = (p: Profile, now: number) => ({ id: p.id, name: p.displayName, username: p.username, email: shownEmail(p.email), role: p.role, google: p.provider === 'google', active: p.active, mustChangePassword: p.mustChangePassword, lastSignIn: p.lastSignIn, locked: (p.lockedUntil ?? 0) > now, signIn: p.provider === 'google' ? 'Google' : 'Password and email code' })
+const me = (p: Profile, grants?: Grants) => ({ id: p.id, name: p.displayName, username: p.username, email: shownEmail(p.email), role: p.role, job: p.role === 'super' ? null : p.job ?? 'front', grants: grants ?? grantsOf(p.role, p.job), google: p.provider === 'google', mustChangePassword: p.mustChangePassword })
+const person = (p: Profile, now: number) => ({ id: p.id, name: p.displayName, username: p.username, email: shownEmail(p.email), role: p.role, job: p.role === 'super' ? null : p.job ?? 'front', google: p.provider === 'google', active: p.active, mustChangePassword: p.mustChangePassword, lastSignIn: p.lastSignIn, locked: (p.lockedUntil ?? 0) > now, signIn: p.provider === 'google' ? 'Google' : 'Password and email code' })
 const json404 = () => err(404, 'not-found')
 const body = async (req: Request) => req.json().catch(() => { throw new BadRequest('body', 'expected JSON') })
 
@@ -62,6 +63,11 @@ function withoutRoom(s: Settings, id: string): Settings {
 
 export function staffRoutes(deps: Deps, now: () => number) {
   const { repo } = deps
+  /** What this person may do: owners everything, everyone else their job's checklist (with the owner's changes). */
+  const grantsFor = async (p: Profile): Promise<Grants> => grantsOf(p.role, p.job, p.role === 'super' ? {} : readRoleSettings(await repo.setting('role_perms', {})))
+  const meOf = async (p: Profile) => me(p, await grantsFor(p))
+  /** a request address without the ids in it, for the log */
+  const shape = (path: string) => path.replace(/[0-9a-f]{8}-[0-9a-f-]{27}/g, ':id').replace(/\/(pay|ex|st|z)-[A-Za-z0-9_-]+/g, '/:id')
   const off = () => err(503, 'staff-sign-in-off', { message: 'Staff sign-in is not set up yet.' })
 
   async function startSession(p: Profile, ip: string, ua: string, how: string): Promise<Response> {
@@ -69,7 +75,7 @@ export function staffRoutes(deps: Deps, now: () => number) {
     await repo.createSession({ tokenHash: await sha256(token), profileId: p.id, createdAt: t, expiresAt: t + SESSION_HOURS * 3600_000, lastSeen: t }, ip, ua.slice(0, 200))
     await repo.updateProfile(p.id, { lastSignIn: t, failedAttempts: 0, lockedUntil: null })
     await repo.audit(p.id, 'staff.sign-in', p.username, { how })
-    return json({ user: me(p) }, 200, 'no-store', { 'set-cookie': sessionCookie(token) })
+    return json({ user: await meOf(p) }, 200, 'no-store', { 'set-cookie': sessionCookie(token) })
   }
 
   async function sendCode(p: Profile, challengeId: string): Promise<void> {
@@ -89,7 +95,17 @@ export function staffRoutes(deps: Deps, now: () => number) {
     return json({ ok: true, text: r.text, moves: await repo.setting<StayMove[]>('stay_moves', []), log: await repo.setting<MoveLogEntry[]>('stay_moves_log', []), report: r.report ?? null })
   }
 
+  const QUIET = new Set(['/api/staff/logout', '/api/staff/me', '/api/staff/password'])
+  /** Everything a signed-in person changes is written to the change log, owners included, on top of the detailed entry each action writes. */
   return async function staff(req: Request, path: string, url: URL, ip: string): Promise<Response | null> {
+    const ctx: { self?: Profile } = {}
+    const res = await handle(req, path, url, ip, ctx)
+    if (res && ctx.self && req.method !== 'GET' && req.method !== 'HEAD' && res.status < 400 && !QUIET.has(path)) {
+      await repo.audit(ctx.self.id, 'activity', `${req.method} ${shape(path)}`, { role: ctx.self.role, job: ctx.self.role === 'super' ? null : ctx.self.job ?? 'front' }).catch(() => undefined)
+    }
+    return res
+  }
+  async function handle(req: Request, path: string, url: URL, ip: string, ctx: { self?: Profile }): Promise<Response | null> {
     if (!path.startsWith('/api/staff') && !path.startsWith('/api/admin')) return null
     const ua = req.headers.get('user-agent') ?? ''
     if (!deps.identity) return off() // the email code is optional: with no mailer set up, a correct password signs the admin in
@@ -211,7 +227,7 @@ export function staffRoutes(deps: Deps, now: () => number) {
     const free = path === '/api/staff/me' || path === '/api/staff/logout' || path === '/api/staff/password'
     if (self.mustChangePassword && !free) return err(403, 'password-change-required', { message: 'Choose a new password first.' })
 
-    if (path === '/api/staff/me' && req.method === 'GET') return json({ user: me(self) })
+    if (path === '/api/staff/me' && req.method === 'GET') return json({ user: await meOf(self) })
 
     if (path === '/api/staff/logout' && req.method === 'POST') {
       if (who.sessionHash) await repo.deleteSession(who.sessionHash)
@@ -222,7 +238,7 @@ export function staffRoutes(deps: Deps, now: () => number) {
     if (path === '/api/staff/me' && req.method === 'PATCH') {
       const b = meBody(await body(req))
       if (b.username && self.provider === 'google') return err(400, 'bad-request', { field: 'username', message: 'Accounts that sign in with Google have no username to change.' })
-      try { const p = await repo.updateProfile(self.id, b); await repo.audit(self.id, 'staff.edit-self', self.username, b); return json({ user: me(p!) }) }
+      try { const p = await repo.updateProfile(self.id, b); await repo.audit(self.id, 'staff.edit-self', self.username, b); return json({ user: await meOf(p!) }) }
       catch (e) { if (e instanceof ProfileTaken) return err(409, `${e.field}-taken`, { message: 'That username is already used.' }); throw e }
     }
 
@@ -241,7 +257,16 @@ export function staffRoutes(deps: Deps, now: () => number) {
       return json({ ok: true })
     }
 
-    // ---------- housekeeping and linens (every signed-in staff member) ----------
+    // ---------- who may do what ----------
+    // Every request below needs a permission (see needFor in the domain). A request nobody listed is for owners only.
+    const grants = await grantsFor(self)
+    if (!allowed(grants, self.role === 'super', req.method, path)) {
+      await repo.audit(self.id, 'access.denied', `${req.method} ${shape(path)}`, { role: self.role, job: self.role === 'super' ? null : self.job ?? 'front' }).catch(() => undefined)
+      return err(403, 'not-allowed', { message: 'Your job does not include this. Ask an owner if you need it.' })
+    }
+    ctx.self = self
+
+    // ---------- housekeeping and linens ----------
     if (path === '/api/staff/calendar' && req.method === 'GET') { const b = await archiveStays(repo, todayIso(now())); return json({ today: b.today, months: b.months, rooms: b.rooms, stays: b.stays.map((s) => ({ key: s.key, roomId: s.roomId, from: s.from, to: s.to, who: s.who, text: s.text, pax: s.pax, ref: s.ref })) }) }
     if (path === '/api/staff/housekeeping' && req.method === 'GET') {
       const t0 = todayIso(now()), addDays = (iso: string, n: number) => new Date(Date.parse(iso + 'T00:00:00Z') + n * 86_400_000).toISOString().slice(0, 10)
@@ -337,7 +362,7 @@ export function staffRoutes(deps: Deps, now: () => number) {
 
     // every inquiry goes out with who it is tagged to and whether this viewer may edit it
     const names = async () => new Map((await repo.listProfiles()).map((p) => [p.id, p.displayName]))
-    const tagged = <T extends { bookedBy: string | null; status: InquiryStatus; selection: RoomSelection[] }>(i: T, nm: Map<string, string>, st: Settings) => ({ ...i, bookedByName: i.bookedBy ? nm.get(i.bookedBy) ?? 'a former admin' : null, canEdit: canEditInquiry(self, i.bookedBy), roomsToChoose: roomsToChoose(st, i) })
+    const tagged = <T extends { bookedBy: string | null; status: InquiryStatus; selection: RoomSelection[] }>(i: T, nm: Map<string, string>, st: Settings) => ({ ...i, bookedByName: i.bookedBy ? nm.get(i.bookedBy) ?? 'a former admin' : null, canEdit: canEditInquiry(self, i.bookedBy) && can(grants, 'inquiries', 'edit'), canPay: canEditInquiry(self, i.bookedBy) && can(grants, 'payments', 'edit'), roomsToChoose: roomsToChoose(st, i) })
     const liveSettings = async () => (await repo.livePrices()).settings
     if (path === '/api/staff/inquiries' && req.method === 'GET') {
       const q = inquiryListQuery(url.searchParams)
@@ -453,7 +478,7 @@ export function staffRoutes(deps: Deps, now: () => number) {
 
     // ---------- people (super admins only) ----------
     if (path.startsWith('/api/admin/')) {
-      if (self.role !== 'super') return err(403, 'super-only')
+      // who may reach what under /api/admin was decided above (needFor); anything unlisted is owners only
       if (path === '/api/admin/people' && req.method === 'GET') return json({ people: (await repo.listProfiles()).sort((a, b) => a.createdAt - b.createdAt).map((p) => person(p, now())) })
 
       if (path === '/api/admin/people' && req.method === 'POST') {
@@ -478,10 +503,11 @@ export function staffRoutes(deps: Deps, now: () => number) {
           throw e
         }
         try {
-          const p = await repo.createProfile({ username: b.username, displayName: b.displayName, email: mail, role: b.kind, provider: 'password', authUserId: authId, mustChangePassword: true })
-          await repo.audit(self.id, b.kind === 'super' ? 'people.add-super' : 'people.add-admin', p.username)
+          const p = await repo.createProfile({ username: b.username, displayName: b.displayName, email: mail, role: b.kind, job: b.job, provider: 'password', authUserId: authId, mustChangePassword: true })
+          await repo.audit(self.id, b.kind === 'super' ? 'people.add-super' : 'people.add-admin', p.username, { job: b.job })
           return json({ person: person(p, now()) }, 201)
         } catch (e) {
+          if (b.job && (e as { pgCode?: string }).pgCode && /job/.test((e as Error).message)) { await identity.deleteUser(authId).catch(() => undefined); return err(409, 'needs-migration', { message: 'Run the database step 0013_staff_jobs.sql in Supabase first, then try again.' }) }
           await identity.deleteUser(authId).catch(() => undefined) // do not leave a sign-in account with no profile
           if (e instanceof ProfileTaken) return err(409, `${e.field}-taken`, { message: 'That username or email is already used.' })
           throw e
@@ -498,6 +524,7 @@ export function staffRoutes(deps: Deps, now: () => number) {
         }
         if (p.provider === 'google' && (b.username || b.newPassword)) return err(400, 'bad-request', { message: 'This account signs in with Google: there is no username or password to set.' })
         const patch: Parameters<typeof repo.updateProfile>[1] = {}
+        if (b.job) { if (p.role === 'super') return err(400, 'bad-request', { message: 'Owners can do everything, so they have no job.' }); patch.job = b.job }
         if (b.displayName) patch.displayName = b.displayName
         if (b.username) patch.username = b.username
         if (b.active !== undefined) patch.active = b.active
@@ -521,7 +548,18 @@ export function staffRoutes(deps: Deps, now: () => number) {
           if (b.active === false || b.newPassword !== undefined) await repo.deleteSessionsFor(p.id)
           await repo.audit(self.id, 'people.edit', p.username, { ...b, newPassword: b.newPassword ? '(set)' : undefined })
           return json({ person: person(next!, now()) })
-        } catch (e) { if (e instanceof ProfileTaken) return err(409, `${e.field}-taken`, { message: 'That username or email is already used.' }); throw e }
+        } catch (e) { if (e instanceof ProfileTaken) return err(409, `${e.field}-taken`, { message: 'That username or email is already used.' }); if (b.job && /job/.test((e as Error).message ?? '')) return err(409, 'needs-migration', { message: 'Run the database step 0013_staff_jobs.sql in Supabase first, then try again.' }); throw e }
+      }
+      // what each job may do: the owners' checklist
+      if (path === '/api/admin/roles' && req.method === 'GET') {
+        const saved = readRoleSettings(await repo.setting('role_perms', {}))
+        return json({ grants: Object.fromEntries(JOBS.map((j) => [j, { ...DEFAULT_GRANTS[j], ...(saved[j] ?? {}) }])), defaults: DEFAULT_GRANTS, names: JOB_NAME, areas: AREA_NAME })
+      }
+      if (path === '/api/admin/roles' && req.method === 'PUT') {
+        const next = rolesBody(await body(req)), diff = differences(next)
+        await repo.putSetting('role_perms', diff, self.id)
+        await repo.audit(self.id, 'roles.edit', 'What each job may do', diff)
+        return json({ ok: true, grants: next })
       }
       // ---------- the guest site: contact, hotel details, rooms, pictures, maintenance ----------
       if (path === '/api/admin/site' && req.method === 'PUT') {
@@ -614,6 +652,9 @@ export function staffRoutes(deps: Deps, now: () => number) {
         const b = moneyCheckBody(await body(req))
         if (!(await bookingKnown(b.inquiryId))) return json404()
         const book = readPayments(await repo.setting('payments', {}))
+        // nobody checks their own entries: the person who recorded money cannot be the one who verifies it (owners are exempt, and are logged)
+        const myName = (self.displayName ?? self.username ?? '').toLowerCase()
+        if (b.on && self.role !== 'super' && book.items.some((x) => x.inquiryId === b.inquiryId && x.by.toLowerCase() === myName)) return err(409, 'own-entry', { message: 'You recorded some of this money yourself. Someone else has to verify it.' })
         if (b.on) book.verified[b.inquiryId] = { by: self.displayName ?? self.username ?? 'staff', at: now() }; else delete book.verified[b.inquiryId]
         await repo.putSetting('payments', book, self.id); await repo.audit(self.id, b.on ? 'payment.verify' : 'payment.unverify', b.inquiryId, {})
         return json(book)

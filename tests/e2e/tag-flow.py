@@ -12,9 +12,9 @@ get = lambda p: json.loads(urllib.request.urlopen(B + p).read())
 def page(ctx):
     pg = ctx.new_page(); pg.route('**/*unsplash*', lambda r: r.abort()); pg.route('**/fonts.g*', lambda r: r.abort()); pg.route('**/openstreetmap*', lambda r: r.abort()); return pg
 def add_admin(pg, name, email):
-    pg.get_by_role('button', name='Add admin').click()
+    pg.get_by_role('button', name='Add staff').click()
     pg.locator('.modal input').nth(0).fill(name); pg.locator('.modal input[type=email]').fill(email)
-    pg.get_by_role('button', name='Add admin').last.click(); pg.wait_for_selector('text=Share these details privately')
+    pg.get_by_role('button', name='Add staff').last.click(); pg.wait_for_selector('text=Share these details privately')
     tmp = re.search(r'Temporary password: (\S+)', pg.inner_text('.share-box')).group(1); pg.get_by_role('button', name='Done').click(); return tmp
 def sign_in(pg, user, tmp, new):
     pg.goto(B + '/#/login'); pg.get_by_label('Username').fill(user); pg.get_by_label('Password').fill(tmp); pg.get_by_role('button', name='Continue').click(); pg.wait_for_selector('text=Check your email')
@@ -29,7 +29,7 @@ with sync_playwright() as p:
     urllib.request.urlopen(B + '/__test/seed-inquiry').read()
     sup = page(br.new_context(viewport={'width': 1280, 'height': 900})); sup.on('pageerror', lambda e: errs.append(str(e)))
     sup.goto(B + '/#/staff'); sup.get_by_role('link', name='Continue with Google').click(); sup.wait_for_selector('text=Sign out', timeout=8000)
-    sup.get_by_role('button', name='People').first.click(); sup.wait_for_selector('text=Add admin')
+    sup.get_by_role('button', name='People').first.click(); sup.wait_for_selector('text=Add staff')
     tj = add_admin(sup, 'Joy Cruz', 'joy@example.com'); ts = add_admin(sup, 'Sam Reyes', 'sam@example.com')
     joy = page(br.new_context(viewport={'width': 1280, 'height': 900})); sam = page(br.new_context(viewport={'width': 1280, 'height': 900}))
     for pg in (joy, sam): pg.on('pageerror', lambda e: errs.append(str(e)))

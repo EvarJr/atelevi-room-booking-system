@@ -3,6 +3,7 @@ import { Download, Pencil, Plus, Trash2 } from 'lucide-react'
 import { inMonth, pesos, sortExpenses, totalCents, type Expense, type ExpenseBook } from '@atelevi/domain/expenses'
 import { Button, Modal, Notice, toast } from '../ui'
 import { app } from '../state'
+import { useAccess } from './access'
 import { ApiError, staffApi } from '../lib/staffApi'
 import { Card, Field } from '../admin/kit'
 
@@ -40,6 +41,7 @@ const valid = (d: Draft) => /^\d{4}-\d{2}-\d{2}$/.test(d.date) && !!d.category &
 
 /** Money going out of the guest house: a form to log it, a ledger to filter and fix it. Super admins only. */
 export function StaffExpenses() {
+  const canEdit = useAccess().can('expenses', 'edit')
   const [book, setBook] = useState<ExpenseBook | null>(null), [bad, setBad] = useState('')
   const [draft, setDraft] = useState<Draft | null>(null), [busy, setBusy] = useState(false)
   const [month, setMonth] = useState(today().slice(0, 7)), [cat, setCat] = useState(''), [edit, setEdit] = useState<{ item: Expense; d: Draft } | null>(null)
@@ -77,12 +79,12 @@ export function StaffExpenses() {
   const total = totalCents(rows)
   return (
     <div className="cards-col exp-page">
-      <Card title="Add an expense" sub="Money paid out for the guest house. Only super admins see this page.">
+      {canEdit && <Card title="Add an expense" sub="Money paid out for the guest house.">
         <form className="modal-stack" onSubmit={(e) => { e.preventDefault(); void save() }}>
           <ExpenseForm book={book} draft={draft} setDraft={setDraft} onLists={addName} />
           <div><Button type="submit" disabled={busy || !valid(draft)}>{busy ? 'Saving…' : 'Save expense'}</Button></div>
         </form>
-      </Card>
+      </Card>}
 
       <Card title="Ledger" sub={`${rows.length} ${rows.length === 1 ? 'entry' : 'entries'}${month ? ` in ${monthLabel(month)}` : ''}`}
         action={<div className="exp-filter"><label>Month <input type="month" value={month} onChange={(e) => setMonth(e.target.value)} aria-label="Month" /></label><Button variant="secondary" onClick={() => setMonth('')}>All dates</Button><label>Category <select value={cat} onChange={(e) => setCat(e.target.value)} aria-label="Filter by category"><option value="">All</option>{book.categories.map((c) => <option key={c}>{c}</option>)}</select></label><strong className="exp-total" aria-live="polite">Total {pesos(total)}</strong></div>}>
@@ -95,7 +97,7 @@ export function StaffExpenses() {
                 <span>{dayLabel(e.date)}</span><span>{roomName(e.scope)}</span><span>{e.category}</span>
                 <span>{e.description || '—'}{e.receipt && <small>{/^https?:\/\//.test(e.receipt) ? <a href={e.receipt} target="_blank" rel="noreferrer noopener">Receipt</a> : `OR ${e.receipt.replace(/^OR\s*#?\s*/i, '')}`}</small>}</span>
                 <span className="num">{pesos(e.cents)}</span><span>{e.method || '—'}</span>
-                <span className="row-btns"><Button variant="ghost" aria-label={`Edit ${e.category} ${pesos(e.cents)}`} onClick={() => setEdit({ item: e, d: { date: e.date, scope: e.scope, category: e.category, description: e.description, amount: String(e.cents / 100), method: e.method, receipt: e.receipt } })}><Pencil size={15} /></Button><Button variant="ghost" aria-label={`Delete ${e.category} ${pesos(e.cents)}`} onClick={() => void remove(e)}><Trash2 size={15} /></Button></span>
+                <span className="row-btns">{canEdit && <><Button variant="ghost" aria-label={`Edit ${e.category} ${pesos(e.cents)}`} onClick={() => setEdit({ item: e, d: { date: e.date, scope: e.scope, category: e.category, description: e.description, amount: String(e.cents / 100), method: e.method, receipt: e.receipt } })}><Pencil size={15} /></Button><Button variant="ghost" aria-label={`Delete ${e.category} ${pesos(e.cents)}`} onClick={() => void remove(e)}><Trash2 size={15} /></Button></>}</span>
               </div>
             ))}
           </div>

@@ -4,6 +4,7 @@ import { Pencil, Plus, RefreshCw, Trash2 } from 'lucide-react'
 import { DEFAULT_STOCK_UNITS, LEVEL_LABEL, levelOf, type StockBook, type StockItem, type StockLevel } from '@atelevi/domain/stock'
 import { timeAgo } from '@atelevi/domain/dates'
 import { Button, Modal, Notice, toast } from '../ui'
+import { useAccess } from './access'
 import { ApiError, staffApi } from '../lib/staffApi'
 import { Field } from '../admin/kit'
 
@@ -30,6 +31,7 @@ function ItemForm({ d, setD, withQty, book }: { d: Draft; setD: (d: Draft) => vo
 
 /** Linens and supplies: what is on hand against what should always be there, and every change. */
 export function StaffStock() {
+  const canEdit = useAccess().can('stock', 'edit')
   const [book, setBook] = useState<StockBook | null>(null), [bad, setBad] = useState(''), [busy, setBusy] = useState(false)
   const [add, setAdd] = useState<Draft | null>(null), [edit, setEdit] = useState<{ item: StockItem; d: Draft } | null>(null)
   const [adj, setAdj] = useState<{ item: StockItem; mode: 'in' | 'out' | 'set'; amount: string; note: string } | null>(null)
@@ -59,7 +61,7 @@ export function StaffStock() {
         </div>
       </section>
       <section className="dash-card inq-card" aria-label="Linens and supplies">
-        <div className="inq-card__head"><div><h2 className="inq-h">Linens and supplies</h2><span className="inq-count">{shown.length} of {items.length} shown</span></div><div className="inq-card__tools"><Button variant="ghost" onClick={() => void load()}><RefreshCw size={16} /> Refresh</Button><Button onClick={() => setAdd({ ...blank })}><Plus size={16} /> Add item</Button></div></div>
+        <div className="inq-card__head"><div><h2 className="inq-h">Linens and supplies</h2><span className="inq-count">{shown.length} of {items.length} shown</span></div><div className="inq-card__tools"><Button variant="ghost" onClick={() => void load()}><RefreshCw size={16} /> Refresh</Button>{canEdit && <Button onClick={() => setAdd({ ...blank })}><Plus size={16} /> Add item</Button>}</div></div>
         <div className="inq-filters">
           <label className="search-box"><input value={q} onChange={(e) => setQ(e.target.value)} placeholder="Find an item or place" aria-label="Find an item or place" /></label>
           {cats.length > 0 && <div className="inq-filter"><span id="st-c">Category</span><div className="chip-filters" role="group" aria-labelledby="st-c"><button className={cat === '' ? 'active' : ''} aria-pressed={cat === ''} onClick={() => setCat('')}>All</button>{cats.map((c) => <button key={c} className={cat === c ? 'active' : ''} aria-pressed={cat === c} onClick={() => setCat(cat === c ? '' : c)}>{c}</button>)}</div></div>}
@@ -72,7 +74,7 @@ export function StaffStock() {
                 <span><strong>{i.name}</strong>{i.category && <small>{i.category}</small>}</span><span>{i.place || '—'}</span>
                 <span className="num"><b>{i.qty}</b> {i.unit}</span><span className="num">{i.par}</span>
                 <span><span className={pill[levelOf(i)]}>{LEVEL_LABEL[levelOf(i)]}</span></span>
-                <span className="row-btns"><Button variant="secondary" onClick={() => setAdj({ item: i, mode: 'in', amount: '', note: '' })}>Adjust</Button><Button variant="ghost" aria-label={`Edit ${i.name}`} onClick={() => setEdit({ item: i, d: { name: i.name, category: i.category, place: i.place, unit: i.unit, qty: String(i.qty), par: String(i.par) } })}><Pencil size={15} /></Button><Button variant="ghost" aria-label={`Remove ${i.name}`} onClick={() => { if (confirm(`Remove ${i.name} from the list?`)) void run(() => staffApi.deleteStockItem(i.id), 'Removed', () => undefined) }}><Trash2 size={15} /></Button></span>
+                <span className="row-btns">{canEdit && <><Button variant="secondary" onClick={() => setAdj({ item: i, mode: 'in', amount: '', note: '' })}>Adjust</Button><Button variant="ghost" aria-label={`Edit ${i.name}`} onClick={() => setEdit({ item: i, d: { name: i.name, category: i.category, place: i.place, unit: i.unit, qty: String(i.qty), par: String(i.par) } })}><Pencil size={15} /></Button><Button variant="ghost" aria-label={`Remove ${i.name}`} onClick={() => { if (confirm(`Remove ${i.name} from the list?`)) void run(() => staffApi.deleteStockItem(i.id), 'Removed', () => undefined) }}><Trash2 size={15} /></Button></>}</span>
               </div>
             ))}
           </div>

@@ -224,7 +224,7 @@ function InquiryDetail({ id, ids, onGo, onClose, onChanged, roomName }: { id: st
             </>}
             <div className="total-line"><span>Total quoted</span><strong>{peso(data.inquiry.total + (q!.extras?.total ?? 0))}</strong></div>
           </div>
-              {LIVE && <PaymentBox inquiry={data.inquiry} isSuper={superNow} disabled={!canEdit} />}
+              {LIVE && <PaymentBox inquiry={data.inquiry} isSuper={superNow} disabled={data.inquiry.canPay === false} />}
               <Quotation inquiry={data.inquiry} roomName={roomName} />
               <ServiceForms inquiry={data.inquiry} />
               <GuestForm inquiry={data.inquiry} />

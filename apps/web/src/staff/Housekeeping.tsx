@@ -3,6 +3,7 @@ import { Plus, RefreshCw } from 'lucide-react'
 import { CLEAN_STATUSES, type CleanStatus, type TurnoverRow } from '@atelevi/domain/housekeeping'
 import { timeAgo } from '@atelevi/domain/dates'
 import { Button, Notice, toast } from '../ui'
+import { useAccess } from './access'
 import { ApiError, staffApi } from '../lib/staffApi'
 
 const addDays = (iso: string, n: number) => new Date(Date.parse(iso + 'T00:00:00Z') + n * 86_400_000).toISOString().slice(0, 10)
@@ -13,6 +14,7 @@ const pill: Record<CleanStatus, string> = { pending: 'status status--new', clean
 
 /** Every checkout is a room to turn over: who cleans it and whether it is ready for the next guest. */
 export function StaffHousekeeping() {
+  const ro = !useAccess().can('housekeeping', 'edit')
   const [rows, setRows] = useState<TurnoverRow[] | null>(null), [cleaners, setCleaners] = useState<string[]>([]), [today, setToday] = useState(''), [bad, setBad] = useState('')
   const [adding, setAdding] = useState<{ key: string; name: string } | null>(null), [range, setRange] = useState<Range>('today'), [only, setOnly] = useState<CleanStatus | ''>(''), [busy, setBusy] = useState('')
   const load = useCallback(() => staffApi.housekeeping().then((r) => { setRows(r.turnovers); setCleaners(r.cleaners); setToday(r.today); setBad('') }).catch((e) => setBad(e instanceof ApiError ? e.text : 'Could not load housekeeping.')), [])
@@ -54,8 +56,8 @@ export function StaffHousekeeping() {
                 <span>{r.next ? <>{r.sameDay ? <b className="rush">Same day</b> : dayLabel(r.next.from)}<small>{r.next.guest}</small></> : <small>No one booked yet</small>}</span>
                 {adding?.key === r.key
                   ? <span className="promo-row"><input autoFocus aria-label="New cleaner name" maxLength={40} value={adding.name} onChange={(e) => setAdding({ key: r.key, name: e.target.value })} onKeyDown={(e) => { if (e.key === 'Enter') { e.preventDefault(); void newCleaner(r) } if (e.key === 'Escape') setAdding(null) }} /><Button variant="secondary" onClick={() => void newCleaner(r)}>OK</Button></span>
-                  : <span className="promo-row"><select aria-label={`Cleaner for ${r.room}`} disabled={busy === r.key} value={r.cleaner} onChange={(e) => void save(r, { cleaner: e.target.value })}><option value="">Unassigned</option>{[...new Set([...cleaners, r.cleaner].filter(Boolean))].map((c) => <option key={c}>{c}</option>)}</select><Button variant="ghost" aria-label="Add a cleaner" onClick={() => setAdding({ key: r.key, name: '' })}><Plus size={15} /></Button></span>}
-                <span className="hk-steps" role="group" aria-label={`Status for ${r.room}`}>{CLEAN_STATUSES.map((s) => <button type="button" key={s.id} disabled={busy === r.key} className={r.status === s.id ? `on ${pill[s.id]}` : ''} aria-pressed={r.status === s.id} onClick={() => r.status !== s.id && void save(r, { status: s.id })}>{s.label}</button>)}</span>
+                  : <span className="promo-row"><select aria-label={`Cleaner for ${r.room}`} disabled={ro || busy === r.key} value={r.cleaner} onChange={(e) => void save(r, { cleaner: e.target.value })}><option value="">Unassigned</option>{[...new Set([...cleaners, r.cleaner].filter(Boolean))].map((c) => <option key={c}>{c}</option>)}</select><Button variant="ghost" aria-label="Add a cleaner" onClick={() => setAdding({ key: r.key, name: '' })}><Plus size={15} /></Button></span>}
+                <span className="hk-steps" role="group" aria-label={`Status for ${r.room}`}>{CLEAN_STATUSES.map((s) => <button type="button" key={s.id} disabled={ro || busy === r.key} className={r.status === s.id ? `on ${pill[s.id]}` : ''} aria-pressed={r.status === s.id} onClick={() => r.status !== s.id && void save(r, { status: s.id })}>{s.label}</button>)}</span>
                 <span><small>{r.at ? `${timeAgo(r.at)}${r.by ? `, ${r.by}` : ''}` : 'Not yet'}</small></span>
               </div>
             ))}

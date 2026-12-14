@@ -46,10 +46,10 @@ with sync_playwright() as p:
 
     # people: add an admin
     pg.get_by_role('button', name='People').click(); pg.wait_for_selector('text=People who can sign in')
-    pg.get_by_role('button', name='Add admin').click()
+    pg.get_by_role('button', name='Add staff').click()
     pg.locator('.modal input').nth(0).fill('Joy Cruz'); pg.locator('.modal input[type=email]').fill('joy@example.com')
     check('username suggested from name', pg.locator('.modal input').nth(1).input_value() == 'joy.cruz')
-    pg.get_by_role('button', name='Add admin').last.click(); pg.wait_for_selector('text=Share these details privately')
+    pg.get_by_role('button', name='Add staff').last.click(); pg.wait_for_selector('text=Share these details privately')
     box = pg.inner_text('.share-box'); m = re.search(r'Temporary password: (\S+)', box); tmp = m.group(1); check('temporary password shown once', bool(m))
     pg.get_by_role('button', name='Done').click()
     check('admin listed', 'Joy Cruz' in pg.inner_text('body'))

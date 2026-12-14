@@ -68,7 +68,7 @@ export class MemoryRepository implements Repository {
   }
   async createProfile(n: NewProfile) {
     this.clash(n.email, n.username)
-    const p: Profile = { id: crypto.randomUUID(), username: n.username, displayName: n.displayName, email: n.email.toLowerCase(), role: n.role, provider: n.provider ?? (n.role === 'super' ? 'google' : 'password'), active: true, mustChangePassword: n.mustChangePassword, authUserId: n.authUserId, failedAttempts: 0, lockedUntil: null, lastSignIn: null, createdAt: Date.now() }
+    const p: Profile = { id: crypto.randomUUID(), username: n.username, displayName: n.displayName, email: n.email.toLowerCase(), role: n.role, job: n.role === 'super' ? null : n.job ?? null, provider: n.provider ?? (n.role === 'super' ? 'google' : 'password'), active: true, mustChangePassword: n.mustChangePassword, authUserId: n.authUserId, failedAttempts: 0, lockedUntil: null, lastSignIn: null, createdAt: Date.now() }
     this.profiles.push(p); return p
   }
   async updateProfile(id: string, patch: ProfilePatch) {

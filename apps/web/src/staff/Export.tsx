@@ -4,6 +4,7 @@ import { monthly, monthSpan, occupancy } from '@atelevi/domain/finance'
 import { Button, Notice, toast } from '../ui'
 import { ApiError, staffApi, type InquiryRow } from '../lib/staffApi'
 import { Card } from '../admin/kit'
+import { useAccess } from './access'
 import type { Sheet } from '../lib/xlsx'
 
 const peso = (c: number) => Math.round(c) / 100
@@ -29,11 +30,12 @@ async function allInquiries(): Promise<InquiryRow[]> {
   return out
 }
 
-/** Tick what you want, get one Excel file with a sheet for each. Super admins only. */
+/** Tick what you want, get one Excel file with a sheet for each. */
 export function ExportData() {
+  const acc = useAccess(), allowedPart: Record<string, boolean> = { inquiries: acc.can('inquiries'), stock: acc.can('stock') }
   const [on, setOn] = useState<Record<PartId, boolean>>({ summary: true, payments: true, expenses: true, balances: true, zreadings: true, inquiries: false, calendar: false, stock: false })
   const [sheets, setSheets] = useState<Sheet[] | null>(null), [sel, setSel] = useState(0), [from, setFrom] = useState(''), [to, setTo] = useState(''), [busy, setBusy] = useState(false), [bad, setBad] = useState('')
-  const picked = PARTS.filter((p) => on[p.id]), stale = () => setSheets(null)
+  const picked = PARTS.filter((p) => on[p.id] && allowedPart[p.id] !== false), stale = () => setSheets(null)
   const download = async () => { if (!sheets) return; const { buildXlsx, saveBlob } = await import('../lib/xlsx'); saveBlob(await buildXlsx(sheets), `atelevi-audit-${new Date().toLocaleDateString('en-CA', { timeZone: 'Asia/Manila' })}.xlsx`); toast('Excel file downloaded') }
   const build = async () => {
     setBusy(true); setBad(''); setSheets(null)
@@ -73,7 +75,7 @@ export function ExportData() {
   return (
     <Card title="Download for the audit" sub="Tick what to include. You get one Excel file with a sheet for each.">
       <fieldset className="exp-checks"><legend className="sr-only">What to include</legend>
-        {PARTS.map((p) => <label key={p.id} className="exp-check"><input type="checkbox" checked={on[p.id]} onChange={(e) => { setOn({ ...on, [p.id]: e.target.checked }); stale() }} /><span><strong>{p.label}</strong><small>{p.hint}</small></span></label>)}
+        {PARTS.map((p) => <label key={p.id} className="exp-check"><input type="checkbox" disabled={allowedPart[p.id] === false} checked={on[p.id] && allowedPart[p.id] !== false} onChange={(e) => { setOn({ ...on, [p.id]: e.target.checked }); stale() }} /><span><strong>{p.label}</strong><small>{allowedPart[p.id] === false ? 'Your job does not include this.' : p.hint}</small></span></label>)}
       </fieldset>
       <div className="pay-form">
         <label className="field"><span>From</span><input type="date" value={from} onChange={(e) => { setFrom(e.target.value); stale() }} aria-label="From date" /></label>

@@ -5,6 +5,7 @@ import { Button, Notice, toast } from '../ui'
 import { ApiError, staffApi, type InquiryRow } from '../lib/staffApi'
 import type { BookingRow } from '@atelevi/domain/ledger'
 import { Card, Field } from '../admin/kit'
+import { useAccess } from './access'
 import { copyText } from '../guest/Sent'
 
 const today = () => new Date().toLocaleDateString('en-CA', { timeZone: 'Asia/Manila' })
@@ -55,6 +56,7 @@ export function PaymentBox({ inquiry, isSuper, disabled }: { inquiry: InquiryRow
 
 /** Cashier: what came in each day, the drawer count, and saved Z-readings. Super admins only. */
 export function StaffPayments() {
+  const acc = useAccess()
   const [book, setBook] = useState<PaymentBook | null>(null), [bad, setBad] = useState('')
   const [date, setDate] = useState(today()), [float, setFloat] = useState('0'), [counted, setCounted] = useState(''), [note, setNote] = useState(''), [busy, setBusy] = useState(false)
   useEffect(() => { staffApi.allPayments().then(setBook).catch((e) => setBad(why(e, 'Could not load the payments.'))) }, [])
@@ -76,12 +78,12 @@ export function StaffPayments() {
         {dayItems.length === 0 ? <p className="row-sub">Nothing recorded on this day.</p> : dayItems.map((p) => <div className="pay-row" key={p.id}><span>{p.ref} · {p.method}<small>by {p.by}{p.note ? ` · ${p.note}` : ''}</small></span><strong>{money(p.cents)}</strong></div>)}
       </Card>
       <Card title="Z-reading" sub="Count the cash drawer at the end of the day. Expected is the opening float plus cash collected.">
-        <div className="pay-form">
+        {acc.can('cashier', 'edit') && <div className="pay-form">
           <Field label="Opening float"><input inputMode="decimal" value={float} onChange={(e) => setFloat(e.target.value.replace(/[^\d.]/g, ''))} /></Field>
           <Field label="Cash counted"><input inputMode="decimal" value={counted} onChange={(e) => setCounted(e.target.value.replace(/[^\d.]/g, ''))} /></Field>
           <Field label="Note"><input value={note} maxLength={200} onChange={(e) => setNote(e.target.value)} /></Field>
           <Button disabled={busy} onClick={() => void save()}>Save Z-reading</Button>
-        </div>
+        </div>}
         <p className="row-sub">Expected in the drawer: <strong>{money(expected)}</strong></p>
         {(book?.z ?? []).slice(0, 30).map((z) => <div className="pay-row" key={z.id}><span>{day(z.date)}<small>Expected {money(z.expected)} · counted {money(z.counted)} · by {z.by}{z.note ? ` · ${z.note}` : ''}</small></span><strong>{z.diff === 0 ? 'Balanced' : z.diff > 0 ? `Over ${money(z.diff)}` : `Short ${money(-z.diff)}`}</strong></div>)}
       </Card>
@@ -127,6 +129,7 @@ function AddBookingRecord({ rooms, onSaved }: { rooms: { id: string; name: strin
 }
 
 export function StaffBalances() {
+  const acc = useAccess(), canPrice = acc.can('balances', 'edit'), canPay = acc.can('payments', 'edit'), canVerify = acc.can('verify', 'edit')
   const [data, setData] = useState<{ rows: BookingRow[]; book: PaymentBook; rooms: { id: string; name: string }[] } | null>(null), [bad, setBad] = useState('')
   const [filter, setFilter] = useState<Filter>('all'), [q, setQ] = useState(''), [month, setMonth] = useState(''), [src, setSrc] = useState(''), [open, setOpen] = useState(''), [busy, setBusy] = useState(''), [adding, setAdding] = useState(false)
   const [pd, setPd] = useState({ date: today(), amount: '', method: 'Cash', note: '' })
@@ -187,7 +190,7 @@ export function StaffBalances() {
           </Card>
         </div>
         <Card title="Add a booking by hand" sub="For a walk-in, a direct booking or an old one that is on no sheet. It appears on the calendar and in the totals.">
-          {adding ? <AddBookingRecord rooms={data.rooms} onSaved={() => { setAdding(false); void load() }} /> : <Button variant="secondary" onClick={() => setAdding(true)}><Plus size={15} /> Add a booking</Button>}
+          {!canPrice ? null : adding ? <AddBookingRecord rooms={data.rooms} onSaved={() => { setAdding(false); void load() }} /> : <Button variant="secondary" onClick={() => setAdding(true)}><Plus size={15} /> Add a booking</Button>}
         </Card>
         <Card title="Every booking" sub="Newest stay first. Enter the price for sheet bookings, record what was received, then verify it against the cash, GCash or bank record.">
           <div className="pay-form">
@@ -209,22 +212,22 @@ export function StaffBalances() {
               </div>
               <div className="bal-foot">
                 {x.v ? <span className="bal-ok"><Check size={14} /> Verified by {x.v.by}, {day(new Date(x.v.at).toLocaleDateString('en-CA', { timeZone: 'Asia/Manila' }))}</span> : <span className="muted-note">{x.p > 0 ? 'Not verified yet' : 'No payment recorded'}</span>}
-                <Button variant="secondary" disabled={busy === x.r.id || (!x.v && x.p === 0)} onClick={() => void verify(x.r.id, !x.v)}>{x.v ? 'Remove verification' : 'Mark verified'}</Button>
+                {canVerify && <Button variant="secondary" disabled={busy === x.r.id || (!x.v && x.p === 0)} onClick={() => void verify(x.r.id, !x.v)}>{x.v ? 'Remove verification' : 'Mark verified'}</Button>}
                 <button type="button" className="icon-btn" aria-label={`Copy statement for ${x.guest || x.r.ref || 'booking'}`} onClick={() => statement(x)}><Copy size={15} /></button>
               </div>
               {open === x.r.id && (
                 <div className="bal-detail">
-                  {x.r.kind === 'stay' && <PriceInput r={x.r} onSaved={() => void load()} />}
-                  {x.r.kind === 'stay' && <div className="bal-price"><Button variant="secondary" onClick={() => void hide(x.r.id, !x.r.hidden)}>{x.r.hidden ? 'Restore this booking' : 'Not a real booking: hide it'}</Button><small className="muted-note">{x.r.hidden ? 'It is left out of every total and the calendar.' : 'For old or wrong sheet entries. It leaves the totals and the calendar.'}</small></div>}
+                  {canPrice && x.r.kind === 'stay' && <PriceInput r={x.r} onSaved={() => void load()} />}
+                  {canPrice && x.r.kind === 'stay' && <div className="bal-price"><Button variant="secondary" onClick={() => void hide(x.r.id, !x.r.hidden)}>{x.r.hidden ? 'Restore this booking' : 'Not a real booking: hide it'}</Button><small className="muted-note">{x.r.hidden ? 'It is left out of every total and the calendar.' : 'For old or wrong sheet entries. It leaves the totals and the calendar.'}</small></div>}
                   {x.r.note && <p className="row-sub">{x.r.note}</p>}
-                  {x.items.length === 0 ? <p className="muted-note">No payments recorded for this booking.</p> : x.items.map((p) => <div className="pay-row" key={p.id}><span>{day(p.date)} · {p.method}<small>recorded by {p.by}{p.note ? ` · ${p.note}` : ''}</small></span><strong>{money(p.cents)}</strong><button type="button" className="icon-btn" aria-label={`Remove payment of ${money(p.cents)}`} onClick={() => void delPay(p)}><Trash2 size={15} /></button></div>)}
-                  <div className="pay-form">
+                  {x.items.length === 0 ? <p className="muted-note">No payments recorded for this booking.</p> : x.items.map((p) => <div className="pay-row" key={p.id}><span>{day(p.date)} · {p.method}<small>recorded by {p.by}{p.note ? ` · ${p.note}` : ''}</small></span><strong>{money(p.cents)}</strong>{acc.owner && <button type="button" className="icon-btn" aria-label={`Remove payment of ${money(p.cents)}`} onClick={() => void delPay(p)}><Trash2 size={15} /></button>}</div>)}
+                  {canPay && <div className="pay-form">
                     <Field label="Date"><input type="date" value={pd.date} onChange={(e) => setPd({ ...pd, date: e.target.value })} /></Field>
                     <Field label="Amount received"><input inputMode="decimal" value={pd.amount} onChange={(e) => setPd({ ...pd, amount: e.target.value.replace(/[^\d.,]/g, '') })} /></Field>
                     <Field label="Paid by"><input list="bal-methods" value={pd.method} maxLength={40} onChange={(e) => setPd({ ...pd, method: e.target.value })} /></Field>
                     <Field label="Note"><input value={pd.note} maxLength={200} onChange={(e) => setPd({ ...pd, note: e.target.value })} /></Field>
                     <Button disabled={busy === x.r.id} onClick={() => void addPay(x)}><Plus size={15} /> Add payment</Button>
-                  </div>
+                  </div>}
                 </div>
               )}
             </div>

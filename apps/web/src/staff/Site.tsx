@@ -31,6 +31,7 @@ const LABELS: Record<string, string> = {
   'site.edit': 'Changed hotel details, contact or map', 'rooms.edit': 'Changed room details or photos', 'prices.publish': 'Published prices', 'prices.restore': 'Restored an older price version',
   'maintenance.on': 'Turned maintenance mode on', 'maintenance.off': 'Turned maintenance mode off', 'people.add-admin': 'Added an admin', 'people.add-super': 'Added a super admin', 'people.edit': 'Edited a person',
   'inquiry.status': 'Changed an inquiry status', 'staff.sign-in': 'Signed in', 'staff.sign-in-failed': 'Wrong password', 'staff.google-refused': 'Google sign-in refused', 'staff.code-locked': 'Too many wrong codes',
+  'roles.edit': 'Changed what each job may do', 'access.denied': 'Tried something their job does not allow', activity: 'Made a change', 'payment.verify': 'Verified a booking’s money', 'payment.unverify': 'Removed a verification', 'payment.add': 'Recorded a payment', 'payment.remove': 'Removed a payment',
 }
 
 /** Who changed what and when. The log is kept by the database and cannot be edited. Filters can be mixed with AND, OR and XOR, read left to right. */
