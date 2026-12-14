@@ -22,7 +22,7 @@ export interface SheetStatus {
 }
 /** One stay as written in the staff sheet, kept apart per family. Staff only: it carries the guest details written in the cells. */
 export interface SheetStay { roomId: string; checkIn: string; checkOut: string; note: string }
-export interface ParsedSheet { blocks: { roomId: string; checkIn: string; checkOut: string }[]; stays: SheetStay[]; rows: number; unmatched: string[]; bad: { line: number; reason: string }[]; seen: { name: string; roomId: string | null; also: string[] }[]; coverage: { from: string; to: string }[] }
+export interface ParsedSheet { /** stays that already finished, kept for the owners' books only */ past: SheetStay[]; blocks: { roomId: string; checkIn: string; checkOut: string }[]; stays: SheetStay[]; rows: number; unmatched: string[]; bad: { line: number; reason: string }[]; seen: { name: string; roomId: string | null; also: string[] }[]; coverage: { from: string; to: string }[] }
 
 const rawKey = (s: string) => s.toLowerCase().replace(/[^a-z0-9]+/g, ' ').trim()
 /** "RM 2", "Rm2", "ROOM2", "Rooms 2" and "Room 2" are all the same room: "room 2". */
@@ -130,7 +130,7 @@ export function parseSheet(csv: string, rooms: { id: string; name: string }[], c
   const col = (names: string[]) => head.findIndex((h) => names.includes(h))
   const cRoom = col(HEAD.room), cIn = col(HEAD.in), cOut = col(HEAD.out), cNote = col(HEAD.details)
   const match = makeMatcher(rooms, cfg.names)
-  const out: ParsedSheet = { blocks: [], stays: [], rows: 0, unmatched: [], bad: [], seen: [], coverage: [] }
+  const out: ParsedSheet = { past: [], blocks: [], stays: [], rows: 0, unmatched: [], bad: [], seen: [], coverage: [] }
   const labels: string[] = [], seenKeys = new Set<string>()
   const register = (name: string) => { const k = norm(name); if (!seenKeys.has(k)) { seenKeys.add(k); labels.push(name) } }
   const per: Record<string, [string, string][]> = {}
@@ -144,7 +144,7 @@ export function parseSheet(csv: string, rooms: { id: string; name: string }[], c
     const ci = parseDate(a, cfg.dateOrder), co = parseDate(b, cfg.dateOrder)
     if (!ci || !co) { register(name); out.bad.push({ line: i + 1, reason: `cannot read the date "${!ci ? a : b}"` }); continue }
     if (co <= ci) { register(name); out.bad.push({ line: i + 1, reason: 'check-out is not after check-in' }); continue }
-    if (co < today) continue // finished stays do not matter to guests, and their room names are not checked
+    if (co < today) { const pid = match(name); if (pid) out.past.push({ roomId: pid, checkIn: ci, checkOut: co, note: cNote >= 0 ? (r[cNote] ?? '').replace(/\s+/g, ' ').trim().slice(0, 140) : '' }); continue } // finished stays do not matter to guests, and their room names are not checked; the books keep them
     register(name)
     const id = match(name); if (!id) continue
     ;(per[id] ??= []).push([ci, co])
@@ -165,6 +165,15 @@ export function parseSheet(csv: string, rooms: { id: string; name: string }[], c
   return out
 }
 
+/** Finished stays are kept for good (oldest dropped past the cap), so the books keep the months the sheets stop listing. */
+export async function keepPast<T extends { roomId: string; checkIn: string; checkOut: string }>(repo: Repository, key: string, found: T[], cap = 4000) {
+  if (!found.length) return
+  const have = await repo.setting<T[]>(key, []), id = (x: T) => `${x.roomId}|${x.checkIn}|${x.checkOut}|${JSON.stringify((x as { note?: string; name?: string }).note ?? (x as { name?: string }).name ?? '')}`
+  const m = new Map(have.map((x) => [id(x), x])); let grew = false
+  for (const x of found) if (!m.has(id(x))) { m.set(id(x), x); grew = true }
+  if (grew) await repo.putSetting(key, [...m.values()].sort((a, b) => (a.checkOut < b.checkOut ? -1 : 1)).slice(-cap), null)
+}
+
 export const DEFAULT_SHEET: SheetConfig = { url: '', dateOrder: 'mdy', names: {}, checkout: 'night', textCounts: false, tabs: '', colors: '' }
 // a published sheet tab, or the Apps Script web app that reads the staff calendar (docs/apps-script/availability-feed.gs)
 const GOOGLE = /^https:\/\/(docs\.google\.com\/(spreadsheets\/d\/e\/|spreadsheets\/d\/[A-Za-z0-9_-]+\/(pub|export|gviz))|script\.google\.com\/macros\/s\/[A-Za-z0-9_-]+\/exec(\?[A-Za-z0-9_=&%.-]*)?$)/
@@ -176,7 +185,7 @@ const isScript = (u: string) => u.startsWith('https://script.google.com/')
 export function feedUrl(cfg: SheetConfig): string {
   if (!isScript(cfg.url)) return cfg.url
   const u = new URL(cfg.url)
-  u.searchParams.set('checkout', cfg.checkout); u.searchParams.set('text', cfg.textCounts ? '1' : '0')
+  u.searchParams.set('past', '1'); u.searchParams.set('checkout', cfg.checkout); u.searchParams.set('text', cfg.textCounts ? '1' : '0')
   if (cfg.tabs.trim()) u.searchParams.set('tabs', cfg.tabs.trim()); else u.searchParams.delete('tabs')
   if (cfg.colors.trim()) u.searchParams.set('colors', cfg.colors.trim()); else u.searchParams.delete('colors')
   return u.toString()
@@ -219,7 +228,9 @@ export async function syncSheet(repo: Repository, fetcher: typeof fetch, nowMs: 
     }
     status.applied = await repo.replaceSheetBlocks(blocks)
     status.detailed = { withDetails: parsed.stays.filter((x) => x.note).length, stays: parsed.stays.length }
+    const before = await repo.setting<SheetStay[]>('sheet_stays', [])
     await repo.putSetting('sheet_stays', parsed.stays, null) // per family, for the staff calendar only
+    await keepPast(repo, 'sheet_past', [...parsed.past, ...before.filter((x) => x.checkOut < todayIso)])
     status.ok = true
   } catch (e) { status.error = e instanceof Error ? e.message : 'The sheet could not be read.' }
   await repo.putSetting('sheet_status', status, null)

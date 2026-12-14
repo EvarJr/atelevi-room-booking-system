@@ -763,3 +763,19 @@ describe('every source in the books', () => {
     expect((await call('POST', '/api/admin/bookings/manual', { guest: 'X', roomId: 'nope', from: '2026-01-10', to: '2026-01-12', amount: 1, note: '' })).status).toBe(422)
   })
 })
+
+describe('finished stays from the sheets are kept', () => {
+  it('keeps past stays from sheet 1 and sheet 2 and lists them in the books', async () => {
+    const { parseSheet, keepPast } = await import('../src/sheet')
+    const { buildGridStays } = await import('../src/grid')
+    const rooms = [{ id: 'twin', name: 'Twin Room' }]
+    const p = parseSheet('Room,Check-in,Check-out,Details\nTwin Room,2026-03-10,2026-03-12,Old Guest\nTwin Room,2026-12-20,2026-12-22,New Guest\n', rooms, { dateOrder: 'mdy', names: {} }, '2026-12-15')
+    expect(p.past).toEqual([{ roomId: 'twin', checkIn: '2026-03-10', checkOut: '2026-03-12', note: 'Old Guest' }]); expect(p.stays).toHaveLength(1)
+    const g = buildGridStays([{ date: '2026-03-10', text: 'Ana\n2 PAX\nTwin Room' }, { date: '2026-03-11', text: 'Ana\n2 PAX\nTwin Room' }], rooms, {}, { aliases: {}, lastDay: 'night' }, '2026-12-15')
+    expect(g.stays).toHaveLength(0); expect(g.past.length).toBe(1)
+    await keepPast(repo, 'sheet_past', p.past); await keepPast(repo, 'sheet_past', p.past)
+    expect(((await repo.setting('sheet_past', [])) as unknown[]).length).toBe(1)
+    const rows = (await (await call('GET', '/api/admin/bookings')).json() as any).rows as any[]
+    expect(rows.some((r) => r.guest === 'Old Guest' && r.from === '2026-03-10')).toBe(true)
+  })
+})

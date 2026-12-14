@@ -9,7 +9,7 @@
  * the other settings are chosen on the site (Rooms > Availability spreadsheet) and sent with each request.
  * The values below are only the defaults used when the site sends nothing.
  */
-var SCRIPT_VERSION = 'feed-2026-12-11-b'; // shown in the ?debug=1 page, so you can tell which code is live
+var SCRIPT_VERSION = 'feed-2026-12-15-c'; // shown in the ?debug=1 page, so you can tell which code is live
 
 var CONFIG = {
   SECRET: 'CHANGE-THIS-TO-A-LONG-RANDOM-TEXT',
@@ -82,7 +82,7 @@ function extractStays(grid, baseYear, cfg) {
     // 3. floor label above the header, so "ROOM 5" on two floors stays two rooms
     var fr = -1; for (var f = hr - 1; f >= Math.max(0, hr - 3); f--) { if (cols.some(function (j) { return valueAt(f, j); })) { fr = f; break; } }
     var rooms = cols.map(function (j) { var h = valueAt(hr, j), fl = fr >= 0 ? valueAt(fr, j) : ''; return { col: j, name: fl ? h + ' (' + fl + ')' : h }; });
-    var lastDate = cells[cells.length - 1].iso, past = !!cfg.TODAY && lastDate < cfg.TODAY;
+    var lastDate = cells[cells.length - 1].iso, past = !!cfg.TODAY && lastDate < cfg.TODAY && !cfg.KEEP_PAST; // KEEP_PAST: the site asks for finished months too, to keep them in the owners' books
     blocks.push({ dateCol: dc, firstDate: cells[0].iso, lastDate: lastDate, past: past, rooms: past ? [] : rooms.map(function (x) { return x.name; }) });
     if (past) return; // a month that is over closes nothing and needs no rooms
     layouts.push({ dateCol: dc, cells: cells, rooms: rooms, grid: grid, valueAt: valueAt, colorAt: colorAt, isBooked: isBooked }); // where bookings can be written (writeBookings_)
@@ -124,6 +124,7 @@ function settingsFrom_(p) {
   var cfg = JSON.parse(JSON.stringify(CONFIG));
   cfg.TODAY = Utilities.formatDate(new Date(), 'Asia/Manila', 'yyyy-MM-dd');
   if (p.checkout) cfg.CHECKOUT_ROW_INCLUDED = p.checkout === 'leave';
+  if (p.past === '1') cfg.KEEP_PAST = true;
   if (p.text) cfg.TEXT_WITHOUT_COLOR_COUNTS = p.text === '1';
   if (p.tabs) cfg.TABS = String(p.tabs).split(',').map(function (t) { return t.trim(); }).filter(Boolean);
   if (p.colors) cfg.BOOKED_COLORS = String(p.colors).split(',').map(function (c) { c = c.trim().replace('#', ''); return /^[0-9a-fA-F]{6}$/.test(c) ? '#' + c.toLowerCase() : ''; }).filter(Boolean);
@@ -159,7 +160,7 @@ function doGet(e) {
   var p = (e && e.parameter) || {};
   if (!CONFIG.SECRET || CONFIG.SECRET.indexOf('CHANGE-THIS') === 0 || p.key !== CONFIG.SECRET) return ContentService.createTextOutput('forbidden');
   var cfg = settingsFrom_(p);
-  var cache = CacheService.getScriptCache(), cacheKey = p.debug ? null : 'feed-v2-' + Utilities.base64EncodeWebSafe(Utilities.computeDigest(Utilities.DigestAlgorithm.MD5, JSON.stringify([cfg.CHECKOUT_ROW_INCLUDED, cfg.TEXT_WITHOUT_COLOR_COUNTS, cfg.TABS, cfg.BOOKED_COLORS])));
+  var cache = CacheService.getScriptCache(), cacheKey = p.debug ? null : 'feed-v3-' + Utilities.base64EncodeWebSafe(Utilities.computeDigest(Utilities.DigestAlgorithm.MD5, JSON.stringify([cfg.KEEP_PAST, cfg.CHECKOUT_ROW_INCLUDED, cfg.TEXT_WITHOUT_COLOR_COUNTS, cfg.TABS, cfg.BOOKED_COLORS])));
   var hit = cacheKey && cache.get(cacheKey); if (hit) return ContentService.createTextOutput(hit).setMimeType(ContentService.MimeType.CSV);
   var res;
   try { res = build_(cfg); } catch (err) { return ContentService.createTextOutput('error: ' + (err && err.message ? err.message : err)); }

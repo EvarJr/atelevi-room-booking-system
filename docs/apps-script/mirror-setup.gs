@@ -6,7 +6,7 @@
  */
 var MIRROR = {
   SOURCE_ID: '1Aq9kS1h72Dy5aWsyWXtzqykN2ltsXbr3PBrAwbVmuMk', // the original sheet
-  FIRST: '2026-12', // first month to copy
+  FIRST: '2025-01', // first month to copy: set it to the oldest month you want in the books
   LAST: '2027-09'   // last month to copy
 };
 

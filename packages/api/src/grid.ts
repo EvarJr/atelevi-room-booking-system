@@ -2,7 +2,7 @@
 // It is only read (docs/apps-script/month-grid-feed.gs runs as a staff member, so the sheet can stay private). Its stays are compared with the
 // site's bookings and the first booking sheet (conflicts.ts); nothing from it closes dates for guests and nothing is ever written back.
 import type { Repository } from './repository'
-import { canonRoom, csvRows, makeMatcher, sheetUrlOk } from './sheet'
+import { canonRoom, csvRows, keepPast, makeMatcher, sheetUrlOk } from './sheet'
 
 export interface GridConfig {
   url: string
@@ -133,16 +133,16 @@ export function buildGridStays(days: { date: string; text: string }[], rooms: { 
       }
     }
   }
-  const stays: GridStay[] = []
+  const stays: GridStay[] = [], past: GridStay[] = []
   for (const p of per.values()) {
     const dates = [...p.set].sort()
     let from = dates[0], prev = dates[0]
-    const close = () => { let to = cfg.lastDay === 'leave' ? prev : addDay(prev); if (to <= from) to = addDay(from); if (to >= today) stays.push({ roomId: p.roomId, checkIn: from, checkOut: to, name: p.name, pax: p.pax }) }
+    const close = () => { let to = cfg.lastDay === 'leave' ? prev : addDay(prev); if (to <= from) to = addDay(from); (to >= today ? stays : past).push({ roomId: p.roomId, checkIn: from, checkOut: to, name: p.name, pax: p.pax }) }
     for (const x of dates.slice(1)) { if (addDay(prev) === x) prev = x; else { close(); from = x; prev = x } }
     close()
   }
   stays.sort((a, b) => (a.checkIn < b.checkIn ? -1 : a.checkIn > b.checkIn ? 1 : a.roomId < b.roomId ? -1 : 1))
-  return { stays, unmatched: [...unmatched.values()].sort((a, b) => b.count - a.count).slice(0, 40), seen: [...seen.values()].sort((a, b) => (a.token < b.token ? -1 : 1)).slice(0, 400), noRoom, noRoomList }
+  return { stays, past, unmatched: [...unmatched.values()].sort((a, b) => b.count - a.count).slice(0, 40), seen: [...seen.values()].sort((a, b) => (a.token < b.token ? -1 : 1)).slice(0, 400), noRoom, noRoomList }
 }
 
 const SYNC_GAP_MS = 50_000 // the job runs every minute
@@ -169,7 +169,9 @@ export async function syncGrid(repo: Repository, fetcher: typeof fetch, nowMs: n
     const sheetNames = (await repo.setting<{ names?: Record<string, string> } | null>('sheet', null))?.names ?? {}
     const built = buildGridStays(days, rooms, sheetNames, cfg, todayIso)
     Object.assign(status, { ok: true, days: days.length, stays: built.stays.length, unmatched: built.unmatched, seen: built.seen, noRoomList: built.noRoomList, noRoom: built.noRoom, coverage })
+    const before = await repo.setting<GridStay[]>('grid_stays', [])
     await repo.putSetting('grid_stays', built.stays, null)
+    await keepPast(repo, 'grid_past', [...built.past, ...before.filter((x) => x.checkOut < todayIso)])
   } catch (e) { status.error = e instanceof Error ? e.message.slice(0, 300) : 'The sheet could not be read.' }
   await repo.putSetting('grid_status', status, null)
   return status
