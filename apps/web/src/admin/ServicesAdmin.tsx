@@ -122,9 +122,9 @@ function ServiceBlock({ mode, s, open, onToggle, onChange, onMove, first, last, 
               <Button variant="secondary" onClick={() => file.current?.click()}><ImagePlus size={16} /> {s.photo ? 'Change' : 'Add picture'}</Button>
               {s.photo && <Button variant="secondary" onClick={() => setPlace(true)}><Move size={16} /> Placement and zoom</Button>}
               {s.photo && <Button variant="ghost" onClick={() => onChange({ photo: '', photoFocus: undefined })}>Remove</Button>}
-              {place && s.photo && <PhotoPlacement src={s.photo} name={s.name || 'service'} value={s.photoFocus} previews={[['16 / 7', 'Details screen'], ['5 / 3', 'Bubble card', 190]]} onSave={(v) => onChange({ photoFocus: v ?? undefined })} onClose={() => setPlace(false)} />}
               <input ref={file} type="file" accept="image/*,.heic,.heif,.avif,.bmp,.gif" hidden onChange={(e) => { void pick(e.target.files?.[0]); e.target.value = '' }} />
             </div>
+            {place && s.photo && <PhotoPlacement src={s.photo} name={s.name || 'service'} value={s.photoFocus} previews={[['16 / 7', 'Details screen'], ['5 / 3', 'Bubble card', 190]]} onSave={(v) => onChange({ photoFocus: v ?? undefined })} onClose={() => setPlace(false)} />}
           </div>
           <h4 className="svc-sub">What the guest fills in</h4>
           {s.kind === 'transfer' ? (
