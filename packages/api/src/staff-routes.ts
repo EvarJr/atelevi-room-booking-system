@@ -553,7 +553,15 @@ export function staffRoutes(deps: Deps, now: () => number) {
       const bookingKnown = async (key: string) => (isStayKey(key) ? (await bookingRows(repo, todayIso(now()))).rows.some((r) => r.id === key) : !!(await repo.inquiryView(key)))
       if (path === '/api/admin/bookings' && req.method === 'GET') {
         const { rows } = await bookingRows(repo, todayIso(now()))
-        return json({ rows, book: readPayments(await repo.setting('payments', {})), rooms: (await repo.roomNames()) })
+        const cancelled: { from: string; to: string; cents: number }[] = []
+        for (let before: number | undefined; ;) {
+          const page = await repo.listInquiries({ status: 'Cancelled', limit: 500, before })
+          for (const i of page) cancelled.push({ from: i.checkIn, to: i.checkOut, cents: (i.total + (i.quote.extras?.total ?? 0)) * 100 })
+          if (page.length < 500) break
+          before = page[page.length - 1].createdAt
+        }
+        const [moves, edits] = await Promise.all([repo.setting<unknown[]>('stay_moves', []), repo.setting<{ kind: string; to?: string }[]>('board_edits', [])])
+        return json({ rows, book: readPayments(await repo.setting('payments', {})), rooms: (await repo.roomNames()), cancelled, moved: moves.length, redated: edits.filter((e) => e.kind === 'edit' && e.to).length })
       }
       if (path === '/api/admin/bookings/price' && req.method === 'PUT') {
         const b = bookingPriceBody(await body(req))

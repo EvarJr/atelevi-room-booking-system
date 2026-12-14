@@ -2,7 +2,7 @@ import type { Expense } from './expenses'
 import type { BookingRow } from './ledger'
 import type { Payment } from './payments'
 
-export type PeriodId = 'month' | 'last' | 'd30' | 'year' | 'all'
+export type PeriodId = 'today' | 'yesterday' | 'd7' | 'month' | 'last' | 'd30' | 'year' | 'all'
 export interface Period { id: PeriodId; label: string; from: string; /** exclusive */ to: string; prev: { from: string; to: string } | null }
 
 const addDays = (iso: string, n: number) => new Date(Date.parse(iso + 'T00:00:00Z') + n * 86_400_000).toISOString().slice(0, 10)
@@ -12,6 +12,9 @@ const monthStart = (iso: string, plus = 0) => { let y = +iso.slice(0, 4), m = +i
 export function periodOf(id: PeriodId, today: string): Period {
   const tomorrow = addDays(today, 1)
   switch (id) {
+    case 'today': return { id, label: 'Today', from: today, to: tomorrow, prev: { from: addDays(today, -1), to: today } }
+    case 'yesterday': return { id, label: 'Yesterday', from: addDays(today, -1), to: today, prev: { from: addDays(today, -2), to: addDays(today, -1) } }
+    case 'd7': return { id, label: 'Last 7 days', from: addDays(tomorrow, -7), to: tomorrow, prev: { from: addDays(tomorrow, -14), to: addDays(tomorrow, -7) } }
     case 'month': return { id, label: 'This month', from: monthStart(today), to: monthStart(today, 1), prev: { from: monthStart(today, -1), to: monthStart(today) } }
     case 'last': return { id, label: 'Last month', from: monthStart(today, -1), to: monthStart(today), prev: { from: monthStart(today, -2), to: monthStart(today, -1) } }
     case 'd30': return { id, label: 'Last 30 days', from: addDays(tomorrow, -30), to: tomorrow, prev: { from: addDays(tomorrow, -60), to: addDays(tomorrow, -30) } }

@@ -18,6 +18,9 @@ describe('dashboard figures', () => {
     expect(periodOf('last', '2026-01-10')).toMatchObject({ from: '2025-12-01', to: '2026-01-01' })
     expect(periodOf('d30', '2026-12-15')).toMatchObject({ from: '2026-11-16', to: '2026-12-16' })
   })
+  it('knows today, yesterday and the last 7 days', () => {
+    expect(periodOf('today', '2026-12-15')).toMatchObject({ from: '2026-12-15', to: '2026-12-16' }); expect(periodOf('yesterday', '2026-12-15')).toMatchObject({ from: '2026-12-14', to: '2026-12-15' }); expect(periodOf('d7', '2026-12-15')).toMatchObject({ from: '2026-12-09', to: '2026-12-16' })
+  })
   it('adds a month up from the books, leaving out hidden and unpriced bookings', () => {
     const m = metrics(inp, '2026-12-01', '2027-01-01')
     expect(m).toMatchObject({ sales: 400000, collected: 150000, spent: 50000, net: 100000, bookings: 2, unpriced: 1, nightsSold: 2, adr: 200000 })
