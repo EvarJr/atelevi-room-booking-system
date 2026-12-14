@@ -11,6 +11,7 @@ import { BadRequest, dateParam, inquiryBody, quoteBody, statusBody } from './val
 import { DEFAULT_CATALOG, guestCatalog, priceExtras, type Catalog } from '@atelevi/domain/services'
 import type { Identity } from './identity'
 import type { Mailer } from './mailer'
+import { readFormats } from '@atelevi/domain/formats'
 import { guestsOf, readSplit, splitProblem, SPLIT_DEFAULT } from '@atelevi/domain/split'
 import type { BackupTarget } from './backup'
 import type { CalendarTarget } from './calendar'
@@ -148,6 +149,7 @@ export function createHandler(deps: Deps) {
       // how guests may book: set by a super admin (room by room when no room is free for every night)
       if (req.method === 'GET' && path === '/api/booking') return json({ split: readSplit(await repo.setting('split_stay', SPLIT_DEFAULT)) }, 200, 'public, max-age=30')
       // the services guests can add on the review page (hidden ones are never sent)
+      if (req.method === 'GET' && path === '/api/formats') return json(readFormats(await repo.setting('formats', {})), 200, 'public, max-age=60')
       if (req.method === 'GET' && path === '/api/services') return json(guestCatalog(await repo.setting<Catalog>('services', DEFAULT_CATALOG)), 200, 'public, max-age=60')
       if (req.method === 'GET' && path === '/api/prices') { const p = await repo.livePrices(); return json(p, 200, 'public, max-age=60') }
 

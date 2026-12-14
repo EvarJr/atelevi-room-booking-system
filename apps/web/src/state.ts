@@ -5,7 +5,8 @@ import { addDays, nightsBetween, todayIso, toDay } from '@atelevi/domain/dates'
 import { guestsOf, readSplit, splitProblem, SPLIT_DEFAULT, type SplitSettings } from '@atelevi/domain/split'
 import { AvailabilityService, overlaps, splitKids } from '@atelevi/domain/availability'
 import { PricingService } from '@atelevi/domain/pricing'
-import { postInquiry, getServices, getBooking } from './lib/api'
+import { postInquiry, getServices, getBooking, getFormats } from './lib/api'
+import { DEFAULT_FORMATS, type Formats } from '@atelevi/domain/formats'
 import { DEFAULT_HIGHLIGHTS, type Highlight } from '@atelevi/domain/highlights'
 import { DEFAULT_EXPLORE, type Explore } from '@atelevi/domain/explore'
 import { DEFAULT_CATALOG, emptyCatalog, guestCatalog, priceExtras, type Catalog, type ExtraPick, type ExtrasQuote } from '@atelevi/domain/services'
@@ -233,6 +234,8 @@ function newCode(st: AppState): string {
 // ---------- extra services (transfers, activities) ----------
 /** What guests can add. Live: loaded from the server, hidden services never arrive. The demo shows the sample catalog. */
 export const services = createStore<Catalog>(LIVE ? emptyCatalog() : guestCatalog({ services: DEFAULT_CATALOG.services.map((s) => ({ ...s, visible: true })) }))
+/** The wording of the quotation and the forms, set by a super admin. The sample wording until the server's arrives. */
+export const formats = createStore<Formats>(DEFAULT_FORMATS)
 export const paxOf = (sel: RoomSelection[]) => { const g = guestsOf(sel); return g.adults + g.extra + g.kids.length }
 
 // ---------- room by room booking (split stays) ----------
@@ -402,4 +405,5 @@ export { idsOf }
 export async function loadServices() {
   if (!LIVE) return
   try { services.set(await getServices()) } catch { /* no extras section, booking still works */ }
+  try { formats.set(await getFormats()) } catch { /* the sample wording stays */ }
 }

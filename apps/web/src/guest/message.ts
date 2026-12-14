@@ -1,6 +1,9 @@
 import { fmtLong, fmtRange, fmtWeekday } from '@atelevi/domain/dates'
 import { describeExtra, extraLineText, extrasTotal } from '@atelevi/domain/services'
 import type { Inquiry, RoomInfo } from '@atelevi/domain/types'
+import { buildServiceForms } from '../lib/serviceForms'
+import { formats } from '../state'
+import type { Formats } from '@atelevi/domain/formats'
 import { peso } from '../ui'
 import { adultsText, extraText, guestsText, kidsText, nightsText, t } from '../i18n'
 
@@ -9,7 +12,9 @@ export const whatsappLink = (number: string, text: string) => `https://wa.me/${n
 export const messengerLink = (page: string, ref?: string) => `https://m.me/${encodeURIComponent(page)}${ref ? `?ref=${encodeURIComponent(ref)}` : ''}`
 
 /** The text the guest sends in Messenger. Built from the saved inquiry, so it always matches what staff see. It follows the language the guest is using. */
-export function buildMessage(q: Inquiry, rooms: RoomInfo[], hotelName: string): string {
+export function buildMessage(q: Inquiry, rooms: RoomInfo[], hotelName: string, fmt: Formats = formats.get()): string {
+  // the hotel's own forms for what the guest added: a transfer form (with the activities) or an activity form, filled in from the booking
+  const forms = buildServiceForms({ checkIn: q.checkIn, adults: q.adults, kids: q.kids, contact: q.contact, lines: q.quote.extras?.lines ?? [] }, hotelName, fmt)
   const name = (id: string) => rooms.find((r) => r.id === id)?.name ?? id
   const lines = q.rooms.map((r) => {
     const parts = [adultsText(r.adults)]
@@ -32,6 +37,7 @@ export function buildMessage(q: Inquiry, rooms: RoomInfo[], hotelName: string): 
     ...(q.quote.extras?.lines.length ? [t('Extra services:'), ...q.quote.extras.lines.map((l) => `- ${extraLineText(l, (n) => n.toLocaleString('en-PH'))}${describeExtra(l, fmtWeekday, (h) => h, false).map((x) => ` | ${x}`).join('')} = ${peso(l.amount)}`)] : []),
     `${t('Total:')} ${peso(q.quote.total + extrasTotal(q.quote))}${q.quote.promoName ? ` (${t('includes')} ${q.quote.promoName})` : ''}`,
     ...(q.request ? ['', `${t('Request:')} ${q.request}`] : []),
+    ...forms.flatMap((f) => ['', f]),
     '',
     t('Please confirm availability. Thank you!'),
   ].join('\n')

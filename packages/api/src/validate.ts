@@ -1,6 +1,7 @@
 // Strict input checks: every field has a type and range, unknown fields are rejected.
 import type { InquiryStatus, RoomSelection } from '@atelevi/domain/types'
 import { sheetUrlOk } from './sheet'
+import { DEFAULT_FORMATS, FORMAT_LIMIT, unknownTokens, type FormatKey, type Formats } from '@atelevi/domain/formats'
 import { SPLIT_LIMITS } from '@atelevi/domain/split'
 import { SERVICE_LIMITS as SL, type Catalog, type ExtraPick, type PriceBasis, type ServiceKind, type TransferFees, type TransferLeg } from '@atelevi/domain/services'
 
@@ -70,6 +71,19 @@ function feesBody(v: unknown, field: string): TransferFees {
   const o = obj(v, field); only(o, ['lateAfter', 'lateFee', 'foreignIdFee'])
   const lateAfter = o.lateAfter == null ? '' : String(o.lateAfter); if (lateAfter && !/^([01]\d|2[0-3]):[0-5]\d$/.test(lateAfter)) throw new BadRequest(`${field}.lateAfter`, 'expected a time like 19:00')
   return { lateAfter, lateFee: int(o.lateFee ?? 0, `${field}.lateFee`, 0, SL.price), foreignIdFee: int(o.foreignIdFee ?? 0, `${field}.foreignIdFee`, 0, SL.price) }
+}
+/** The quotation and form wording a super admin saves: every template is text, not empty, not too long, and uses only the tokens it is allowed. */
+export function formatsBody(b: unknown): Formats {
+  const o = obj(b, 'body'), out: Partial<Formats> = {}
+  only(o, Object.keys(DEFAULT_FORMATS))
+  for (const k of Object.keys(DEFAULT_FORMATS) as FormatKey[]) {
+    const v = o[k]
+    if (typeof v !== 'string' || !v.trim()) throw new BadRequest(k, 'cannot be empty')
+    if (v.length > FORMAT_LIMIT) throw new BadRequest(k, `is too long (${FORMAT_LIMIT} characters at most)`)
+    const bad = unknownTokens(k, v); if (bad.length) throw new BadRequest(k, `uses {{${bad.join('}}, {{')}}}, which this format does not know`)
+    out[k] = v.replace(/\r\n/g, '\n')
+  }
+  return out as Formats
 }
 /** The services catalog a super admin saves. Everything is checked; ids must be unique. */
 export function servicesBody(b: unknown): Catalog {

@@ -15,6 +15,7 @@ import { ConflictsCard, MovesCard } from './Conflicts'
 import { BoardCard } from './BoardCard'
 import type { PhotoFocus, RoomInfo } from '@atelevi/domain/types'
 import { Brand, Button, Modal, Notice, Photo, Switch, go, peso, toast } from '../ui'
+import { FormatsCard } from './FormatsCard'
 import { buildMessage, isPlaceholderPage, messengerLink } from '../guest/message'
 import { Card, Confirm, Field } from './kit'
 import { LocationPicker } from '../guest/LocationPicker'
@@ -664,14 +665,16 @@ export function ContentAdmin() {
   const page = pageFromLink(f.messengerPage)
   const sample = st.inquiries[0]
   const BLOCKS: [string, string][] = [['story', 'Our story'], ['amenities', 'In every room'], ['location', 'Where we are'], ['dining', 'Eat nearby'], ['activities', 'Things to do'], ['tips', 'Good to know'], ['rules', 'House rules']]
-  const [tab, setTab] = useTab<'hotel' | 'home' | 'explore'>('content', 'hotel', ['hotel', 'home', 'explore'])
+  const [tab, setTab] = useTab<'hotel' | 'home' | 'explore' | 'formats'>('content', 'hotel', ['hotel', 'home', 'explore', 'formats'])
   return (
     <>
       <SectionTabs label="Content sections" value={tab} onChange={setTab} tabs={[
         { id: 'hotel', label: 'Hotel & contact', hint: 'Name, links, map' },
         { id: 'home', label: 'Home page', hint: 'Picture, offer, highlights, questions' },
         { id: 'explore', label: 'Explore page', hint: 'Sections and words' },
+        ...(LIVE ? [{ id: 'formats' as const, label: 'Quotation & forms', hint: 'Wording of what staff send' }] : []),
       ]} />
+      {LIVE && tab === 'formats' && <TabPanel id="formats"><div className="cards-col content-col"><FormatsCard /></div></TabPanel>}
       {tab === 'hotel' && <TabPanel id="hotel"><div className="dash-grid pricing-grid">
         <div className="cards-col">
         <Card title="Hotel details" sub="Shown on every guest page">

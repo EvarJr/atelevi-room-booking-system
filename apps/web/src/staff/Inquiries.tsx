@@ -4,7 +4,7 @@ import type { InquiryStatus } from '@atelevi/domain/types'
 import { describeExtra, howWithFees } from '@atelevi/domain/services'
 import { fmtRange, fmtWeekday, timeAgo, todayIso } from '@atelevi/domain/dates'
 import { nextStep, whenIs } from '../lib/nextStep'
-import { app, LIVE } from '../state'
+import { app, formats, LIVE } from '../state'
 import { ApiError, staffApi, type InquiryEvent, type InquiryRow, type Person, type PreflightItem } from '../lib/staffApi'
 import { RoomChoice } from './RoomChoice'
 import { inboxSummary, needRoom, refreshNeedRoom } from './needRoom'
@@ -270,9 +270,9 @@ function GuestForm({ inquiry }: { inquiry: InquiryRow }) {
 
 /** A ready message: staff copy it and paste it in the guest's Messenger chat to confirm. They can change it first. */
 function Quotation({ inquiry, roomName }: { inquiry: InquiryRow; roomName: (id: string) => string }) {
-  const hotel = app.use().hotel.name
+  const hotel = app.use().hotel.name, fmt = formats.use()
   const [withForm, setWithForm] = useState(true)
-  const base = useMemo(() => buildQuotation({ ref: inquiry.refCode, checkIn: inquiry.checkIn, checkOut: inquiry.checkOut, adults: inquiry.adults, kids: inquiry.kids, selection: inquiry.selection, quote: inquiry.quote, contact: inquiry.contact, request: inquiry.request }, roomName, hotel, withForm), [inquiry, roomName, hotel, withForm])
+  const base = useMemo(() => buildQuotation({ ref: inquiry.refCode, checkIn: inquiry.checkIn, checkOut: inquiry.checkOut, adults: inquiry.adults, kids: inquiry.kids, selection: inquiry.selection, quote: inquiry.quote, contact: inquiry.contact, request: inquiry.request }, roomName, hotel, withForm, fmt), [inquiry, roomName, hotel, withForm, fmt])
   const [text, setText] = useState(base)
   useEffect(() => setText(base), [base])
   const copy = async (what: string, t: string) => toast((await copyText(t)) ? `${what} copied. Paste it in the guest's chat.` : 'Could not copy. Select the text and copy it.')
@@ -282,7 +282,7 @@ function Quotation({ inquiry, roomName }: { inquiry: InquiryRow; roomName: (id: 
       <textarea aria-label="Quotation text" value={text} rows={Math.min(28, text.split('\n').length + 1)} onChange={(e) => setText(e.target.value)} />
       <div className="quotation__actions">
         <Button onClick={() => void copy('Quotation', text)}><Copy size={16} /> Copy quotation</Button>
-        <Button variant="secondary" onClick={() => void copy('Booking form', buildBookingForm({ ref: inquiry.refCode, checkIn: inquiry.checkIn, checkOut: inquiry.checkOut, adults: inquiry.adults, kids: inquiry.kids, selection: inquiry.selection, quote: inquiry.quote, contact: inquiry.contact }))}>Copy booking form only</Button>
+        <Button variant="secondary" onClick={() => void copy('Booking form', buildBookingForm({ ref: inquiry.refCode, checkIn: inquiry.checkIn, checkOut: inquiry.checkOut, adults: inquiry.adults, kids: inquiry.kids, selection: inquiry.selection, quote: inquiry.quote, contact: inquiry.contact }, fmt))}>Copy booking form only</Button>
         {text !== base && <Button variant="ghost" onClick={() => setText(base)}>Undo my changes</Button>}
       </div>
     </section>
@@ -291,14 +291,14 @@ function Quotation({ inquiry, roomName }: { inquiry: InquiryRow; roomName: (id: 
 
 /** The transfer and activity forms the team sends, filled in from the guest's answers. One box per form, so each can be edited and copied. */
 function ServiceForms({ inquiry }: { inquiry: InquiryRow }) {
-  const hotel = app.use().hotel.name
+  const hotel = app.use().hotel.name, fmt = formats.use()
   const lines = (inquiry.quote.extras?.lines ?? []).filter((l) => l.kind === 'transfer' || l.kind === 'activity')
   const src = { checkIn: inquiry.checkIn, adults: inquiry.adults, kids: inquiry.kids, contact: inquiry.contact, lines: inquiry.quote.extras?.lines ?? [] }
   if (!lines.length) return null
   return (
     <section className="quotation service-forms">
       <div className="quotation__head"><h3>Forms to send</h3></div>
-      {lines.map((l, k) => <ServiceForm key={`${l.serviceId}/${l.optionId}/${l.date ?? ''}/${k}`} title={`${l.service}: ${l.option}`} base={l.kind === 'transfer' ? buildTransferForm(src, l, hotel) : buildActivityForm(src, l, hotel)} />)}
+      {lines.map((l, k) => <ServiceForm key={`${l.serviceId}/${l.optionId}/${l.date ?? ''}/${k}`} title={`${l.service}: ${l.option}`} base={l.kind === 'transfer' ? buildTransferForm(src, l, hotel, fmt, lines.findIndex((x) => x.kind === 'transfer') === k) : buildActivityForm(src, l, hotel, fmt)} />)}
     </section>
   )
 }

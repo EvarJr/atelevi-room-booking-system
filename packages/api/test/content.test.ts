@@ -603,3 +603,17 @@ describe('typing in the staff board grid (route)', () => {
     expect((await edit(key, { room: 'nowhere' })).status).toBe(422)
   })
 })
+
+
+describe('quotation and form formats', () => {
+  it('guests read them; only a super admin saves them; unknown tokens are refused', async () => {
+    const d = await (await call('GET', '/api/formats', undefined, '')).json()
+    expect(d.transferBoth).toContain('{{lead_guest}}'); expect(d.quotation).toContain('{{total}}')
+    expect((await call('PUT', '/api/admin/formats', { ...d, bookingForm: 'FORM {{lead_guest}} / {{pax}}' })).status).toBe(200)
+    expect((await (await call('GET', '/api/formats', undefined, '')).json()).bookingForm).toBe('FORM {{lead_guest}} / {{pax}}')
+    expect((await call('PUT', '/api/admin/formats', { ...d, quotation: 'x {{nope}}' })).status).toBe(400)
+    expect((await call('PUT', '/api/admin/formats', { ...d, quotation: '  ' })).status).toBe(400)
+    expect((await call('PUT', '/api/admin/formats', d, await adminCookie())).status).toBe(403)
+    expect((await call('GET', '/api/admin/formats', undefined, await adminCookie())).status).toBe(403)
+  })
+})

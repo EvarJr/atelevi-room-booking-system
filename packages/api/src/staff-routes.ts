@@ -3,7 +3,8 @@ import type { Closure } from './closures'
 import { ProfileTaken, type Profile } from './repository'
 import { canEditInquiry, LOCKED } from './inquiry-access'
 import { groupOf, Preflight, roomsToChoose } from './preflight'
-import { BadRequest, boardBody, gridBody, moveBody, servicesBody, splitBody, sheetWriteBody, googleBody, imageBody, inquiryListQuery, loginBody, maintenanceBody, meBody, passwordBody, personCreateBody, newRoomBody, closuresBody, roomMetaBody, unitsBody, roomContentBody, selectionBody, assignRoomsBody, messengerNameBody, bookedByBody, settingsBody, sheetBody, siteBody, personPatchBody, resendBody, verifyBody } from './validate'
+import { readFormats } from '@atelevi/domain/formats'
+import { BadRequest, formatsBody, boardBody, gridBody, moveBody, servicesBody, splitBody, sheetWriteBody, googleBody, imageBody, inquiryListQuery, loginBody, maintenanceBody, meBody, passwordBody, personCreateBody, newRoomBody, closuresBody, roomMetaBody, unitsBody, roomContentBody, selectionBody, assignRoomsBody, messengerNameBody, bookedByBody, settingsBody, sheetBody, siteBody, personPatchBody, resendBody, verifyBody } from './validate'
 import { clearCookie, CODE_MINUTES, CODE_TRIES, codeHash, hasEmail, LOCK_MINUTES, LOCK_TRIES, maskEmail, newCode, passwordProblem, placeholderEmail, randomToken, safeEqual, sessionCookie, SESSION_HOURS, sha256, shownEmail } from './staff'
 import { AvailabilityService } from '@atelevi/domain/availability'
 import { PricingService } from '@atelevi/domain/pricing'
@@ -425,6 +426,15 @@ export function staffRoutes(deps: Deps, now: () => number) {
         await repo.putSetting('split_stay', b, self.id)
         await repo.audit(self.id, 'split.edit', 'Room by room booking', { on: b.on, minNights: b.minNights })
         return json({ ok: true, split: b })
+      }
+      // the wording of the quotation and the forms (super admins only)
+      if (path === '/api/admin/formats' && req.method === 'GET') { if (self.role !== 'super') return err(403, 'super-only'); return json(readFormats(await repo.setting('formats', {}))) }
+      if (path === '/api/admin/formats' && req.method === 'PUT') {
+        if (self.role !== 'super') return err(403, 'super-only')
+        const b = formatsBody(await body(req))
+        await repo.putSetting('formats', b, self.id)
+        await repo.audit(self.id, 'formats.edit', 'Message and form formats', {})
+        return json({ ok: true, formats: b })
       }
       if (path === '/api/admin/services' && req.method === 'GET') return json(await repo.setting<Catalog>('services', DEFAULT_CATALOG))
       if (path === '/api/admin/services' && req.method === 'PUT') {

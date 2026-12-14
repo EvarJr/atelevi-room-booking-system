@@ -1,4 +1,5 @@
 // The guest page's only way to talk to the server. Same-origin /api, JSON in and out.
+import type { Formats } from '@atelevi/domain/formats'
 import type { Catalog, ExtraPick } from '@atelevi/domain/services'
 import type { QuoteOk, RoomSelection, Settings } from '@atelevi/domain/types'
 
@@ -28,6 +29,7 @@ async function read<T>(path: string): Promise<T> {
 export const getRooms = () => read<{ rooms: ApiRoom[] }>('/api/rooms').then((r) => r.rooms)
 export const getContact = () => read<{ messenger: string | null; whatsapp: string | null; map?: { lat: number; lng: number } | null }>('/api/contact')
 export const getBooking = () => read<{ split: unknown }>('/api/booking')
+export const getFormats = () => read<Formats>('/api/formats')
 export const getServices = () => read<Catalog>('/api/services')
 export const getPrices = () => read<{ version: number; settings: Settings }>('/api/prices')
 export const getClosed = (from: string, to: string) => read<{ closed: ApiClosed[] }>(`/api/availability?from=${from}&to=${to}`).then((r) => r.closed)

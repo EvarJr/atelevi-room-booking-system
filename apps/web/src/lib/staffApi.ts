@@ -1,3 +1,4 @@
+import type { Formats } from '@atelevi/domain/formats'
 import type { Catalog } from '@atelevi/domain/services'
 // The staff screens' only way to reach the server. The session lives in an HttpOnly cookie the page cannot read;
 // every change-making call carries a header that another website cannot add.
@@ -104,6 +105,8 @@ export const staffApi = {
   addSuper: (b: { displayName: string; email: string }) => call<{ person: Person }>('POST', '/api/admin/people', { kind: 'super', ...b }),
   saveSite: (b: SitePayload) => call<{ ok: true }>('PUT', '/api/admin/site', b),
   services: () => call<Catalog>('GET', '/api/admin/services'),
+  formats: () => call<Formats>('GET', '/api/admin/formats'),
+  saveFormats: (f: Formats) => call<{ ok: true; formats: Formats }>('PUT', '/api/admin/formats', f),
   saveServices: (c: Catalog) => call<{ ok: true }>('PUT', '/api/admin/services', c),
   saveRooms: (rooms: RoomInfo[]) => call<{ ok: true }>('PUT', '/api/admin/rooms', { rooms }),
   uploadImage: (mime: string, data: string) => call<{ url: string }>('POST', '/api/admin/images', { mime, data }),

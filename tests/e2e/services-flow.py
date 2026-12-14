@@ -107,6 +107,7 @@ with sync_playwright() as p:
     check('the server priced and stored the extras', ex['total'] == 2950 and ex['lines'][0]['leg'] == 'both' and ex['lines'][0]['flight2'] == 'Z2 101' and ex['lines'][0]['foreignIds'] == 1 and ex['lines'][0]['time2'] == '18:45', str(ex))
     body = pg.inner_text('body')
     check('the message lists the extras and the grand total', 'Extra services:' in body and 'Airport transfer: Round trip' in body and f'₱{room_total + 2950:,}' in body, body[-700:])
+    check('the message carries the transfer form in the hotel layout', '𝐏𝐥𝐞𝐚𝐬𝐞 𝐅𝐢𝐥𝐥 𝐮𝐩 𝐭𝐡𝐢𝐬 𝐟𝐨𝐫𝐦 𝐟𝐨𝐫 𝐑𝐎𝐔𝐍𝐃𝐓𝐑𝐈𝐏 𝐓𝐑𝐀𝐍𝐒𝐅𝐄𝐑' in body and '𝐹𝑙𝑖𝑔ℎ𝑡 #: Z2 100' in body and '𝐃𝐞𝐩𝐚𝐫𝐭𝐮𝐫𝐞:' in body and body.index('𝐏𝐥𝐞𝐚𝐬𝐞') < body.index('Please confirm'), body[-900:])
     ref = stored['refCode']
     # ---- staff
     st.goto(B + '/#/staff'); st.get_by_role('button', name='Inquiries').first.click(); st.wait_for_selector(f'text={ref}', timeout=8000)
@@ -120,9 +121,9 @@ with sync_playwright() as p:
     m = re.search(r'\n([\d,]+) Total\n\nDp ([\d,]+) \(50%\)', qt)
     check('the quotation total includes the extras, and the down payment covers them', m is not None and int(m.group(1).replace(',', '')) == room_total + 2950 and round((room_total + 2950) / 2) == int(m.group(2).replace(',', '')), qt)
     forms = st.locator('.service-form')
-    check('staff get the transfer form filled in', forms.count() == 1 and 'ROUNDTRIP TRANSFER' in forms.first.locator('textarea').input_value() and 'Flight #: Z2 101' in forms.first.locator('textarea').input_value() and 'No of Foreign ID: holder: 1' in forms.first.locator('textarea').input_value(), forms.first.locator('textarea').input_value() if forms.count() else 'none')
+    check('staff get the transfer form filled in', forms.count() == 1 and '𝐑𝐎𝐔𝐍𝐃𝐓𝐑𝐈𝐏 𝐓𝐑𝐀𝐍𝐒𝐅𝐄𝐑' in forms.first.locator('textarea').input_value() and '𝐹𝑙𝑖𝑔ℎ𝑡 #: Z2 101' in forms.first.locator('textarea').input_value() and 'No of Foreign ID: holder: 1' in forms.first.locator('textarea').input_value(), forms.first.locator('textarea').input_value() if forms.count() else 'none')
     forms.first.get_by_role('button', name='Copy form').click(); st.wait_for_timeout(300)
-    check('Copy form puts it on the clipboard', st.evaluate('navigator.clipboard.readText()').startswith('Please fill up this form for ROUNDTRIP TRANSFER'))
+    check('Copy form puts it on the clipboard', st.evaluate('navigator.clipboard.readText()').startswith('𝐏𝐥𝐞𝐚𝐬𝐞 𝐅𝐢𝐥𝐥 𝐮𝐩 𝐭𝐡𝐢𝐬 𝐟𝐨𝐫𝐦 𝐟𝐨𝐫 𝐑𝐎𝐔𝐍𝐃𝐓𝐑𝐈𝐏 𝐓𝐑𝐀𝐍𝐒𝐅𝐄𝐑'))
     # ---- safety: a hidden service cannot be booked, a stale price is refused
     st.goto(B + '/#/staff/services'); st.wait_for_selector('.svc-block')
     check('super admin sees services saved', st.locator('.svc-block').count() == 2)

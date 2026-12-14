@@ -2,6 +2,7 @@
 // Plain text only, so it looks the same in any chat.
 import { fmtLong, fmtShort, fmtWeekday } from '@atelevi/domain/dates'
 import { describeExtra, type ExtraLine } from '@atelevi/domain/services'
+import { DEFAULT_FORMATS, fillTemplate, type Formats } from '@atelevi/domain/formats'
 import type { Contact, QuoteOk, RoomSelection } from '@atelevi/domain/types'
 
 const peso = (n: number) => '₱' + Math.round(n).toLocaleString('en-US')
@@ -28,19 +29,12 @@ export interface QuoteSource {
 const pax = (i: QuoteSource) => `${plural(i.adults, 'adult')}${i.kids.length ? `, ${plural(i.kids.length, 'kid')} (age ${i.kids.join(', ')})` : ''}`
 
 /** The hotel's own Room booking form, filled in with what the guest entered. Blank lines stay blank for the guest to complete. */
-export function buildBookingForm(i: QuoteSource): string {
+export function buildBookingForm(i: QuoteSource, fmt: Formats = DEFAULT_FORMATS): string {
   const c = i.contact
-  return [
-    'ROOM BOOKING FORM',
-    '',
-    `LEAD GUEST NAME: ${c?.name ?? ''}`,
-    `CP#: ${c?.phone ?? ''}`,
-    `EMAIL: ${c?.email ?? ''}`,
-    `NO OF PAX: ${i.adults + i.kids.length}${i.kids.length ? ` (${pax(i)})` : ''}`,
-    `ARRIVAL DATE: ${fmtLong(i.checkIn)}`,
-    `RETURN DATE: ${fmtLong(i.checkOut)}`,
-    `NO OF ROOMS: ${i.selection.length}`,
-  ].join('\n')
+  return fillTemplate(fmt.bookingForm, {
+    lead_guest: c?.name ?? '', phone: c?.phone ?? '', email: c?.email ?? '', pax: `${i.adults + i.kids.length}${i.kids.length ? ` (${pax(i)})` : ''}`,
+    arrival_date: fmtLong(i.checkIn), return_date: fmtLong(i.checkOut), rooms: i.selection.length,
+  })
 }
 
 /** Share of the total the guest pays to hold the booking. */
@@ -71,7 +65,7 @@ const clockText = (hhmm: string) => { const [h, m] = hhmm.split(':').map(Number)
  *
  *    Dp 3,300 (50%)
  */
-export function buildQuotation(i: QuoteSource, roomName: (id: string) => string, _hotelName: string, withForm: boolean): string {
+export function buildQuotation(i: QuoteSource, roomName: (id: string) => string, _hotelName: string, withForm: boolean, fmt: Formats = DEFAULT_FORMATS): string {
   const q = i.quote, many = i.selection.length > 1
   // the engine writes one run of lines per selected room, each starting on the check-in night; match them by position, not by room id (identical rooms are priced as their listing)
   const chunks: QuoteOk['lines'][] = []
@@ -92,15 +86,8 @@ export function buildQuotation(i: QuoteSource, roomName: (id: string) => string,
   })
   const ex = q.extras?.lines ?? [], grand = q.total + (q.extras?.total ?? 0)
   const dp = Math.round(grand * DOWNPAYMENT_PERCENT / 100) // the down payment covers the extra services too
-  return [
-    blocks.map((b) => b.join('\n')).join('\n\n'),
-    ...(q.discount > 0 ? [`${q.promoName} -${num(q.discount)}`] : []),
-    ...q.charges.map((c) => `${c.name} ${c.mode === 'added' ? '+' : ''}${num(c.amount)}${c.mode === 'included' ? ' (included)' : ''}`),
-    ...(ex.length ? ['', ...ex.map(extraText)] : []),
-    '',
-    `${num(grand)} Total`,
-    '',
-    `Dp ${num(dp)} (${DOWNPAYMENT_PERCENT}%)`,
-    ...(withForm ? ['', buildBookingForm(i)] : []),
-  ].join('\n')
+  return fillTemplate(fmt.quotation, {
+    rooms: [blocks.map((b) => b.join('\n')).join('\n\n'), ...(q.discount > 0 ? [`${q.promoName} -${num(q.discount)}`] : []), ...q.charges.map((c) => `${c.name} ${c.mode === 'added' ? '+' : ''}${num(c.amount)}${c.mode === 'included' ? ' (included)' : ''}`)].join('\n'),
+    extras: ex.map(extraText).join('\n'), total: num(grand), down_payment: num(dp), dp_percent: DOWNPAYMENT_PERCENT, booking_form: withForm ? buildBookingForm(i, fmt) : '',
+  })
 }
