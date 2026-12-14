@@ -727,3 +727,17 @@ describe('owner books and calendar', () => {
     expect(Array.isArray(c.rooms)).toBe(true); expect(Array.isArray(c.stays)).toBe(true)
   })
 })
+
+describe('books keep past months', () => {
+  it('lists a booking from months ago on the calendar and lets a super admin verify its money', async () => {
+    const row = await repo.createInquiry({ idempotencyKey: 'old1', refCode: 'BQ-OLD1', checkIn: '2026-03-10', checkOut: '2026-03-12', adults: 2, kids: [], rooms: [{ roomId: 'twin', adults: 2 }], quote: { nights: 2, total: 5000 } as never, priceVersion: 3 } as never)
+    await repo.setStatus(row.id, 'Booked', 'x')
+    const c = await (await call('GET', '/api/staff/calendar')).json() as any
+    expect(c.stays.some((s: any) => s.ref === 'BQ-OLD1' && s.from === '2026-03-10')).toBe(true)
+    expect(c.months[0] <= '2026-03').toBe(true)
+    const v = await call('PUT', '/api/admin/payments/verify', { inquiryId: row.id, on: true })
+    expect(v.status).toBe(200); expect(Object.keys(((await v.json()) as any).verified)).toContain(row.id)
+    const off = await (await call('PUT', '/api/admin/payments/verify', { inquiryId: row.id, on: false })).json() as any
+    expect(off.verified[row.id]).toBeUndefined()
+  })
+})

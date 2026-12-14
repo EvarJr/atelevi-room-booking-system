@@ -11,6 +11,7 @@ export interface BoardStatus { at: number; ok: boolean; stays: number; months: n
 const SYNC_GAP_MS = 50_000
 const RESEND_MS = 6 * 3_600_000
 export const BOARD_MONTHS = 12
+export const HIST_CAP = 6000
 
 /** "2026-12" and the 11 months after it. */
 export function boardMonths(todayIso: string, n = BOARD_MONTHS): string[] {
@@ -27,17 +28,18 @@ const sig = (b: BoardStay) => `${b.roomId}|${b.from}|${b.to}|${b.text.split('\n'
  * The sheets stop listing a stay once it is over, so a stay that has finished this month is remembered here until the month ends:
  * redrawing the month never erases the days that already passed.
  */
-export async function boardPayload(repo: Repository, todayIso: string, collect: (todayIso: string) => ReturnType<typeof collectEvents> = (t) => collectEvents(repo, t), hist0?: BoardStay[], withMoves = false) {
+export async function boardPayload(repo: Repository, todayIso: string, collect: (todayIso: string) => ReturnType<typeof collectEvents> = (t) => collectEvents(repo, t), hist0?: BoardStay[], withMoves = false, everything = false) {
   const { rooms, board, movable } = await collect(todayIso)
   const monthStart = `${todayIso.slice(0, 7)}-01`
   const before = hist0 ?? await repo.setting<BoardStay[]>('board_hist', [])
   const kept = new Map<string, BoardStay>()
-  for (const b of before) if (b.to > monthStart) kept.set(sig(b), b)
-  for (const b of board) if (b.to <= todayIso && b.to > monthStart) kept.set(sig(b), b)
+  // Every finished stay is remembered for good (oldest dropped past the cap), so the books keep past months once the sheets stop listing them.
+  for (const b of before) kept.set(sig(b), b)
+  for (const b of board) if (b.to <= todayIso) kept.set(sig(b), b)
   // an older copy of a stay that is still listed (its words changed, say) is replaced by the live one, never kept beside it
   const liveOid = new Set(board.map((b) => b.oid).filter(Boolean) as string[])
   for (const [k, b] of kept) if (liveOid.has(histOid(b)) && !board.some((x) => sig(x) === k)) kept.delete(k)
-  const hist = [...kept.values()]
+  const hist = [...kept.values()].sort((a, b) => (a.to < b.to ? -1 : a.to > b.to ? 1 : 0)).slice(-HIST_CAP)
   if (JSON.stringify(hist) !== JSON.stringify(before)) await repo.putSetting('board_hist', hist, null)
   // What staff changed on the board applies to the remembered stays too, or a finished stay they deleted would come straight back from this memory.
   const edits = await repo.setting<BoardEdit[]>('board_edits', [])
@@ -53,7 +55,7 @@ export async function boardPayload(repo: Repository, todayIso: string, collect: 
   for (const b of board) merged.set(sig(b), b)
   const months = boardMonths(todayIso), first = `${months[0]}-01`, [ly, lm] = months[months.length - 1].split('-').map(Number)
   const end = `${lm === 12 ? ly + 1 : ly}-${String(lm === 12 ? 1 : lm + 1).padStart(2, '0')}-01`
-  const stays: BoardStay[] = [...merged.values()].filter((b) => b.to > first && b.from < end && b.to > b.from).sort((a, b) => (a.from < b.from ? -1 : a.from > b.from ? 1 : a.key < b.key ? -1 : 1))
+  const stays: BoardStay[] = [...merged.values()].filter((b) => b.to > b.from && (everything || (b.to > first && b.from < end))).sort((a, b) => (a.from < b.from ? -1 : a.from > b.from ? 1 : a.key < b.key ? -1 : 1))
   return { today: todayIso, months, rooms, stays, ...(withMoves ? { movable } : {}) }
 }
 

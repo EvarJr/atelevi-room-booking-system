@@ -90,7 +90,7 @@ describe('staff board: how the script lays a month out', () => {
 })
 
 describe('staff board: days that already passed are kept', () => {
-  it('a stay that the sheets stopped listing once it ended is still drawn for the rest of the month, and dropped when the month is over', async () => {
+  it('a stay that the sheets stopped listing once it ended is still drawn for the rest of the month, and no longer sent to the board once the month is over (it stays in the books)', async () => {
     await repo.putSetting('grid_status', { ok: true }, null as never)
     await repo.putSetting('grid_stays', [{ roomId: 'twin', checkIn: '2026-12-10', checkOut: '2026-12-14', name: 'CY DEE', pax: 2 }], null as never)
     await syncBoard(repo, fetcher, NOW, '2026-12-14'); expect(sent[0].stays.map((x: any) => x.text.split('\n')[0])).toEqual(['CY DEE'])
@@ -98,7 +98,7 @@ describe('staff board: days that already passed are kept', () => {
     sent.length = 0; await syncBoard(repo, fetcher, NOW + 3 * 86_400_000, '2026-12-17', true)
     expect(sent[0].stays.map((x: any) => x.text.split('\n')[0])).toEqual(['CY DEE'])
     sent.length = 0; await syncBoard(repo, fetcher, NOW + 20 * 86_400_000, '2027-01-03', true)
-    expect(sent[0].stays).toEqual([]); expect(await repo.setting('board_hist', [])).toEqual([])
+    expect(sent[0].stays).toEqual([]); expect(((await repo.setting('board_hist', [])) as unknown[]).length).toBe(1)
   })
 })
 

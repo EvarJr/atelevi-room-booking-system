@@ -582,3 +582,8 @@ export function capitalBody(b: unknown) {
   if (typeof o.amount !== 'number' || !Number.isFinite(o.amount) || o.amount < 0 || o.amount * 100 > PAY_LIMITS.cents) throw new BadRequest('amount', 'enter the capital, 0 or more')
   return { cents: Math.round(o.amount * 100), since: o.since === '' || o.since == null ? '' : date(o.since, 'since'), note: clean(o.note, 'note', 200) }
 }
+export function moneyCheckBody(b: unknown) {
+  const o = obj(b, 'body'); only(o, ['inquiryId', 'on'])
+  if (typeof o.inquiryId !== 'string' || !/^[0-9a-f-]{36}$/.test(o.inquiryId) || typeof o.on !== 'boolean') throw new BadRequest('inquiryId', 'say which booking and whether it is verified')
+  return { inquiryId: o.inquiryId, on: o.on }
+}

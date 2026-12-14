@@ -116,6 +116,7 @@ export const staffApi = {
   payments: (id: string) => call<{ payments: Payment[]; methods: string[]; totalCents: number }>('GET', `/api/staff/inquiries/${id}/payments`),
   addPayment: (id: string, b: { date: string; amount: number; method: string; note: string }) => call<{ payments: Payment[]; methods: string[]; totalCents: number }>('POST', `/api/staff/inquiries/${id}/payments`, b),
   removePayment: (id: string, pid: string) => call<{ payments: Payment[]; methods: string[]; totalCents: number }>('DELETE', `/api/staff/inquiries/${id}/payments/${pid}`),
+  verifyPayments: (inquiryId: string, on: boolean) => call<PaymentBook>('PUT', '/api/admin/payments/verify', { inquiryId, on }),
   allPayments: () => call<PaymentBook>('GET', '/api/admin/payments'),
   addZReading: (b: { date: string; float: number; counted: number; note: string }) => call<PaymentBook & { reading: ZReading }>('POST', '/api/admin/zreadings', b),
   stock: () => call<StockBook>('GET', '/api/staff/stock'),

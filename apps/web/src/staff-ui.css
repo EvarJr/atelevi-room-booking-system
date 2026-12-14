@@ -417,3 +417,8 @@ html.staff-ui body { -webkit-text-size-adjust: 100%; }
 .xl-table th,.xl-table td{border:1px solid #dfe5df;padding:5px 9px;white-space:nowrap;text-align:left}.xl-table td.num{text-align:right;font-variant-numeric:tabular-nums}
 .xl-table .xl-n{background:#eef1ee;color:var(--ink-600);text-align:center;font-weight:400;position:sticky;top:0;min-width:34px}
 .xl-table tbody .xl-n{position:static;left:0}.xl-hdr td{background:#efe8da;font-weight:700}
+
+.bal-item{border-top:1px solid var(--line);padding:4px 0}.bal-item .pay-row{border-top:0}
+.bal-main{all:unset;cursor:pointer;display:grid;flex:1;min-width:0;gap:1px}.bal-main:focus-visible{outline:2px solid var(--ocean-600);outline-offset:2px}.bal-main small{color:var(--ink-600);font-size:.8rem}
+.bal-foot{display:flex;flex-wrap:wrap;gap:10px;align-items:center;justify-content:space-between;padding:2px 0 8px}.bal-ok{display:inline-flex;gap:6px;align-items:center;color:var(--success);font-size:.84rem}
+.bal-detail{margin:0 0 8px 12px;padding-left:12px;border-left:3px solid var(--sand-300)}

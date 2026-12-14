@@ -9,8 +9,9 @@ import { HK_LIMITS, readHousekeeping, turnoverKey, turnovers, withState } from '
 import { levelOf, readStock, STOCK_LIMITS } from '@atelevi/domain/stock'
 import { collectedOn, expectedDrawer, PAY_LIMITS, paidCents, readPayments } from '@atelevi/domain/payments'
 import { boardPayload } from './board'
+import { archiveStays } from './archive'
 import { readCapital } from '@atelevi/domain/finance'
-import { BadRequest, capitalBody, paymentBody, zReadingBody, cleanBody, cleanersBody, stockAdjustBody, stockEditBody, stockItemBody, expenseBody, expenseListsBody, formatsBody, boardBody, gridBody, moveBody, servicesBody, splitBody, sheetWriteBody, googleBody, imageBody, inquiryListQuery, loginBody, maintenanceBody, meBody, passwordBody, personCreateBody, newRoomBody, closuresBody, roomMetaBody, unitsBody, roomContentBody, selectionBody, assignRoomsBody, messengerNameBody, bookedByBody, settingsBody, sheetBody, siteBody, personPatchBody, resendBody, verifyBody } from './validate'
+import { BadRequest, moneyCheckBody, capitalBody, paymentBody, zReadingBody, cleanBody, cleanersBody, stockAdjustBody, stockEditBody, stockItemBody, expenseBody, expenseListsBody, formatsBody, boardBody, gridBody, moveBody, servicesBody, splitBody, sheetWriteBody, googleBody, imageBody, inquiryListQuery, loginBody, maintenanceBody, meBody, passwordBody, personCreateBody, newRoomBody, closuresBody, roomMetaBody, unitsBody, roomContentBody, selectionBody, assignRoomsBody, messengerNameBody, bookedByBody, settingsBody, sheetBody, siteBody, personPatchBody, resendBody, verifyBody } from './validate'
 import { clearCookie, CODE_MINUTES, CODE_TRIES, codeHash, hasEmail, LOCK_MINUTES, LOCK_TRIES, maskEmail, newCode, passwordProblem, placeholderEmail, randomToken, safeEqual, sessionCookie, SESSION_HOURS, sha256, shownEmail } from './staff'
 import { AvailabilityService } from '@atelevi/domain/availability'
 import { PricingService } from '@atelevi/domain/pricing'
@@ -239,7 +240,7 @@ export function staffRoutes(deps: Deps, now: () => number) {
     }
 
     // ---------- housekeeping and linens (every signed-in staff member) ----------
-    if (path === '/api/staff/calendar' && req.method === 'GET') { const b = await boardPayload(repo, todayIso(now())); return json({ today: b.today, months: b.months, rooms: b.rooms, stays: b.stays.map((s) => ({ key: s.key, roomId: s.roomId, from: s.from, to: s.to, who: s.who, text: s.text, pax: s.pax, ref: s.ref })) }) }
+    if (path === '/api/staff/calendar' && req.method === 'GET') { const b = await archiveStays(repo, todayIso(now())); return json({ today: b.today, months: b.months, rooms: b.rooms, stays: b.stays.map((s) => ({ key: s.key, roomId: s.roomId, from: s.from, to: s.to, who: s.who, text: s.text, pax: s.pax, ref: s.ref })) }) }
     if (path === '/api/staff/housekeeping' && req.method === 'GET') {
       const t0 = todayIso(now()), addDays = (iso: string, n: number) => new Date(Date.parse(iso + 'T00:00:00Z') + n * 86_400_000).toISOString().slice(0, 10)
       const from = url.searchParams.get('from') ?? addDays(t0, -1), to = url.searchParams.get('to') ?? addDays(t0, 14)
@@ -545,6 +546,15 @@ export function staffRoutes(deps: Deps, now: () => number) {
       if (path === '/api/admin/capital' && req.method === 'PUT') {
         const b = capitalBody(await body(req)); await repo.putSetting('capital', b, self.id)
         await repo.audit(self.id, 'capital.set', String(b.cents / 100), {}); return json({ capital: b })
+      }
+      // a super admin checks a booking's money: who verified it and when
+      if (path === '/api/admin/payments/verify' && req.method === 'PUT') {
+        const b = moneyCheckBody(await body(req))
+        if (!(await repo.inquiryView(b.inquiryId))) return json404()
+        const book = readPayments(await repo.setting('payments', {}))
+        if (b.on) book.verified[b.inquiryId] = { by: self.displayName ?? self.username ?? 'staff', at: now() }; else delete book.verified[b.inquiryId]
+        await repo.putSetting('payments', book, self.id); await repo.audit(self.id, b.on ? 'payment.verify' : 'payment.unverify', b.inquiryId, {})
+        return json(book)
       }
       // every payment, and the end-of-day cash count (super admins only)
       if (path === '/api/admin/payments' && req.method === 'GET') return json(readPayments(await repo.setting('payments', {})))

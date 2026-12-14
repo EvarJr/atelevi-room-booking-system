@@ -1,5 +1,5 @@
 import { useEffect, useMemo, useState } from 'react'
-import { Copy, Plus, Trash2 } from 'lucide-react'
+import { Check, Copy, Plus, Trash2 } from 'lucide-react'
 import { collectedOn, expectedDrawer, paidCents, PAY_LABEL, payState, type Payment, type PaymentBook, type PayState } from '@atelevi/domain/payments'
 import { Button, Notice, toast } from '../ui'
 import { ApiError, staffApi, type InquiryRow } from '../lib/staffApi'
@@ -88,36 +88,87 @@ export function StaffPayments() {
   )
 }
 
-/** Balances: booked inquiries with what is still owed, and a statement to copy. Super admins only. */
+/** Balances: every booking, who booked it, what was received, and whether someone has checked the money. Super admins only. */
+type Filter = 'all' | 'owing' | 'late' | 'soon' | 'unverified' | 'over'
 export function StaffBalances() {
-  const [rows, setRows] = useState<InquiryRow[] | null>(null), [book, setBook] = useState<PaymentBook | null>(null), [bad, setBad] = useState(''), [only, setOnly] = useState<'owing' | 'all'>('owing')
+  const [rows, setRows] = useState<InquiryRow[] | null>(null), [book, setBook] = useState<PaymentBook | null>(null), [bad, setBad] = useState('')
+  const [filter, setFilter] = useState<Filter>('all'), [q, setQ] = useState(''), [month, setMonth] = useState(''), [open, setOpen] = useState(''), [busy, setBusy] = useState('')
   useEffect(() => {
     void (async () => {
       try {
         const all: InquiryRow[] = []; let before: number | undefined
-        for (let k = 0; k < 20; k++) { const r = await staffApi.inquiries({ status: 'Booked', before }); all.push(...r.inquiries); if (r.next == null) break; before = r.next }
+        for (let k = 0; k < 100; k++) { const r = await staffApi.inquiries({ status: 'Booked', before }); all.push(...r.inquiries); if (r.next == null) break; before = r.next }
         setRows(all); setBook(await staffApi.allPayments())
       } catch (e) { setBad(why(e, 'Could not load the balances.')) }
     })()
   }, [])
-  const list = (rows ?? []).map((i) => { const t = totalOf(i), p = paidCents(book?.items ?? [], i.id); return { i, t, p, s: payState(t, p) } }).filter((r) => only === 'all' || r.s === 'unpaid' || r.s === 'partial')
-  const owed = list.reduce((n, r) => n + Math.max(0, r.t - r.p), 0)
-  const statement = (r: (typeof list)[number]) => {
-    const pays = (book?.items ?? []).filter((p) => p.inquiryId === r.i.id)
-    const text = [`Statement of account \u00B7 ${r.i.refCode}`, `Stay: ${day(r.i.checkIn)} to ${day(r.i.checkOut)}`, `Total: ${money(r.t)}`, ...pays.map((p) => `Paid ${day(p.date)} (${p.method}): ${money(p.cents)}`), `Balance: ${money(Math.max(0, r.t - r.p))}`].join('\n')
+  const t0 = today(), soon = new Date(Date.parse(t0 + 'T00:00:00Z') + 3 * 86_400_000).toISOString().slice(0, 10)
+  const all = useMemo(() => (rows ?? []).map((i) => {
+    const t = totalOf(i), items = (book?.items ?? []).filter((p) => p.inquiryId === i.id), p = items.reduce((n, x) => n + x.cents, 0)
+    return { i, t, p, s: payState(t, p), items, v: book?.verified[i.id], guest: (i.contact?.name || i.messengerName || '').trim(), staff: i.bookedByName || 'Not tagged to anyone' }
+  }).sort((a, b) => (a.i.checkIn < b.i.checkIn ? 1 : -1)), [rows, book])
+  const owes = (r: (typeof all)[number]) => r.s === 'unpaid' || r.s === 'partial'
+  const test: Record<Filter, (r: (typeof all)[number]) => boolean> = {
+    all: () => true, owing: owes, late: (r) => owes(r) && r.i.checkIn <= t0, soon: (r) => owes(r) && r.i.checkIn > t0 && r.i.checkIn <= soon,
+    unverified: (r) => !r.v && r.p > 0, over: (r) => r.s === 'over',
+  }
+  const months = [...new Set(all.map((r) => r.i.checkIn.slice(0, 7)))].sort().reverse()
+  const needle = q.trim().toLowerCase()
+  const list = all.filter((r) => test[filter](r) && (!month || r.i.checkIn.startsWith(month)) && (!needle || `${r.i.refCode} ${r.guest} ${r.staff}`.toLowerCase().includes(needle)))
+  const sum = (a: typeof all) => ({ n: a.length, t: a.reduce((n, r) => n + r.t, 0), p: a.reduce((n, r) => n + r.p, 0) })
+  const tot = sum(all), shown = sum(list), count = (f: Filter) => all.filter(test[f]).length
+  const byStaff = [...new Set(all.map((r) => r.staff))].map((name) => ({ name, ...sum(all.filter((r) => r.staff === name)) })).sort((a, b) => b.t - a.t)
+  const tiles: [Filter, string, string][] = [['late', 'Stayed, still owing', 'late'], ['soon', 'Arriving in 3 days, owing', 'soon'], ['unverified', 'Money received, not verified', 'unverified'], ['over', 'Paid more than the total', 'over']]
+  const verify = async (id: string, on: boolean) => { setBusy(id); try { setBook(await staffApi.verifyPayments(id, on)); toast(on ? 'Marked verified' : 'Verification removed') } catch (e) { toast(why(e, 'Could not save')) } finally { setBusy('') } }
+  const statement = (r: (typeof all)[number]) => {
+    const text = [`Statement of account \u00B7 ${r.i.refCode}${r.guest ? ` \u00B7 ${r.guest}` : ''}`, `Stay: ${day(r.i.checkIn)} to ${day(r.i.checkOut)}`, `Total: ${money(r.t)}`, ...r.items.map((p) => `Paid ${day(p.date)} (${p.method}): ${money(p.cents)}`), `Balance: ${money(Math.max(0, r.t - r.p))}`].join('\n')
     void copyText(text).then(() => toast('Statement copied'))
   }
   return (
     <div className="pay-page">
       <h1 className="page-title">Balances</h1>
       {bad && <Notice tone="danger" title="That did not work">{bad}</Notice>}
-      <Card title="Who still owes" sub="Booked inquiries, what was quoted, what was received.">
-        <div className="chips" role="group" aria-label="Show"><button type="button" className={only === 'owing' ? 'chip on' : 'chip'} onClick={() => setOnly('owing')}>Owing</button><button type="button" className={only === 'all' ? 'chip on' : 'chip'} onClick={() => setOnly('all')}>All booked</button></div>
-        <div className="pay-sum"><span>Still owed <strong>{money(owed)}</strong></span><span>Bookings <strong>{list.length}</strong></span></div>
-        {rows === null && !bad && <p className="row-sub">Loading\u2026</p>}
-        {list.map((r) => <div className="pay-row" key={r.i.id}><span>{r.i.refCode}{r.i.messengerName ? ` \u00B7 ${r.i.messengerName}` : ''}<small>{day(r.i.checkIn)} to {day(r.i.checkOut)} \u00B7 total {money(r.t)} \u00B7 received {money(r.p)}</small></span><strong>{money(Math.max(0, r.t - r.p))}</strong><span className={pill[r.s]}>{PAY_LABEL[r.s]}</span><button type="button" className="icon-btn" aria-label={`Copy statement for ${r.i.refCode}`} onClick={() => statement(r)}><Copy size={15} /></button></div>)}
-        {rows !== null && list.length === 0 && <p className="row-sub">Nothing to show.</p>}
-      </Card>
+      {rows === null && !bad && <p className="muted-note" aria-busy="true">Loading\u2026</p>}
+      {rows !== null && (<>
+        <div className="stats-grid">
+          <article className="stat-card"><span>Bookings</span><strong>{tot.n}</strong><small>All booked inquiries</small></article>
+          <article className="stat-card"><span>Total sold</span><strong>{money(tot.t)}</strong><small>What was quoted</small></article>
+          <article className="stat-card"><span>Received</span><strong>{money(tot.p)}</strong><small>{tot.t ? Math.round((tot.p / tot.t) * 100) : 0}% of what was sold</small></article>
+          <article className="stat-card"><span>Still owed</span><strong style={{ color: tot.t > tot.p ? 'var(--danger)' : undefined }}>{money(Math.max(0, tot.t - tot.p))}</strong><small>{all.filter((r) => r.v).length} of {all.length} verified</small></article>
+        </div>
+        <Card title="Needs your attention" sub="Tap one to see just those bookings.">
+          <div className="attention">{tiles.map(([f, l]) => <button key={f} type="button" className={`attention__tile ${count(f) ? '' : 'is-ok'} ${filter === f ? 'on' : ''}`} onClick={() => setFilter(filter === f ? 'all' : f)}><strong>{count(f)}</strong><span>{l}</span></button>)}</div>
+        </Card>
+        <Card title="Who booked" sub="Bookings by the staff member handling them. Use it to check each person's collections.">
+          {byStaff.map((s) => <div className="pay-row" key={s.name}><span>{s.name}<small>{s.n} booking{s.n === 1 ? '' : 's'} \u00B7 sold {money(s.t)} \u00B7 received {money(s.p)}</small></span><strong>{money(Math.max(0, s.t - s.p))} owed</strong></div>)}
+        </Card>
+        <Card title="Every booking" sub="Newest stay first. Verify a booking once you have checked its payments against the cash, GCash or bank record.">
+          <div className="pay-form">
+            <Field label="Search"><input value={q} onChange={(e) => setQ(e.target.value)} placeholder="Guest, reference or staff" /></Field>
+            <Field label="Check-in month"><select value={month} onChange={(e) => setMonth(e.target.value)}><option value="">All months</option>{months.map((m) => <option key={m} value={m}>{new Date(m + '-01T00:00:00').toLocaleDateString('en-PH', { month: 'long', year: 'numeric' })}</option>)}</select></Field>
+            <Field label="Show"><select value={filter} onChange={(e) => setFilter(e.target.value as Filter)}><option value="all">All bookings</option><option value="owing">Owing</option><option value="late">Stayed, still owing</option><option value="soon">Arriving in 3 days, owing</option><option value="unverified">Not verified</option><option value="over">Overpaid</option></select></Field>
+          </div>
+          <div className="pay-sum"><span>Showing <strong>{shown.n}</strong></span><span>Sold <strong>{money(shown.t)}</strong></span><span>Received <strong>{money(shown.p)}</strong></span><span>Owed <strong>{money(Math.max(0, shown.t - shown.p))}</strong></span></div>
+          {list.map((r) => (
+            <div className="bal-item" key={r.i.id}>
+              <div className="pay-row">
+                <button type="button" className="bal-main" aria-expanded={open === r.i.id} onClick={() => setOpen(open === r.i.id ? '' : r.i.id)}>
+                  <strong>{r.guest || 'No name noted'}</strong><small>{r.i.refCode} \u00B7 {day(r.i.checkIn)} to {day(r.i.checkOut)} \u00B7 booked by {r.staff}</small>
+                  <small>Total {money(r.t)} \u00B7 received {money(r.p)}{r.items.length ? ` \u00B7 last ${day(r.items[r.items.length - 1].date)}` : ''}</small>
+                </button>
+                <strong>{money(Math.max(0, r.t - r.p))}</strong><span className={pill[r.s]}>{PAY_LABEL[r.s]}</span>
+              </div>
+              <div className="bal-foot">
+                {r.v ? <span className="bal-ok"><Check size={14} /> Verified by {r.v.by}, {day(new Date(r.v.at).toLocaleDateString('en-CA', { timeZone: 'Asia/Manila' }))}</span> : <span className="muted-note">{r.p > 0 ? 'Not verified yet' : 'No payment recorded'}</span>}
+                <Button variant="secondary" disabled={busy === r.i.id || (!r.v && r.p === 0)} onClick={() => void verify(r.i.id, !r.v)}>{r.v ? 'Remove verification' : 'Mark verified'}</Button>
+                <button type="button" className="icon-btn" aria-label={`Copy statement for ${r.i.refCode}`} onClick={() => statement(r)}><Copy size={15} /></button>
+              </div>
+              {open === r.i.id && <div className="bal-detail">{r.items.length === 0 ? <p className="muted-note">No payments recorded for this booking.</p> : r.items.map((p) => <div className="pay-row" key={p.id}><span>{day(p.date)} \u00B7 {p.method}<small>recorded by {p.by}{p.note ? ` \u00B7 ${p.note}` : ''}</small></span><strong>{money(p.cents)}</strong></div>)}</div>}
+            </div>
+          ))}
+          {list.length === 0 && <p className="row-sub">Nothing matches.</p>}
+        </Card>
+      </>)}
     </div>
   )
 }
