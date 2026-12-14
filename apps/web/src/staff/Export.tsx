@@ -15,7 +15,7 @@ const PARTS = [
   { id: 'summary', label: 'Monthly summary', hint: 'Received, spent, net, running net and occupancy for each month' },
   { id: 'payments', label: 'Payments received', hint: 'Every payment recorded on booked inquiries' },
   { id: 'expenses', label: 'Expenses', hint: 'Every expense, with category, method and receipt' },
-  { id: 'balances', label: 'Balances', hint: 'Booked inquiries: total, received and what is still owed' },
+  { id: 'balances', label: 'Balances', hint: 'Every booking from every source: price, received, owed and who verified it' },
   { id: 'zreadings', label: 'Cash counts (Z-readings)', hint: 'Float, expected, counted and the difference' },
   { id: 'inquiries', label: 'All inquiries', hint: 'Every inquiry with status, dates, rooms and total quoted' },
   { id: 'calendar', label: 'Room calendars', hint: 'A grid per month and the list of stays' },
@@ -41,7 +41,7 @@ export function ExportData() {
       const [{ payments, expenses, capital }, cal] = await Promise.all([staffApi.finance(), staffApi.roomCalendar()])
       const sheets: Sheet[] = [], names = new Map(cal.rooms.map((r) => [r.id, r.name]))
       const pays = payments.items.filter((p) => inRange(p.date, from, to)).sort((a, b) => (a.date < b.date ? -1 : 1)), exps = expenses.items.filter((e) => inRange(e.date, from, to)).sort((a, b) => (a.date < b.date ? -1 : 1))
-      const inq = on.balances || on.inquiries ? await allInquiries() : []
+      const inq = on.inquiries ? await allInquiries() : []
       const totalOf = (i: InquiryRow) => i.total + (i.quote.extras?.total ?? 0)
       if (on.summary) {
         const rows = monthly(payments.items, expenses.items, monthSpan(payments.items, expenses.items, capital.since, nowMonth())).filter((r) => inRange(r.month + '-15', from, to) || (!from && !to))
@@ -51,8 +51,11 @@ export function ExportData() {
       if (on.payments) sheets.push({ name: 'Payments', rows: [['Date', 'Reference', 'Method', 'Amount', 'Note', 'Recorded by', 'Recorded at'], ...pays.map((p) => [p.date, p.ref, p.method, peso(p.cents), p.note, p.by, stamp(p.at)])] })
       if (on.expenses) sheets.push({ name: 'Expenses', rows: [['Date', 'Room or scope', 'Category', 'Description', 'Amount', 'Method', 'Receipt', 'Recorded by'], ...exps.map((e) => [e.date, e.scope ? names.get(e.scope) ?? e.scope : 'Whole guest house', e.category, e.description, peso(e.cents), e.method, e.receipt, e.by])] })
       if (on.balances) {
-        const booked = inq.filter((i) => i.status === 'Booked' && inRange(i.checkIn, from, to)).sort((a, b) => (a.checkIn < b.checkIn ? -1 : 1))
-        sheets.push({ name: 'Balances', rows: [['Reference', 'Guest', 'Booked by', 'Check-in', 'Check-out', 'Total', 'Received', 'Balance', 'Status', 'Verified by', 'Verified on'], ...booked.map((i) => { const got = payments.items.filter((p) => p.inquiryId === i.id).reduce((n, p) => n + p.cents, 0) / 100, v = payments.verified[i.id], bal = Math.max(0, totalOf(i) - got); return [i.refCode, (i.contact?.name || i.messengerName || '').trim(), i.bookedByName ?? '', i.checkIn, i.checkOut, totalOf(i), got, bal, got <= 0 ? 'Unpaid' : got < totalOf(i) ? 'Partly paid' : got === totalOf(i) ? 'Paid in full' : 'Overpaid', v?.by ?? '', v ? stamp(v.at) : ''] })] })
+        const { rows, book } = await staffApi.bookings(), src = { site: 'Site', sheet: 'Sheet 1', grid: 'Sheet 2', board: 'Board', manual: 'Typed in' }
+        sheets.push({ name: 'Balances', rows: [['Reference', 'Guest', 'Source', 'Rooms', 'Booked by', 'Check-in', 'Check-out', 'Total', 'Received', 'Balance', 'Status', 'Verified by', 'Verified on'], ...rows.filter((r) => inRange(r.from, from, to)).sort((a, b) => (a.from < b.from ? -1 : 1)).map((r) => {
+          const got = book.items.filter((p) => p.inquiryId === r.id).reduce((n, p) => n + p.cents, 0) / 100, v = book.verified[r.id], tot = r.totalCents == null ? null : r.totalCents / 100
+          return [r.ref, r.guest, src[r.source], r.rooms.join(', '), r.staff, r.from, r.to, tot, got, tot == null ? null : Math.max(0, tot - got), tot == null ? 'No price entered' : got <= 0 ? 'Unpaid' : got < tot ? 'Partly paid' : got === tot ? 'Paid in full' : 'Overpaid', v?.by ?? '', v ? stamp(v.at) : '']
+        })] })
       }
       if (on.zreadings) sheets.push({ name: 'Cash counts', rows: [['Date', 'Opening float', 'Expected', 'Counted', 'Difference', 'Note', 'By'], ...payments.z.filter((z) => inRange(z.date, from, to)).map((z) => [z.date, peso(z.float), peso(z.expected), peso(z.counted), peso(z.diff), z.note, z.by])] })
       if (on.inquiries) sheets.push({ name: 'Inquiries', rows: [['Reference', 'Status', 'Received', 'Check-in', 'Check-out', 'Adults', 'Kids', 'Rooms', 'Total quoted', 'Guest (Messenger name)', 'Promo code'], ...inq.filter((i) => inRange(i.checkIn, from, to)).map((i) => [i.refCode, i.status, stamp(i.createdAt), i.checkIn, i.checkOut, i.adults, i.kids.length, i.rooms.map((r) => names.get(r.roomId) ?? r.roomId).join(', '), totalOf(i), i.messengerName ?? '', i.promoCode ?? ''])] })

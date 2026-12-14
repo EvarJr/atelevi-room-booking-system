@@ -741,3 +741,25 @@ describe('books keep past months', () => {
     expect(off.verified[row.id]).toBeUndefined()
   })
 })
+
+describe('every source in the books', () => {
+  it('lists sheet stays and hand-typed bookings, takes a price and a payment for them, and counts them as sales', async () => {
+    await repo.putSetting('sheet_stays', [{ roomId: 'twin', checkIn: '2026-02-05', checkOut: '2026-02-08', note: 'Maria Santos\n2 PAX' }], null as never)
+    const list = async () => await (await call('GET', '/api/admin/bookings')).json() as any
+    let rows = (await list()).rows as any[]
+    const sheet = rows.find((r) => r.guest === 'Maria Santos'); expect(sheet).toMatchObject({ kind: 'stay', source: 'sheet', totalCents: null })
+    expect((await call('PUT', '/api/admin/bookings/price', { key: sheet.id, amount: 4500 })).status).toBe(200)
+    expect((await call('POST', '/api/admin/bookings/payments', { key: sheet.id, date: '2026-02-05', amount: 1000, method: 'Cash', note: '' })).status).toBe(201)
+    const man = await call('POST', '/api/admin/bookings/manual', { guest: 'Walk In', roomId: 'twin', from: '2026-01-10', to: '2026-01-12', amount: 3000, note: 'direct' })
+    expect(man.status).toBe(201)
+    const out = await list(); rows = out.rows
+    expect(rows.find((r: any) => r.id === sheet.id).totalCents).toBe(450000); expect(rows.find((r: any) => r.guest === 'Walk In')).toMatchObject({ source: 'manual', totalCents: 300000 })
+    expect(out.book.items.some((p: any) => p.inquiryId === sheet.id)).toBe(true)
+    const f = await (await call('GET', '/api/admin/finance')).json() as any
+    expect(f.sales['2026-02']).toBe(450000); expect(f.sales['2026-01']).toBe(300000)
+    const cal = await (await call('GET', '/api/staff/calendar')).json() as any
+    expect(cal.stays.some((s: any) => s.who === 'Walk In')).toBe(true)
+    expect((await call('PUT', '/api/admin/bookings/payments/verify', {})).status).not.toBe(500)
+    expect((await call('POST', '/api/admin/bookings/manual', { guest: 'X', roomId: 'nope', from: '2026-01-10', to: '2026-01-12', amount: 1, note: '' })).status).toBe(422)
+  })
+})

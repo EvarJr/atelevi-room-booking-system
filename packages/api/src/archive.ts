@@ -22,6 +22,9 @@ export async function archiveStays(repo: Repository, todayIso: string) {
   const cfg = await repo.settingsOf(['sheet_stays', 'grid_stays'])
   for (const s of (cfg.sheet_stays ?? []) as { roomId: string; checkIn: string; checkOut: string; note?: string }[]) { const t = (s.note ?? '').trim(); add({ key: `sheet:${s.roomId}:${s.checkIn}`, roomId: s.roomId, from: s.checkIn, to: s.checkOut, src: 'sheet', text: t, who: t.split('\n')[0], pax: '', ref: '' }) }
   for (const s of (cfg.grid_stays ?? []) as { roomId: string; checkIn: string; checkOut: string; name: string; pax?: number | string }[]) add({ key: `grid:${s.roomId}:${s.checkIn}`, roomId: s.roomId, from: s.checkIn, to: s.checkOut, src: 'grid', text: s.name, who: s.name, pax: s.pax ? `${s.pax} PAX` : '', ref: '' })
+  for (const [k, e] of Object.entries((await repo.setting<Record<string, { manual?: { guest: string; roomId: string; from: string; to: string; note: string } }>>('ledger', {})) ?? {})) {
+    const m = e.manual; if (m) add({ key: `manual:${k}`, roomId: m.roomId, from: m.from, to: m.to, src: 'board', text: m.guest + (m.note ? `\n${m.note}` : ''), who: m.guest, pax: '', ref: '' })
+  }
   stays.sort((a, b) => (a.from < b.from ? -1 : a.from > b.from ? 1 : a.key < b.key ? -1 : 1))
   const thisMonth = todayIso.slice(0, 7), months: string[] = []
   let [y, m] = (stays.length && stays[0].from.slice(0, 7) < thisMonth ? stays[0].from.slice(0, 7) : thisMonth).split('-').map(Number)

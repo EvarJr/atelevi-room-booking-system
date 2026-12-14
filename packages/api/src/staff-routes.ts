@@ -10,8 +10,10 @@ import { levelOf, readStock, STOCK_LIMITS } from '@atelevi/domain/stock'
 import { collectedOn, expectedDrawer, PAY_LIMITS, paidCents, readPayments } from '@atelevi/domain/payments'
 import { boardPayload } from './board'
 import { archiveStays } from './archive'
+import { bookingRows } from './bookings'
+import { isStayKey, LEDGER_CAP, readLedger, salesByMonth } from '@atelevi/domain/ledger'
 import { readCapital } from '@atelevi/domain/finance'
-import { BadRequest, moneyCheckBody, capitalBody, paymentBody, zReadingBody, cleanBody, cleanersBody, stockAdjustBody, stockEditBody, stockItemBody, expenseBody, expenseListsBody, formatsBody, boardBody, gridBody, moveBody, servicesBody, splitBody, sheetWriteBody, googleBody, imageBody, inquiryListQuery, loginBody, maintenanceBody, meBody, passwordBody, personCreateBody, newRoomBody, closuresBody, roomMetaBody, unitsBody, roomContentBody, selectionBody, assignRoomsBody, messengerNameBody, bookedByBody, settingsBody, sheetBody, siteBody, personPatchBody, resendBody, verifyBody } from './validate'
+import { BadRequest, bookingPaymentBody, bookingPriceBody, manualBookingBody, moneyCheckBody, capitalBody, paymentBody, zReadingBody, cleanBody, cleanersBody, stockAdjustBody, stockEditBody, stockItemBody, expenseBody, expenseListsBody, formatsBody, boardBody, gridBody, moveBody, servicesBody, splitBody, sheetWriteBody, googleBody, imageBody, inquiryListQuery, loginBody, maintenanceBody, meBody, passwordBody, personCreateBody, newRoomBody, closuresBody, roomMetaBody, unitsBody, roomContentBody, selectionBody, assignRoomsBody, messengerNameBody, bookedByBody, settingsBody, sheetBody, siteBody, personPatchBody, resendBody, verifyBody } from './validate'
 import { clearCookie, CODE_MINUTES, CODE_TRIES, codeHash, hasEmail, LOCK_MINUTES, LOCK_TRIES, maskEmail, newCode, passwordProblem, placeholderEmail, randomToken, safeEqual, sessionCookie, SESSION_HOURS, sha256, shownEmail } from './staff'
 import { AvailabilityService } from '@atelevi/domain/availability'
 import { PricingService } from '@atelevi/domain/pricing'
@@ -541,16 +543,56 @@ export function staffRoutes(deps: Deps, now: () => number) {
       // the owners' books: money in, money out and the starting capital, plus the room calendar, for Reports
       if (path === '/api/admin/finance' && req.method === 'GET') {
         const all = await repo.settingsOf(['payments', 'expenses', 'capital'])
-        return json({ payments: readPayments(all.payments ?? {}), expenses: readExpenseBook(all.expenses ?? {}), capital: readCapital(all.capital) })
+        return json({ payments: readPayments(all.payments ?? {}), expenses: readExpenseBook(all.expenses ?? {}), capital: readCapital(all.capital), sales: salesByMonth((await bookingRows(repo, todayIso(now()))).rows) })
       }
       if (path === '/api/admin/capital' && req.method === 'PUT') {
         const b = capitalBody(await body(req)); await repo.putSetting('capital', b, self.id)
         await repo.audit(self.id, 'capital.set', String(b.cents / 100), {}); return json({ capital: b })
       }
+      // every booking from every source with its price and money: the owners' books
+      const bookingKnown = async (key: string) => (isStayKey(key) ? (await bookingRows(repo, todayIso(now()))).rows.some((r) => r.id === key) : !!(await repo.inquiryView(key)))
+      if (path === '/api/admin/bookings' && req.method === 'GET') {
+        const { rows } = await bookingRows(repo, todayIso(now()))
+        return json({ rows, book: readPayments(await repo.setting('payments', {})), rooms: (await repo.roomNames()) })
+      }
+      if (path === '/api/admin/bookings/price' && req.method === 'PUT') {
+        const b = bookingPriceBody(await body(req))
+        if (!isStayKey(b.key)) return err(422, 'inquiry-price', { message: 'A site booking is priced by its quote. Change the price on the inquiry.' })
+        if (!(await bookingKnown(b.key))) return json404()
+        const ledger = readLedger(await repo.setting('ledger', {})), keep = ledger[b.key]
+        if (Object.keys(ledger).length >= LEDGER_CAP && !keep) return err(400, 'too-many', { message: 'The price list is full.' })
+        ledger[b.key] = { ...(keep?.manual ? { manual: keep.manual } : {}), cents: b.cents, by: self.displayName ?? self.username ?? 'staff', at: now() }
+        await repo.putSetting('ledger', ledger, self.id); await repo.audit(self.id, 'booking.price', b.key, { cents: b.cents })
+        return json({ ok: true })
+      }
+      if (path === '/api/admin/bookings/manual' && req.method === 'POST') {
+        const b = manualBookingBody(await body(req)), ledger = readLedger(await repo.setting('ledger', {}))
+        if (!(await repo.roomNames()).some((r) => r.id === b.roomId)) return err(422, 'no-such-room', { message: 'Pick one of the rooms.' })
+        if (Object.keys(ledger).length >= LEDGER_CAP) return err(400, 'too-many', { message: 'The price list is full.' })
+        const key = `stay-${[...crypto.getRandomValues(new Uint8Array(6))].map((x) => x.toString(16).padStart(2, '0')).join('')}`
+        ledger[key] = { cents: b.cents, by: self.displayName ?? self.username ?? 'staff', at: now(), manual: { guest: b.guest, roomId: b.roomId, from: b.from, to: b.to, note: b.note } }
+        await repo.putSetting('ledger', ledger, self.id); await repo.audit(self.id, 'booking.manual', key, {})
+        return json({ id: key }, 201)
+      }
+      if (path === '/api/admin/bookings/payments' && req.method === 'POST') {
+        const b = bookingPaymentBody(await body(req)); if (!(await bookingKnown(b.key))) return json404()
+        const book = readPayments(await repo.setting('payments', {}))
+        if (book.items.length >= PAY_LIMITS.items) return err(400, 'too-many', { message: 'The payment list is full.' })
+        const item = { id: `pay-${randomToken(8)}`, inquiryId: b.key, ref: b.key.startsWith('stay-') ? '' : (await repo.inquiryView(b.key))?.inquiry.refCode ?? '', date: b.date, cents: b.cents, method: b.method, note: b.note, by: self.displayName ?? self.username ?? 'staff', at: now() }
+        if (!book.methods.some((m) => m.toLowerCase() === b.method.toLowerCase())) book.methods.push(b.method)
+        book.items.push(item); await repo.putSetting('payments', book, self.id); await repo.audit(self.id, 'payment.add', `${b.key} ${b.method} ${b.cents / 100}`, {})
+        return json(book, 201)
+      }
+      const delPay = path.match(/^\/api\/admin\/bookings\/payments\/(pay-[A-Za-z0-9_-]{4,40})$/)
+      if (delPay && req.method === 'DELETE') {
+        const book = readPayments(await repo.setting('payments', {})), k = book.items.findIndex((p) => p.id === delPay[1]); if (k < 0) return json404()
+        const [gone] = book.items.splice(k, 1); await repo.putSetting('payments', book, self.id); await repo.audit(self.id, 'payment.remove', `${gone.inquiryId} ${gone.method} ${gone.cents / 100}`, {})
+        return json(book)
+      }
       // a super admin checks a booking's money: who verified it and when
       if (path === '/api/admin/payments/verify' && req.method === 'PUT') {
         const b = moneyCheckBody(await body(req))
-        if (!(await repo.inquiryView(b.inquiryId))) return json404()
+        if (!(await bookingKnown(b.inquiryId))) return json404()
         const book = readPayments(await repo.setting('payments', {}))
         if (b.on) book.verified[b.inquiryId] = { by: self.displayName ?? self.username ?? 'staff', at: now() }; else delete book.verified[b.inquiryId]
         await repo.putSetting('payments', book, self.id); await repo.audit(self.id, b.on ? 'payment.verify' : 'payment.unverify', b.inquiryId, {})

@@ -6,6 +6,7 @@ import { SPLIT_LIMITS } from '@atelevi/domain/split'
 import { EXPENSE_LIMITS } from '@atelevi/domain/expenses'
 import { HK_LIMITS } from '@atelevi/domain/housekeeping'
 import { PAY_LIMITS } from '@atelevi/domain/payments'
+import { isStayKey } from '@atelevi/domain/ledger'
 import { STOCK_LIMITS } from '@atelevi/domain/stock'
 import { SERVICE_LIMITS as SL, PHOTO_RATIOS, type PhotoRatio, type Catalog, type ExtraPick, type PriceBasis, type ServiceKind, type TransferFees, type TransferLeg } from '@atelevi/domain/services'
 
@@ -584,6 +585,26 @@ export function capitalBody(b: unknown) {
 }
 export function moneyCheckBody(b: unknown) {
   const o = obj(b, 'body'); only(o, ['inquiryId', 'on'])
-  if (typeof o.inquiryId !== 'string' || !/^[0-9a-f-]{36}$/.test(o.inquiryId) || typeof o.on !== 'boolean') throw new BadRequest('inquiryId', 'say which booking and whether it is verified')
+  if (typeof o.inquiryId !== 'string' || !(/^[0-9a-f-]{36}$/.test(o.inquiryId) || isStayKey(o.inquiryId)) || typeof o.on !== 'boolean') throw new BadRequest('inquiryId', 'say which booking and whether it is verified')
   return { inquiryId: o.inquiryId, on: o.on }
+}
+
+const pesoCents = (v: unknown, f: string, allowZero = false) => { if (typeof v !== 'number' || !Number.isFinite(v) || v < 0 || (!allowZero && v === 0) || v * 100 > PAY_LIMITS.cents) throw new BadRequest(f, 'enter an amount in pesos'); return Math.round(v * 100) }
+const bookingKey = (v: unknown) => { if (typeof v !== 'string' || !(/^[0-9a-f-]{36}$/.test(v) || isStayKey(v))) throw new BadRequest('key', 'say which booking'); return v }
+/** Set or clear the price of a booking. amount null clears it. */
+export function bookingPriceBody(b: unknown) {
+  const o = obj(b, 'body'); only(o, ['key', 'amount'])
+  return { key: bookingKey(o.key), cents: o.amount === null ? null : pesoCents(o.amount, 'amount', true) }
+}
+export function bookingPaymentBody(b: unknown) {
+  const o = obj(b, 'body'); only(o, ['key', 'date', 'amount', 'method', 'note'])
+  const p = paymentBody({ date: o.date, amount: o.amount, method: o.method, note: o.note })
+  return { key: bookingKey(o.key), ...p }
+}
+export function manualBookingBody(b: unknown) {
+  const o = obj(b, 'body'); only(o, ['guest', 'roomId', 'from', 'to', 'amount', 'note'])
+  const guest = clean(o.guest, 'guest', 80); if (!guest) throw new BadRequest('guest', 'enter the guest name')
+  if (typeof o.roomId !== 'string' || !o.roomId || o.roomId.length > 60) throw new BadRequest('roomId', 'pick a room')
+  const from = date(o.from, 'from'), to = date(o.to, 'to'); if (to <= from) throw new BadRequest('to', 'check-out must be after check-in')
+  return { guest, roomId: o.roomId, from, to, cents: o.amount === null || o.amount === undefined ? null : pesoCents(o.amount, 'amount', true), note: clean(o.note, 'note', 200) }
 }

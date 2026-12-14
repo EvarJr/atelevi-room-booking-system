@@ -49,7 +49,7 @@ const Rank = ({ rows }: { rows: { name: string; cents: number }[] }) => {
 
 /** Is the business prospering? Money received against money spent, and the climb back to the capital. Super admins only. */
 export function BusinessHealth() {
-  const [d, setD] = useState<{ payments: PaymentBook; expenses: ExpenseBook; capital: Capital } | null>(null), [cal, setCal] = useState<Awaited<ReturnType<typeof staffApi.roomCalendar>> | null>(null), [bad, setBad] = useState('')
+  const [d, setD] = useState<{ payments: PaymentBook; expenses: ExpenseBook; capital: Capital; sales: Record<string, number> } | null>(null), [cal, setCal] = useState<Awaited<ReturnType<typeof staffApi.roomCalendar>> | null>(null), [bad, setBad] = useState('')
   const [amt, setAmt] = useState(''), [since, setSince] = useState(''), [note, setNote] = useState(''), [busy, setBusy] = useState(false)
   useEffect(() => {
     staffApi.finance().then((r) => { setD(r); setAmt(r.capital.cents ? String(r.capital.cents / 100) : ''); setSince(r.capital.since); setNote(r.capital.note) }).catch((e) => setBad(e instanceof ApiError ? e.text : 'Could not load the books.'))
@@ -64,6 +64,7 @@ export function BusinessHealth() {
     const n = Number(amt.replace(/,/g, '') || '0'); if (!(n >= 0)) { toast('Enter the capital as a number'); return }
     setBusy(true); try { const r = await staffApi.setCapital({ amount: n, since, note: note.trim() }); setD({ ...d, capital: r.capital }); toast('Capital saved') } catch (e) { toast(e instanceof ApiError ? e.text : 'Could not save') } finally { setBusy(false) }
   }
+  const sales = Object.values(d.sales).reduce((n, c) => n + c, 0)
   const occ = (m: string) => cal && cal.months.includes(m) ? occupancy(cal.stays, cal.rooms.length, m).pct + '%' : '–'
   const tone = h.verdict === 'negative' ? 'danger' : h.verdict === 'recovered' ? 'success' : 'info'
   return (
@@ -77,6 +78,7 @@ export function BusinessHealth() {
       </Notice>
       <div className="stats-grid">
         <article className="stat-card"><span>Money received</span><strong>{money(h.income)}</strong><small>All payments recorded</small></article>
+        <article className="stat-card"><span>Booked sales</span><strong>{money(sales)}</strong><small>{sales > h.income ? `${money(sales - h.income)} not yet collected` : 'Price of every priced booking'}</small></article>
         <article className="stat-card"><span>Money spent</span><strong>{money(h.expense)}</strong><small>All expenses recorded</small></article>
         <article className="stat-card"><span>Net profit</span><strong style={{ color: h.net < 0 ? 'var(--danger)' : undefined }}>{money(h.net)}</strong><small>{h.income ? `${h.margin}% of what came in` : 'Received minus spent'}</small></article>
         <article className="stat-card"><span>Capital paid back</span><strong>{cap ? `${h.recoveredPct}%` : '–'}</strong><small>{cap ? `${money(h.remaining)} still to recover` : 'Set the capital below'}</small></article>
@@ -86,10 +88,10 @@ export function BusinessHealth() {
         <Card className="chart-card" title="Money in and out" sub="Green is received, red is spent, each month"><InOut rows={rows} /></Card>
         <Card className="chart-card" title="Climbing to the capital" sub="Net since the books began. Above the dashed line the capital is back."><Climb rows={rows} capital={cap} /></Card>
       </div>
-      <Card className="report-gap" title="Month by month" sub="Occupancy is nights sold against nights the rooms could sell, for the months on the staff board.">
+      <Card className="report-gap" title="Month by month" sub="Booked sales are by check-in month. Occupancy is nights sold against nights the rooms could sell, for the months on the staff board.">
         <div className="table-card fin-table">
-          <div className="table-head"><span>Month</span><span>Received</span><span>Spent</span><span>Net</span><span>Running net</span><span>Occupancy</span></div>
-          {[...rows].reverse().map((r) => <div className="table-row" key={r.month}><span><strong>{monthName(r.month)}</strong></span><span>{money(r.income)}</span><span>{money(r.expense)}</span><span style={{ color: r.net < 0 ? 'var(--danger)' : undefined }}>{money(r.net)}</span><span style={{ color: r.cumNet < 0 ? 'var(--danger)' : undefined }}>{money(r.cumNet)}</span><span>{occ(r.month)}</span></div>)}
+          <div className="table-head"><span>Month</span><span>Booked sales</span><span>Received</span><span>Spent</span><span>Net</span><span>Running net</span><span>Occupancy</span></div>
+          {[...rows].reverse().map((r) => <div className="table-row" key={r.month}><span><strong>{monthName(r.month)}</strong></span><span>{money(d.sales[r.month] ?? 0)}</span><span>{money(r.income)}</span><span>{money(r.expense)}</span><span style={{ color: r.net < 0 ? 'var(--danger)' : undefined }}>{money(r.net)}</span><span style={{ color: r.cumNet < 0 ? 'var(--danger)' : undefined }}>{money(r.cumNet)}</span><span>{occ(r.month)}</span></div>)}
         </div>
       </Card>
       <div className="dash-grid dash-grid--even">
