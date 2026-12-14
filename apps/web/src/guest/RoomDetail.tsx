@@ -1,5 +1,6 @@
 import { useRef, useState } from 'react'
-import { BedDouble, Check, ChevronLeft, ChevronRight, Ruler, Users } from 'lucide-react'
+import { BedDouble, Check, ChevronLeft, ChevronRight, Play, Ruler, Users } from 'lucide-react'
+import { videoOf } from '@atelevi/domain/video'
 import { app, bookedMap } from '../state'
 import { fmtRange, fromDay, todayIso, toDay } from '@atelevi/domain/dates'
 import { Button, Modal, Photo, peso } from '../ui'
@@ -36,6 +37,7 @@ export function RoomDetail({ roomId, selected = false, onSelect, onBook, onClose
           </>
         )}
       </div>
+      <RoomVideo link={info.video} name={info.name} />
       <div className="detail-cols">
         <div>
           {(info.floorNote || info.badge) && <p className="detail-tag">{info.badge && <span className="badge-chip">{info.badge}</span>}{info.floorNote}</p>}
@@ -62,5 +64,20 @@ export function RoomDetail({ roomId, selected = false, onSelect, onBook, onClose
       </div>
       <div className="modal__foot"><Button variant="ghost" onClick={onClose}>{t('Close')}</Button>{onBook ? <Button onClick={onBook}>{t('Book room')}</Button> : onSelect && <Button variant={selected ? 'secondary' : 'primary'} onClick={() => { onSelect(); onClose() }}>{selected ? <><Check size={18} /> {t('Selected, remove')}</> : t('Select room')}</Button>}</div>
     </Modal>
+  )
+}
+
+/** The room video. Nothing loads from the video site until the guest taps play, so the page stays fast and private. */
+function RoomVideo({ link, name }: { link?: string; name: string }) {
+  const [on, setOn] = useState(false), v = videoOf(link)
+  if (!v) return null
+  return (
+    <div className="room-video">
+      {!on
+        ? <button type="button" className="room-video__play" onClick={() => setOn(true)}><span><Play size={22} fill="currentColor" /></span><strong>{t('Watch the room video')}</strong></button>
+        : v.kind === 'file'
+          ? <video className="room-video__frame" src={v.src} controls autoPlay playsInline preload="metadata" aria-label={t('{name} video', { name })} />
+          : <iframe className="room-video__frame" src={v.src} title={t('{name} video', { name })} loading="lazy" allow="autoplay; encrypted-media; picture-in-picture; fullscreen" allowFullScreen referrerPolicy="strict-origin-when-cross-origin" />}
+    </div>
   )
 }

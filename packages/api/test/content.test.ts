@@ -796,3 +796,16 @@ describe('ghost bookings', () => {
     expect((await call('PUT', '/api/admin/bookings/hide', { key: row.id, hidden: true })).status).toBe(409)
   })
 })
+
+describe('room video', () => {
+  const room = { id: 'twin', name: 'Twin', tagline: '', floor: '', floorNote: '', description: '', bed: '', size: '', amenities: [], photos: [], visible: true }
+  it('keeps a playable link, shows it to guests, and clears it', async () => {
+    expect((await call('PUT', '/api/admin/rooms', { rooms: [{ ...room, video: ' https://youtu.be/dQw4w9WgXcQ ' }] })).status).toBe(200)
+    expect(((await (await call('GET', '/api/site', undefined, '')).json()) as any).rooms[0].video).toBe('https://youtu.be/dQw4w9WgXcQ')
+    expect((await call('PUT', '/api/admin/rooms', { rooms: [{ ...room, video: '' }] })).status).toBe(200)
+    expect(((await (await call('GET', '/api/site', undefined, '')).json()) as any).rooms[0].video).toBeUndefined()
+  })
+  it('refuses links that are not videos or not https', async () => {
+    for (const video of ['https://example.com/page', 'http://youtu.be/dQw4w9WgXcQ', 'javascript:alert(1)']) expect((await call('PUT', '/api/admin/rooms', { rooms: [{ ...room, video }] })).status).toBe(400)
+  })
+})

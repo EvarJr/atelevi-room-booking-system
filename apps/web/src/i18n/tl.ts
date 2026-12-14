@@ -273,6 +273,8 @@ export const TL: Record<string, string> = {
   "{name} photos": "Mga larawan ng {name}",
   "{name}, photo {n}": "{name}, larawan {n}",
   "Previous photo": "Nakaraang larawan",
+  "Watch the room video": "Panoorin ang video ng kuwarto",
+  "{name} video": "Video ng {name}",
   "Next photo": "Susunod na larawan",
   "up to {n} extra": "hanggang {n} dagdag",
   "up to {kids}": "hanggang {kids}",
