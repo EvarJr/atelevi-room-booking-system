@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { DEFAULT_CATALOG, bandFor, defaultAgeBands, suggestedCounts, guestCatalog, priceExtras, extraLineText, suggestedQty, type Catalog, type ServiceOption } from '../src/services'
+import { DEFAULT_CATALOG, capFor, capText, flatPrice, bandFor, defaultAgeBands, suggestedCounts, guestCatalog, priceExtras, extraLineText, suggestedQty, type Catalog, type ServiceOption } from '../src/services'
 
 const cat: Catalog = { services: [
   { ...DEFAULT_CATALOG.services[0], visible: true, airports: ['Caticlan Airport', 'Kalibo Airport'] },
@@ -12,6 +12,26 @@ const cat: Catalog = { services: [
   { id: 'hid', kind: 'other', name: 'Hidden', tagline: '', description: '', photo: '', visible: false, askDate: false, askTime: false, detailLabel: '', airports: [], options: [{ id: 'x', name: 'X', note: '', price: 1, leg: 'arrival', ages: [], basis: 'flat', unitLabel: '', maxQty: 1, includes: [] }] },
 ] }
 const ctx = { pax: 4, checkIn: '2027-01-10', checkOut: '2027-01-13' }
+
+describe('whole-group prices with caps', () => {
+  const boat = { id: 'boat', name: 'Private boat', note: '', price: 1500, leg: 'arrival' as const, ages: [], basis: 'flat' as const, unitLabel: '', maxQty: 1, includes: [], caps: [{ upTo: 8, price: 2500 }, { upTo: 4, price: 1500 }, { upTo: 12, price: 3200 }] }
+  const c2 = { services: [{ id: 'act', kind: 'activity' as const, name: 'Boat', tagline: '', description: '', photo: '', visible: true, askDate: false, askTime: false, detailLabel: '', airports: [], options: [boat] }] }
+  const price = (pax: number) => priceExtras(c2, [{ serviceId: 'act', optionId: 'boat' }], { pax, checkIn: '2027-01-10', checkOut: '2027-01-13' })
+  it('a group pays the smallest cap that holds it, whatever order the caps were typed in', () => {
+    for (const [pax, amount, cap] of [[1, 1500, 4], [4, 1500, 4], [5, 2500, 8], [8, 2500, 8], [9, 3200, 12], [12, 3200, 12]] as const) expect(price(pax)).toMatchObject({ ok: true, extras: { total: amount, lines: [{ amount, price: amount, cap }] } })
+  })
+  it('a group bigger than the biggest cap cannot book it, and the helpers agree', () => {
+    expect(price(13)).toMatchObject({ ok: false, reason: 'group-size' })
+    expect(capFor(boat, 13)).toBeUndefined(); expect(flatPrice(boat, 13)).toBeNull(); expect(flatPrice(boat, 6)).toBe(2500); expect(capText({ upTo: 1, price: 0 })).toBe('up to 1 person')
+  })
+  it('a flat option saved before caps existed keeps its one price for any size', () => {
+    const old = { ...boat, caps: undefined, price: 6000 }
+    expect(priceExtras({ services: [{ ...c2.services[0], options: [old] }] }, [{ serviceId: 'act', optionId: 'boat' }], { pax: 30, checkIn: '2027-01-10', checkOut: '2027-01-13' })).toMatchObject({ ok: true, extras: { total: 6000 } })
+  })
+  it('the line says how big a group its price covers', () => {
+    const r = price(6); expect(r.ok && extraLineText(r.extras.lines[0])).toContain('group of up to 8 pax')
+  })
+})
 
 describe('priceExtras', () => {
   it('prices per person, per unit and flat', () => {

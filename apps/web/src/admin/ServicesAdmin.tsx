@@ -1,6 +1,6 @@
 import { useEffect, useRef, useState } from 'react'
 import { ArrowDown, ArrowUp, ImagePlus, Plus, Trash2 } from 'lucide-react'
-import { DEFAULT_CATALOG, DEFAULT_TRANSFER_FEES, SERVICE_LIMITS as L, transferVariants, sizeText, defaultAgeBands, isPackage, type AgeBand, type SizeTier, type Catalog, type Service, type ServiceKind, type ServiceOption } from '@atelevi/domain/services'
+import { DEFAULT_CATALOG, DEFAULT_TRANSFER_FEES, SERVICE_LIMITS as L, transferVariants, sizeText, capText, defaultAgeBands, isPackage, type AgeBand, type GroupCap, type SizeTier, type Catalog, type Service, type ServiceKind, type ServiceOption } from '@atelevi/domain/services'
 import { staffApi } from '../lib/staffApi'
 import { useDraft, dropDraft } from '../lib/drafts'
 import { Button, Notice, Switch, toast } from '../ui'
@@ -159,20 +159,21 @@ function ServiceBlock({ mode, s, open, onToggle, onChange, onMove, first, last, 
                 {prices && <h5 className="svc-wide svc-opt__name">{o.name || 'Unnamed option'}{o.upgrade ? ' · upgrade' : ''}</h5>}
                 {!prices && <Field label="Option name"><input value={o.name} maxLength={L.name} onChange={(e) => setOpt(o.id, { name: e.target.value })} placeholder={isPackage(o) ? 'Island fun package' : 'Arrival pickup'} /></Field>}
                 {!prices && <Field label="Note (optional)"><input value={o.note} maxLength={L.note} onChange={(e) => setOpt(o.id, { note: e.target.value })} placeholder="Up to 6 guests per van" /></Field>}
-                {prices && o.basis !== 'age' && <Field label="Price in pesos"><input type="number" inputMode="numeric" min={0} step={50} value={o.price} onChange={(e) => setOpt(o.id, { price: Math.max(0, Math.round(Number(e.target.value) || 0)) })} /></Field>}
-                {prices && <Field label="Price is"><select value={o.basis} onChange={(e) => { const basis = e.target.value as ServiceOption['basis']; setOpt(o.id, { basis, ...(basis === 'age' && !o.ages.length ? { ages: defaultAgeBands(o.price) } : {}) }) }}>{Object.entries(BASIS).map(([k, v]) => <option key={k} value={k}>{v}</option>)}</select></Field>}
+                {prices && o.basis !== 'age' && o.basis !== 'flat' && <Field label="Price in pesos"><input type="number" inputMode="numeric" min={0} step={50} value={o.price} onChange={(e) => setOpt(o.id, { price: Math.max(0, Math.round(Number(e.target.value) || 0)) })} /></Field>}
+                {prices && <Field label="Price is"><select value={o.basis} onChange={(e) => { const basis = e.target.value as ServiceOption['basis']; setOpt(o.id, { basis, ...(basis === 'age' && !o.ages.length ? { ages: defaultAgeBands(o.price) } : {}), ...(basis === 'flat' && !o.caps?.length ? { caps: [{ upTo: 4, price: o.price }] } : {}) }) }}>{Object.entries(BASIS).map(([k, v]) => <option key={k} value={k}>{v}</option>)}</select></Field>}
                 {!prices && <Field label="Category (the heading guests see it under)"><input list={`cats-${s.id}`} value={o.category ?? ''} maxLength={L.category} onChange={(e) => setOpt(o.id, { category: e.target.value })} placeholder={s.kind === 'transfer' ? 'Caticlan' : 'Island tours'} /></Field>}
                 {!prices && s.kind === 'transfer' && <Field label="Trip"><select value={o.leg} onChange={(e) => setOpt(o.id, { leg: e.target.value as ServiceOption['leg'] })}><option value="arrival">Arrival (airport to hotel)</option><option value="departure">Departure (hotel to airport)</option><option value="both">Round trip (arrival and return flight)</option></select></Field>}
                 {prices && o.basis === 'unit' && <Field label="One unit is called"><input value={o.unitLabel} maxLength={L.unitLabel} onChange={(e) => setOpt(o.id, { unitLabel: e.target.value })} placeholder="van" /></Field>}
                 {prices && o.basis === 'unit' && <Field label="Most the guest can book"><input type="number" min={1} max={L.maxQty} value={o.maxQty} onChange={(e) => setOpt(o.id, { maxQty: Math.min(L.maxQty, Math.max(1, Math.round(Number(e.target.value) || 1))) })} /></Field>}
                 {prices && o.basis === 'unit' && <Field label="Fits how many people (0 if not stated)"><input type="number" min={0} max={L.capacity} value={o.capacity ?? 0} onChange={(e) => setOpt(o.id, { capacity: Math.min(L.capacity, Math.max(0, Math.round(Number(e.target.value) || 0))) })} /></Field>}
                 {!prices && s.kind === 'transfer' && <div className="svc-wide"><Switch checked={Boolean(o.upgrade)} onChange={(v) => setOpt(o.id, { upgrade: v })} label="List under “Upgrade service”" /></div>}
+                {prices && o.basis === 'flat' && <CapTable caps={o.caps ?? []} onChange={(caps) => setOpt(o.id, { caps, price: caps[0]?.price ?? 0 })} />}
                 {prices && o.basis === 'age' && <AgeTable ages={o.ages} onChange={(ages) => setOpt(o.id, { ages })} />}
                 {prices && o.basis === 'age' && <SizeTable ages={o.ages} sizes={o.sizes ?? []} onChange={(sizes) => setOpt(o.id, { sizes })} />}
                 {!prices && <Field label="Package contents (one per line, empty for a single option)"><textarea rows={Math.max(2, o.includes.length)} value={o.includes.join('\n')} onChange={(e) => setOpt(o.id, { includes: e.target.value.split('\n').slice(0, L.includes) })} placeholder={'Island hopping\nParasailing'} /></Field>}
               </div>
               <div className="svc-opt__foot">
-                <small>{o.name ? <>{o.name}: {o.basis === 'age' ? o.ages.map((a) => `${a.label} ${a.price ? peso(a.price) : 'free'}`).join(', ') : <>{peso(o.price)} {o.basis === 'person' ? 'per person' : o.basis === 'unit' ? `per ${o.unitLabel || 'trip'}` : 'for the group'}</>}</> : 'Give the option a name.'}</small>
+                <small>{o.name ? <>{o.name}: {o.basis === 'age' ? o.ages.map((a) => `${a.label} ${a.price ? peso(a.price) : 'free'}`).join(', ') : o.basis === 'flat' && o.caps?.length ? [...o.caps].sort((a, b) => a.upTo - b.upTo).map((c) => `${peso(c.price)} for ${capText(c)}`).join(', ') : <>{peso(o.price)} {o.basis === 'person' ? 'per person' : o.basis === 'unit' ? `per ${o.unitLabel || 'trip'}` : 'for the group'}</>}</> : 'Give the option a name.'}</small>
                 {!prices && <span>
                   <button type="button" className="icon-btn" aria-label="Move option up" disabled={i === 0} onClick={() => onChange({ options: move(s.options, i, -1) })}><ArrowUp size={16} /></button>
                   <button type="button" className="icon-btn" aria-label="Move option down" disabled={i === s.options.length - 1} onClick={() => onChange({ options: move(s.options, i, 1) })}><ArrowDown size={16} /></button>
@@ -212,6 +213,28 @@ function AgeTable({ ages, onChange }: { ages: AgeBand[]; onChange: (a: AgeBand[]
 }
 
 /** Different per-head prices for different group sizes (the number of people travelling). Optional: with no rows, the age prices above apply to any size. */
+/** A price for the whole group, and how many people it covers. Add a row for every size band: 1 to 4 people, up to 8, up to 12. */
+function CapTable({ caps, onChange }: { caps: GroupCap[]; onChange: (c: GroupCap[]) => void }) {
+  const sorted = [...caps].sort((a, b) => a.upTo - b.upTo)
+  const set = (k: number, patch: Partial<GroupCap>) => onChange(sorted.map((c, i) => (i === k ? { ...c, ...patch } : c)))
+  const dup = sorted.some((c, k) => k > 0 && sorted[k - 1].upTo === c.upTo)
+  return (
+    <div className="age-table size-table svc-wide">
+      <h5>Price for the whole group, by how many people it covers</h5>
+      <p className="muted-note">Each row is one price and the most people it covers. A group pays the smallest row that holds it: with “up to 4 people ₱1,500” and “up to 8 people ₱2,500”, 3 guests pay ₱1,500 and 6 guests pay ₱2,500. A group bigger than the biggest row cannot book this option online.</p>
+      {sorted.map((c, k) => (
+        <div className="age-row size-row" key={k}>
+          <label className="input-label">Covers up to (people)<input type="number" inputMode="numeric" min={1} max={L.capacity} value={c.upTo} onChange={(e) => set(k, { upTo: Math.max(1, Math.min(L.capacity, Math.round(Number(e.target.value) || 1))) })} /></label>
+          <label className="input-label">Price for the group (pesos)<input type="number" inputMode="numeric" min={0} step={50} value={c.price} onChange={(e) => set(k, { price: Math.max(0, Math.round(Number(e.target.value) || 0)) })} /></label>
+          <button type="button" className="icon-btn" aria-label={`Delete the price for ${capText(c)}`} disabled={sorted.length < 2} onClick={() => onChange(sorted.filter((_, i) => i !== k))}><Trash2 size={16} /></button>
+        </div>
+      ))}
+      {dup && <Notice tone="warning" title="Two rows cover the same number of people">Change one of them. Each row needs its own size.</Notice>}
+      <Button variant="secondary" disabled={sorted.length >= L.caps} onClick={() => onChange([...sorted, { upTo: (sorted[sorted.length - 1]?.upTo ?? 0) + 4, price: sorted[sorted.length - 1]?.price ?? 0 }])}><Plus size={16} /> Add a size</Button>
+    </div>
+  )
+}
+
 function SizeTable({ ages, sizes, onChange }: { ages: AgeBand[]; sizes: SizeTier[]; onChange: (z: SizeTier[]) => void }) {
   const set = (k: number, patch: Partial<SizeTier>) => onChange(sizes.map((z, i) => (i === k ? { ...z, ...patch } : z)))
   const whole = (v: string, min: number) => Math.max(min, Math.min(L.count, Math.round(Number(v) || 0)))

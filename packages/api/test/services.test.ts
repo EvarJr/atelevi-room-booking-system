@@ -137,6 +137,16 @@ describe('group-size prices, transfer charges and upgrades', () => {
     expect(got.options[0].category).toBe('Caticlan'); expect(got.options[1].category).toBeUndefined()
     const long = await call('PUT', '/api/admin/services', { services: [svc({ options: [opt({ id: 'a', category: 'x'.repeat(41) })] })] }); expect(long.status).toBe(400)
   })
+  it('a whole-group option keeps its caps in order, shows its lowest price as the base price, and needs at least one cap', async () => {
+    const boat = (caps?: object[]) => opt({ id: 'boat', basis: 'flat', unitLabel: '', maxQty: 1, price: 0, ...(caps ? { caps } : {}) })
+    const ok = await call('PUT', '/api/admin/services', { services: [svc({ options: [boat([{ upTo: 8, price: 2500 }, { upTo: 4, price: 1500 }])] })] }); expect(ok.status).toBe(200)
+    const got = (await (await call('GET', '/api/services', undefined, '')).json()).services[0].options[0]
+    expect(got.caps).toEqual([{ upTo: 4, price: 1500 }, { upTo: 8, price: 2500 }]); expect(got.price).toBe(1500)
+    expect((await call('PUT', '/api/admin/services', { services: [svc({ options: [boat()] })] })).status).toBe(400)
+    expect((await call('PUT', '/api/admin/services', { services: [svc({ options: [boat([])] })] })).status).toBe(400)
+    expect((await call('PUT', '/api/admin/services', { services: [svc({ options: [boat([{ upTo: 4, price: 1 }, { upTo: 4, price: 2 }])] })] })).status).toBe(400)
+    expect((await call('PUT', '/api/admin/services', { services: [svc({ options: [boat([{ upTo: 0, price: 1 }])] })] })).status).toBe(400)
+  })
   it('rejects overlapping sizes, unknown groups and bad times', async () => {
     const fees = { lateAfter: '19:00', lateFee: 300, foreignIdFee: 150 }
     for (const bad of [

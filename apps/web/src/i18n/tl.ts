@@ -518,4 +518,8 @@ export const TL: Record<string, string> = {
   "Added to your stay. It is now in your price breakdown.": "Naidagdag sa iyong stay. Nasa hati ng presyo mo na ito.",
   "Extra services": "Mga dagdag na serbisyo",
   "Extra services total": "Kabuuan ng mga dagdag na serbisyo",
+  "{price} for up to {n} people": "{price} para sa hanggang {n} tao",
+  "Up to {n} people": "Hanggang {n} tao",
+  "From {price} for up to {n} people": "Mula {price} para sa hanggang {n} tao",
+  "Your group of {n} is bigger than this covers. Message us and we will quote it.": "Mas malaki ang grupo mo ({n}) kaysa sa saklaw nito. Mag-message sa amin at bibigyan ka namin ng presyo.",
 }

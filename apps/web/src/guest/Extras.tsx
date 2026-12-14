@@ -1,7 +1,7 @@
 import { useEffect, useRef, useState } from 'react'
 import { X, Check, Car, Compass, Sparkles, ChevronLeft, ChevronRight, ShieldCheck, CalendarDays, Users, UserRound, Pencil } from 'lucide-react'
 import { fromDay, fmtShort, fmtWeekday, toDay } from '@atelevi/domain/dates'
-import { ageTotal, bandText, pricedBands, sizeText, transferFees, describeExtra, isPackage, optionTotal, suggestedCounts, suggestedQty, type ExtraLine, type ExtraPick, type Service, type ServiceOption } from '@atelevi/domain/services'
+import { ageTotal, bandText, capFor, pricedBands, sizeText, transferFees, describeExtra, isPackage, optionTotal, suggestedCounts, suggestedQty, type ExtraLine, type ExtraPick, type Service, type ServiceOption } from '@atelevi/domain/services'
 import { services, extrasOf, paxOf } from '../state'
 import { search, patchSearch } from '../state'
 import type { RoomSelection } from '@atelevi/domain/types'
@@ -9,7 +9,7 @@ import { Button, Photo, peso, toast } from '../ui'
 import { guestsText, nightsText, t } from '../i18n'
 
 const KIND_ICON = { transfer: Car, activity: Compass, other: Sparkles } as const
-const priceText = (o: ServiceOption) => o.basis === 'age' ? t('By age') : o.basis === 'person' ? t('{price} per person', { price: peso(o.price) }) : o.basis === 'unit' ? t('{price} per {unit}', { price: peso(o.price), unit: o.unitLabel || t('unit') }) : t('{price} for the group', { price: peso(o.price) })
+const priceText = (o: ServiceOption, pax?: number) => o.basis === 'flat' && o.caps?.length ? (() => { const c = pax ? capFor(o, pax) : undefined, low = [...o.caps].sort((a, b) => a.upTo - b.upTo)[0]; return c ? t('{price} for up to {n} people', { price: peso(c.price), n: c.upTo }) : pax ? t('Up to {n} people', { n: Math.max(...o.caps.map((x) => x.upTo)) }) : t('From {price} for up to {n} people', { price: peso(low.price), n: low.upTo }) })() : o.basis === 'age' ? t('By age') : o.basis === 'person' ? t('{price} per person', { price: peso(o.price) }) : o.basis === 'unit' ? t('{price} per {unit}', { price: peso(o.price), unit: o.unitLabel || t('unit') }) : t('{price} for the group', { price: peso(o.price) })
 export const clock = (hhmm: string) => { const [h, m] = hhmm.split(':').map(Number); return `${h % 12 || 12}:${String(m).padStart(2, '0')} ${h < 12 ? 'AM' : 'PM'}` }
 
 interface Draft {
@@ -24,7 +24,7 @@ const readHidden = (): string[] => { try { const v = JSON.parse(sessionStorage.g
 const saveHidden = (l: string[]) => { try { sessionStorage.setItem(HIDE_KEY, JSON.stringify(l)) } catch { /* private mode: it is only a convenience */ } }
 /** The lowest price a guest would pay for one of this service's options, to show as "From". */
 const fromPrice = (sv: Service): number => {
-  const all = sv.options.flatMap((o) => o.basis === 'age' ? o.ages.map((a) => a.price) : [o.price]).filter((n) => n > 0)
+  const all = sv.options.flatMap((o) => o.basis === 'age' ? o.ages.map((a) => a.price) : o.basis === 'flat' && o.caps?.length ? o.caps.map((c) => c.price) : [o.price]).filter((n) => n > 0)
   return all.length ? Math.min(...all) : 0
 }
 
@@ -186,11 +186,12 @@ function ExtraForm({ service: sv, pax, dates, onAdd }: { service: Service; pax: 
   const fees = o ? transferFees(sv, o, { time: d.time, foreignIds: d.foreignIds }) : []
   const upTotal = up ? optionTotal(up, up.basis === 'person' ? d.persons : pax, d.upQty) : 0
   const total = base + fees.reduce((n, f) => n + f.amount, 0) + upTotal
+  const tooBig = (x: ServiceOption) => x.basis === 'flat' && !!x.caps?.length && !capFor(x, pax)
   const row = (x: ServiceOption) => (
-    <label className={`extra-opt ${d.optionId === x.id ? 'is-on' : ''}`} key={x.id}>
-      <input type="radio" name={`opt-${sv.id}`} checked={d.optionId === x.id} onChange={() => pickOption(x)} />
-      <span className="extra-opt__text"><b>{x.name}</b>{x.note && <small>{x.note}</small>}{isPackage(x) && <small className="extra-opt__inc">{t('Includes')}: {x.includes.join(', ')}</small>}{x.basis === 'age' && <small>{x.ages.map((a) => `${a.label} (${bandText(a)}): ${a.price ? peso(a.price) : t('free')}`).join(' · ')}</small>}{x.basis === 'age' && (x.sizes ?? []).map((z, k) => <small key={k} className="extra-opt__size">{sizeText(z)}: {x.ages.map((a) => `${a.label} ${(z.prices[a.id] ?? a.price) ? peso(z.prices[a.id] ?? a.price) : t('free')}`).join(' · ')}</small>)}</span>
-      <span className="extra-opt__price">{priceText(x)}</span>
+    <label className={`extra-opt ${d.optionId === x.id ? 'is-on' : ''} ${tooBig(x) ? 'is-off' : ''}`} key={x.id}>
+      <input type="radio" name={`opt-${sv.id}`} checked={d.optionId === x.id} disabled={tooBig(x)} onChange={() => pickOption(x)} />
+      <span className="extra-opt__text"><b>{x.name}</b>{x.note && <small>{x.note}</small>}{isPackage(x) && <small className="extra-opt__inc">{t('Includes')}: {x.includes.join(', ')}</small>}{x.basis === 'age' && <small>{x.ages.map((a) => `${a.label} (${bandText(a)}): ${a.price ? peso(a.price) : t('free')}`).join(' · ')}</small>}{x.basis === 'flat' && (x.caps?.length ?? 0) > 1 && <small>{[...x.caps!].sort((a, b) => a.upTo - b.upTo).map((c) => `${t('Up to {n} people', { n: c.upTo })}: ${peso(c.price)}`).join(' · ')}</small>}{tooBig(x) && <small className="extra-opt__warn">{t('Your group of {n} is bigger than this covers. Message us and we will quote it.', { n: pax })}</small>}{x.basis === 'age' && (x.sizes ?? []).map((z, k) => <small key={k} className="extra-opt__size">{sizeText(z)}: {x.ages.map((a) => `${a.label} ${(z.prices[a.id] ?? a.price) ? peso(z.prices[a.id] ?? a.price) : t('free')}`).join(' · ')}</small>)}</span>
+      <span className="extra-opt__price">{priceText(x, pax)}</span>
     </label>
   )
   const dateSel = (value: string, on: (v: string) => void, label = t('Date')) => <label className="input-label">{label}<select value={value} onChange={(e) => on(e.target.value)}>{dates.map((x) => <option key={x} value={x}>{fmtWeekday(x)}{x === dates[0] ? ` · ${t('check-in')}` : x === dates[dates.length - 1] ? ` · ${t('check-out')}` : ''}</option>)}</select></label>
@@ -208,7 +209,7 @@ function ExtraForm({ service: sv, pax, dates, onAdd }: { service: Service; pax: 
     <label className={`extra-opt ${d.upId === x.id ? 'is-on' : ''}`} key={x.id}>
       <input type="radio" name={`up-${sv.id}`} checked={d.upId === x.id} onChange={() => set({ upId: x.id, upQty: suggestedQty(x, pax) })} onClick={() => { if (d.upId === x.id) set({ upId: '' }) }} />
       <span className="extra-opt__text"><b>{x.name}</b>{x.note && <small>{x.note}</small>}</span>
-      <span className="extra-opt__price">+ {priceText(x)}</span>
+      <span className="extra-opt__price">+ {priceText(x, pax)}</span>
     </label>
   )
   const build = (): ExtraPick[] => { const m = buildOne(o!, d.optionId, d.qty); return up ? [m, buildOne(up, up.id, d.upQty)] : [m] }
