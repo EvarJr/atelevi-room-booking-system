@@ -1,12 +1,11 @@
 import { useCallback, useEffect, useState } from 'react'
 import { Plus, RefreshCw } from 'lucide-react'
 import { CLEAN_STATUSES, type CleanStatus, type TurnoverRow } from '@atelevi/domain/housekeeping'
-import { timeAgo } from '@atelevi/domain/dates'
+import { addDays, timeAgo } from '@atelevi/domain/dates'
 import { Button, Notice, toast } from '../ui'
 import { useAccess } from './access'
 import { ApiError, staffApi } from '../lib/staffApi'
 
-const addDays = (iso: string, n: number) => new Date(Date.parse(iso + 'T00:00:00Z') + n * 86_400_000).toISOString().slice(0, 10)
 const dayLabel = (d: string) => new Date(d + 'T00:00:00Z').toLocaleDateString('en-PH', { weekday: 'short', month: 'short', day: 'numeric', timeZone: 'UTC' })
 const RANGES = [['today', 'Today'], ['tomorrow', 'Tomorrow'], ['yesterday', 'Yesterday'], ['week', 'Next 7 days'], ['all', 'All upcoming']] as const
 type Range = (typeof RANGES)[number][0]

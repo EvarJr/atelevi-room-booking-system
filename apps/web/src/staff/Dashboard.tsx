@@ -1,3 +1,4 @@
+import { addDays } from '@atelevi/domain/dates'
 import { useEffect, useMemo, useState, type ReactNode } from 'react'
 import { Ban, Banknote, BedDouble, CalendarClock, Gauge, HandCoins, PiggyBank, Receipt, RefreshCw, Repeat, Tag, TrendingUp, Wallet } from 'lucide-react'
 import { metrics, periodOf, watchlist, type Inputs, type PeriodId } from '@atelevi/domain/dashboard'
@@ -8,7 +9,6 @@ import { CORAL, Donut, GroupBars, HBars, OCEAN, PALETTE, PALM, SUN, short } from
 
 const p2 = (c: number) => (c < 0 ? '−' : '') + '₱' + (Math.abs(c) / 100).toLocaleString('en-PH', { minimumFractionDigits: 2, maximumFractionDigits: 2 })
 const today = () => new Date().toLocaleDateString('en-CA', { timeZone: 'Asia/Manila' })
-const addDays = (iso: string, n: number) => new Date(Date.parse(iso + 'T00:00:00Z') + n * 86_400_000).toISOString().slice(0, 10)
 const SOURCE = { site: 'Site (Messenger / WhatsApp)', sheet: 'Sheet 1', grid: 'Sheet 2', board: 'Staff board', manual: 'Typed in' } as const
 const PERIODS: [PeriodId | 'custom', string][] = [['today', 'Today'], ['yesterday', 'Yesterday'], ['d7', 'Last 7 Days'], ['d30', 'Last 30 Days'], ['all', 'All Time'], ['custom', 'Custom Date']]
 type Slice = { name: string; cents: number }

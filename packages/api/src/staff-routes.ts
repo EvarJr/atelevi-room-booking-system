@@ -9,14 +9,14 @@ import { HK_LIMITS, readHousekeeping, turnoverKey, turnovers, withState } from '
 import { levelOf, readStock, STOCK_LIMITS } from '@atelevi/domain/stock'
 import { collectedOn, expectedDrawer, PAY_LIMITS, paidCents, readPayments } from '@atelevi/domain/payments'
 import { allowed, can, AREA_NAME, DEFAULT_GRANTS, differences, grantsOf, JOBS, JOB_NAME, readRoleSettings, type Grants } from '@atelevi/domain/roles'
-import { readMaster } from './master'
-import { plannerView } from './planner'
+import { plannerRoutes } from './planner-routes'
+import { masterRoutes } from './master-routes'
 import { boardPayload } from './board'
 import { archiveStays } from './archive'
 import { bookingRows } from './bookings'
 import { isStayKey, LEDGER_CAP, readLedger, salesByMonth } from '@atelevi/domain/ledger'
 import { readCapital } from '@atelevi/domain/finance'
-import { plannerAddBody, plannerRemoveBody, plannerStayBody, plannerUndoBody, masterBody, BadRequest, rolesBody, hideBody, bookingPaymentBody, bookingPriceBody, manualBookingBody, moneyCheckBody, capitalBody, paymentBody, zReadingBody, cleanBody, cleanersBody, stockAdjustBody, stockEditBody, stockItemBody, expenseBody, expenseListsBody, formatsBody, boardBody, gridBody, moveBody, servicesBody, splitBody, sheetWriteBody, googleBody, imageBody, inquiryListQuery, loginBody, maintenanceBody, meBody, passwordBody, personCreateBody, newRoomBody, closuresBody, roomMetaBody, unitsBody, roomContentBody, selectionBody, assignRoomsBody, messengerNameBody, bookedByBody, settingsBody, sheetBody, siteBody, personPatchBody, resendBody, verifyBody } from './validate'
+import { body, BadRequest, rolesBody, hideBody, bookingPaymentBody, bookingPriceBody, manualBookingBody, moneyCheckBody, capitalBody, paymentBody, zReadingBody, cleanBody, cleanersBody, stockAdjustBody, stockEditBody, stockItemBody, expenseBody, expenseListsBody, formatsBody, boardBody, gridBody, moveBody, servicesBody, splitBody, sheetWriteBody, googleBody, imageBody, inquiryListQuery, loginBody, maintenanceBody, meBody, passwordBody, personCreateBody, newRoomBody, closuresBody, roomMetaBody, unitsBody, roomContentBody, selectionBody, assignRoomsBody, messengerNameBody, bookedByBody, settingsBody, sheetBody, siteBody, personPatchBody, resendBody, verifyBody } from './validate'
 import { clearCookie, CODE_MINUTES, CODE_TRIES, codeHash, hasEmail, LOCK_MINUTES, LOCK_TRIES, maskEmail, newCode, passwordProblem, placeholderEmail, randomToken, safeEqual, sessionCookie, SESSION_HOURS, sha256, shownEmail } from './staff'
 import { AvailabilityService } from '@atelevi/domain/availability'
 import { PricingService } from '@atelevi/domain/pricing'
@@ -33,14 +33,14 @@ import { DEFAULT_BOARD, syncBoard, type BoardConfig, type BoardStatus } from './
 import { refreshConflicts, type ConflictReport } from './conflicts'
 import type { BoardEdit, MoveLogEntry, StayMove } from './moves'
 import { closedNightsFor } from './overlay'
-import { applyGridEdit, performMove, plannerAdd, plannerEdit, plannerRemove, undoBoardEdit, type EditResult } from './stayedit'
+import { applyGridEdit, performMove, undoBoardEdit, type EditResult } from './stayedit'
+import { editReply as reply } from './planner-routes'
 import { err, json } from './http'
 import type { Deps, Staff } from './handler'
 
 const me = (p: Profile, grants?: Grants) => ({ id: p.id, name: p.displayName, username: p.username, email: shownEmail(p.email), role: p.role, job: p.role === 'super' ? null : p.job ?? 'front', grants: grants ?? grantsOf(p.role, p.job), google: p.provider === 'google', mustChangePassword: p.mustChangePassword })
 const person = (p: Profile, now: number) => ({ id: p.id, name: p.displayName, username: p.username, email: shownEmail(p.email), role: p.role, job: p.role === 'super' ? null : p.job ?? 'front', google: p.provider === 'google', active: p.active, mustChangePassword: p.mustChangePassword, lastSignIn: p.lastSignIn, locked: (p.lockedUntil ?? 0) > now, signIn: p.provider === 'google' ? 'Google' : 'Password and email code' })
 const json404 = () => err(404, 'not-found')
-const body = async (req: Request) => req.json().catch(() => { throw new BadRequest('body', 'expected JSON') })
 
 /** The price settings without one room: its prices, its seasonal prices and extra-person fees, and its place in promos. */
 /** Make `units` the identical rooms of listing `lead`. Rooms that join stop being priced on their own; rooms that leave become priced rooms again, starting from the listing's prices. */
@@ -89,7 +89,6 @@ export function staffRoutes(deps: Deps, now: () => number) {
     })
   }
 
-  const reply = (r: EditResult): Response => r.ok ? json({ ok: true, text: r.text, moves: undefined, report: r.report ?? null }) : err(r.status, r.code, { message: r.message })
   /** Move a stay to another room (or back). Used by the staff website and by the staff board sheet. */
   async function moveStayNow(id: string, toRoom: string, by: string, actorId: string | null): Promise<Response> {
     const r = await performMove(repo, now(), todayIso(now()), id, toRoom, by, actorId)
@@ -269,17 +268,7 @@ export function staffRoutes(deps: Deps, now: () => number) {
     ctx.self = self
 
     // ---------- housekeeping and linens ----------
-    // ---------- the planner: see and change bookings on a timeline ----------
-    if (path === '/api/staff/planner' && req.method === 'GET') return json(await plannerView(repo, todayIso(now())))
-    if (path.startsWith('/api/staff/planner/') && req.method === 'POST') {
-      if (!deps.allow(`${self.id}:planner`)) return err(429, 'slow-down', { message: 'Too many changes at once. Try again in a moment.' })
-      const by = self.displayName ?? self.username ?? 'staff', today = todayIso(now())
-      const done = (r: Awaited<ReturnType<typeof plannerEdit>>) => (r.ok ? json({ ok: true, text: r.text, id: r.id ?? null, before: r.before ?? null, editId: r.editId ?? null, restore: r.restore ?? null }) : reply(r))
-      if (path === '/api/staff/planner/stay') { const b = plannerStayBody(await body(req)); return done(await plannerEdit(repo, now(), today, b.id, b, by, self.id)) }
-      if (path === '/api/staff/planner/add') { const b = plannerAddBody(await body(req)); return done(await plannerAdd(repo, now(), today, b, by, self.id)) }
-      if (path === '/api/staff/planner/remove') { const b = plannerRemoveBody(await body(req)); return done(await plannerRemove(repo, now(), today, b.id, by, self.id)) }
-      if (path === '/api/staff/planner/undo') { const b = plannerUndoBody(await body(req)); return done(await undoBoardEdit(repo, now(), today, b.editId, by, self.id)) }
-    }
+    { const r = await plannerRoutes(deps, now, req, path, self); if (r) return r }
     if (path === '/api/staff/calendar' && req.method === 'GET') { const b = await archiveStays(repo, todayIso(now())); return json({ today: b.today, months: b.months, rooms: b.rooms, stays: b.stays.map((s) => ({ key: s.key, roomId: s.roomId, from: s.from, to: s.to, who: s.who, text: s.text, pax: s.pax, ref: s.ref })) }) }
     if (path === '/api/staff/housekeeping' && req.method === 'GET') {
       const t0 = todayIso(now()), addDays = (iso: string, n: number) => new Date(Date.parse(iso + 'T00:00:00Z') + n * 86_400_000).toISOString().slice(0, 10)
@@ -905,35 +894,7 @@ export function staffRoutes(deps: Deps, now: () => number) {
         await repo.audit(self.id, 'sheet.edit', 'Availability sheet connection')
         return json({ ok: true })
       }
-      // the master switch: is the site, or are the two sheets, the final truth for bookings
-      const masterInfo = async () => {
-        const all = await repo.settingsOf(['master', 'board', 'board_edit', 'sheet_status', 'grid_status', 'sheet', 'grid', 'sheet_stays', 'grid_stays'])
-        const ok = (s: unknown) => !!(s as { ok?: boolean } | null)?.ok
-        return {
-          master: readMaster(all.master),
-          board: { connected: !!(all.board as { url?: string } | undefined)?.url, editing: !!(all.board_edit as { key?: string } | undefined)?.key },
-          sheet1: { connected: !!(all.sheet as { url?: string } | undefined)?.url, lastRead: (all.sheet_status as { at?: number } | null)?.at ?? null, healthy: ok(all.sheet_status), stays: ((all.sheet_stays ?? []) as unknown[]).length },
-          sheet2: { connected: !!(all.grid as { url?: string } | undefined)?.url, lastRead: (all.grid_status as { at?: number } | null)?.at ?? null, healthy: ok(all.grid_status), stays: ((all.grid_stays ?? []) as unknown[]).length },
-        }
-      }
-      if (path === '/api/admin/master' && req.method === 'GET') return json(await masterInfo())
-      if (path === '/api/admin/master' && req.method === 'PUT') {
-        const b = masterBody(await body(req)), cur = await masterInfo()
-        if (b.on === cur.master.on) return json({ ...cur, fresh: null })
-        let fresh: { sheet1: boolean | null; sheet2: boolean | null } | null = null
-        if (b.on) {
-          if (!cur.board.connected) return err(409, 'no-board', { message: 'Connect the staff board first, so staff have a sheet to work in once the old sheets stop counting.' })
-          // one last read of both sheets, so what the site keeps is as new as it can be
-          const f = deps.fetcher ?? fetch, t = now(), day = todayIso(t)
-          const s1 = cur.sheet1.connected ? await syncSheet(repo, f, t, day).catch(() => null) : null
-          const s2 = cur.sheet2.connected ? await syncGrid(repo, f, t, day, true).catch(() => null) : null
-          fresh = { sheet1: cur.sheet1.connected ? !!s1?.ok : null, sheet2: cur.sheet2.connected ? !!s2?.ok : null }
-        }
-        await repo.putSetting('master', { on: b.on, since: now(), by: self.displayName ?? self.username ?? 'owner' }, self.id)
-        await repo.audit(self.id, b.on ? 'master.on' : 'master.off', b.on ? 'The site is the final truth' : 'The sheets are read again', { fresh })
-        if (b.on) await syncBoard(repo, deps.fetcher ?? fetch, now(), todayIso(now()), true).catch(() => null)
-        return json({ ...(await masterInfo()), fresh })
-      }
+      { const r = await masterRoutes(deps, now, req, path, self); if (r) return r }
       if (path === '/api/admin/sheet/sync' && req.method === 'POST') {
         if (!deps.allow(`${self.id}:sheet`)) return err(429, 'slow-down')
         const status = await syncSheet(repo, deps.fetcher ?? fetch, now(), todayIso(now()))

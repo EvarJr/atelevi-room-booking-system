@@ -1,6 +1,7 @@
 // Room collisions and differences between the three places bookings live: the site (Booked inquiries), the first booking sheet and the
 // second spreadsheet (grid.ts). A collision is two different guests in one room on the same night. A difference is a booking one place
 // has and another does not (or with other dates). Staff are told on the dashboard; the Google Calendar stays the place they look at.
+import { nightsOverlap } from '@atelevi/domain/dates'
 import type { Repository } from './repository'
 import { inSavedOrder, staffRoomName } from './roomname'
 import type { SheetStatus } from './sheet'
@@ -23,7 +24,7 @@ const STOP = new Set(['pax', 'room', 'rooms', 'rm', 'the', 'and', 'family', 'she
 const key = (s: string) => s.toLowerCase().replace(/[^a-z0-9]+/g, ' ').trim()
 const nameWords = (label: string) => new Set(key(label.replace(/\bBQ-[A-Z0-9]+\b/g, ' ')).split(' ').filter((w) => w.length >= 3 && !STOP.has(w) && !/\d/.test(w)))
 const refOf = (label: string) => label.match(/\bBQ-[A-Z0-9]+\b/)?.[0]
-const overlaps = (a: { from: string; to: string }, b: { from: string; to: string }) => a.from < b.to && b.from < a.to
+const overlaps = nightsOverlap
 
 /** Are these two entries one booking written in two places? By reference code, by a shared name, or (when one has no name) by the same dates. */
 export function sameBooking(a: Item, b: Item): boolean {

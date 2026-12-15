@@ -1,5 +1,6 @@
 // What the planner draws: every stay from today's month on, one bar per real booking (the same booking written in two places is one bar),
 // with the rooms in the order guests see them. Guest names are for staff only.
+import { nightsOverlap } from '@atelevi/domain/dates'
 import { gatherStays, sameBooking, type Item } from './conflicts'
 import type { Repository } from './repository'
 
@@ -11,7 +12,7 @@ export interface PlanStay {
   /** dates cannot be changed here (a site booking) */ datesLocked: boolean; finished: boolean
 }
 const RANK: Record<string, number> = { site: 4, board: 3, grid: 2, sheet: 1 }
-const overlaps = (a: { from: string; to: string }, b: { from: string; to: string }) => a.from < b.to && b.from < a.to
+const overlaps = nightsOverlap
 const paxOf = (i: Item): number | null => i.pax ?? (Number(i.label.match(/(\d{1,2})\s*PAX/i)?.[1]) || null)
 
 export async function plannerView(repo: Repository, today: string) {

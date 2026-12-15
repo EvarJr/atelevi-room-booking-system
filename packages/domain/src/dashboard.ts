@@ -1,3 +1,4 @@
+import { addDays } from './dates'
 import type { Expense } from './expenses'
 import type { BookingRow } from './ledger'
 import type { Payment } from './payments'
@@ -5,7 +6,6 @@ import type { Payment } from './payments'
 export type PeriodId = 'today' | 'yesterday' | 'd7' | 'month' | 'last' | 'd30' | 'year' | 'all'
 export interface Period { id: PeriodId; label: string; from: string; /** exclusive */ to: string; prev: { from: string; to: string } | null }
 
-const addDays = (iso: string, n: number) => new Date(Date.parse(iso + 'T00:00:00Z') + n * 86_400_000).toISOString().slice(0, 10)
 const monthStart = (iso: string, plus = 0) => { let y = +iso.slice(0, 4), m = +iso.slice(5, 7) + plus; while (m > 12) { m -= 12; y++ } while (m < 1) { m += 12; y-- } return `${y}-${String(m).padStart(2, '0')}-01` }
 
 /** The days a figure covers. Ranges are from the first day up to, not including, `to`. */

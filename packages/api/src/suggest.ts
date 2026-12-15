@@ -1,9 +1,10 @@
 // When two guests clash in one room, staff need somewhere to put one of them. This lists the other rooms that are empty on those nights.
+import { nightsOverlap } from '@atelevi/domain/dates'
 import type { Item } from './conflicts'
 
 export interface RoomInfo { id: string; name: string; category?: string; /** most guests the room takes, when known */ fits?: number }
 
-const overlaps = (a: { from: string; to: string }, b: { from: string; to: string }) => a.from < b.to && b.from < a.to
+const overlaps = nightsOverlap
 const short = (iso: string) => new Date(`${iso}T00:00:00Z`).toLocaleDateString('en-US', { month: 'short', day: 'numeric', timeZone: 'UTC' })
 export const paxOf = (i: { label: string; pax?: number }): number | null => i.pax ?? (i.label.match(/(\d+)\s*pax/i)?.[1] ? +i.label.match(/(\d+)\s*pax/i)![1] : null)
 

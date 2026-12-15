@@ -32,6 +32,8 @@ export function fmtRange(a: string, b: string): string {
 }
 
 export const addDays = (iso: string, n: number) => fromDay(toDay(iso) + n)
+/** two stays [from, to) share at least one night */
+export const nightsOverlap = (a: { from: string; to: string }, b: { from: string; to: string }) => a.from < b.to && b.from < a.to
 export const nightsBetween = (a: string, b: string) => toDay(b) - toDay(a)
 
 export function timeAgo(ms: number, now = Date.now()): string {

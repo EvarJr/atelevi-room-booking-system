@@ -1,6 +1,6 @@
 // Changes staff make to stays: moving one to another room, and what they type in the staff board's month grid (a new stay, new words or a
 // new check-out, a removal). They are laid over what the sheets and the site say (see moves.ts); the sheets themselves are never edited.
-import { addDays } from '@atelevi/domain/dates'
+import { addDays, nightsOverlap } from '@atelevi/domain/dates'
 import { gatherStays, refreshConflicts, sameBooking, type Item } from './conflicts'
 import { addLog, moveId, type BoardEdit, type MoveLogEntry, type StayMove } from './moves'
 import { archiveStays } from './archive'
@@ -11,7 +11,7 @@ import { randomToken } from './staff'
 
 export type EditResult = { ok: true; text: string; report?: unknown } | { ok: false; status: number; code: string; message: string }
 const fail = (status: number, code: string, message: string): EditResult => ({ ok: false, status, code, message })
-const overlaps = (a: { from: string; to: string }, b: { from: string; to: string }) => a.from < b.to && b.from < a.to
+const overlaps = nightsOverlap
 const norm = (s: string) => s.toLowerCase().replace(/\s+/g, ' ').trim()
 /** Two first lines name the same stay: equal, or one is the start of the other (the board may cut long names). */
 const sameFirst = (a: string, b: string) => { const x = norm(a), y = norm(b); return !!x && !!y && (x === y || x.startsWith(y) || y.startsWith(x)) }

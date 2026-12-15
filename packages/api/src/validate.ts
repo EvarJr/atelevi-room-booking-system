@@ -644,6 +644,8 @@ export function masterBody(b: unknown) {
 }
 
 const planId = (v: unknown, f: string) => text(v, f, 400)!
+/** the request's JSON, or a 400 */
+export const body = async (req: Request) => req.json().catch(() => { throw new BadRequest('body', 'expected JSON') })
 export function plannerStayBody(b: unknown) {
   const o = obj(b, 'body'); only(o, ['id', 'roomId', 'from', 'to'])
   const out: { id: string; roomId?: string; from?: string; to?: string } = { id: planId(o.id, 'id') }
