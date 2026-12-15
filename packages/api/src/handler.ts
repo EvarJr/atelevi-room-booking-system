@@ -20,7 +20,7 @@ import type { CalendarTarget } from './calendar'
 import { err, json } from './http'
 import { Preflight } from './preflight'
 import { staffRoutes } from './staff-routes'
-import { closedNightsFor } from './overlay'
+import { guestClosed } from './availability-check'
 
 export interface Staff { id: string; role: 'admin' | 'super'; name?: string; username?: string; email?: string; mustChangePassword?: boolean; sessionHash?: string }
 export interface Deps {
@@ -48,15 +48,7 @@ export function createHandler(deps: Deps) {
   const { repo } = deps
   const staffHandler = staffRoutes(deps, now)
 
-  /** What guests see as closed: bookings, the staff spreadsheet, and any closed dates the super admin has switched on. */
-  async function guestClosedNights(from: string, to: string): Promise<ClosedNight[]> {
-    const [nights, closures, meta] = await Promise.all([closedNightsFor(repo, from, to), repo.setting<Closure[]>('closures', []), repo.setting<Record<string, { off?: boolean }>>('room_meta', {})])
-    // a room staff turned off is never offered to guests: it counts as taken on every night asked about
-    const off = Object.keys(meta).filter((id) => meta[id]?.off).map((roomId) => ({ roomId, checkIn: from, checkOut: to }))
-    const all = off.length ? [...nights, ...off] : nights
-    if (!closures.some((c) => c.on)) return all
-    return [...all, ...closureNights(closures, (await repo.rooms()).map((r) => r.id), from, to)]
-  }
+  const guestClosedNights = (from: string, to: string) => guestClosed(repo, from, to)
 
   async function bookedMap(from: string, to: string): Promise<BookedMap> {
     const map: BookedMap = {}
@@ -168,7 +160,7 @@ export function createHandler(deps: Deps) {
         if (to <= from || toDay(to) - toDay(from) > 600) throw new BadRequest('to', 'range must be between 1 and 600 days')
         // only room and dates: never who booked, never the inquiry
         const closed = (await guestClosedNights(from, to)).map((b) => ({ roomId: b.roomId, checkIn: b.checkIn, checkOut: b.checkOut }))
-        return json({ closed }, 200, 'public, max-age=60')
+        return json({ closed }, 200, 'public, max-age=20')
       }
 
       if (req.method === 'POST' && path === '/api/quote') {

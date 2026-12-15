@@ -164,6 +164,7 @@ export const staffApi = {
   saveRoomMeta: (id: string, m: { label: string; category: string; off?: boolean }) => call<{ ok: true }>('PUT', `/api/admin/room-meta/${id}`, m),
   sheet: () => call<{ config: SheetConfig; status: SheetStatus | null }>('GET', '/api/admin/sheet'),
   saveSheet: (c: SheetConfig) => call<{ ok: true }>('PUT', '/api/admin/sheet', c),
+  availabilityCheck: (from: string, to: string) => call<AvailabilityCheck>('GET', `/api/admin/availability-check?from=${from}&to=${to}`),
   syncSheet: () => call<{ status: SheetStatus | null }>('POST', '/api/admin/sheet/sync', {}),
   board: () => call<{ config: BoardConfig; status: BoardStatus | null; edit?: { on: boolean; key: string | null }; seen?: { at: number; date: string; cleared: boolean; ok: boolean; text: string } | null }>('GET', '/api/admin/board'),
   boardEditKey: (on: boolean) => call<{ on: boolean; key: string | null }>('POST', '/api/admin/board/edit-key', { on }),
@@ -206,3 +207,10 @@ export interface MasterInfo {
 export interface PlanStay { id: string; roomId: string; was?: string; from: string; to: string; who: string; text: string; pax: number | null; src: 'site' | 'sheet' | 'grid' | 'board'; also: string[]; ref: string; inquiryId: string | null; datesLocked: boolean; finished: boolean }
 export interface PlannerData { today: string; floor: string; rooms: { id: string; name: string; category: string | null; fits: number | null }[]; stays: PlanStay[] }
 export interface PlannerDone { ok: true; text: string; id: string | null; before: { roomId: string; from: string; to: string } | null; editId: string | null; restore: { roomId: string; from: string; to: string; text: string } | null }
+
+/** Why each room is free or taken for some dates, as guests are told. */
+export interface AvailabilityCheck {
+  from: string; to: string
+  health: { level: 'ok' | 'warn' | 'bad'; text: string }[]
+  rooms: { roomId: string; name: string; verdict: 'free' | 'partly' | 'taken'; takenNights: string[]; sheetStays: { checkIn: string; checkOut: string; note: string }[]; database: { checkIn: string; checkOut: string }[]; boardFreed: { from: string; to: string }[]; boardTaken: { from: string; to: string }[]; closedByDates: boolean; turnedOff: boolean }[]
+}

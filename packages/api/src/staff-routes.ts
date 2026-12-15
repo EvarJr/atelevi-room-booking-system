@@ -25,6 +25,7 @@ import type { BookedMap, InquiryStatus, RoomSelection, Settings } from '@atelevi
 import { toDay, todayIso } from '@atelevi/domain/dates'
 import { DEFAULT_CATALOG, repriceExtras, type Catalog } from '@atelevi/domain/services'
 import { readSplit, SPLIT_DEFAULT } from '@atelevi/domain/split'
+import { checkAvailability } from './availability-check'
 import { DEFAULT_SHEET, syncSheet, type SheetConfig, type SheetStatus } from './sheet'
 import { runBackup, type BackupStatus } from './backup'
 import { syncSheetWrites, type SheetWriteSettings, type SheetWriteStatus } from './sheetwrite'
@@ -888,6 +889,13 @@ export function staffRoutes(deps: Deps, now: () => number) {
         await repo.putSetting('closures', list, self.id)
         await repo.audit(self.id, 'closures.edit', 'Closed dates', { on: list.filter((c) => c.on).map((c) => `${c.from}..${c.to}`) })
         return json({ ok: true })
+      }
+
+      // double-check one stretch of dates: what guests are told for every room, and why
+      if (path === '/api/admin/availability-check' && req.method === 'GET') {
+        const q = url.searchParams, f = q.get('from') ?? '', t = q.get('to') ?? ''
+        if (!/^\d{4}-\d{2}-\d{2}$/.test(f) || !/^\d{4}-\d{2}-\d{2}$/.test(t) || t <= f || toDay(t) - toDay(f) > 120) throw new BadRequest('to', 'choose a check-in and a later check-out, up to 120 days')
+        return json(await checkAvailability(repo, f, t, now(), q.get('room') || undefined))
       }
 
       // ---------- the staff spreadsheet that closes nights ----------
