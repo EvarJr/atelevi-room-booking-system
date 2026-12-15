@@ -598,4 +598,8 @@ export const TL: Record<string, string> = {
   "Your details are filled in for you. One tap to send.": "Napunan na ang detalye mo. Isang tap lang para ipadala.",
   "We confirm, you relax": "Kami ang magkukumpirma, ikaw ang magpapahinga",
   "We reply with the final details. Then you simply show up.": "Sasagot kami ng huling detalye. Pagkatapos, darating ka na lang.",
+  'Guest reviews': 'Mga review ng bisita',
+  'What our guests say': 'Sabi ng aming mga bisita',
+  'Read all reviews on Facebook': 'Basahin ang lahat ng review sa Facebook',
 }
+

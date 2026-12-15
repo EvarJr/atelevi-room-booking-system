@@ -1,3 +1,4 @@
+import { ReviewsAdmin } from './ReviewsAdmin'
 import { videoOf, VIDEO_KIND_NAME } from '@atelevi/domain/video'
 import { Fragment, useEffect, useRef, useState } from 'react'
 import { ArrowDown, ArrowLeft, ArrowRight, ArrowUp, Crop, Eye, GripVertical, ImagePlus, Star, Trash2, X } from 'lucide-react'
@@ -639,15 +640,17 @@ export function ContentAdmin() {
   const page = pageFromLink(f.messengerPage)
   const sample = st.inquiries[0]
   const BLOCKS: [string, string][] = [['story', 'Our story'], ['amenities', 'In every room'], ['location', 'Where we are'], ['dining', 'Eat nearby'], ['activities', 'Things to do'], ['tips', 'Good to know'], ['rules', 'House rules']]
-  const [tab, setTab] = useTab<'hotel' | 'home' | 'explore' | 'formats'>('content', 'hotel', ['hotel', 'home', 'explore', 'formats'])
+  const [tab, setTab] = useTab<'hotel' | 'home' | 'explore' | 'reviews' | 'formats'>('content', 'hotel', ['hotel', 'home', 'explore', 'reviews', 'formats'])
   return (
     <>
       <SectionTabs label="Content sections" value={tab} onChange={setTab} tabs={[
         { id: 'hotel', label: 'Hotel & contact', hint: 'Name, links, map' },
         { id: 'home', label: 'Home page', hint: 'Picture, offer, highlights, questions' },
         { id: 'explore', label: 'Explore page', hint: 'Sections and words' },
+        ...(LIVE ? [{ id: 'reviews' as const, label: 'Reviews', hint: 'From your Facebook page' }] : []),
         ...(LIVE ? [{ id: 'formats' as const, label: 'Quotation & forms', hint: 'Wording of what staff send' }] : []),
       ]} />
+      {LIVE && tab === 'reviews' && <TabPanel id="reviews"><div className="cards-col content-col"><ReviewsAdmin /></div></TabPanel>}
       {LIVE && tab === 'formats' && <TabPanel id="formats"><div className="cards-col content-col"><FormatsCard /></div></TabPanel>}
       {tab === 'hotel' && <TabPanel id="hotel"><div className="dash-grid pricing-grid">
         <div className="cards-col">

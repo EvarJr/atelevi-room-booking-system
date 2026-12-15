@@ -31,6 +31,7 @@ export const getContact = () => read<{ messenger: string | null; whatsapp: strin
 export const getBooking = () => read<{ split: unknown }>('/api/booking')
 export const getFormats = () => read<Formats>('/api/formats')
 export const getServices = () => read<Catalog>('/api/services')
+export const getReviews = () => read<{ reviews: { text: string; label: string; month: string }[] }>('/api/reviews').then((r) => r.reviews)
 export const getPrices = () => read<{ version: number; settings: Settings }>('/api/prices')
 export const getClosed = (from: string, to: string) => read<{ closed: ApiClosed[] }>(`/api/availability?from=${from}&to=${to}`).then((r) => r.closed)
 

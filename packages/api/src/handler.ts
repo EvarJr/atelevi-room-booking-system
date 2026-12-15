@@ -10,6 +10,7 @@ import { RefCodeTaken, RoomAlreadyBooked, type ClosedNight, type Repository } fr
 import { closureNights, type Closure } from './closures'
 import { BadRequest, dateParam, inquiryBody, quoteBody, statusBody } from './validate'
 import { DEFAULT_CATALOG, guestCatalog, priceExtras, type Catalog } from '@atelevi/domain/services'
+import { guestReviews, readReviews } from '@atelevi/domain/reviews'
 import { applyBundle, guestBundles, nightsOf, readBundles } from '@atelevi/domain/bundles'
 import type { Identity } from './identity'
 import type { Mailer } from './mailer'
@@ -153,6 +154,8 @@ export function createHandler(deps: Deps) {
         const guest = guestCatalog(cat)
         return json({ ...guest, bundles: guestBundles(readBundles(packs), guest) }, 200, 'public, max-age=60')
       }
+      // reviews a super admin copied from the hotel's Facebook page (hidden ones are never sent)
+      if (req.method === 'GET' && path === '/api/reviews') return json({ reviews: guestReviews(readReviews(await repo.setting('reviews', []))).map(({ text, label, month }) => ({ text, label, month })) }, 200, 'public, max-age=60')
       if (req.method === 'GET' && path === '/api/prices') { const p = await repo.livePrices(); return json(p, 200, 'public, max-age=60') }
 
       if (req.method === 'GET' && path === '/api/availability') {

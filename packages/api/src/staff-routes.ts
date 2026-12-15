@@ -17,7 +17,8 @@ import { bookingRows } from './bookings'
 import { isStayKey, LEDGER_CAP, readLedger, salesByMonth } from '@atelevi/domain/ledger'
 import { readCapital } from '@atelevi/domain/finance'
 import { readBundles } from '@atelevi/domain/bundles'
-import { bundlesBody, body, BadRequest, rolesBody, hideBody, bookingPaymentBody, bookingPriceBody, manualBookingBody, moneyCheckBody, capitalBody, paymentBody, zReadingBody, cleanBody, cleanersBody, stockAdjustBody, stockEditBody, stockItemBody, expenseBody, expenseListsBody, formatsBody, boardBody, gridBody, moveBody, servicesBody, splitBody, sheetWriteBody, googleBody, imageBody, inquiryListQuery, loginBody, maintenanceBody, meBody, passwordBody, personCreateBody, newRoomBody, closuresBody, roomMetaBody, unitsBody, roomContentBody, selectionBody, assignRoomsBody, messengerNameBody, bookedByBody, settingsBody, sheetBody, siteBody, personPatchBody, resendBody, verifyBody } from './validate'
+import { readReviews } from '@atelevi/domain/reviews'
+import { reviewsBody, bundlesBody, body, BadRequest, rolesBody, hideBody, bookingPaymentBody, bookingPriceBody, manualBookingBody, moneyCheckBody, capitalBody, paymentBody, zReadingBody, cleanBody, cleanersBody, stockAdjustBody, stockEditBody, stockItemBody, expenseBody, expenseListsBody, formatsBody, boardBody, gridBody, moveBody, servicesBody, splitBody, sheetWriteBody, googleBody, imageBody, inquiryListQuery, loginBody, maintenanceBody, meBody, passwordBody, personCreateBody, newRoomBody, closuresBody, roomMetaBody, unitsBody, roomContentBody, selectionBody, assignRoomsBody, messengerNameBody, bookedByBody, settingsBody, sheetBody, siteBody, personPatchBody, resendBody, verifyBody } from './validate'
 import { clearCookie, CODE_MINUTES, CODE_TRIES, codeHash, hasEmail, LOCK_MINUTES, LOCK_TRIES, maskEmail, newCode, passwordProblem, placeholderEmail, randomToken, safeEqual, sessionCookie, SESSION_HOURS, sha256, shownEmail } from './staff'
 import { AvailabilityService } from '@atelevi/domain/availability'
 import { PricingService } from '@atelevi/domain/pricing'
@@ -724,6 +725,13 @@ export function staffRoutes(deps: Deps, now: () => number) {
         const b = servicesBody(await body(req))
         await repo.putSetting('services', b, self.id)
         await repo.audit(self.id, 'services.edit', 'Extra services', { services: b.services.length })
+        return json({ ok: true })
+      }
+      if (path === '/api/admin/reviews' && req.method === 'GET') return json({ reviews: readReviews(await repo.setting('reviews', [])) })
+      if (path === '/api/admin/reviews' && req.method === 'PUT') {
+        const r = reviewsBody(await body(req))
+        await repo.putSetting('reviews', r, self.id)
+        await repo.audit(self.id, 'reviews.edit', 'Reviews', { reviews: r.length })
         return json({ ok: true })
       }
       if (path === '/api/admin/bundles' && req.method === 'GET') return json({ bundles: readBundles(await repo.setting('bundles', [])) })

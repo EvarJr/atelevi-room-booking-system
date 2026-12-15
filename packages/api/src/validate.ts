@@ -1,3 +1,4 @@
+import { REVIEW_LIMITS as RL, type Review } from '@atelevi/domain/reviews'
 import { videoOf } from '@atelevi/domain/video'
 import { AREAS, DEFAULT_GRANTS, isJob, JOBS, type Grants, type Job } from '@atelevi/domain/roles'
 // Strict input checks: every field has a type and range, unknown fields are rejected.
@@ -708,5 +709,19 @@ export function bundlesBody(b: unknown): Bundle[] {
     const kind = of.kind as Bundle['offer']['kind'], value = int(of.value, `${f}.offer.value`, kind === 'total' ? 0 : 1, kind === 'percent' ? 100 : BL.value)
     return { id, name: text(p.name, `${f}.name`, BL.name)!, tagline: text(p.tagline, `${f}.tagline`, BL.tagline, true) ?? '', description: text(p.description, `${f}.description`, BL.description, true) ?? '',
       photo: picture(p.photo, `${f}.photo`), visible: bool(p.visible, `${f}.visible`), stackable: bool(p.stackable ?? false, `${f}.stackable`), items, offer: { kind, value } }
+  })
+}
+
+/** The guest reviews a super admin copied from Facebook. No guest names, by house rule. */
+export function reviewsBody(b: unknown): Review[] {
+  const o = obj(b, 'body'); only(o, ['reviews'])
+  const ids = new Set<string>()
+  return arr(o.reviews, 'reviews', RL.reviews).map((x, i) => {
+    const f = `reviews[${i}]`, r = obj(x, f); only(r, ['id', 'text', 'label', 'month', 'visible'])
+    const id = slug(r.id, `${f}.id`); if (ids.has(id)) throw new BadRequest(`${f}.id`, 'two reviews share an id'); ids.add(id)
+    const t = text(r.text, `${f}.text`, RL.text)!.trim(); if (!t) throw new BadRequest(`${f}.text`, 'a review needs its words')
+    const month = text(r.month ?? '', `${f}.month`, 7, true) ?? ''; if (month && !/^\d{4}-(0[1-9]|1[0-2])$/.test(month)) throw new BadRequest(`${f}.month`, 'expected a month like 2026-03')
+    if (typeof r.visible !== 'boolean') throw new BadRequest(`${f}.visible`, 'expected true or false')
+    return { id, text: t, label: (text(r.label ?? '', `${f}.label`, RL.label, true) ?? '').trim(), month, visible: r.visible }
   })
 }

@@ -1864,3 +1864,10 @@ body:has(.gt-row--drag) { cursor: grabbing; user-select: none; }
 .svc-hero__cta .button--primary:hover { background: var(--sun-600); }
 .svc-hero__cta .button--secondary { background: transparent; color: #fff; border-color: rgba(255,255,255,.6); }
 .svc-hero__cta .button--secondary:hover { background: rgba(255,255,255,.12); }
+
+.reviews__grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(260px, 1fr)); gap: 16px; }
+.review { margin: 0; padding: 20px; border-radius: 14px; background: var(--sand, #f6f1e7); display: flex; flex-direction: column; gap: 10px; }
+.review svg { color: var(--teal, #0f6b6b); }
+.review blockquote { margin: 0; line-height: 1.55; }
+.review figcaption { margin-top: auto; font-size: .88rem; opacity: .75; }
+.reviews__all { display: inline-flex; align-items: center; gap: 6px; font-weight: 600; }

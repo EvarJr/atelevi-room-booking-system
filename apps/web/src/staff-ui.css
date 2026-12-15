@@ -630,3 +630,7 @@ html.staff-ui body { -webkit-text-size-adjust: 100%; }
 .av-check__room dt { color: var(--ink-600, #465066); } .av-check__room dd { margin: 0; }
 .av-check__why { margin: 8px 0 0; font-size: 13px; color: #9b1c1c; }
 @media (max-width: 560px) { .av-check__room dl { grid-template-columns: 1fr; } }
+
+.rev-block { border: 1px solid var(--line); border-radius: 10px; padding: 12px 14px; margin-top: 12px; }
+.rev-block textarea { width: 100%; }
+.rev-block .svc-grid { align-items: end; }
