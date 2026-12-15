@@ -33,7 +33,7 @@ with sync_playwright() as p:
     # ---- guest: no dates search, no room
     pg = page(); pg.on('pageerror', lambda e: errs.append(str(e)))
     pg.goto(B + '/#/services'); pg.wait_for_selector('.offer-card')
-    pg.get_by_role('button', name='Request services without a room').click(); pg.wait_for_selector('text=When and who')
+    pg.get_by_role('button', name="Request services", exact=True).click(); pg.wait_for_selector('text=When and who')
     check('the request page has dates, guests and the services', pg.get_by_label('First day').count() == 1 and pg.get_by_label('Adults').count() == 1 and pg.locator('.extras-panel').count() == 1)
     check('send waits for a service', pg.get_by_role('button', name='Send request on Messenger').is_disabled())
     pg.get_by_label('Adults').select_option('3'); pg.get_by_role('button', name='+ Add a child').click()
@@ -69,7 +69,7 @@ with sync_playwright() as p:
     row = get('/__test/inquiries')[-1]
     check('the saving is stored', row['rooms'] == [] and row['quote']['extras']['adjustments'][0]['amount'] == -200, str(row)[:300])
     # ---- going to the rooms starts a normal booking again
-    pg.goto(B + '/#/services'); pg.get_by_role('button', name='Request services without a room').click(); pg.wait_for_selector('text=When and who')
+    pg.goto(B + '/#/services'); pg.get_by_role('button', name="Request services", exact=True).click(); pg.wait_for_selector('text=When and who')
     pg.goto(B + '/#/rooms'); pg.wait_for_timeout(1200)
     check('the room pages are a normal booking again', 'Request services' not in pg.inner_text('body') and pg.evaluate("JSON.parse(sessionStorage.getItem('atelevi-search-v1')||'{}').noRoom") in (False, None))
     check('no script errors', not errs, str(errs))

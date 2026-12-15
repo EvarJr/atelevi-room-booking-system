@@ -1,4 +1,4 @@
-import { Check, PackageOpen } from 'lucide-react'
+import { Check, MessageCircle, PackageOpen, Tag, Wallet } from 'lucide-react'
 import { addDays } from '@atelevi/domain/dates'
 import { BundleOffering, type Bundle } from '@atelevi/domain/bundles'
 import { fromPrice, KIND_ICON, priceText } from './Extras'
@@ -31,29 +31,90 @@ export function PackageBanner() {
   )
 }
 
-/** Everything else we offer besides rooms: transfers, activities and the like, with their prices. They are added when booking a room. */
+/** What a guest can count on, said plainly. Every line is true of how the site works. */
+const PROMISES = [
+  { icon: Tag, title: 'Fixed prices', text: 'The price you see is the price you pay. No surprises at the door.' },
+  { icon: Wallet, title: 'Nothing charged now', text: 'You send a request. You pay only after we confirm it with you.' },
+  { icon: MessageCircle, title: 'We confirm in chat', text: 'A real person checks availability and replies in Messenger.' },
+] as const
+const STEPS = [
+  { title: 'Pick what you need', text: 'Choose your services and the days. No room needed.' },
+  { title: 'Send it in Messenger', text: 'Your details are filled in for you. One tap to send.' },
+  { title: 'We confirm, you relax', text: 'We reply with the final details. Then you simply show up.' },
+] as const
+
+/** Everything else we offer besides rooms: transfers, activities and the like. Guests can ask for them on their own, or add them when they book a room. */
 export function ServicesPage() {
-  const cat = services.use()
+  const cat = services.use(), list = cat.bundles ?? []
+  const best = list[0]
+  const lowest = Math.min(...cat.services.map(fromPrice).filter((n) => n > 0), Infinity)
   return (
-    <main className="offers-page">
-      <section className="explore-hero"><div className="container"><h1>{t('Services')}</h1><p>{t('Transfers, activities and more. Book them on their own, or add them when you book a room.')}</p></div></section>
-      <div className="container offers-grid">
-        {cat.services.length === 0 && <p className="muted-note">{t('Nothing to show yet.')}</p>}
-        {cat.services.map((sv) => { const Icon = KIND_ICON[sv.kind], from = fromPrice(sv); return (
-          <article className="offer-card" key={sv.id}>
-            {sv.photo ? <Photo src={sv.photo} alt={sv.name} focus={sv.photoFocus} /> : <div className="offer-card__icon"><Icon aria-hidden /></div>}
-            <div className="offer-card__body">
-              <h2>{t(sv.name)}</h2>
-              {sv.tagline && <p className="offer-card__tag">{t(sv.tagline)}</p>}
-              {sv.description && <p>{t(sv.description)}</p>}
-              <ul className="offer-card__list">{sv.options.slice(0, 6).map((o) => <li key={o.id}><span>{t(o.name)}</span><small>{priceText(o)}</small></li>)}</ul>
-              {sv.options.length > 6 && <small className="muted-note">{t('And more choices when you book.')}</small>}
-              {from > 0 && <p className="offer-card__from">{t('From {price}', { price: peso(from) })}</p>}
+    <main className="offers-page svc-page">
+      <section className="svc-hero">
+        <div className="container svc-hero__in">
+          <div>
+            <span className="svc-hero__kicker">{t('Atelevi Travel & Tours')}</span>
+            <h1>{t('Your Boracay trip, sorted before you land.')}</h1>
+            <p>{t('Airport pickups, island activities and more. Book them on their own, or add them when you book a room.')}</p>
+            <div className="svc-hero__cta">
+              <Button onClick={() => startRequest()}>{t('Request services')}</Button>
+              <Button variant="secondary" onClick={() => go('/rooms')}>{t('Add to a room')}</Button>
             </div>
-          </article>
-        ) })}
+            {Number.isFinite(lowest) && <small className="svc-hero__from">{t('Starting from {price}', { price: peso(lowest) })}</small>}
+          </div>
+          <ul className="svc-promises">
+            {PROMISES.map(({ icon: Icon, title, text }) => <li key={title}><span><Icon size={20} aria-hidden /></span><div><strong>{t(title)}</strong><small>{t(text)}</small></div></li>)}
+          </ul>
+        </div>
+      </section>
+
+      <div className="container">
+        {cat.services.length === 0 && <p className="muted-note">{t('Nothing to show yet.')}</p>}
+        <div className="offers-grid svc-grid-modern">
+          {cat.services.map((sv) => { const Icon = KIND_ICON[sv.kind], from = fromPrice(sv); return (
+            <article className="offer-card offer-card--service" key={sv.id}>
+              <div className="offer-card__media">
+                {sv.photo ? <Photo src={sv.photo} alt={sv.name} focus={sv.photoFocus} /> : <div className="offer-card__icon"><Icon aria-hidden /></div>}
+                {from > 0 && <span className="offer-card__price"><small>{t('From')}</small>{peso(from)}</span>}
+              </div>
+              <div className="offer-card__body">
+                <h2>{t(sv.name)}</h2>
+                {sv.tagline && <p className="offer-card__tag">{t(sv.tagline)}</p>}
+                {sv.description && <p className="offer-card__desc">{t(sv.description)}</p>}
+                <ul className="offer-card__list">{sv.options.slice(0, 4).map((o) => <li key={o.id}><span>{t(o.name)}</span><small>{priceText(o)}</small></li>)}</ul>
+                {sv.options.length > 4 && <small className="muted-note">{t('And more choices when you book.')}</small>}
+                <div className="offer-card__actions">
+                  <Button onClick={() => startRequest()}>{t('Request this')}</Button>
+                  <button type="button" className="link-btn" onClick={() => go('/rooms')}>{t('Add to a room')}</button>
+                </div>
+              </div>
+            </article>
+          ) })}
+        </div>
+
+        {cat.services.length > 0 && (
+          <section className="svc-steps" aria-label={t('How it works')}>
+            <h2>{t('How it works')}</h2>
+            <ol>{STEPS.map((x, i) => <li key={x.title}><b>{i + 1}</b><div><strong>{t(x.title)}</strong><small>{t(x.text)}</small></div></li>)}</ol>
+          </section>
+        )}
+
+        {best && (
+          <section className="svc-upsell">
+            <PackageOpen aria-hidden />
+            <div><strong>{t('Want it all together?')}</strong><small>{t('Packages bundle a stay and services at a saving. {badge}.', { badge: badge(best) })}</small></div>
+            <Button variant="secondary" onClick={() => go('/packages')}>{t('See packages')}</Button>
+          </section>
+        )}
+        <p className="svc-ask">{t('Not sure what you need?')} <a href="#/" onClick={(e) => { e.preventDefault(); startRequest() }}>{t('Tell us your plans')}</a> {t('and we will suggest it in chat.')}</p>
       </div>
-      <div className="container offers-cta"><Button onClick={() => startRequest()}>{t('Request services without a room')}</Button><Button variant="secondary" onClick={() => go('/rooms')}>{t('Choose a room')}</Button></div>
+
+      {cat.services.length > 0 && (
+        <div className="svc-sticky" role="region" aria-label={t('Request services')}>
+          <span>{Number.isFinite(lowest) ? t('From {price}', { price: peso(lowest) }) : t('Services')}<small>{t('Nothing charged now')}</small></span>
+          <Button onClick={() => startRequest()}>{t('Request services')}</Button>
+        </div>
+      )}
     </main>
   )
 }
