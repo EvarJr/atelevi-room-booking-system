@@ -1,13 +1,15 @@
 /** Extra services a guest can add on the review page (transfers, activities, ...). A super admin edits the catalog in Content;
  *  nothing here is code. Prices are fixed. Staff confirm availability in the chat, so nothing here checks capacity. */
 import { toDay } from './dates'
+import { SERVICE_LIMITS } from './servicelimits'
+import { isFailure, serviceType } from './servicetypes'
+import { basisOf, capParts, flatPrice, howPieces, optionTotal, partsText, pricedBands, type CapPart } from './pricebasis'
+export * from './pricebasis'
 
 /** person: price x number of guests. unit: price x a number the guest picks (vans, boats, trips). flat: one price for the whole group. */
 export type PriceBasis = 'person' | 'age' | 'unit' | 'flat'
 /** One age group with its own price, for an option priced "by age". `to` empty means no upper limit. Ages are in whole years. */
 export interface AgeBand { id: string; label: string; from: number; to: number | null; price: number }
-/** The age an adult counts as when working out which group they belong to. */
-export const ADULT_AGE = 18
 /** A different per-head price for bigger or smaller groups, for an option priced by age: `prices` has one price for each age group id. */
 /** One price for the whole group, for groups up to this many people. A flat option has several: the group pays the smallest cap that fits it. */
 export interface GroupCap { upTo: number; price: number }
@@ -15,7 +17,9 @@ export interface SizeTier { from: number; to: number | null; prices: Record<stri
 /** Extra charges on transfers: arriving late, and foreign ID holders. */
 export interface TransferFees { lateAfter: string; lateFee: number; foreignIdFee: number }
 export interface FeeLine { label: string; amount: number }
-export type ServiceKind = 'transfer' | 'activity' | 'other'
+/** The kinds of service. Adding one: a class in servicetypes.ts, and its name here. */
+export const SERVICE_KINDS = ['transfer', 'activity', 'other'] as const
+export type ServiceKind = (typeof SERVICE_KINDS)[number]
 
 /** One way to buy a service. `includes` filled in makes it a package (for example three activities for one price). */
 /** Transfers only: which trip an option is. 'both' asks for the arrival and the return flight. */
@@ -59,7 +63,7 @@ export interface Service {
 }
 export interface Catalog { services: Service[] }
 
-export const SERVICE_LIMITS = { services: 12, options: 20, includes: 12, name: 60, tagline: 100, description: 500, note: 140, include: 80, price: 1_000_000, unitLabel: 20, detail: 80, picks: 20, maxQty: 20, airports: 10, airport: 40, flight: 20, count: 50, ages: 10, ageLabel: 40, category: 40, caps: 10, age: 120, tiers: 8, capacity: 200 } as const
+export { SERVICE_LIMITS } from './servicelimits'
 
 /** What the guest chose. Only ids and the guest's own answers; names and prices always come from the catalog. */
 export interface ExtraPick {
@@ -101,60 +105,16 @@ export const guestCatalog = (c: Catalog): Catalog => ({ services: c.services.fil
 /** The default qty for a unit-priced option: one unit per `per` guests, never less than one. */
 export const suggestedQty = (o: ServiceOption, pax: number, per = o.capacity || 4) => (o.basis === 'unit' ? Math.max(1, Math.min(o.maxQty, Math.ceil(pax / per))) : 1)
 
-/** Which age group a person of this age belongs to. A gap between groups goes to the nearest one, so nobody is left out. */
-export function bandFor(bands: AgeBand[], age: number): AgeBand | undefined {
-  const inside = bands.find((b) => age >= b.from && (b.to == null || age <= b.to)); if (inside) return inside
-  const dist = (b: AgeBand) => Math.min(Math.abs(age - b.from), Math.abs(age - (b.to ?? b.from)))
-  return [...bands].sort((a, b) => dist(a) - dist(b))[0]
-}
-/** How many people of the booking fall in each group: adults count as 18, kids by their age. */
-export function suggestedCounts(bands: AgeBand[], adults: number, kidAges: number[]): Record<string, number> {
-  const out: Record<string, number> = Object.fromEntries(bands.map((b) => [b.id, 0]))
-  const add = (age: number, n: number) => { const b = bandFor(bands, age); if (b) out[b.id] += n }
-  add(ADULT_AGE, adults); for (const a of kidAges) add(a, 1)
-  return out
-}
-/** The age groups with the prices that apply to a group of this many people. */
-export function pricedBands(o: Pick<ServiceOption, 'ages' | 'sizes'>, people: number): AgeBand[] {
-  const tier = (o.sizes ?? []).find((t) => people >= t.from && (t.to == null || people <= t.to))
-  return tier ? o.ages.map((b) => ({ ...b, price: tier.prices[b.id] ?? b.price })) : o.ages
-}
-export const ageTotal = (bands: AgeBand[], counts: Record<string, number>) => bands.reduce((n, b) => n + b.price * (counts[b.id] ?? 0), 0)
 export const sizeText = (t: SizeTier) => (t.to == null ? `${t.from} or more people` : t.from === t.to ? `${t.from} ${t.from === 1 ? 'person' : 'people'}` : `${t.from} to ${t.to} people`)
 const clock12 = (hhmm: string) => { const [h, m] = hhmm.split(':').map(Number); return `${h % 12 || 12}${m ? `:${String(m).padStart(2, '0')}` : ''} ${h < 12 ? 'AM' : 'PM'}` }
-/** The extra charges on a transfer: arriving at or after the late time (not for a drop-off only), and foreign ID holders per head. */
+/** The extra charges on a line, as its kind works them out (transfers: late arrival, foreign ID). */
 export function transferFees(s: Pick<Service, 'kind' | 'fees'>, o: Pick<ServiceOption, 'leg'>, a: { time?: string; foreignIds?: number }): FeeLine[] {
-  const f = s.fees; if (s.kind !== 'transfer' || !f) return []
-  const out: FeeLine[] = []
-  if (f.lateFee > 0 && f.lateAfter && o.leg !== 'departure' && a.time && a.time >= f.lateAfter) out.push({ label: `Late arrival (${clock12(f.lateAfter)} or later)`, amount: f.lateFee })
-  if (f.foreignIdFee > 0 && (a.foreignIds ?? 0) > 0) out.push({ label: `Foreign ID x ${a.foreignIds}`, amount: f.foreignIdFee * a.foreignIds! })
-  return out
+  return serviceType(s.kind).fees(s as Service, o as ServiceOption, a)
 }
 export const feesTotal = (l: { fees?: FeeLine[] }) => (l.fees ?? []).reduce((n, f) => n + f.amount, 0)
 export const bandText = (b: AgeBand) => (b.to == null ? `${b.from} and up` : b.from === b.to ? `${b.from}` : `${b.from} to ${b.to}`)
 
-/** The cap that covers a group of this size: the smallest one that holds it. Undefined when the group is bigger than every cap. */
-export const capFor = (o: Pick<ServiceOption, 'caps'>, pax: number): GroupCap | undefined => [...(o.caps ?? [])].sort((a, b) => a.upTo - b.upTo).find((c) => pax <= c.upTo)
-/** One priced part of a whole-group price: `n` people covered by a price that goes up to `upTo` people. */
-export interface CapPart { upTo: number; price: number; n: number }
-/** How a group is priced. A group bigger than the biggest cap is cut: the biggest cap is charged for as many people as it covers, and the rest is priced on its own the same way
- *  (caps 4, 8 and 12: a group of 15 pays the 12 cap, then the 4 cap for the remaining 3). Undefined when the option has no caps. */
-export function capParts(o: Pick<ServiceOption, 'caps'>, pax: number): CapPart[] | undefined {
-  const caps = [...(o.caps ?? [])].sort((a, b) => a.upTo - b.upTo); if (!caps.length) return undefined
-  const big = caps[caps.length - 1], parts: CapPart[] = []
-  let rest = Math.max(1, pax)
-  while (rest > big.upTo) { parts.push({ upTo: big.upTo, price: big.price, n: big.upTo }); rest -= big.upTo }
-  const c = caps.find((x) => rest <= x.upTo) ?? big
-  parts.push({ upTo: c.upTo, price: c.price, n: rest })
-  return parts
-}
-/** What a whole-group option costs this group. Without caps, the one price. */
-export const flatPrice = (o: Pick<ServiceOption, 'caps' | 'price'>, pax: number): number => (capParts(o, pax) ?? [{ price: o.price }]).reduce((n, p) => n + p.price, 0)
-/** "group of up to 8 pax", or for a group that was cut: "12 pax (up to 12) 3,200 + 3 pax (up to 4) 1,500". */
-export const partsText = (parts: CapPart[], fmt: (n: number) => string = (n) => n.toLocaleString('en-US')) => parts.length === 1 ? `group of up to ${parts[0].upTo} pax` : parts.map((p) => `${p.n} pax (up to ${p.upTo}) ${fmt(p.price)}`).join(' + ')
 export const capText = (c: GroupCap) => `up to ${c.upTo} ${c.upTo === 1 ? 'person' : 'people'}`
-export const optionTotal = (o: ServiceOption, pax: number, qty: number) => o.basis === 'flat' ? flatPrice(o, pax) : o.price * (o.basis === 'person' ? pax : o.basis === 'unit' ? qty : 1)
-
 export function priceExtras(catalog: Catalog, picks: ExtraPick[], ctx: { pax: number; checkIn: string; checkOut: string }): ExtrasResult {
   if (picks.length > SERVICE_LIMITS.picks) return { ok: false, reason: 'too-many', detail: String(picks.length) }
   const seen = new Set<string>(), lines: ExtraLine[] = []
@@ -174,28 +134,10 @@ export function priceExtras(catalog: Catalog, picks: ExtraPick[], ctx: { pax: nu
     const goodTime = (v?: string) => !v || /^([01]\d|2[0-3]):[0-5]\d$/.test(v)
     let time: string | undefined
     if (s.askTime && p.time) { if (!goodTime(p.time)) return { ok: false, reason: 'time-format', detail: p.time }; time = p.time }
-    // a transfer: airport (from the list when there is one), flight, and for a round trip the return flight too
-    const transfer = s.kind === 'transfer', both = transfer && o.leg === 'both'
-    const extra: Partial<ExtraLine> = {}
-    if (transfer) {
-      const place = (v: string | undefined, label: string) => {
-        const t = (v ?? '').replace(/\s+/g, ' ').trim().slice(0, SERVICE_LIMITS.airport)
-        if (s.airports.length && !s.airports.includes(t)) return { bad: label } as const
-        return { value: t || undefined } as const
-      }
-      const a1 = place(p.airport, s.name); if ('bad' in a1) return { ok: false, reason: 'airport', detail: s.name }
-      extra.leg = o.leg; if (a1.value) extra.airport = a1.value
-      const f1 = (p.flight ?? '').trim().slice(0, SERVICE_LIMITS.flight); if (f1) extra.flight = f1
-      if (both) {
-        if (!p.date2) return { ok: false, reason: 'date-needed', detail: `${s.name} (return)` }
-        if (!inStay(p.date2)) return { ok: false, reason: 'date-outside-stay', detail: `${s.name} ${p.date2}` }
-        if (!goodTime(p.time2)) return { ok: false, reason: 'time-format', detail: p.time2 ?? '' }
-        const a2 = place(p.airport2, s.name); if ('bad' in a2) return { ok: false, reason: 'airport', detail: s.name }
-        extra.date2 = p.date2; if (p.time2) extra.time2 = p.time2; if (a2.value) extra.airport2 = a2.value
-        const f2 = (p.flight2 ?? '').trim().slice(0, SERVICE_LIMITS.flight); if (f2) extra.flight2 = f2
-      }
-      for (const k of ['adults', 'kids45', 'kids3', 'foreignIds'] as const) { const v = p[k]; if (v != null) { if (!Number.isInteger(v) || v < 0 || v > SERVICE_LIMITS.count) return { ok: false, reason: 'qty', detail: `${s.name}: ${k}` }; extra[k] = v } }
-    }
+    // what this kind of service asks (a transfer: airport, flight, the return trip, who travels)
+    const asked = serviceType(s.kind).collect(s, o, p, { pax: ctx.pax, inStay })
+    if (isFailure(asked)) return asked
+    const extra: Partial<ExtraLine> = asked
     const key = `${s.id}/${o.id}/${date ?? ''}`
     if (seen.has(key)) return { ok: false, reason: 'duplicate', detail: `${s.name}: ${o.name}` }
     seen.add(key)
@@ -214,13 +156,13 @@ export function priceExtras(catalog: Catalog, picks: ExtraPick[], ctx: { pax: nu
     // price per person counts the people who join (all of the group unless the guest says fewer)
     let persons = ctx.pax
     if (o.basis === 'person' && p.persons != null) { if (!Number.isInteger(p.persons) || p.persons < 1 || p.persons > ctx.pax) return { ok: false, reason: 'qty', detail: `${s.name}: ${o.name}` }; persons = p.persons; extra.persons = p.persons }
-    const qty = o.basis === 'age' ? agePeople : o.basis === 'person' ? Math.max(1, persons) : o.basis === 'flat' ? 1 : p.qty ?? 1
+    const basis = basisOf(o.basis), qty = basis.quantity({ persons, agePeople, picked: p.qty })
     if (!Number.isInteger(qty) || qty < 1 || (o.basis === 'unit' && qty > o.maxQty)) return { ok: false, reason: 'qty', detail: `${s.name}: ${o.name}` }
     const parts = o.basis === 'flat' ? capParts(o, ctx.pax) : undefined
-    const fees = transferFees(s, o, { time: transfer ? time : undefined, foreignIds: extra.foreignIds })
-    if (transfer && (extra.foreignIds ?? 0) > ctx.pax) return { ok: false, reason: 'qty', detail: `${s.name}: foreign ID` }
+    const fees = transferFees(s, o, { time, foreignIds: extra.foreignIds })
+    if ((extra.foreignIds ?? 0) > ctx.pax) return { ok: false, reason: 'qty', detail: `${s.name}: foreign ID` }
     const detail = s.detailLabel ? (p.detail ?? '').replace(/\s+/g, ' ').trim().slice(0, SERVICE_LIMITS.detail) || undefined : undefined
-    lines.push({ serviceId: s.id, optionId: o.id, kind: s.kind, service: s.name, option: o.name, includes: [...o.includes], basis: o.basis, unitLabel: o.unitLabel, price: o.basis === 'age' ? 0 : o.basis === 'flat' ? flatPrice(o, ctx.pax) : o.price, ...(parts ? { parts } : {}), qty, amount: (o.basis === 'age' ? ageTotal(extra.groups!.map((g) => ({ id: g.id, label: g.label, from: 0, to: null, price: g.price })), p.counts ?? {}) : optionTotal(o, o.basis === 'flat' ? ctx.pax : persons, qty)) + feesTotal({ fees }), ...extra, ...(fees.length ? { fees } : {}),
+    lines.push({ serviceId: s.id, optionId: o.id, kind: s.kind, service: s.name, option: o.name, includes: [...o.includes], basis: o.basis, unitLabel: o.unitLabel, price: basis.unitPrice(o, ctx.pax), ...(parts ? { parts } : {}), qty, amount: basis.amount(o, { pax: ctx.pax, persons, qty, groups: extra.groups }) + feesTotal({ fees }), ...extra, ...(fees.length ? { fees } : {}),
       ...(date ? { date } : {}), ...(time ? { time } : {}), ...(detail ? { detail, detailLabel: s.detailLabel } : {}) })
   }
   return { ok: true, extras: { lines, total: lines.reduce((n, l) => n + l.amount, 0) } }
@@ -273,7 +215,7 @@ export const DEFAULT_CATALOG: Catalog = {
 /** After staff change the guests of a stay: per-person lines follow the new head count at the price they were sold at. Everything else stays. */
 export function repriceExtras(e: ExtrasQuote | undefined, pax: number): ExtrasQuote | undefined {
   if (!e) return e
-  const lines = e.lines.map((l) => (l.basis === 'person' ? { ...l, qty: Math.max(1, pax), amount: l.price * Math.max(1, pax) + feesTotal(l) } : l))
+  const lines = e.lines.map((l) => (basisOf(l.basis).followsGuests ? { ...l, qty: Math.max(1, pax), amount: l.price * Math.max(1, pax) + feesTotal(l) } : l))
   return { lines, total: lines.reduce((n, l) => n + l.amount, 0) }
 }
 
@@ -297,8 +239,4 @@ export const defaultAgeBands = (price = 0): AgeBand[] => [
   { id: 'below-3', label: 'Kids below 3', from: 0, to: 2, price: 0 },
 ]
 
-/** How an amount was worked out, as short pieces: "2 pax x 800", or one piece per age group. Empty for a flat price. */
-export const howPieces = (l: ExtraLine, fmt: (n: number) => string = (n) => n.toLocaleString('en-US')): string[] =>
-  l.basis === 'age' ? (l.groups ?? []).map((g) => `${g.n} ${g.label} x ${g.price ? fmt(g.price) : 'free'}`)
-  : l.basis === 'person' ? [`${l.qty} pax x ${fmt(l.price)}`] : l.basis === 'unit' ? [`${l.qty} x ${fmt(l.price)}`] : l.parts ? [partsText(l.parts, fmt)] : []
 export const howWithFees = (l: ExtraLine, fmt: (n: number) => string = (n) => n.toLocaleString('en-US')): string[] => [...howPieces(l, fmt), ...(l.fees ?? []).map((f) => `${f.label} +${fmt(f.amount)}`)]

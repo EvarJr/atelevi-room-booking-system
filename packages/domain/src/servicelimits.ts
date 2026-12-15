@@ -1,0 +1,2 @@
+/** Size limits for the services catalog (what a super admin can save and what a guest can send). */
+export const SERVICE_LIMITS = { services: 12, options: 20, includes: 12, name: 60, tagline: 100, description: 500, note: 140, include: 80, price: 1_000_000, unitLabel: 20, detail: 80, picks: 20, maxQty: 20, airports: 10, airport: 40, flight: 20, count: 50, ages: 10, ageLabel: 40, category: 40, caps: 10, age: 120, tiers: 8, capacity: 200 } as const
