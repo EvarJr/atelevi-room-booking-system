@@ -46,6 +46,10 @@ export interface ServiceOption {
   capacity?: number
   /** Transfers: listed under "Upgrade service" instead of the normal choices. */
   upgrade?: boolean
+  /** Priced per way (a transfer leg, a boat each direction): the guest chooses one way or both ways and the price is multiplied. Any kind of service can use it. */
+  perWay?: boolean
+  /** What is chosen to start with when priced per way: both ways (2, the default) or one way (1). */
+  wayDefault?: 1 | 2
   // (an upgrade's category is its pick-one group: upgrades under the same heading are choices of each other, one at most; an upgrade with no category stands alone and can be added with any other)
   /** Set by the super admin: the heading this option is listed under for guests (a pick-up point, a type of trip). Empty = no heading. */
   category?: string
@@ -77,6 +81,8 @@ export interface ExtraPick {
   adults?: number; kids45?: number; kids3?: number; foreignIds?: number; persons?: number
   /** Priced by age: how many people in each age group (by group id). */
   counts?: Record<string, number>
+  /** Priced per way: one way (1) or both ways (2). Missing = the option's own default. */
+  ways?: 1 | 2
 }
 /** The answers a pick can carry, copied onto the priced line. */
 export const PICK_TEXT = ['airport', 'flight', 'time2', 'airport2', 'flight2'] as const
@@ -95,6 +101,8 @@ export interface ExtraLine {
   groups?: { id: string; label: string; price: number; n: number }[]
   /** Extra charges that were added, as sold (late arrival, foreign ID). Already counted in `amount`. */
   fees?: FeeLine[]
+  /** Priced per way: how many ways the guest took. The amount already counts them. */
+  ways?: 1 | 2
 }
 /** A line that is not a service: a package saving (negative). Already counted in the total. */
 export interface ExtraAdjustment { id: string; label: string; amount: number }
@@ -167,10 +175,12 @@ export function priceExtras(catalog: Catalog, picks: ExtraPick[], ctx: { pax: nu
     const basis = basisOf(o.basis), qty = basis.quantity({ persons, agePeople, picked: p.qty })
     if (!Number.isInteger(qty) || qty < 1 || (o.basis === 'unit' && qty > o.maxQty)) return { ok: false, reason: 'qty', detail: `${s.name}: ${o.name}` }
     const parts = o.basis === 'flat' ? capParts(o, ctx.pax) : undefined
+    let ways: 1 | 2 = 1
+    if (o.perWay) { const w = p.ways ?? o.wayDefault ?? 2; if (w !== 1 && w !== 2) return { ok: false, reason: 'qty', detail: `${s.name}: ${o.name} ways` }; ways = w }
     const fees = transferFees(s, o, { time, foreignIds: extra.foreignIds })
     if ((extra.foreignIds ?? 0) > ctx.pax) return { ok: false, reason: 'qty', detail: `${s.name}: foreign ID` }
     const detail = s.detailLabel ? (p.detail ?? '').replace(/\s+/g, ' ').trim().slice(0, SERVICE_LIMITS.detail) || undefined : undefined
-    lines.push({ serviceId: s.id, optionId: o.id, kind: s.kind, service: s.name, option: o.name, includes: [...o.includes], basis: o.basis, unitLabel: o.unitLabel, price: basis.unitPrice(o, ctx.pax), ...(parts ? { parts } : {}), qty, amount: basis.amount(o, { pax: ctx.pax, persons, qty, groups: extra.groups }) + feesTotal({ fees }), ...extra, ...(fees.length ? { fees } : {}),
+    lines.push({ serviceId: s.id, optionId: o.id, kind: s.kind, service: s.name, option: o.name, includes: [...o.includes], basis: o.basis, unitLabel: o.unitLabel, price: basis.unitPrice(o, ctx.pax), ...(parts ? { parts } : {}), qty, amount: basis.amount(o, { pax: ctx.pax, persons, qty, groups: extra.groups }) * ways + feesTotal({ fees }), ...(o.perWay ? { ways } : {}), ...extra, ...(fees.length ? { fees } : {}),
       ...(date ? { date } : {}), ...(time ? { time } : {}), ...(detail ? { detail, detailLabel: s.detailLabel } : {}) })
   }
   return { ok: true, extras: { lines, total: lines.reduce((n, l) => n + l.amount, 0) } }
@@ -183,14 +193,15 @@ export const extrasTotal = (q: { extras?: ExtrasQuote }) => q.extras?.total ?? 0
 export function extraLineText(l: ExtraLine, fmt: (n: number) => string = (n) => n.toLocaleString('en-US')): string {
   const how = l.basis === 'age' ? (l.groups ?? []).map((g) => `${g.n} ${g.label} x ${fmt(g.price)}`).join(', ') : l.basis === 'person' ? `${l.qty} pax x ${fmt(l.price)}` : l.basis === 'unit' ? `${l.qty} ${l.unitLabel || 'unit'}${l.qty > 1 ? 's' : ''} x ${fmt(l.price)}` : l.parts ? partsText(l.parts, fmt) : ''
   const fees = (l.fees ?? []).map((f) => `${f.label} +${fmt(f.amount)}`).join(', ')
-  return `${l.service}: ${l.option}${how || fees ? ` (${[how, fees].filter(Boolean).join(', ')})` : ''}`
+  const ways = l.ways === 2 ? 'both ways' : l.ways === 1 ? 'one way' : ''
+  return `${l.service}: ${l.option}${how || fees || ways ? ` (${[how, ways, fees].filter(Boolean).join(', ')})` : ''}`
 }
 
 /** The upgrade choices: a private vehicle instead of the shared transfer, priced per unit and per way. The prices are samples. */
 export const upgradeOptions = (): ServiceOption[] => [
-  { id: 'upgrade-private-van', name: 'Private AC van: port to hotel', note: 'Per way, per van. Fits 1 to 10 people.', price: 750, basis: 'unit', leg: 'arrival', ages: [], unitLabel: 'van', maxQty: 5, includes: [], capacity: 10, upgrade: true },
-  { id: 'upgrade-private-boat', name: 'Private boat: port to port', note: 'Per way, per boat. Fits 1 to 50 people.', price: 2500, basis: 'unit', leg: 'arrival', ages: [], unitLabel: 'boat', maxQty: 3, includes: [], capacity: 50, upgrade: true, category: 'Boat' },
-  { id: 'upgrade-speed-boat', name: 'Speed boat: port to port', note: 'Per way, per boat. Fits 1 to 25 people.', price: 4000, basis: 'unit', leg: 'arrival', ages: [], unitLabel: 'boat', maxQty: 3, includes: [], capacity: 25, upgrade: true, category: 'Boat' },
+  { id: 'upgrade-private-van', name: 'Private AC van: port to hotel', note: 'Per way, per van. Fits 1 to 10 people.', price: 750, basis: 'unit', leg: 'arrival', ages: [], unitLabel: 'van', maxQty: 5, includes: [], capacity: 10, upgrade: true, perWay: true },
+  { id: 'upgrade-private-boat', name: 'Private boat: port to port', note: 'Per way, per boat. Fits 1 to 50 people.', price: 2500, basis: 'unit', leg: 'arrival', ages: [], unitLabel: 'boat', maxQty: 3, includes: [], capacity: 50, upgrade: true, perWay: true, category: 'Boat' },
+  { id: 'upgrade-speed-boat', name: 'Speed boat: port to port', note: 'Per way, per boat. Fits 1 to 25 people.', price: 4000, basis: 'unit', leg: 'arrival', ages: [], unitLabel: 'boat', maxQty: 3, includes: [], capacity: 25, upgrade: true, perWay: true, category: 'Boat' },
 ]
 export const DEFAULT_TRANSFER_FEES: TransferFees = { lateAfter: '19:00', lateFee: 300, foreignIdFee: 150 }
 
@@ -223,7 +234,7 @@ export const DEFAULT_CATALOG: Catalog = {
 /** After staff change the guests of a stay: per-person lines follow the new head count at the price they were sold at. Everything else stays. */
 export function repriceExtras(e: ExtrasQuote | undefined, pax: number): ExtrasQuote | undefined {
   if (!e) return e
-  const lines = e.lines.map((l) => (basisOf(l.basis).followsGuests ? { ...l, qty: Math.max(1, pax), amount: l.price * Math.max(1, pax) + feesTotal(l) } : l))
+  const lines = e.lines.map((l) => (basisOf(l.basis).followsGuests ? { ...l, qty: Math.max(1, pax), amount: l.price * Math.max(1, pax) * (l.ways ?? 1) + feesTotal(l) } : l))
   const adj = e.adjustments ?? []
   return { lines, ...(adj.length ? { adjustments: adj } : {}), total: lines.reduce((n, l) => n + l.amount, 0) + adj.reduce((n, a) => n + a.amount, 0) }
 }

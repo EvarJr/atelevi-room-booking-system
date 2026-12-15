@@ -153,8 +153,10 @@ describe('group-size prices and transfer charges', () => {
   it('prices an upgrade per unit and suggests vehicles from the capacity', () => {
     const van = cat.services[0].options.find((o) => o.id === 'upgrade-private-van')!
     expect(suggestedQty(van, 11)).toBe(2); expect(suggestedQty(van, 10)).toBe(1)
-    const r = priceExtras(cat, [{ serviceId: 'transfer', optionId: van.id, date: '2027-01-10', qty: 2 }], ctx)
+    const r = priceExtras(cat, [{ serviceId: 'transfer', optionId: van.id, date: '2027-01-10', qty: 2, ways: 1 }], ctx)
     expect(r.ok && r.extras.total).toBe(1500)
+    const both = priceExtras(cat, [{ serviceId: 'transfer', optionId: van.id, date: '2027-01-10', qty: 2 }], ctx)   // both ways is what is chosen unless said otherwise
+    expect(both.ok && both.extras.total).toBe(3000)
   })
 })
 
@@ -169,5 +171,27 @@ describe('upgrades: pick-one groups and stand-alone add-ons', () => {
   })
   it('refuses two upgrades from the same pick-one group', () => {
     expect(priceExtras(withUps, [pick(base), pick('boat-a'), pick('boat-b')], ctx)).toMatchObject({ ok: false, reason: 'duplicate' })
+  })
+})
+
+describe('priced per way', () => {
+  const o = (extra: object) => ({ id: 'boat', name: 'Boat', note: '', price: 2500, leg: 'arrival' as const, ages: [], basis: 'unit' as const, unitLabel: 'boat', maxQty: 3, includes: [], capacity: 50, ...extra })
+  const mk = (extra: object): Catalog => ({ services: [{ ...cat.services[1], options: [o(extra)] }] })
+  const pick = (ways?: 1 | 2) => ({ serviceId: 'act', optionId: 'boat', date: '2027-01-11', ...(ways ? { ways } : {}) })
+  it('doubles the price for both ways, and starts with both ways unless the option says one', () => {
+    const c = mk({ perWay: true })
+    expect((priceExtras(c, [pick(1)], ctx) as { extras: { total: number } }).extras.total).toBe(2500)
+    expect((priceExtras(c, [pick(2)], ctx) as { extras: { total: number } }).extras.total).toBe(5000)
+    expect((priceExtras(c, [pick()], ctx) as { extras: { total: number } }).extras.total).toBe(5000)
+    expect((priceExtras(mk({ perWay: true, wayDefault: 1 }), [pick()], ctx) as { extras: { total: number } }).extras.total).toBe(2500)
+  })
+  it('records the ways on the line and in its text; options not priced per way ignore it', () => {
+    const r = priceExtras(mk({ perWay: true }), [pick(2)], ctx) as { extras: { lines: Parameters<typeof extraLineText>[0][] } }
+    expect(r.extras.lines[0].ways).toBe(2); expect(extraLineText(r.extras.lines[0])).toContain('both ways')
+    const plain = priceExtras(mk({}), [pick(2)], ctx) as { extras: { total: number; lines: { ways?: number }[] } }
+    expect(plain.extras.total).toBe(2500); expect(plain.extras.lines[0].ways).toBeUndefined()
+  })
+  it('refuses a number of ways other than one or two', () => {
+    expect(priceExtras(mk({ perWay: true }), [{ ...pick(), ways: 3 as 1 }], ctx)).toMatchObject({ ok: false })
   })
 })

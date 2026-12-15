@@ -1873,3 +1873,8 @@ body:has(.gt-row--drag) { cursor: grabbing; user-select: none; }
 .reviews__all { display: inline-flex; align-items: center; gap: 6px; font-weight: 600; }
 
 .extra-subgroup { margin: 10px 0 6px; font-size: .9rem; }
+
+.ways-pick { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; margin: 8px 0; }
+.ways-pick > span { flex: 1 1 100%; font-size: .85rem; font-weight: 600; }
+.ways-pick button { border: 1px solid var(--line); background: #fff; border-radius: 999px; padding: 7px 14px; font: inherit; font-size: .9rem; cursor: pointer; }
+.ways-pick button.on { background: var(--ocean-700, #0f5d6b); border-color: var(--ocean-700, #0f5d6b); color: #fff; font-weight: 700; }

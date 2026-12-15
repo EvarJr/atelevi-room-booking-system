@@ -602,6 +602,11 @@ export const TL: Record<string, string> = {
   'What our guests say': 'Sabi ng aming mga bisita',
   'Read all reviews on Facebook': 'Basahin ang lahat ng review sa Facebook',
   'choose one': 'pumili ng isa',
+  'One way': 'Isang biyahe',
+  'Both ways': 'Dalawang biyahe',
+  'Trip': 'Biyahe',
+  'per way': 'bawat biyahe',
 }
+
 
 

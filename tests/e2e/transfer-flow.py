@@ -1,5 +1,5 @@
 # Transfers: per-head prices by group size, late arrival and foreign ID charges, and the Upgrade service list.
-import json, re, urllib.request
+import re, json, urllib.request
 import _en  # noqa: F401
 from playwright.sync_api import sync_playwright
 B = 'http://localhost:4180'
@@ -12,6 +12,10 @@ def to_january(pg):
     for _ in range(40):
         if pg.locator('.dp-title:has-text("January 2027")').count(): return
         pg.get_by_role('button', name='Next month').click(); pg.wait_for_timeout(80)
+peso = lambda t: int(re.sub(r'\D', '', t))
+def added(card):
+    m = re.search(r'Adds\s*₱([\d,]+)', card.inner_text().replace('\n', ' '))
+    return int(m.group(1).replace(',', '')) if m else 0
 def get(path): return json.loads(urllib.request.urlopen(B + path).read())
 with sync_playwright() as p:
     br = p.chromium.launch(); ctx = br.new_context(viewport={'width': 1280, 'height': 900})
@@ -97,6 +101,14 @@ with sync_playwright() as p:
     check('the van and a boat can be taken together', card.locator('.extra-opt.is-on', has_text='Private AC van').count() == 1 and card.locator('.extra-opt.is-on', has_text='Private boat').count() == 1)
     sb.click(); pg.wait_for_timeout(150)
     check('taking the other boat drops the first, the van stays', card.locator('.extra-opt.is-on', has_text='Speed boat').count() == 1 and card.locator('.extra-opt.is-on', has_text='Private boat').count() == 0 and card.locator('.extra-opt.is-on', has_text='Private AC van').count() == 1)
+    # an upgrade priced per way starts with both ways; the guest can take one way
+    van.click(); pg.wait_for_timeout(150)
+    both_on = card.get_by_role('radio', name='Both ways', exact=True).first.get_attribute('aria-checked') == 'true'
+    t2 = added(card)
+    card.get_by_role('radio', name='One way', exact=True).first.click(); pg.wait_for_timeout(150)
+    t1 = added(card)
+    check('per-way upgrades start with both ways and one way costs less', both_on and t2 > t1 > 0, f'{both_on} {t2} {t1}')
+    van.click(); pg.wait_for_timeout(150)
     van.click(); sb.click(); pg.wait_for_timeout(150)
     card.get_by_role('button', name='Add to my stay').click(); pg.wait_for_timeout(300)
     pp = pg.locator('.price-panel').inner_text()

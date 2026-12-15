@@ -96,6 +96,6 @@ export const BASES: BasisPricing[] = [new PerPerson(), new ByAge(), new PerUnit(
 export const basisOf = (b: PriceBasis): BasisPricing => BASES.find((x) => x.basis === b) ?? BASES[2]
 
 /** What a whole option costs for this many guests and units. */
-export const optionTotal = (o: ServiceOption, pax: number, qty: number) => basisOf(o.basis).amount(o, { pax, persons: pax, qty })
+export const optionTotal = (o: ServiceOption, pax: number, qty: number, ways = 1) => basisOf(o.basis).amount(o, { pax, persons: pax, qty }) * (o.perWay ? ways : 1)
 /** How an amount was worked out, as short pieces: "2 pax x 800", or one piece per age group. Empty for a flat price. */
 export const howPieces = (l: ExtraLine, fmt: (n: number) => string = fmtDefault): string[] => basisOf(l.basis).how(l, fmt)

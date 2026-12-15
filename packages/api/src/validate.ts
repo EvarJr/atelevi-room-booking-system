@@ -54,7 +54,7 @@ export function rooms(v: unknown, min = 1): RoomSelection[] {
 export function extrasBody(v: unknown): ExtraPick[] {
   if (v == null) return []
   return arr(v, 'extras', SL.picks).map((x, i) => {
-    const o = obj(x, `extras[${i}]`); only(o, ['serviceId', 'optionId', 'qty', 'date', 'time', 'detail', 'airport', 'flight', 'date2', 'time2', 'airport2', 'flight2', 'adults', 'kids45', 'kids3', 'foreignIds', 'persons', 'counts'])
+    const o = obj(x, `extras[${i}]`); only(o, ['serviceId', 'optionId', 'qty', 'date', 'time', 'detail', 'airport', 'flight', 'date2', 'time2', 'airport2', 'flight2', 'adults', 'kids45', 'kids3', 'foreignIds', 'persons', 'counts', 'ways'])
     const opt = (k: string, max: number) => (o[k] == null || o[k] === '' ? {} : { [k]: text(o[k], `extras[${i}].${k}`, max)! })
     const cnt = (k: string, min: number) => (o[k] == null ? {} : { [k]: int(o[k], `extras[${i}].${k}`, min, SL.count) })
     return { serviceId: text(o.serviceId, `extras[${i}].serviceId`, 40)!, optionId: text(o.optionId, `extras[${i}].optionId`, 40)!,
@@ -65,6 +65,7 @@ export function extrasBody(v: unknown): ExtraPick[] {
       ...opt('airport', SL.airport), ...opt('flight', SL.flight), ...opt('airport2', SL.airport), ...opt('flight2', SL.flight), ...opt('time2', 5),
       ...(o.date2 == null || o.date2 === '' ? {} : { date2: date(o.date2, `extras[${i}].date2`) }),
       ...cnt('adults', 0), ...cnt('kids45', 0), ...cnt('kids3', 0), ...cnt('foreignIds', 0), ...cnt('persons', 1),
+      ...(o.ways == null ? {} : { ways: int(o.ways, `extras[${i}].ways`, 1, 2) as 1 | 2 }),
       ...(o.counts == null ? {} : { counts: countsBody(o.counts, `extras[${i}].counts`) }) }
   })
 }
@@ -104,7 +105,7 @@ export function servicesBody(b: unknown): Catalog {
     if (!['transfer', 'activity', 'other'].includes(s.kind as string)) throw new BadRequest(`${f}.kind`, 'unknown kind')
     const oids = new Set<string>()
     const options = arr(s.options, `${f}.options`, SL.options).map((y, j) => {
-      const g = `${f}.options[${j}]`, p = obj(y, g); only(p, ['id', 'name', 'note', 'price', 'basis', 'leg', 'ages', 'unitLabel', 'maxQty', 'includes', 'sizes', 'capacity', 'upgrade', 'category', 'caps', 'overflow'])
+      const g = `${f}.options[${j}]`, p = obj(y, g); only(p, ['id', 'name', 'note', 'price', 'basis', 'leg', 'ages', 'unitLabel', 'maxQty', 'includes', 'sizes', 'capacity', 'upgrade', 'perWay', 'wayDefault', 'category', 'caps', 'overflow'])
       const oid = slug(p.id, `${g}.id`); if (oids.has(oid)) throw new BadRequest(`${g}.id`, 'two options share an id'); oids.add(oid)
       if (!['person', 'age', 'unit', 'flat'].includes(p.basis as string)) throw new BadRequest(`${g}.basis`, 'unknown price type')
       if (!['arrival', 'departure', 'both'].includes((p.leg ?? 'arrival') as string)) throw new BadRequest(`${g}.leg`, 'unknown trip')
@@ -134,7 +135,7 @@ export function servicesBody(b: unknown): Catalog {
       const bySize = [...sizes].sort((x, y) => x.from - y.from)
       bySize.forEach((x, k) => { if (k && (bySize[k - 1].to == null || bySize[k - 1].to! >= x.from)) throw new BadRequest(`${g}.sizes`, 'group sizes must not overlap') })
       if (p.overflow != null && p.overflow !== 'split' && p.overflow !== 'last') throw new BadRequest(`${g}.overflow`, 'expected split or last')
-      return { id: oid, ...(caps.length ? { caps } : {}), ...(p.basis === 'flat' && p.overflow === 'last' ? { overflow: 'last' as const } : {}), ages: p.basis === 'age' ? ages : [], ...(sizes.length ? { sizes } : {}), ...(p.capacity ? { capacity: int(p.capacity, `${g}.capacity`, 0, SL.capacity) } : {}), ...(text(p.category, `${g}.category`, SL.category, true)?.trim() ? { category: text(p.category, `${g}.category`, SL.category, true)!.trim() } : {}), ...(p.upgrade ? { upgrade: bool(p.upgrade, `${g}.upgrade`) } : {}), leg: (p.leg ?? 'arrival') as TransferLeg, name: text(p.name, `${g}.name`, SL.name)!, note: text(p.note, `${g}.note`, SL.note, true) ?? '', price: caps.length ? caps[0].price : int(p.price ?? 0, `${g}.price`, 0, SL.price), basis: p.basis as PriceBasis,
+      return { id: oid, ...(caps.length ? { caps } : {}), ...(p.basis === 'flat' && p.overflow === 'last' ? { overflow: 'last' as const } : {}), ages: p.basis === 'age' ? ages : [], ...(sizes.length ? { sizes } : {}), ...(p.capacity ? { capacity: int(p.capacity, `${g}.capacity`, 0, SL.capacity) } : {}), ...(text(p.category, `${g}.category`, SL.category, true)?.trim() ? { category: text(p.category, `${g}.category`, SL.category, true)!.trim() } : {}), ...(p.upgrade ? { upgrade: bool(p.upgrade, `${g}.upgrade`) } : {}), ...(p.perWay ? { perWay: bool(p.perWay, `${g}.perWay`), ...(p.wayDefault === 1 ? { wayDefault: 1 as const } : {}) } : {}), leg: (p.leg ?? 'arrival') as TransferLeg, name: text(p.name, `${g}.name`, SL.name)!, note: text(p.note, `${g}.note`, SL.note, true) ?? '', price: caps.length ? caps[0].price : int(p.price ?? 0, `${g}.price`, 0, SL.price), basis: p.basis as PriceBasis,
         unitLabel: text(p.unitLabel, `${g}.unitLabel`, SL.unitLabel, true) ?? '', maxQty: int(p.maxQty ?? 1, `${g}.maxQty`, 1, SL.maxQty),
         includes: arr(p.includes ?? [], `${g}.includes`, SL.includes).map((z, k) => text(z, `${g}.includes[${k}]`, SL.include)!) }
     })
