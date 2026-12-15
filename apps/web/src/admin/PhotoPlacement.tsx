@@ -7,6 +7,7 @@ import { Field } from './kit'
 export function PhotoPlacement({ src, name, value, onSave, onClose, previews = [['16 / 10', 'Room card'], ['1 / 1', 'Small thumbnail', 96]], shapes }: { src: string; name: string; value: PhotoFocus | null | undefined; onSave: (v: PhotoFocus | null, shape?: string) => void; onClose: () => void; previews?: [string, string, number?][]; shapes?: { value: string; names: Record<string, string> } }) {
   const [shape, setShape] = useState(shapes?.value || (value ? '16 / 9' : 'whole'))
   const [v, setV] = useState<PhotoFocus>({ x: value?.x ?? 50, y: value?.y ?? 50, z: value?.z ?? 1 })
+  const setZ = (z: number) => setV((c) => ({ ...c, z: Math.min(3, Math.max(0.4, Math.round(z * 100) / 100)) }))
   const stage = useRef<HTMLDivElement>(null)
   const drag = useRef(false)
   const at = (e: React.PointerEvent) => { const b = stage.current!.getBoundingClientRect(); setV((p) => ({ ...p, x: Math.round(Math.min(100, Math.max(0, ((e.clientX - b.left) / b.width) * 100))), y: Math.round(Math.min(100, Math.max(0, ((e.clientY - b.top) / b.height) * 100))) })) }
@@ -27,7 +28,14 @@ export function PhotoPlacement({ src, name, value, onSave, onClose, previews = [
           {previews.map(([ratio, label, w]) => <figure key={label}>{box(ratio, w)}<figcaption>{label}</figcaption></figure>)}
           <Field label={`Horizontal: ${v.x}%`} hint="Left to right. Moves which part of the picture stays in view."><input type="range" min={0} max={100} step={1} value={v.x} onChange={(e) => setV({ ...v, x: Number(e.target.value) })} /></Field>
           <Field label={`Vertical: ${v.y}%`} hint="Top to bottom."><input type="range" min={0} max={100} step={1} value={v.y} onChange={(e) => setV({ ...v, y: Number(e.target.value) })} /></Field>
-          <Field label={`Zoom: ${(v.z ?? 1).toFixed(1)}×`} hint="1× fills the card. Higher moves in closer. Below 1× shows the whole photo, smaller, on a soft blur of itself."><input type="range" min={0.4} max={3} step={0.1} value={v.z ?? 1} onChange={(e) => setV({ ...v, z: Number(e.target.value) })} /></Field>
+          <Field label={`Zoom: ${Math.round((v.z ?? 1) * 100)}%`} hint="100% fills the card. Above 100% moves in closer, up to 300%. Below 100% shows the whole photo smaller, on a soft blur of itself, down to 40%.">
+            <div className="zoom-row">
+              <button type="button" className="zoom-step" aria-label="Zoom out 10%" onClick={() => setZ((v.z ?? 1) - 0.1)}>−</button>
+              <input type="range" aria-label="Zoom percent" min={40} max={300} step={5} value={Math.round((v.z ?? 1) * 100)} onChange={(e) => setZ(Number(e.target.value) / 100)} />
+              <button type="button" className="zoom-step" aria-label="Zoom in 10%" onClick={() => setZ((v.z ?? 1) + 0.1)}>+</button>
+              <label className="zoom-num"><input type="number" aria-label="Zoom percent number" min={40} max={300} step={5} value={Math.round((v.z ?? 1) * 100)} onChange={(e) => e.target.value && setZ(Number(e.target.value) / 100)} />%</label>
+            </div>
+          </Field>
         </div>
       </div>
       <div className="sel-actions">

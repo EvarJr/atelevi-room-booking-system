@@ -604,3 +604,10 @@ html.staff-ui body { -webkit-text-size-adjust: 100%; }
 .pl-full .pl-find input { width: 80px; }
 .pl-full .button { min-height: 38px; padding-top: 0; padding-bottom: 0; }
 .pl-full.rot .pl-nav h2 { display: none; }
+
+/* photo placement: zoom by percentage */
+.zoom-row { display: flex; align-items: center; gap: 8px; }
+.zoom-row input[type=range] { flex: 1; min-width: 0; }
+.zoom-step { width: 32px; height: 32px; border-radius: 8px; border: 1px solid var(--sand-300, #d9d3c7); background: #fff; font-size: 18px; line-height: 1; cursor: pointer; }
+.zoom-num { display: inline-flex; align-items: center; gap: 2px; font-size: 14px; }
+.zoom-num input { width: 58px; padding: 4px 6px; }
