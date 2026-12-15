@@ -1,5 +1,5 @@
 # Services without a room: a guest asks for a transfer (or a services-only package) from the Services page, no dates search or room, and sends it.
-import json, re, urllib.request
+import datetime, json, re, urllib.request
 import _en  # noqa: F401
 from playwright.sync_api import sync_playwright
 B = 'http://localhost:4180'
@@ -42,7 +42,7 @@ with sync_playwright() as p:
     pg.locator('.bubble__open').first.click(); card = pg.locator('.svc-sheet'); pg.wait_for_timeout(250)
     card.get_by_label('Arrival pickup').check(); card.locator('select').filter(has=pg.locator('option', has_text='Kalibo Airport')).first.select_option('Kalibo Airport')
     card.get_by_label(re.compile('^Flight #')).fill('Z2 100'); card.get_by_label('Time', exact=True).fill('09:00')
-    check('the form shows the days of the request only', 'Dec 15' in card.inner_text())
+    check('the form shows the days of the request only', datetime.date.fromisoformat(pg.get_by_label('First day').input_value()).strftime('%b ') + str(datetime.date.fromisoformat(pg.get_by_label('First day').input_value()).day) in card.inner_text())
     card.get_by_role('button', name='Add to my request').click(timeout=3000); pg.wait_for_timeout(400)
     pl = pg.locator('.price-panel').inner_text()
     check('the service is priced and no room is in the price', 'Arrival pickup' in pl and '₱1,500' in pl and 'Room' not in pl, repr(pl))

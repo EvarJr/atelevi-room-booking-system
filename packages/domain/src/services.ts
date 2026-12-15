@@ -246,3 +246,9 @@ export const defaultAgeBands = (price = 0): AgeBand[] => [
 ]
 
 export const howWithFees = (l: ExtraLine, fmt: (n: number) => string = (n) => n.toLocaleString('en-US')): string[] => [...howPieces(l, fmt), ...(l.fees ?? []).map((f) => `${f.label} +${fmt(f.amount)}`)]
+
+/** The lowest price a guest could pay for any choice of a service, for "From ₱X". Zero when nothing is priced. */
+export const fromPrice = (sv: Pick<Service, 'options'>): number => {
+  const all = sv.options.flatMap((o) => o.basis === 'age' ? o.ages.map((a) => a.price) : o.basis === 'flat' && o.caps?.length ? o.caps.map((c) => c.price) : [o.price]).filter((n) => n > 0)
+  return all.length ? Math.min(...all) : 0
+}

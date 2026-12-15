@@ -1,0 +1,131 @@
+// What search engines and AI assistants read: real page titles, structured data about the hotel, a sitemap, robots and a plain summary.
+// Only public facts are used: the same things guests see on the site. Never a guest, an inquiry or anything staff-only.
+import { fromPrice, guestCatalog, DEFAULT_CATALOG, type Catalog } from '@atelevi/domain/services'
+import { guestBundles, readBundles } from '@atelevi/domain/bundles'
+import type { Repository } from './repository'
+
+export interface SeoRoom { id: string; name: string; tagline: string; description: string; capacity: number; maxExtra: number; bed: string; size: string; amenities: string[]; from: number; photo: string }
+export interface SeoService { name: string; tagline: string; description: string; from: number }
+export interface SeoData {
+  origin: string; name: string; tagline: string; address: string; facebook: string; messenger: string; whatsapp: string; geo: { lat: number; lng: number } | null; logo: string
+  rooms: SeoRoom[]; services: SeoService[]; packages: { name: string; tagline: string }[]
+}
+
+/** The pages that have their own address. Each is the guest page of the same name. */
+export const SEO_PATHS = ['/', '/rooms', '/services', '/packages'] as const
+export const isSeoPath = (p: string) => (SEO_PATHS as readonly string[]).includes(p)
+
+const peso = (n: number) => '₱' + Math.round(n).toLocaleString('en-US')
+const esc = (s: string) => s.replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;')
+const clip = (s: string, n: number) => (s.length > n ? s.slice(0, n - 1).trimEnd() + '…' : s)
+const abs = (origin: string, u: string) => (!u ? '' : /^https?:\/\//.test(u) ? u : origin + (u.startsWith('/') ? u : '/' + u))
+
+export async function loadSeo(repo: Repository, origin: string): Promise<SeoData> {
+  const [site, contact, content, cat, packs, prices, rooms] = await Promise.all([
+    repo.setting<{ name?: string; tagline?: string; address?: string; logo?: string } | null>('site', null), repo.setting<{ messenger?: string; whatsapp?: string; map?: { show?: boolean; lat?: number; lng?: number } }>('contact', {}),
+    repo.setting<{ id: string; tagline?: string; description?: string; bed?: string; size?: string; amenities?: string[]; photos?: string[]; visible?: boolean }[]>('room_content', []),
+    repo.setting<Catalog>('services', DEFAULT_CATALOG), repo.setting('bundles', []), repo.livePrices(), repo.rooms(),
+  ])
+  const hide = new Set(content.filter((c) => c.visible === false).map((c) => c.id))
+  const messenger = typeof contact.messenger === 'string' && /^[A-Za-z0-9.\-_]{3,80}$/.test(contact.messenger.trim()) ? contact.messenger.trim() : ''
+  const m = contact.map, lat = Number(m?.lat), lng = Number(m?.lng)
+  const guest = guestCatalog(cat)
+  return {
+    origin, name: (site?.name || 'Atelevi Guest House').slice(0, 80), tagline: (site?.tagline || 'Rooms, airport transfers and island activities in Boracay.').slice(0, 300), address: (site?.address || '').slice(0, 200),
+    facebook: messenger ? `https://www.facebook.com/${messenger}` : '', messenger, whatsapp: typeof contact.whatsapp === 'string' ? contact.whatsapp.replace(/[^\d]/g, '').slice(0, 15) : '',
+    geo: m?.show === true && Number.isFinite(lat) && Number.isFinite(lng) ? { lat, lng } : null, logo: abs(origin, site?.logo ?? '/apple-touch-icon.png'),
+    rooms: rooms.filter((r) => !hide.has(r.id)).map((r) => {
+      const c = content.find((x) => x.id === r.id), pr = prices.settings.rooms.find((x) => x.id === r.id), rates = pr ? Object.values(pr.rates).filter((n) => n > 0) : []
+      return { id: r.id, name: r.name, tagline: c?.tagline ?? '', description: clip(c?.description || r.description || '', 400), capacity: r.capacity, maxExtra: r.maxExtra, bed: c?.bed ?? '', size: c?.size ?? '', amenities: (c?.amenities ?? []).slice(0, 12), from: rates.length ? Math.min(...rates) : 0, photo: abs(origin, c?.photos?.[0] ?? '') }
+    }),
+    services: guest.services.map((s) => ({ name: s.name, tagline: s.tagline, description: clip(s.description, 300), from: fromPrice(s) })),
+    packages: guestBundles(readBundles(packs), guest).map((b) => ({ name: b.name, tagline: b.tagline })),
+  }
+}
+
+const PAGES: Record<string, { title: (d: SeoData) => string; description: (d: SeoData) => string }> = {
+  '/': { title: (d) => `${d.name} · Boracay`, description: (d) => `${d.tagline} Choose your dates, see the real price and send your inquiry in Messenger.` },
+  '/rooms': { title: (d) => `Rooms and prices · ${d.name}`, description: (d) => `${d.rooms.length} room${d.rooms.length === 1 ? '' : 's'} at ${d.name}, Boracay${d.rooms.some((r) => r.from) ? `, from ${peso(Math.min(...d.rooms.filter((r) => r.from).map((r) => r.from)))} a night` : ''}. Check your dates and see the real price.` },
+  '/services': { title: (d) => `Airport transfers and island activities · ${d.name}`, description: (d) => `${d.services.map((s) => s.name).slice(0, 4).join(', ') || 'Transfers and activities'} in Boracay. Fixed prices, nothing charged until we confirm in chat.` },
+  '/packages': { title: (d) => `Packages · ${d.name}`, description: (d) => `${d.packages.map((p) => p.name).slice(0, 4).join(', ') || 'Stay and service packages'}: rooms, transfers and activities together at a saving.` },
+}
+
+/** The hotel as machine-readable facts (schema.org). Rooms and services come from the live site, so it never goes stale. */
+export function jsonLd(d: SeoData) {
+  const hotel: Record<string, unknown> = {
+    '@type': ['Hotel', 'LodgingBusiness'], '@id': d.origin + '/#hotel', name: d.name, description: d.tagline, url: d.origin + '/', image: d.logo || undefined, logo: d.logo || undefined,
+    ...(d.address ? { address: { '@type': 'PostalAddress', streetAddress: d.address, addressRegion: 'Aklan', addressCountry: 'PH' } } : { address: { '@type': 'PostalAddress', addressLocality: 'Boracay Island, Malay', addressRegion: 'Aklan', addressCountry: 'PH' } }),
+    ...(d.geo ? { geo: { '@type': 'GeoCoordinates', latitude: d.geo.lat, longitude: d.geo.lng } } : {}),
+    ...(d.facebook ? { sameAs: [d.facebook] } : {}), ...(d.whatsapp ? { telephone: '+' + d.whatsapp } : {}),
+    ...(d.rooms.some((r) => r.from) ? { priceRange: `From ${peso(Math.min(...d.rooms.filter((r) => r.from).map((r) => r.from)))} per night` } : {}), currenciesAccepted: 'PHP',
+    ...(d.rooms.length ? { containsPlace: d.rooms.map((r) => ({ '@type': 'HotelRoom', name: r.name, description: r.description || r.tagline || undefined, image: r.photo || undefined, bed: r.bed || undefined, floorSize: r.size || undefined, occupancy: { '@type': 'QuantitativeValue', maxValue: r.capacity + r.maxExtra }, amenityFeature: r.amenities.map((a) => ({ '@type': 'LocationFeatureSpecification', name: a, value: true })), ...(r.from ? { makesOffer: { '@type': 'Offer', priceCurrency: 'PHP', price: r.from, description: 'Lowest nightly rate' } } : {}) })) } : {}),
+    ...(d.services.length ? { hasOfferCatalog: { '@type': 'OfferCatalog', name: 'Transfers and activities', itemListElement: d.services.map((s) => ({ '@type': 'Offer', itemOffered: { '@type': 'Service', name: s.name, description: s.description || s.tagline || undefined }, ...(s.from ? { priceCurrency: 'PHP', price: s.from } : {}) })) } } : {}),
+  }
+  return { '@context': 'https://schema.org', '@graph': [hotel, { '@type': 'WebSite', '@id': d.origin + '/#site', url: d.origin + '/', name: d.name, inLanguage: ['en', 'tl'] }] }
+}
+
+/** A plain-text copy of what the pages say, for assistants and crawlers that do not run the site's scripts. */
+export function summaryHtml(d: SeoData): string {
+  const li = (s: string) => `<li>${s}</li>`
+  return [
+    `<h1>${esc(d.name)}, Boracay</h1><p>${esc(d.tagline)}</p>`,
+    d.address ? `<p>Address: ${esc(d.address)}</p>` : '',
+    d.rooms.length ? `<h2>Rooms</h2><ul>${d.rooms.map((r) => li(`<a href="/rooms">${esc(r.name)}</a>: sleeps ${r.capacity}${r.maxExtra ? ` (up to ${r.capacity + r.maxExtra} with extra persons)` : ''}${r.bed ? `, ${esc(r.bed)}` : ''}${r.from ? `, from ${peso(r.from)} a night` : ''}. ${esc(r.tagline || r.description)}${r.amenities.length ? ` Amenities: ${esc(r.amenities.join(', '))}.` : ''}`)).join('')}</ul>` : '',
+    d.services.length ? `<h2>Transfers and activities</h2><ul>${d.services.map((s) => li(`<a href="/services">${esc(s.name)}</a>${s.from ? `: from ${peso(s.from)}` : ''}. ${esc(s.tagline || s.description)}`)).join('')}</ul>` : '',
+    d.packages.length ? `<h2>Packages</h2><ul>${d.packages.map((p) => li(`<a href="/packages">${esc(p.name)}</a>. ${esc(p.tagline)}`)).join('')}</ul>` : '',
+    `<h2>How to book</h2><p>Choose your dates on the website and see the real price, then send your inquiry in Messenger${d.facebook ? ` (${esc(d.facebook)})` : ''}. Nothing is charged until we confirm with you.</p>`,
+  ].join('')
+}
+
+/** The page's own title, description, address and facts, put into the app's HTML before it is sent. */
+export function renderHtml(html: string, path: string, d: SeoData): string {
+  const page = PAGES[path] ?? PAGES['/'], title = esc(page.title(d)), desc = esc(clip(page.description(d), 300)), url = d.origin + (path === '/' ? '/' : path)
+  const head = [
+    `<link rel="canonical" href="${url}" />`, `<meta property="og:title" content="${title}" />`, `<meta property="og:description" content="${desc}" />`, `<meta property="og:url" content="${url}" />`,
+    d.logo ? `<meta property="og:image" content="${esc(d.logo)}" />` : '', `<meta name="twitter:card" content="summary" />`,
+    `<script type="application/ld+json">${JSON.stringify(jsonLd(d)).replace(/</g, '\\u003c')}</script>`,
+  ].join('\n    ')
+  return html
+    .replace(/<title>[\s\S]*?<\/title>/, `<title>${title}</title>`)
+    .replace(/<meta name="description"[^>]*>/, `<meta name="description" content="${desc}" />`)
+    .replace(/<meta property="og:url"[^>]*>\s*/, '')
+    .replace('</head>', `    ${head}\n  </head>`)
+    .replace('<div id="root"></div>', `<div id="root"></div>\n    <noscript>${summaryHtml(d)}</noscript>`)
+}
+
+export const robotsTxt = (origin: string) => `User-agent: *\nAllow: /\nDisallow: /api/\nDisallow: /auth/\n\nSitemap: ${origin}/sitemap.xml\n`
+
+export function sitemapXml(d: SeoData, today: string): string {
+  const paths = ['/', '/rooms', ...(d.services.length ? ['/services'] : []), ...(d.packages.length ? ['/packages'] : [])]
+  return `<?xml version="1.0" encoding="UTF-8"?>\n<urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9">\n${paths.map((p) => `  <url><loc>${d.origin}${p === '/' ? '/' : p}</loc><lastmod>${today}</lastmod></url>`).join('\n')}\n</urlset>\n`
+}
+
+/** A short plain-language summary for AI assistants (the llms.txt convention). */
+export function llmsTxt(d: SeoData): string {
+  const lines = [`# ${d.name}`, '', `> ${d.tagline}`, '', d.address ? `Location: ${d.address}, Boracay, Philippines.` : 'Location: Boracay Island, Malay, Aklan, Philippines.', '']
+  if (d.rooms.length) lines.push('## Rooms', ...d.rooms.map((r) => `- [${r.name}](${d.origin}/rooms): sleeps ${r.capacity}${r.bed ? `, ${r.bed}` : ''}${r.from ? `, from ${peso(r.from)} a night` : ''}. ${r.tagline || r.description}`), '')
+  if (d.services.length) lines.push('## Transfers and activities', ...d.services.map((s) => `- [${s.name}](${d.origin}/services)${s.from ? `: from ${peso(s.from)}` : ''}. ${s.tagline || s.description}`), '')
+  if (d.packages.length) lines.push('## Packages', ...d.packages.map((p) => `- [${p.name}](${d.origin}/packages): ${p.tagline}`), '')
+  lines.push('## How to book', `Pick dates on ${d.origin}/ to see the real price, then send the inquiry in Messenger${d.facebook ? ` (${d.facebook})` : ''}. Prices are fixed and nothing is charged until staff confirm.`, '')
+  return lines.join('\n')
+}
+
+/** robots.txt, sitemap.xml, llms.txt and the guest pages with their facts in them. Null for any other address, so the Worker serves it as usual.
+ *  `appHtml` gives the built app's index.html. If the database cannot be read, the page is sent as it is: guests never wait on this. */
+export async function seoReply(repo: Repository, url: URL, today: string, appHtml: () => Promise<Response>): Promise<Response | null> {
+  const origin = url.origin, p = url.pathname.replace(/(.)\/+$/, '$1')
+  const text = (body: string, type: string) => new Response(body, { headers: { 'content-type': `${type}; charset=utf-8`, 'cache-control': 'public, max-age=300' } })
+  if (p === '/robots.txt') return text(robotsTxt(origin), 'text/plain')
+  if (p !== '/sitemap.xml' && p !== '/llms.txt' && !isSeoPath(p)) return null
+  const shell = p === '/sitemap.xml' || p === '/llms.txt' ? null : await appHtml()
+  try {
+    const d = await loadSeo(repo, origin)
+    if (p === '/sitemap.xml') return text(sitemapXml(d, today), 'application/xml')
+    if (p === '/llms.txt') return text(llmsTxt(d), 'text/plain')
+    const html = renderHtml(await shell!.clone().text(), p, d)
+    return new Response(html, { status: 200, headers: { 'content-type': 'text/html; charset=utf-8', 'cache-control': 'public, max-age=300' } })
+  } catch (e) {
+    console.error('seo', e instanceof Error ? e.message : e)
+    return shell // the plain app
+  }
+}

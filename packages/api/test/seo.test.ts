@@ -1,0 +1,40 @@
+import { beforeEach, describe, expect, it } from 'vitest'
+import { MemoryRepository, seoReply, renderHtml, loadSeo, jsonLd, sitemapXml, llmsTxt } from '../src'
+import type { Settings } from '@atelevi/domain/types'
+
+const settings = { version: 3, rooms: [{ id: 'twin', capacity: 2, maxExtra: 1, extraFee: 300, rates: { 1: 1500, 2: 1800 } }], seasons: [], kidRules: [], stayRules: [], promos: [] } as unknown as Settings
+const rooms = [{ id: 'twin', name: 'Twin Room', floorNote: null, description: 'Fan room near the beach', capacity: 2, maxExtra: 1 }]
+const HTML = '<!doctype html><html><head><title>Atelevi Guest House · Boracay</title><meta name="description" content="x" /><meta property="og:url" content="https://atelevi.com/" /></head><body><div id="root"></div></body></html>'
+let repo: MemoryRepository
+beforeEach(async () => {
+  repo = new MemoryRepository({ version: 3, settings }, rooms)
+  await repo.putSetting('contact', { messenger: 'AteLevi.Tours', whatsapp: '+63 930 819 0255' }, null as never)
+  await repo.putSetting('services', { services: [{ id: 'transfer', kind: 'transfer', name: 'Airport transfer', tagline: 'Pickups', description: 'We meet you', photo: '', visible: true, askDate: true, askTime: false, detailLabel: '', airports: [], options: [{ id: 'arr', name: 'Arrival', note: '', price: 1500, basis: 'unit', leg: 'arrival', unitLabel: 'van', maxQty: 4, includes: [], ages: [] }] }] }, null as never)
+})
+describe('what search engines and AI assistants read', () => {
+  it('puts the page title, description, address and hotel facts into the app html', async () => {
+    const d = await loadSeo(repo, 'https://atelevi.com'), out = renderHtml(HTML, '/rooms', d)
+    expect(out).toContain('<title>Rooms and prices · Atelevi Guest House</title>'); expect(out).toContain('rel="canonical" href="https://atelevi.com/rooms"')
+    expect(out).toContain('<noscript>'); expect(out).toContain('Twin Room'); expect(out).toContain('from ₱1,500 a night')
+    const ld = JSON.parse(out.match(/<script type="application\/ld\+json">([\s\S]*?)<\/script>/)![1])
+    const hotel = ld['@graph'][0]; expect(hotel['@type']).toContain('Hotel'); expect(hotel.sameAs).toEqual(['https://www.facebook.com/AteLevi.Tours']); expect(hotel.telephone).toBe('+639308190255')
+    expect(hotel.containsPlace[0].name).toBe('Twin Room'); expect(hotel.hasOfferCatalog.itemListElement[0].itemOffered.name).toBe('Airport transfer')
+    expect((out.match(/<title>/g) ?? []).length).toBe(1)
+  })
+  it('serves robots, sitemap and llms.txt, and leaves every other address alone', async () => {
+    const get = async (p: string) => seoReply(repo, new URL('https://atelevi.com' + p), '2026-12-16', async () => new Response(HTML))
+    expect(await (await get('/robots.txt'))!.text()).toContain('Sitemap: https://atelevi.com/sitemap.xml')
+    const map = await (await get('/sitemap.xml'))!.text(); expect(map).toContain('<loc>https://atelevi.com/rooms</loc>'); expect(map).toContain('/services'); expect(map).not.toContain('/packages')
+    expect(await (await get('/llms.txt'))!.text()).toContain('Twin Room')
+    expect(await get('/assets/app.js')).toBeNull(); expect(await get('/api/rooms')).toBeNull()
+    expect((await (await get('/'))!.text())).toContain('Atelevi Guest House')
+  })
+  it('sends the plain app when the facts cannot be read, and never includes anything about guests', async () => {
+    const down = async () => { throw new Error('db down') }
+    const broken = Object.assign(Object.create(repo), { setting: down, livePrices: down, rooms: down }) as MemoryRepository
+    const r = await seoReply(broken, new URL('https://atelevi.com/rooms'), '2026-12-16', async () => new Response(HTML))
+    expect(await r!.text()).toBe(HTML)
+    const all = JSON.stringify(jsonLd(await loadSeo(repo, 'https://atelevi.com'))) + llmsTxt(await loadSeo(repo, 'https://atelevi.com')) + sitemapXml(await loadSeo(repo, 'https://atelevi.com'), '2026-12-16')
+    expect(all).not.toMatch(/ref ?code|BQ-|guest name/i)
+  })
+})

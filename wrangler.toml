@@ -3,11 +3,13 @@ main = "worker/index.ts"
 compatibility_date = "2026-11-01"
 
 # The built site (apps/web/dist) is served by Cloudflare directly. Unknown paths open the app (single-page app).
-# Only /api/* runs the Worker code.
+# Only /api/* and the few pages in run_worker_first run the Worker code.
 [assets]
 directory = "apps/web/dist"
 not_found_handling = "single-page-application"
-run_worker_first = ["/api/*"]
+binding = "ASSETS"
+# the Worker runs first for /api and for the few pages that carry the hotel's facts for search engines; every other file is served straight from the build
+run_worker_first = ["/api/*", "/", "/rooms", "/services", "/packages", "/robots.txt", "/sitemap.xml", "/llms.txt"]
 
 # Secrets are NOT stored here. Set them in the Cloudflare dashboard (Worker > Settings > Variables and Secrets):
 #   SUPABASE_URL, SUPABASE_SERVICE_KEY, TURNSTILE_SECRET

@@ -1,7 +1,7 @@
 import { useEffect, useRef, useState } from 'react'
 import { ChevronDown, X, Check, Car, Compass, Sparkles, ChevronLeft, ChevronRight, ShieldCheck, CalendarDays, Users, UserRound, Pencil } from 'lucide-react'
 import { fromDay, fmtShort, fmtWeekday, toDay } from '@atelevi/domain/dates'
-import { ageTotal, bandText, capParts, pricedBands, sizeText, transferFees, describeExtra, isPackage, optionTotal, suggestedCounts, suggestedQty, type ExtraLine, type ExtraPick, type Service, type ServiceOption } from '@atelevi/domain/services'
+import { fromPrice, ageTotal, bandText, capParts, pricedBands, sizeText, transferFees, describeExtra, isPackage, optionTotal, suggestedCounts, suggestedQty, type ExtraLine, type ExtraPick, type Service, type ServiceOption } from '@atelevi/domain/services'
 import { services, extrasOf, partyPax } from '../state'
 import { search, patchSearch } from '../state'
 import type { RoomSelection } from '@atelevi/domain/types'
@@ -23,10 +23,7 @@ const HIDE_KEY = 'atelevi.hiddenExtras'
 const readHidden = (): string[] => { try { const v = JSON.parse(sessionStorage.getItem(HIDE_KEY) || '[]'); return Array.isArray(v) ? v.filter((x) => typeof x === 'string') : [] } catch { return [] } }
 const saveHidden = (l: string[]) => { try { sessionStorage.setItem(HIDE_KEY, JSON.stringify(l)) } catch { /* private mode: it is only a convenience */ } }
 /** The lowest price a guest would pay for one of this service's options, to show as "From". */
-export const fromPrice = (sv: Service): number => {
-  const all = sv.options.flatMap((o) => o.basis === 'age' ? o.ages.map((a) => a.price) : o.basis === 'flat' && o.caps?.length ? o.caps.map((c) => c.price) : [o.price]).filter((n) => n > 0)
-  return all.length ? Math.min(...all) : 0
-}
+export { fromPrice }
 
 /** "Suggested for your stay": one bubble per service the super admin offers, in a row that slides sideways. A guest can hide a bubble
  *  with the x, or open it to read everything about the service full screen and add it. Prices are fixed; staff confirm availability in the chat. */

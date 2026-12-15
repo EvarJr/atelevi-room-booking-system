@@ -1,10 +1,11 @@
 // Cloudflare Worker entry. Only /api/* runs this code; every other request is served straight from the built site
 // (see wrangler.toml). All the logic lives in @atelevi/api.
-import { backupIfDue, createHandler, memoryLimiter, scriptMailer, sessionAuth, SupabaseRepository, supabaseIdentity, syncSheet, sharedCollector, syncBoard, syncCalendar, syncSheetWrites, syncGrid, refreshConflicts, turnstileVerifier } from '@atelevi/api'
+import { seoReply, backupIfDue, createHandler, memoryLimiter, scriptMailer, sessionAuth, SupabaseRepository, supabaseIdentity, syncSheet, sharedCollector, syncBoard, syncCalendar, syncSheetWrites, syncGrid, refreshConflicts, turnstileVerifier } from '@atelevi/api'
 import { todayIso } from '@atelevi/domain/dates'
 
 interface Env {
   SUPABASE_URL: string; SUPABASE_SERVICE_KEY: string; TURNSTILE_SECRET?: string
+  ASSETS: { fetch(req: Request): Promise<Response> } // the built site
   MAIL_SCRIPT_URL?: string; MAIL_SCRIPT_SECRET?: string // the Gmail sender for staff sign-in codes (see docs/STAFF-SIGN-IN.md)
   CALENDAR_SCRIPT_URL?: string; CALENDAR_SCRIPT_SECRET?: string // the Google Calendar sync (see docs/CALENDAR.md)
   BACKUP_SCRIPT_URL?: string; BACKUP_SCRIPT_SECRET?: string // the private backup spreadsheet (see docs/BACKUP.md)
@@ -18,6 +19,13 @@ const backupTarget = (env: Env) => (env.BACKUP_SCRIPT_URL && env.BACKUP_SCRIPT_S
 export default {
   async fetch(request: Request, env: Env): Promise<Response> {
     const repo = new SupabaseRepository(env.SUPABASE_URL, env.SUPABASE_SERVICE_KEY)
+    // the guest pages, robots.txt, sitemap.xml and llms.txt: the same app, with the hotel's facts in it for search engines and AI assistants
+    const url = new URL(request.url)
+    if (request.method === 'GET' && !url.pathname.startsWith('/api/')) {
+      const seo = await seoReply(repo, url, todayIso(), () => env.ASSETS.fetch(new Request(new URL('/', url), { headers: request.headers })))
+      if (seo) return seo
+      return env.ASSETS.fetch(request)
+    }
     const handle = createHandler({
       repo,
       turnstile: turnstileVerifier(env.TURNSTILE_SECRET),
