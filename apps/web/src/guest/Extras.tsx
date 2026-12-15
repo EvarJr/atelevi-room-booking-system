@@ -34,6 +34,8 @@ export function ExtrasPanel({ selection }: { selection: RoomSelection[] }) {
   const cat = services.use(), s = search.use()
   const [open, setOpen] = useState<string | null>(null), [hidden, setHidden] = useState<string[]>(readHidden)
   const row = useRef<HTMLDivElement>(null)
+  // "Request this" on a service card lands here with that service's choices already open
+  useEffect(() => { if (s.openService && cat.services.some((x) => x.id === s.openService)) { setOpen(s.openService); patchSearch({ openService: '' }) } }, [s.openService, cat.services])
   if (!cat.services.length) return null
   const pax = partyPax(s, selection), priced = extrasOf(s, selection)
   const dates = Array.from({ length: toDay(s.checkOut) - toDay(s.checkIn) + (s.noRoom ? 0 : 1) }, (_, i) => fromDay(toDay(s.checkIn) + i))

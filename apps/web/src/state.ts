@@ -75,6 +75,8 @@ export interface Search {
   bundleId: string
   /** True while the guest is asking for services (or a services-only package) with no room: the dates are the days the services are for. */
   noRoom: boolean
+  /** A service to open straight away on the request page (its choices), set by "Request this" on a service card. Cleared once opened. */
+  openService: string
   /** One key per inquiry, so a double tap or a retry never creates two. */
   idem: string | null
   /** Search tips: has the guest looked at the guests box, and have they turned the tips off? */
@@ -86,7 +88,7 @@ export interface Search {
 const freshSearch = (): Search => ({
   checkIn: LIVE ? '' : '2026-12-18', checkOut: LIVE ? '' : '2026-12-21',
   adults: LIVE ? 2 : 3, kids: LIVE ? [] : [8], promo: '', selected: [], split: {}, chain: [],
-  note: '', firstName: '', contactName: '', contactPhone: '', contactEmail: '', lastCode: null, extras: [], bundleId: '', noRoom: false, idem: null, sent: null, guestsSeen: !LIVE, tipsOff: false,
+  note: '', firstName: '', contactName: '', contactPhone: '', contactEmail: '', lastCode: null, extras: [], bundleId: '', noRoom: false, openService: '', idem: null, sent: null, guestsSeen: !LIVE, tipsOff: false,
 })
 export const search = createStore<Search>(freshSearch(), {
   key: 'atelevi-search-v1', storage: 'session',

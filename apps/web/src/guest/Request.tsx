@@ -12,9 +12,9 @@ import { ExtrasPanel, clock } from './Extras'
 import { useSend } from './useSend'
 
 /** Start a request with no room. Keeps the package and services already chosen, drops a stay's room choices. */
-export function startRequest(bundleId = '') {
+export function startRequest(bundleId = '', serviceId = '') {
   const s = search.get(), today = todayIso()
-  patchSearch({ noRoom: true, bundleId, checkIn: s.checkIn >= today ? s.checkIn : today, checkOut: s.checkIn >= today && s.checkOut > s.checkIn ? s.checkOut : addDays(today, 1), adults: s.adults || 1 })
+  patchSearch({ noRoom: true, bundleId, openService: serviceId, checkIn: s.checkIn >= today ? s.checkIn : today, checkOut: s.checkIn >= today && s.checkOut > s.checkIn ? s.checkOut : addDays(today, 1), adults: s.adults || 1 })
   go('/request')
 }
 

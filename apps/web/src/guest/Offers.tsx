@@ -84,7 +84,7 @@ export function ServicesPage() {
                 <ul className="offer-card__list">{sv.options.slice(0, 4).map((o) => <li key={o.id}><span>{t(o.name)}</span><small>{priceText(o)}</small></li>)}</ul>
                 {sv.options.length > 4 && <small className="muted-note">{t('And more choices when you book.')}</small>}
                 <div className="offer-card__actions">
-                  <Button onClick={() => startRequest()}>{t('Request this')}</Button>
+                  <Button onClick={() => startRequest('', sv.id)}>{t('Request this')}</Button>
                   <button type="button" className="link-btn" onClick={() => go('/rooms')}>{t('Add to a room')}</button>
                 </div>
               </div>

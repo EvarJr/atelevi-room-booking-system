@@ -33,7 +33,9 @@ with sync_playwright() as p:
     # ---- guest: no dates search, no room
     pg = page(); pg.on('pageerror', lambda e: errs.append(str(e)))
     pg.goto(B + '/#/services'); pg.wait_for_selector('.offer-card')
-    pg.get_by_role('button', name="Request services", exact=True).click(); pg.wait_for_selector('text=When and who')
+    pg.get_by_role('button', name='Request this').click(); pg.wait_for_selector('text=When and who'); pg.wait_for_timeout(400)
+    check('Request this opens that service\'s choices straight away', pg.locator('.svc-sheet').count() == 1 and 'Arrival pickup' in pg.locator('.svc-sheet').inner_text())
+    pg.keyboard.press('Escape'); pg.wait_for_timeout(200)
     check('the request page has dates, guests and the services', pg.get_by_label('First day').count() == 1 and pg.get_by_label('Adults').count() == 1 and pg.locator('.extras-panel').count() == 1)
     check('send waits for a service', pg.get_by_role('button', name='Send request on Messenger').is_disabled())
     pg.get_by_label('Adults').select_option('3'); pg.get_by_role('button', name='+ Add a child').click()
