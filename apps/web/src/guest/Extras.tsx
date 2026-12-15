@@ -183,7 +183,7 @@ function ExtraForm({ service: sv, pax, dates, onAdd }: { service: Service; pax: 
   const standalone = !sv.options.some((x) => !x.upgrade)
   const o = sv.options.find((x) => x.id === d.optionId && (standalone || !x.upgrade))
   const upgrades = standalone ? [] : sv.options.filter((x) => x.upgrade), chosenUps = upgrades.filter((x) => d.ups[x.id] !== undefined)
-  const groupOf = (x: ServiceOption) => x.upGroup?.trim() ?? ''
+  const groupOf = (x: ServiceOption) => x.category?.trim() ?? ''
   const upGroups = [...new Set(upgrades.map(groupOf).filter(Boolean))]
   const singles = sv.options.filter((x) => !isPackage(x) && (standalone || !x.upgrade)), packs = sv.options.filter((x) => isPackage(x) && (standalone || !x.upgrade))
   // headings set by the super admin, in the order they first appear; options without one come last. No headings set = one plain list.

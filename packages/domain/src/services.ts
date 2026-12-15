@@ -46,8 +46,7 @@ export interface ServiceOption {
   capacity?: number
   /** Transfers: listed under "Upgrade service" instead of the normal choices. */
   upgrade?: boolean
-  /** An upgrade: the name of a pick-one group. Upgrades in the same group are choices of each other (one at most); an upgrade with no group stands alone and can be added with any other. */
-  upGroup?: string
+  // (an upgrade's category is its pick-one group: upgrades under the same heading are choices of each other, one at most; an upgrade with no category stands alone and can be added with any other)
   /** Set by the super admin: the heading this option is listed under for guests (a pick-up point, a type of trip). Empty = no heading. */
   category?: string
 }
@@ -149,7 +148,7 @@ export function priceExtras(catalog: Catalog, picks: ExtraPick[], ctx: { pax: nu
     if (seen.has(key)) return { ok: false, reason: 'duplicate', detail: `${s.name}: ${o.name}` }
     seen.add(key)
     // upgrades in one pick-one group exclude each other
-    if (o.upgrade && o.upGroup?.trim()) { const g = `${s.id}/${o.upGroup.trim().toLowerCase()}`; if (groups.has(g)) return { ok: false, reason: 'duplicate', detail: `${s.name}: choose one ${o.upGroup.trim()}` }; groups.add(g) }
+    if (o.upgrade && o.category?.trim()) { const g = `${s.id}/${o.category.trim().toLowerCase()}`; if (groups.has(g)) return { ok: false, reason: 'duplicate', detail: `${s.name}: choose one ${o.category.trim()}` }; groups.add(g) }
     // priced by age: how many people in each group
     let agePeople = 0
     if (o.basis === 'age') {
@@ -190,8 +189,8 @@ export function extraLineText(l: ExtraLine, fmt: (n: number) => string = (n) => 
 /** The upgrade choices: a private vehicle instead of the shared transfer, priced per unit and per way. The prices are samples. */
 export const upgradeOptions = (): ServiceOption[] => [
   { id: 'upgrade-private-van', name: 'Private AC van: port to hotel', note: 'Per way, per van. Fits 1 to 10 people.', price: 750, basis: 'unit', leg: 'arrival', ages: [], unitLabel: 'van', maxQty: 5, includes: [], capacity: 10, upgrade: true },
-  { id: 'upgrade-private-boat', name: 'Private boat: port to port', note: 'Per way, per boat. Fits 1 to 50 people.', price: 2500, basis: 'unit', leg: 'arrival', ages: [], unitLabel: 'boat', maxQty: 3, includes: [], capacity: 50, upgrade: true, upGroup: 'Boat' },
-  { id: 'upgrade-speed-boat', name: 'Speed boat: port to port', note: 'Per way, per boat. Fits 1 to 25 people.', price: 4000, basis: 'unit', leg: 'arrival', ages: [], unitLabel: 'boat', maxQty: 3, includes: [], capacity: 25, upgrade: true, upGroup: 'Boat' },
+  { id: 'upgrade-private-boat', name: 'Private boat: port to port', note: 'Per way, per boat. Fits 1 to 50 people.', price: 2500, basis: 'unit', leg: 'arrival', ages: [], unitLabel: 'boat', maxQty: 3, includes: [], capacity: 50, upgrade: true, category: 'Boat' },
+  { id: 'upgrade-speed-boat', name: 'Speed boat: port to port', note: 'Per way, per boat. Fits 1 to 25 people.', price: 4000, basis: 'unit', leg: 'arrival', ages: [], unitLabel: 'boat', maxQty: 3, includes: [], capacity: 25, upgrade: true, category: 'Boat' },
 ]
 export const DEFAULT_TRANSFER_FEES: TransferFees = { lateAfter: '19:00', lateFee: 300, foreignIdFee: 150 }
 

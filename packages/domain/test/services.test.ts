@@ -159,7 +159,7 @@ describe('group-size prices and transfer charges', () => {
 })
 
 describe('upgrades: pick-one groups and stand-alone add-ons', () => {
-  const up = (id: string, price: number, upGroup?: string) => ({ id, name: id, note: '', price, leg: 'arrival' as const, ages: [], basis: 'flat' as const, unitLabel: '', maxQty: 1, includes: [], upgrade: true, ...(upGroup ? { upGroup } : {}) })
+  const up = (id: string, price: number, upGroup?: string) => ({ id, name: id, note: '', price, leg: 'arrival' as const, ages: [], basis: 'flat' as const, unitLabel: '', maxQty: 1, includes: [], upgrade: true, ...(upGroup ? { category: upGroup } : {}) })
   const withUps: Catalog = { services: [{ ...cat.services[0], options: [...cat.services[0].options, up('van', 750), up('towel', 100), up('boat-a', 2500, 'Boat'), up('boat-b', 4000, 'Boat')] }] }
   const pick = (optionId: string) => ({ serviceId: 'transfer', optionId, date: '2027-01-10', airport: 'Caticlan Airport' })
   const base = cat.services[0].options.find((o) => !o.upgrade)!.id
