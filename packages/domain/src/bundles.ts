@@ -1,0 +1,134 @@
+/** Packages: a stay plus services sold together at a saving (a room, a transfer and an activity, for example).
+ *  A package is a list of items and an offer. Each kind of item is one class. To add a new kind of item (a meal plan, a spa, a late checkout):
+ *  write a class that extends BundleItem, add it to ITEM_TYPES below, and give the admin editor a form for its fields. Pricing needs no change.
+ *  Everything here is pure: the page and the server both call it, so the price a guest sees is the price the server charges. */
+import { toDay } from './dates'
+import { suggestedCounts } from './pricebasis'
+import { suggestedQty, type Catalog, type ExtraAdjustment, type ExtraLine, type ExtraPick, type ExtrasQuote } from './services'
+
+export const BUNDLE_LIMITS = { bundles: 20, items: 12, name: 60, tagline: 100, description: 500, nights: 60, value: 1_000_000, id: 60 } as const
+
+/** percent: this % off everything in the package. save: this many pesos off. total: the package costs this much in all. */
+export type OfferKind = 'percent' | 'save' | 'total'
+export interface BundleOffer { kind: OfferKind; value: number }
+/** What is saved for one item. `type` says which class reads it. */
+export type BundleItemSpec = RoomItemSpec | ServiceItemSpec
+export interface RoomItemSpec { type: 'room'; minNights: number; maxNights: number; roomIds: string[] }
+export interface ServiceItemSpec { type: 'service'; serviceId: string; optionId: string }
+export interface Bundle {
+  id: string; name: string; tagline: string; description: string; photo: string; visible: boolean
+  items: BundleItemSpec[]; offer: BundleOffer
+  /** false: a promo and a package never add up; the guest gets whichever saves more. */
+  stackable: boolean
+}
+
+/** What a package needs to know about the booking. */
+export interface BundleCheck {
+  checkIn: string; checkOut: string; nights: number
+  /** The rooms picked, and the room price after any promo. */
+  rooms: { roomId: string }[]; roomTotal: number
+  /** What a promo already took off the rooms. */
+  promoDiscount: number
+  /** The extra services priced so far. */
+  lines: ExtraLine[]
+  adults: number; kidAges: number[]; pax: number
+  catalog: Catalog
+}
+
+export abstract class BundleItem<S extends BundleItemSpec = BundleItemSpec> {
+  constructor(readonly spec: S) {}
+  /** Plain words for the guest: "3 to 5 nights", "Island hopping: Full day". */
+  abstract describe(cat: Catalog): string
+  /** Why this booking does not fit the item, or null when it does. */
+  abstract problem(c: BundleCheck): string | null
+  /** What the item is worth at normal prices (what the offer is worked out on). */
+  abstract worth(c: BundleCheck): number
+  /** The extra service picks this item adds to the booking, with answers filled in as far as they can be. */
+  picks(_c: BundleCheck): ExtraPick[] { return [] }
+  /** True when the item still exists (a service can be hidden or removed later). */
+  available(_cat: Catalog): boolean { return true }
+}
+
+class RoomItem extends BundleItem<RoomItemSpec> {
+  describe() {
+    const { minNights: lo, maxNights: hi } = this.spec
+    return lo === hi && lo > 0 ? `${lo} night${lo === 1 ? '' : 's'} in a room` : hi > 0 ? `${lo} to ${hi} nights in a room` : lo > 1 ? `${lo} nights or more in a room` : 'Your stay'
+  }
+  problem(c: BundleCheck) {
+    const { minNights: lo, maxNights: hi, roomIds } = this.spec
+    if (c.nights < lo || (hi > 0 && c.nights > hi)) return lo === hi ? `Stay exactly ${lo} night${lo === 1 ? '' : 's'}` : hi > 0 ? `Stay ${lo} to ${hi} nights` : `Stay at least ${lo} nights`
+    if (roomIds.length && !c.rooms.some((r) => roomIds.includes(r.roomId))) return 'Pick one of the rooms in this package'
+    return null
+  }
+  worth(c: BundleCheck) { return c.roomTotal }
+}
+
+class ServiceItem extends BundleItem<ServiceItemSpec> {
+  private find(cat: Catalog) { const s = cat.services.find((x) => x.id === this.spec.serviceId); return s ? { s, o: s.options.find((x) => x.id === this.spec.optionId) } : null }
+  describe(cat: Catalog) { const f = this.find(cat); return f?.o ? `${f.s.name}: ${f.o.name}` : 'A service that is no longer offered' }
+  available(cat: Catalog) { const f = this.find(cat); return !!f?.o && f.s.visible }
+  problem(c: BundleCheck) { return this.lines(c).length ? null : `${this.describe(c.catalog)} is part of this package` }
+  private lines(c: BundleCheck) { return c.lines.filter((l) => l.serviceId === this.spec.serviceId && l.optionId === this.spec.optionId) }
+  worth(c: BundleCheck) { return this.lines(c).reduce((n, l) => n + l.amount, 0) }
+  picks(c: BundleCheck): ExtraPick[] {
+    const f = this.find(c.catalog); if (!f?.o) return []
+    const { s, o } = f, p: ExtraPick = { serviceId: s.id, optionId: o.id }
+    if (s.askDate) p.date = c.checkIn
+    if (s.kind === 'transfer') {
+      if (s.airports.length) p.airport = s.airports[0]
+      if (o.leg === 'both') { p.date2 = c.checkOut; if (s.airports.length) p.airport2 = s.airports[0] }
+      if (o.leg === 'departure') p.date = c.checkOut
+    }
+    if (o.basis === 'unit') p.qty = suggestedQty(o, c.pax)
+    if (o.basis === 'age') p.counts = suggestedCounts(o.ages, c.adults, c.kidAges)
+    return [p]
+  }
+}
+
+/** Every kind of item, by name. */
+const ITEM_TYPES: Record<BundleItemSpec['type'], (spec: never) => BundleItem> = {
+  room: (spec) => new RoomItem(spec),
+  service: (spec) => new ServiceItem(spec),
+}
+export const itemOf = (spec: BundleItemSpec): BundleItem => ITEM_TYPES[spec.type](spec as never)
+
+export type BundleResult = { ok: true; discount: number; worth: number } | { ok: false; missing: string[] }
+
+/** One package: can this booking have it, and how much does it take off? */
+export class BundleOffering {
+  readonly items: BundleItem[]
+  constructor(readonly bundle: Bundle) { this.items = bundle.items.map(itemOf) }
+  /** What guests see listed under the package. */
+  describe(cat: Catalog): string[] { return this.items.map((i) => i.describe(cat)) }
+  /** Guests see a package only while everything in it still exists. */
+  available(cat: Catalog): boolean { return this.bundle.visible && this.items.length > 0 && this.items.every((i) => i.available(cat)) }
+  /** The service picks the package adds to a booking. */
+  picks(c: BundleCheck): ExtraPick[] { return this.items.flatMap((i) => i.picks(c)) }
+  evaluate(c: BundleCheck): BundleResult {
+    const missing = this.items.map((i) => i.problem(c)).filter((x): x is string => !!x)
+    if (missing.length) return { ok: false, missing }
+    const worth = this.items.reduce((n, i) => n + i.worth(c), 0), { kind, value } = this.bundle.offer
+    const raw = kind === 'percent' ? worth * value / 100 : kind === 'save' ? value : worth - value
+    let discount = Math.max(0, Math.min(worth, Math.round(raw)))
+    if (!this.bundle.stackable) discount = Math.max(0, discount - c.promoDiscount)
+    return { ok: true, discount, worth }
+  }
+}
+
+export const readBundles = (v: unknown): Bundle[] => (Array.isArray(v) ? (v as Bundle[]) : [])
+export const guestBundles = (bundles: Bundle[], cat: Catalog): Bundle[] => bundles.filter((b) => new BundleOffering(b).available(cat))
+/** The lowest worth of the package's offer on its own, to show on a card ("Save 15%", "Save 1,200", "Package price 4,999"). */
+export const offerText = (o: BundleOffer, fmt: (n: number) => string = (n) => n.toLocaleString('en-US')) =>
+  o.kind === 'percent' ? `Save ${o.value}%` : o.kind === 'save' ? `Save ${fmt(o.value)}` : `Package price ${fmt(o.value)}`
+
+export type BundleApplied = { ok: true; extras: ExtrasQuote; discount: number } | { ok: false; missing: string[] } | { ok: false; reason: 'unknown-bundle' }
+/** Put a package on a priced booking: the extras with a "package saving" line taken off (the total already includes it). */
+export function applyBundle(bundles: Bundle[], bundleId: string, c: BundleCheck, extras: ExtrasQuote | undefined): BundleApplied {
+  const b = bundles.find((x) => x.id === bundleId), off = b && new BundleOffering(b)
+  if (!b || !off || !off.available(c.catalog)) return { ok: false, reason: 'unknown-bundle' }
+  const r = off.evaluate(c); if (!r.ok) return r
+  const lines = extras?.lines ?? [], adjustments: ExtraAdjustment[] = [...(extras?.adjustments ?? [])]
+  if (r.discount > 0) adjustments.push({ id: `bundle:${b.id}`, label: `Package saving: ${b.name}`, amount: -r.discount })
+  return { ok: true, discount: r.discount, extras: { lines, ...(adjustments.length ? { adjustments } : {}), total: lines.reduce((n, l) => n + l.amount, 0) + adjustments.reduce((n, a) => n + a.amount, 0) } }
+}
+export const nightsOf = (checkIn: string, checkOut: string) => toDay(checkOut) - toDay(checkIn)

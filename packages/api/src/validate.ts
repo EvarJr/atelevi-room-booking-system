@@ -10,6 +10,7 @@ import { HK_LIMITS } from '@atelevi/domain/housekeeping'
 import { PAY_LIMITS } from '@atelevi/domain/payments'
 import { isStayKey } from '@atelevi/domain/ledger'
 import { STOCK_LIMITS } from '@atelevi/domain/stock'
+import { BUNDLE_LIMITS as BL, type Bundle, type BundleItemSpec } from '@atelevi/domain/bundles'
 import { SERVICE_LIMITS as SL, PHOTO_RATIOS, type PhotoRatio, type Catalog, type ExtraPick, type PriceBasis, type ServiceKind, type TransferFees, type TransferLeg } from '@atelevi/domain/services'
 
 export class BadRequest extends Error { constructor(public field: string, msg: string) { super(msg) } }
@@ -179,13 +180,14 @@ function contactBody(v: unknown): { name: string; phone: string; email: string }
 }
 
 export function inquiryBody(b: unknown) {
-  const o = obj(b, 'body'); only(o, ['idempotencyKey', 'checkIn', 'checkOut', 'rooms', 'promoCode', 'request', 'shownTotal', 'turnstileToken', 'source', 'website', 'contact', 'extras'])
+  const o = obj(b, 'body'); only(o, ['idempotencyKey', 'checkIn', 'checkOut', 'rooms', 'promoCode', 'request', 'shownTotal', 'turnstileToken', 'source', 'website', 'contact', 'extras', 'bundleId'])
   return {
     ...quoteBody({ checkIn: o.checkIn, checkOut: o.checkOut, rooms: o.rooms, promoCode: o.promoCode }),
     idempotencyKey: text(o.idempotencyKey, 'idempotencyKey', 64)!,
     request: text(o.request, 'request', 200, true),
     contact: contactBody(o.contact),
     extras: extrasBody(o.extras),
+    bundleId: o.bundleId == null || o.bundleId === '' ? undefined : slug(o.bundleId, 'bundleId'),
     shownTotal: o.shownTotal == null ? undefined : int(o.shownTotal, 'shownTotal', 0, 10_000_000),
     turnstileToken: text(o.turnstileToken, 'turnstileToken', 2048, true),
     source: text(o.source, 'source', 80, true),
@@ -668,3 +670,30 @@ export function plannerAddBody(b: unknown) {
 }
 export function plannerRemoveBody(b: unknown) { const o = obj(b, 'body'); only(o, ['id']); return { id: planId(o.id, 'id') } }
 export function plannerUndoBody(b: unknown) { const o = obj(b, 'body'); only(o, ['editId']); return { editId: text(o.editId, 'editId', 60)! } }
+
+/** The packages a super admin saves. Everything is checked; ids must be unique. Which services exist is checked when a guest books. */
+export function bundlesBody(b: unknown): Bundle[] {
+  const o = obj(b, 'body'); only(o, ['bundles'])
+  const ids = new Set<string>()
+  return arr(o.bundles, 'bundles', BL.bundles).map((x, i) => {
+    const f = `bundles[${i}]`, p = obj(x, f); only(p, ['id', 'name', 'tagline', 'description', 'photo', 'visible', 'items', 'offer', 'stackable'])
+    const id = slug(p.id, `${f}.id`); if (ids.has(id)) throw new BadRequest(`${f}.id`, 'two packages share an id'); ids.add(id)
+    const items = arr(p.items, `${f}.items`, BL.items).map((y, j): BundleItemSpec => {
+      const g = `${f}.items[${j}]`, it = obj(y, g)
+      if (it.type === 'room') {
+        only(it, ['type', 'minNights', 'maxNights', 'roomIds'])
+        const min = int(it.minNights, `${g}.minNights`, 1, BL.nights), max = int(it.maxNights ?? 0, `${g}.maxNights`, 0, BL.nights)
+        if (max && max < min) throw new BadRequest(`${g}.maxNights`, 'the most nights cannot be below the fewest')
+        return { type: 'room', minNights: min, maxNights: max, roomIds: arr(it.roomIds ?? [], `${g}.roomIds`, 40).map((r, k) => slug(r, `${g}.roomIds[${k}]`)) }
+      }
+      if (it.type === 'service') { only(it, ['type', 'serviceId', 'optionId']); return { type: 'service', serviceId: slug(it.serviceId, `${g}.serviceId`), optionId: slug(it.optionId, `${g}.optionId`) } }
+      throw new BadRequest(`${g}.type`, 'unknown item')
+    })
+    if (items.filter((i) => i.type === 'room').length > 1) throw new BadRequest(`${f}.items`, 'a package has one stay item')
+    const of = obj(p.offer, `${f}.offer`); only(of, ['kind', 'value'])
+    if (!['percent', 'save', 'total'].includes(of.kind as string)) throw new BadRequest(`${f}.offer.kind`, 'unknown offer')
+    const kind = of.kind as Bundle['offer']['kind'], value = int(of.value, `${f}.offer.value`, kind === 'total' ? 0 : 1, kind === 'percent' ? 100 : BL.value)
+    return { id, name: text(p.name, `${f}.name`, BL.name)!, tagline: text(p.tagline, `${f}.tagline`, BL.tagline, true) ?? '', description: text(p.description, `${f}.description`, BL.description, true) ?? '',
+      photo: picture(p.photo, `${f}.photo`), visible: bool(p.visible, `${f}.visible`), stackable: bool(p.stackable ?? false, `${f}.stackable`), items, offer: { kind, value } }
+  })
+}

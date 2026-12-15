@@ -61,7 +61,7 @@ export interface Service {
   fees?: TransferFees
   options: ServiceOption[]
 }
-export interface Catalog { services: Service[] }
+export interface Catalog { services: Service[]; /** Packages: only on what guests get; staff save them on their own page. */ bundles?: import('./bundles').Bundle[] }
 
 export { SERVICE_LIMITS } from './servicelimits'
 
@@ -93,7 +93,10 @@ export interface ExtraLine {
   /** Extra charges that were added, as sold (late arrival, foreign ID). Already counted in `amount`. */
   fees?: FeeLine[]
 }
-export interface ExtrasQuote { lines: ExtraLine[]; total: number }
+/** A line that is not a service: a package saving (negative). Already counted in the total. */
+export interface ExtraAdjustment { id: string; label: string; amount: number }
+/** `total` is the lines plus the adjustments, so everything that adds `extras.total` to the room price stays right. */
+export interface ExtrasQuote { lines: ExtraLine[]; adjustments?: ExtraAdjustment[]; total: number }
 export type ExtrasResult = { ok: true; extras: ExtrasQuote } | { ok: false; reason: 'unknown-service' | 'unknown-option' | 'airport' | 'date-needed' | 'date-outside-stay' | 'time-format' | 'qty' | 'duplicate' | 'too-many'; detail: string }
 
 export const emptyCatalog = (): Catalog => ({ services: [] })
@@ -216,7 +219,8 @@ export const DEFAULT_CATALOG: Catalog = {
 export function repriceExtras(e: ExtrasQuote | undefined, pax: number): ExtrasQuote | undefined {
   if (!e) return e
   const lines = e.lines.map((l) => (basisOf(l.basis).followsGuests ? { ...l, qty: Math.max(1, pax), amount: l.price * Math.max(1, pax) + feesTotal(l) } : l))
-  return { lines, total: lines.reduce((n, l) => n + l.amount, 0) }
+  const adj = e.adjustments ?? []
+  return { lines, ...(adj.length ? { adjustments: adj } : {}), total: lines.reduce((n, l) => n + l.amount, 0) + adj.reduce((n, a) => n + a.amount, 0) }
 }
 
 /** The answers on one priced line as short readable pieces, for lists and messages. `date` and `clock` format a day and a time. */

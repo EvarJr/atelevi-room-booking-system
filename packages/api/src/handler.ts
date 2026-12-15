@@ -9,6 +9,7 @@ import { RefCodeTaken, RoomAlreadyBooked, type ClosedNight, type Repository } fr
 import { closureNights, type Closure } from './closures'
 import { BadRequest, dateParam, inquiryBody, quoteBody, statusBody } from './validate'
 import { DEFAULT_CATALOG, guestCatalog, priceExtras, type Catalog } from '@atelevi/domain/services'
+import { applyBundle, guestBundles, nightsOf, readBundles } from '@atelevi/domain/bundles'
 import type { Identity } from './identity'
 import type { Mailer } from './mailer'
 import { readFormats } from '@atelevi/domain/formats'
@@ -152,7 +153,11 @@ export function createHandler(deps: Deps) {
       if (req.method === 'GET' && path === '/api/booking') return json({ split: readSplit(await repo.setting('split_stay', SPLIT_DEFAULT)) }, 200, 'public, max-age=30')
       // the services guests can add on the review page (hidden ones are never sent)
       if (req.method === 'GET' && path === '/api/formats') return json(readFormats(await repo.setting('formats', {})), 200, 'public, max-age=60')
-      if (req.method === 'GET' && path === '/api/services') return json(guestCatalog(await repo.setting<Catalog>('services', DEFAULT_CATALOG)), 200, 'public, max-age=60')
+      if (req.method === 'GET' && path === '/api/services') {
+        const [cat, packs] = await Promise.all([repo.setting<Catalog>('services', DEFAULT_CATALOG), repo.setting('bundles', [])])
+        const guest = guestCatalog(cat)
+        return json({ ...guest, bundles: guestBundles(readBundles(packs), guest) }, 200, 'public, max-age=60')
+      }
       if (req.method === 'GET' && path === '/api/prices') { const p = await repo.livePrices(); return json(p, 200, 'public, max-age=60') }
 
       if (req.method === 'GET' && path === '/api/availability') {
@@ -175,9 +180,10 @@ export function createHandler(deps: Deps) {
         if (b.trap) return json({ refCode: 'BQ-0000', total: 0 }, 200) // looks like success, stores nothing
         // everything this needs is read at the same time as the security check is verified, so the guest waits for the slowest one, not for all of them in a row
         const badDates = checkDates(b.checkIn, b.checkOut)
-        const [human, again, live, catalog, booked] = await Promise.all([
+        const [human, again, live, catalog, booked, packs] = await Promise.all([
           deps.turnstile(b.turnstileToken, ip), repo.inquiryByKey(b.idempotencyKey),
-          badDates ? null : repo.livePrices(), badDates || !b.extras.length ? null : repo.setting<Catalog>('services', DEFAULT_CATALOG), badDates ? null : bookedMap(b.checkIn, b.checkOut),
+          badDates ? null : repo.livePrices(), badDates || !(b.extras.length || b.bundleId) ? null : repo.setting<Catalog>('services', DEFAULT_CATALOG), badDates ? null : bookedMap(b.checkIn, b.checkOut),
+          b.bundleId ? repo.setting('bundles', []) : null,
         ])
         if (!human) return err(403, 'bot-check-failed')
         if (again) return json({ refCode: again.refCode, total: again.quote.total + (again.quote.extras?.total ?? 0), replayed: true })
@@ -198,6 +204,14 @@ export function createHandler(deps: Deps) {
           const r = priceExtras(catalog!, b.extras, { pax: ((g) => g.adults + g.extra + g.kids.length)(guestsOf(b.rooms)), checkIn: b.checkIn, checkOut: b.checkOut })
           if (!r.ok) return err(422, 'bad-extras', { reason: r.reason, detail: r.detail, message: 'One of the extra services is no longer available. Review them and try again.' })
           withExtras = { ...quote, extras: r.extras }
+        }
+        // a package: the server checks the booking really has what the package needs, then takes its saving off
+        if (b.bundleId) {
+          const g = guestsOf(b.rooms)
+          const r = applyBundle(readBundles(packs), b.bundleId, { checkIn: b.checkIn, checkOut: b.checkOut, nights: nightsOf(b.checkIn, b.checkOut), rooms: b.rooms, roomTotal: quote.total, promoDiscount: quote.discount,
+            lines: withExtras.extras?.lines ?? [], adults: g.adults + g.extra, kidAges: g.kids, pax: g.adults + g.extra + g.kids.length, catalog: guestCatalog(catalog!) }, withExtras.extras)
+          if (!r.ok) return err(422, 'bad-bundle', { reason: 'missing' in r ? r.missing : [r.reason], message: 'That package does not match your booking. Review it and try again.' })
+          withExtras = { ...withExtras, extras: r.extras }
         }
         const grand = withExtras.total + (withExtras.extras?.total ?? 0)
         if (b.shownTotal != null && b.shownTotal !== grand) return err(409, 'price-changed', { quote: withExtras, grandTotal: grand })
