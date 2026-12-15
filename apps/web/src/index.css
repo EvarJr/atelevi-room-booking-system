@@ -1871,3 +1871,5 @@ body:has(.gt-row--drag) { cursor: grabbing; user-select: none; }
 .review blockquote { margin: 0; line-height: 1.55; }
 .review figcaption { margin-top: auto; font-size: .88rem; opacity: .75; }
 .reviews__all { display: inline-flex; align-items: center; gap: 6px; font-weight: 600; }
+
+.extra-subgroup { margin: 10px 0 6px; font-size: .9rem; }

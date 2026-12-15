@@ -601,5 +601,7 @@ export const TL: Record<string, string> = {
   'Guest reviews': 'Mga review ng bisita',
   'What our guests say': 'Sabi ng aming mga bisita',
   'Read all reviews on Facebook': 'Basahin ang lahat ng review sa Facebook',
+  'choose one': 'pumili ng isa',
 }
+
 

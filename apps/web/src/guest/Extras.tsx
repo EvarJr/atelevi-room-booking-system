@@ -13,7 +13,7 @@ export const priceText = (o: ServiceOption, pax?: number) => o.basis === 'flat' 
 export const clock = (hhmm: string) => { const [h, m] = hhmm.split(':').map(Number); return `${h % 12 || 12}:${String(m).padStart(2, '0')} ${h < 12 ? 'AM' : 'PM'}` }
 
 interface Draft {
-  optionId: string; upId: string; upQty: number; qty: number; persons: number; date: string; time: string; detail: string
+  optionId: string; ups: Record<string, number>; qty: number; persons: number; date: string; time: string; detail: string
   airport: string; flight: string; date2: string; time2: string; airport2: string; flight2: string
   adults: number; kids45: number; kids3: number; foreignIds: number
   counts: Record<string, number>
@@ -175,14 +175,16 @@ function BookingSummary({ dates, needContact }: { dates: string[]; needContact: 
 function ExtraForm({ service: sv, pax, dates, onAdd }: { service: Service; pax: number; dates: string[]; onAdd: (p: ExtraPick | ExtraPick[]) => void }) {
   const q = search.get()
   const [d, setD] = useState<Draft>({
-    optionId: '', upId: '', upQty: 1, qty: 1, persons: pax, date: dates[0], time: '', detail: '', airport: '', flight: '', date2: dates[dates.length - 1], time2: '', airport2: '', flight2: '',
+    optionId: '', ups: {}, qty: 1, persons: pax, date: dates[0], time: '', detail: '', airport: '', flight: '', date2: dates[dates.length - 1], time2: '', airport2: '', flight2: '',
     adults: q.adults, kids45: q.kids.filter((a) => a >= 4 && a <= 5).length, kids3: q.kids.filter((a) => a <= 3).length, foreignIds: 0, counts: {},
   })
   const set = (patch: Partial<Draft>) => setD((x) => ({ ...x, ...patch }))
   // upgrades add to the chosen trip and never replace it; a service that has only upgrades lists them as ordinary options
   const standalone = !sv.options.some((x) => !x.upgrade)
   const o = sv.options.find((x) => x.id === d.optionId && (standalone || !x.upgrade))
-  const upgrades = standalone ? [] : sv.options.filter((x) => x.upgrade), up = upgrades.find((x) => x.id === d.upId)
+  const upgrades = standalone ? [] : sv.options.filter((x) => x.upgrade), chosenUps = upgrades.filter((x) => d.ups[x.id] !== undefined)
+  const groupOf = (x: ServiceOption) => x.upGroup?.trim() ?? ''
+  const upGroups = [...new Set(upgrades.map(groupOf).filter(Boolean))]
   const singles = sv.options.filter((x) => !isPackage(x) && (standalone || !x.upgrade)), packs = sv.options.filter((x) => isPackage(x) && (standalone || !x.upgrade))
   // headings set by the super admin, in the order they first appear; options without one come last. No headings set = one plain list.
   const cats = singles.some((x) => x.category?.trim()) ? [...new Set(singles.map((x) => x.category?.trim() ?? ''))].sort((a, b) => (a === '' ? 1 : 0) - (b === '' ? 1 : 0)).map((name) => ({ name, items: singles.filter((x) => (x.category?.trim() ?? '') === name) })) : []
@@ -197,7 +199,7 @@ function ExtraForm({ service: sv, pax, dates, onAdd }: { service: Service; pax: 
   const need = !o ? t('Choose one option first.') : o.basis === 'age' && (people < 1 || people > pax) ? (people < 1 ? t('Choose how many people.') : t('That is more people than your booking has.')) : sv.askDate && !d.date ? t('Choose a date.') : transfer && (!d.airport.trim() || (both && !d.airport2.trim())) ? t('Choose the airport.') : transfer && (!d.time || (both && !d.time2)) ? t('Enter the time.') : transfer && (!d.flight.trim() || (both && !d.flight2.trim())) ? t('Enter the flight number.') : ''
   const base = o ? (o.basis === 'age' ? ageTotal(pricedBands(o, people), d.counts) : optionTotal(o, o.basis === 'person' ? d.persons : pax, d.qty)) : 0
   const fees = o ? transferFees(sv, o, { time: d.time, foreignIds: d.foreignIds }) : []
-  const upTotal = up ? optionTotal(up, up.basis === 'person' ? d.persons : pax, d.upQty) : 0
+  const upTotal = chosenUps.reduce((n, x) => n + optionTotal(x, x.basis === 'person' ? d.persons : pax, d.ups[x.id]), 0)
   const total = base + fees.reduce((n, f) => n + f.amount, 0) + upTotal
   const row = (x: ServiceOption) => (
     <label className={`extra-opt ${d.optionId === x.id ? 'is-on' : ''} `} key={x.id}>
@@ -217,14 +219,21 @@ function ExtraForm({ service: sv, pax, dates, onAdd }: { service: Service; pax: 
     </label>
   )
   const ageSteppers = o?.basis === 'age' ? pricedBands(o, people).map((a) => <div className="extra-age" key={a.id}>{stepper(`${a.label} (${bandText(a)})`, d.counts[a.id] ?? 0, 0, 50, (n) => set({ counts: { ...d.counts, [a.id]: n } }))}<small>{a.price ? t('{price} each', { price: peso(a.price) }) : t('free')}</small></div>) : null
+  // an upgrade in a pick-one group works like a radio (taking it drops the others in its group); one with no group is a checkbox that stands alone
+  const toggleUp = (x: ServiceOption) => setD((v) => {
+    const ups = { ...v.ups }
+    if (ups[x.id] !== undefined) delete ups[x.id]
+    else { if (groupOf(x)) for (const y of upgrades) if (groupOf(y) === groupOf(x)) delete ups[y.id]; ups[x.id] = suggestedQty(x, pax) }
+    return { ...v, ups }
+  })
   const upRow = (x: ServiceOption) => (
-    <label className={`extra-opt ${d.upId === x.id ? 'is-on' : ''}`} key={x.id}>
-      <input type="radio" name={`up-${sv.id}`} checked={d.upId === x.id} onChange={() => set({ upId: x.id, upQty: suggestedQty(x, pax) })} onClick={() => { if (d.upId === x.id) set({ upId: '' }) }} />
+    <label className={`extra-opt ${d.ups[x.id] !== undefined ? 'is-on' : ''}`} key={x.id}>
+      <input type={groupOf(x) ? 'radio' : 'checkbox'} name={groupOf(x) ? `up-${sv.id}-${groupOf(x)}` : undefined} checked={d.ups[x.id] !== undefined} onChange={() => toggleUp(x)} onClick={() => { if (groupOf(x) && d.ups[x.id] !== undefined) toggleUp(x) }} />
       <span className="extra-opt__text"><b>{x.name}</b>{x.note && <small>{x.note}</small>}</span>
       <span className="extra-opt__price">+ {priceText(x, pax)}</span>
     </label>
   )
-  const build = (): ExtraPick[] => { const m = buildOne(o!, d.optionId, d.qty); return up ? [m, buildOne(up, up.id, d.upQty)] : [m] }
+  const build = (): ExtraPick[] => { const m = buildOne(o!, d.optionId, d.qty); return [m, ...chosenUps.map((x) => buildOne(x, x.id, d.ups[x.id]))] }
   const buildOne = (o: ServiceOption, optionId: string, qty: number): ExtraPick => ({
     serviceId: sv.id, optionId,
     ...(o.basis === 'unit' ? { qty } : {}), ...(o.basis === 'person' && sv.kind === 'activity' && d.persons !== pax ? { persons: d.persons } : {}),
@@ -250,7 +259,10 @@ function ExtraForm({ service: sv, pax, dates, onAdd }: { service: Service; pax: 
                 {isOpen && <div id={`cat-${sv.id}-${i}`} className="extra-group" role="radiogroup" aria-label={`${sv.name} ${c.name}`}>{c.items.map(row)}</div>}
               </section>) })}</div>
         : <div className="extra-group" role="radiogroup" aria-label={sv.name}>{packs.length > 0 && <h4>{t('Single options')}</h4>}{singles.map(row)}</div>)}
-      {upgrades.length > 0 && <div className="extra-group" role="radiogroup" aria-label={`${sv.name} ${t('Upgrade service')}`}><h4>{t('Upgrade service')} <span className="opt">({t('optional, added to your trip')})</span></h4>{upgrades.map(upRow)}{up?.basis === 'unit' && <div className="extra-fields">{stepper(t('How many {unit}s', { unit: up.unitLabel || t('unit') }), d.upQty, 1, up.maxQty, (n) => set({ upQty: n }))}</div>}</div>}
+      {upgrades.length > 0 && <div className="extra-group" aria-label={`${sv.name} ${t('Upgrade service')}`}><h4>{t('Upgrade service')} <span className="opt">({t('optional, added to your trip')})</span></h4>
+        {upgrades.filter((x) => !groupOf(x)).map(upRow)}
+        {upGroups.map((g) => <div key={g} role="radiogroup" aria-label={g}><h5 className="extra-subgroup">{g} <span className="opt">({t('choose one')})</span></h5>{upgrades.filter((x) => groupOf(x) === g).map(upRow)}</div>)}
+        {chosenUps.filter((x) => x.basis === 'unit').map((x) => <div className="extra-fields" key={x.id}>{stepper(`${x.name}: ${t('How many {unit}s', { unit: x.unitLabel || t('unit') })}`, d.ups[x.id], 1, x.maxQty, (n) => set({ ups: { ...d.ups, [x.id]: n } }))}</div>)}</div>}
       {packs.length > 0 && <div className="extra-group" role="radiogroup" aria-label={`${sv.name} ${t('packages')}`}><h4>{t('Packages')}</h4>{packs.map(row)}</div>}
       {sv.kind === 'transfer' && sv.fees && (sv.fees.lateFee > 0 || sv.fees.foreignIdFee > 0) && <p className="muted-note extra-fees">{t('Extra charges')}: {[sv.fees.lateFee > 0 && sv.fees.lateAfter && `${t('Late arrival')} ${sv.fees.lateAfter} +${peso(sv.fees.lateFee)}`, sv.fees.foreignIdFee > 0 && `${t('Foreign ID')} +${peso(sv.fees.foreignIdFee)} ${t('per head')}`].filter(Boolean).join(' · ')}</p>}
       {o && (

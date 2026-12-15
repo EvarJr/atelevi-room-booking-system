@@ -157,3 +157,17 @@ describe('group-size prices and transfer charges', () => {
     expect(r.ok && r.extras.total).toBe(1500)
   })
 })
+
+describe('upgrades: pick-one groups and stand-alone add-ons', () => {
+  const up = (id: string, price: number, upGroup?: string) => ({ id, name: id, note: '', price, leg: 'arrival' as const, ages: [], basis: 'flat' as const, unitLabel: '', maxQty: 1, includes: [], upgrade: true, ...(upGroup ? { upGroup } : {}) })
+  const withUps: Catalog = { services: [{ ...cat.services[0], options: [...cat.services[0].options, up('van', 750), up('towel', 100), up('boat-a', 2500, 'Boat'), up('boat-b', 4000, 'Boat')] }] }
+  const pick = (optionId: string) => ({ serviceId: 'transfer', optionId, date: '2027-01-10', airport: 'Caticlan Airport' })
+  const base = cat.services[0].options.find((o) => !o.upgrade)!.id
+  it('lets a guest add every stand-alone upgrade, and one from each group', () => {
+    const r = priceExtras(withUps, [pick(base), pick('van'), pick('towel'), pick('boat-a')], ctx)
+    expect(r.ok).toBe(true)
+  })
+  it('refuses two upgrades from the same pick-one group', () => {
+    expect(priceExtras(withUps, [pick(base), pick('boat-a'), pick('boat-b')], ctx)).toMatchObject({ ok: false, reason: 'duplicate' })
+  })
+})
