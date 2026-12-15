@@ -29,6 +29,12 @@ describe('whole-group prices with caps', () => {
     expect(capParts(boat, 6)).toEqual([{ upTo: 8, price: 2500, n: 6 }]); expect(flatPrice(boat, 13)).toBe(4700); expect(flatPrice({ price: 900 }, 40)).toBe(900); expect(capParts({}, 5)).toBeUndefined()
     expect(capFor(boat, 13)).toBeUndefined(); expect(capText({ upTo: 1, price: 0 })).toBe('up to 1 person')
   })
+  it('a whole-group option can charge its biggest row for any bigger group instead of splitting it', () => {
+    const o = { caps: [{ upTo: 4, price: 1500 }, { upTo: 8, price: 2500 }, { upTo: 12, price: 3200 }], price: 1500, overflow: 'last' as const }
+    expect(flatPrice(o, 3)).toBe(1500); expect(flatPrice(o, 12)).toBe(3200); expect(flatPrice(o, 15)).toBe(3200); expect(flatPrice(o, 40)).toBe(3200)
+    expect(capParts(o, 15)).toEqual([{ upTo: 12, price: 3200, n: 15 }])
+    expect(flatPrice({ ...o, overflow: 'split' as const }, 15)).toBe(3200 + 1500) // the default still splits
+  })
   it('a flat option saved before caps existed keeps its one price for any size', () => {
     const old = { ...boat, caps: undefined, price: 6000 }
     expect(priceExtras({ services: [{ ...c2.services[0], options: [old] }] }, [{ serviceId: 'act', optionId: 'boat' }], { pax: 30, checkIn: '2027-01-10', checkOut: '2027-01-13' })).toMatchObject({ ok: true, extras: { total: 6000 } })

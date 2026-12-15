@@ -32,19 +32,21 @@ export const capFor = (o: Pick<ServiceOption, 'caps'>, pax: number): GroupCap | 
 export interface CapPart { upTo: number; price: number; n: number }
 /** How a group is priced. A group bigger than the biggest cap is cut: the biggest cap is charged for as many people as it covers, and the rest is priced on its own the same way
  *  (caps 4, 8 and 12: a group of 15 pays the 12 cap, then the 4 cap for the remaining 3). Undefined when the option has no caps. */
-export function capParts(o: Pick<ServiceOption, 'caps'>, pax: number): CapPart[] | undefined {
+export function capParts(o: Pick<ServiceOption, 'caps' | 'overflow'>, pax: number): CapPart[] | undefined {
   const caps = [...(o.caps ?? [])].sort((a, b) => a.upTo - b.upTo); if (!caps.length) return undefined
   const big = caps[caps.length - 1], parts: CapPart[] = []
   let rest = Math.max(1, pax)
+  // "last": the biggest row is the price for its size and for every bigger group too
+  if (o.overflow === 'last' && rest > big.upTo) return [{ upTo: big.upTo, price: big.price, n: rest }]
   while (rest > big.upTo) { parts.push({ upTo: big.upTo, price: big.price, n: big.upTo }); rest -= big.upTo }
   const c = caps.find((x) => rest <= x.upTo) ?? big
   parts.push({ upTo: c.upTo, price: c.price, n: rest })
   return parts
 }
 /** What a whole-group option costs this group. Without caps, the one price. */
-export const flatPrice = (o: Pick<ServiceOption, 'caps' | 'price'>, pax: number): number => (capParts(o, pax) ?? [{ price: o.price }]).reduce((n, p) => n + p.price, 0)
+export const flatPrice = (o: Pick<ServiceOption, 'caps' | 'price' | 'overflow'>, pax: number): number => (capParts(o, pax) ?? [{ price: o.price }]).reduce((n, p) => n + p.price, 0)
 /** "group of up to 8 pax", or for a group that was cut: "12 pax (up to 12) 3,200 + 3 pax (up to 4) 1,500". */
-export const partsText = (parts: CapPart[], fmt: (n: number) => string = (n) => n.toLocaleString('en-US')) => parts.length === 1 ? `group of up to ${parts[0].upTo} pax` : parts.map((p) => `${p.n} pax (up to ${p.upTo}) ${fmt(p.price)}`).join(' + ')
+export const partsText = (parts: CapPart[], fmt: (n: number) => string = (n) => n.toLocaleString('en-US')) => parts.length === 1 ? (parts[0].n > parts[0].upTo ? `group of ${parts[0].n} pax (the ${parts[0].upTo} pax price, and above)` : `group of up to ${parts[0].upTo} pax`) : parts.map((p) => `${p.n} pax (up to ${p.upTo}) ${fmt(p.price)}`).join(' + ')
 
 /** What a basis needs to know to price one line. `persons` is how many join (per-person options), `groups` the people counted by age. */
 export interface BasisInput { pax: number; persons: number; qty: number; groups?: { price: number; n: number }[] }

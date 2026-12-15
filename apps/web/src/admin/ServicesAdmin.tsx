@@ -172,7 +172,7 @@ function ServiceBlock({ mode, s, open, onToggle, onChange, onMove, first, last, 
                 {prices && o.basis === 'unit' && <Field label="Most the guest can book"><input type="number" min={1} max={L.maxQty} value={o.maxQty} onChange={(e) => setOpt(o.id, { maxQty: Math.min(L.maxQty, Math.max(1, Math.round(Number(e.target.value) || 1))) })} /></Field>}
                 {prices && o.basis === 'unit' && <Field label="Fits how many people (0 if not stated)"><input type="number" min={0} max={L.capacity} value={o.capacity ?? 0} onChange={(e) => setOpt(o.id, { capacity: Math.min(L.capacity, Math.max(0, Math.round(Number(e.target.value) || 0))) })} /></Field>}
                 {!prices && s.kind === 'transfer' && <div className="svc-wide"><Switch checked={Boolean(o.upgrade)} onChange={(v) => setOpt(o.id, { upgrade: v })} label="List under “Upgrade service”" /></div>}
-                {prices && o.basis === 'flat' && <CapTable caps={o.caps ?? []} onChange={(caps) => setOpt(o.id, { caps, price: caps[0]?.price ?? 0 })} />}
+                {prices && o.basis === 'flat' && <CapTable caps={o.caps ?? []} overflow={o.overflow ?? 'split'} onOverflow={(overflow) => setOpt(o.id, { overflow })} onChange={(caps) => setOpt(o.id, { caps, price: caps[0]?.price ?? 0 })} />}
                 {prices && o.basis === 'age' && <AgeTable ages={o.ages} onChange={(ages) => setOpt(o.id, { ages })} />}
                 {prices && o.basis === 'age' && <SizeTable ages={o.ages} sizes={o.sizes ?? []} onChange={(sizes) => setOpt(o.id, { sizes })} />}
                 {!prices && <Field label="Package contents (one per line, empty for a single option)"><textarea rows={Math.max(2, o.includes.length)} value={o.includes.join('\n')} onChange={(e) => setOpt(o.id, { includes: e.target.value.split('\n').slice(0, L.includes) })} placeholder={'Island hopping\nParasailing'} /></Field>}
@@ -219,7 +219,7 @@ function AgeTable({ ages, onChange }: { ages: AgeBand[]; onChange: (a: AgeBand[]
 
 /** Different per-head prices for different group sizes (the number of people travelling). Optional: with no rows, the age prices above apply to any size. */
 /** A price for the whole group, and how many people it covers. Add a row for every size band: 1 to 4 people, up to 8, up to 12. */
-function CapTable({ caps, onChange }: { caps: GroupCap[]; onChange: (c: GroupCap[]) => void }) {
+function CapTable({ caps, overflow, onOverflow, onChange }: { caps: GroupCap[]; overflow: 'split' | 'last'; onOverflow: (o: 'split' | 'last') => void; onChange: (c: GroupCap[]) => void }) {
   const sorted = [...caps].sort((a, b) => a.upTo - b.upTo)
   const set = (k: number, patch: Partial<GroupCap>) => onChange(sorted.map((c, i) => (i === k ? { ...c, ...patch } : c)))
   const dup = sorted.some((c, k) => k > 0 && sorted[k - 1].upTo === c.upTo)
@@ -234,6 +234,12 @@ function CapTable({ caps, onChange }: { caps: GroupCap[]; onChange: (c: GroupCap
           <button type="button" className="icon-btn" aria-label={`Delete the price for ${capText(c)}`} disabled={sorted.length < 2} onClick={() => onChange(sorted.filter((_, i) => i !== k))}><Trash2 size={16} /></button>
         </div>
       ))}
+      <label className="input-label">When a group is bigger than the biggest row
+        <select value={overflow} onChange={(e) => onOverflow(e.target.value as 'split' | 'last')}>
+          <option value="split">Split it: the biggest row, then the smaller rows for the rest</option>
+          <option value="last">The biggest row's price applies to any bigger group too</option>
+        </select>
+      </label>
       {dup && <Notice tone="warning" title="Two rows cover the same number of people">Change one of them. Each row needs its own size.</Notice>}
       <Button variant="secondary" disabled={sorted.length >= L.caps} onClick={() => onChange([...sorted, { upTo: (sorted[sorted.length - 1]?.upTo ?? 0) + 4, price: sorted[sorted.length - 1]?.price ?? 0 }])}><Plus size={16} /> Add a size</Button>
     </div>

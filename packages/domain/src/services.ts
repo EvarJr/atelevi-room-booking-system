@@ -40,6 +40,8 @@ export interface ServiceOption {
   sizes?: SizeTier[]
   /** Priced for the whole group (flat): the caps. Empty = one price for any size (options saved before caps existed). */
   caps?: GroupCap[]
+  /** Priced for the whole group: what a group bigger than the biggest row pays. "split" (the default): the biggest row for as many people as it covers, then the rest priced by the smaller rows. "last": the biggest row's price for any bigger group too. */
+  overflow?: 'split' | 'last'
   /** Priced per unit: how many people one unit holds (a van of 10). 0 or empty = not stated. */
   capacity?: number
   /** Transfers: listed under "Upgrade service" instead of the normal choices. */
