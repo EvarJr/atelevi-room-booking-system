@@ -31,7 +31,7 @@ export async function loadSeo(repo: Repository, origin: string): Promise<SeoData
   const m = contact.map, lat = Number(m?.lat), lng = Number(m?.lng)
   const guest = guestCatalog(cat)
   return {
-    origin, name: (site?.name || 'Atelevi Guest House').slice(0, 80), tagline: (site?.tagline || 'Rooms, airport transfers and island activities in Boracay.').slice(0, 300), address: (site?.address || '').slice(0, 200),
+    origin, name: (site?.name || 'Atelevi Guest House').slice(0, 80), tagline: (site?.tagline || 'Boracay travel agency: rooms, airport transfers and island activities.').slice(0, 300), address: (site?.address || '').slice(0, 200),
     facebook: messenger ? `https://www.facebook.com/${messenger}` : '', messenger, whatsapp: typeof contact.whatsapp === 'string' ? contact.whatsapp.replace(/[^\d]/g, '').slice(0, 15) : '',
     geo: m?.show === true && Number.isFinite(lat) && Number.isFinite(lng) ? { lat, lng } : null, logo: abs(origin, site?.logo ?? '/apple-touch-icon.png'),
     rooms: rooms.filter((r) => !hide.has(r.id)).map((r) => {
@@ -44,16 +44,16 @@ export async function loadSeo(repo: Repository, origin: string): Promise<SeoData
 }
 
 const PAGES: Record<string, { title: (d: SeoData) => string; description: (d: SeoData) => string }> = {
-  '/': { title: (d) => `${d.name} · Boracay`, description: (d) => `${d.tagline} Choose your dates, see the real price and send your inquiry in Messenger.` },
-  '/rooms': { title: (d) => `Rooms and prices · ${d.name}`, description: (d) => `${d.rooms.length} room${d.rooms.length === 1 ? '' : 's'} at ${d.name}, Boracay${d.rooms.some((r) => r.from) ? `, from ${peso(Math.min(...d.rooms.filter((r) => r.from).map((r) => r.from)))} a night` : ''}. Check your dates and see the real price.` },
-  '/services': { title: (d) => `Airport transfers and island activities · ${d.name}`, description: (d) => `${d.services.map((s) => s.name).slice(0, 4).join(', ') || 'Transfers and activities'} in Boracay. Fixed prices, nothing charged until we confirm in chat.` },
-  '/packages': { title: (d) => `Packages · ${d.name}`, description: (d) => `${d.packages.map((p) => p.name).slice(0, 4).join(', ') || 'Stay and service packages'}: rooms, transfers and activities together at a saving.` },
+  '/': { title: (d) => `${d.name} · Boracay`, description: (d) => `${d.name} helps you plan your Boracay vacation: rooms, airport transfers, island tours and activities at fixed prices, with a local team assisting you from booking to arrival.` },
+  '/rooms': { title: (d) => `Rooms and prices · ${d.name}`, description: (d) => `${d.rooms.length} room${d.rooms.length === 1 ? '' : 's'} at ${d.name}, Boracay${d.rooms.some((r) => r.from) ? `, from ${peso(Math.min(...d.rooms.filter((r) => r.from).map((r) => r.from)))} a night` : ''}. Pick your dates, see the real price, and our team assists you in chat.` },
+  '/services': { title: (d) => `Airport transfers and island activities · ${d.name}`, description: (d) => `${d.services.map((s) => s.name).slice(0, 4).join(', ') || 'Transfers and activities'} in Boracay. Fixed prices, and our local team assists you every step, with nothing charged until we confirm.` },
+  '/packages': { title: (d) => `Packages · ${d.name}`, description: (d) => `${d.packages.map((p) => p.name).slice(0, 4).join(', ') || 'Stay and service packages'}: rooms, transfers and activities in one Boracay vacation package, planned and assisted by our local team.` },
 }
 
 /** The hotel as machine-readable facts (schema.org). Rooms and services come from the live site, so it never goes stale. */
 export function jsonLd(d: SeoData) {
   const hotel: Record<string, unknown> = {
-    '@type': ['Hotel', 'LodgingBusiness'], '@id': d.origin + '/#hotel', name: d.name, description: d.tagline, url: d.origin + '/', image: d.logo || undefined, logo: d.logo || undefined,
+    '@type': ['TravelAgency', 'Hotel', 'LodgingBusiness'], '@id': d.origin + '/#hotel', name: d.name, description: d.tagline, url: d.origin + '/', image: d.logo || undefined, logo: d.logo || undefined,
     ...(d.address ? { address: { '@type': 'PostalAddress', streetAddress: d.address, addressRegion: 'Aklan', addressCountry: 'PH' } } : { address: { '@type': 'PostalAddress', addressLocality: 'Boracay Island, Malay', addressRegion: 'Aklan', addressCountry: 'PH' } }),
     ...(d.geo ? { geo: { '@type': 'GeoCoordinates', latitude: d.geo.lat, longitude: d.geo.lng } } : {}),
     ...(d.facebook ? { sameAs: [d.facebook] } : {}), ...(d.whatsapp ? { telephone: '+' + d.whatsapp } : {}),
@@ -102,7 +102,7 @@ export function sitemapXml(d: SeoData, today: string): string {
 
 /** A short plain-language summary for AI assistants (the llms.txt convention). */
 export function llmsTxt(d: SeoData): string {
-  const lines = [`# ${d.name}`, '', `> ${d.tagline}`, '', d.address ? `Location: ${d.address}, Boracay, Philippines.` : 'Location: Boracay Island, Malay, Aklan, Philippines.', '']
+  const lines = [`# ${d.name}`, '', `> Travel agency in Boracay. We assist guests with their vacation: rooms, airport transfers, island tours and activities. ${d.tagline}`, '', d.address ? `Location: ${d.address}, Boracay, Philippines.` : 'Location: Boracay Island, Malay, Aklan, Philippines.', '']
   if (d.rooms.length) lines.push('## Rooms', ...d.rooms.map((r) => `- [${r.name}](${d.origin}/rooms): sleeps ${r.capacity}${r.bed ? `, ${r.bed}` : ''}${r.from ? `, from ${peso(r.from)} a night` : ''}. ${r.tagline || r.description}`), '')
   if (d.services.length) lines.push('## Transfers and activities', ...d.services.map((s) => `- [${s.name}](${d.origin}/services)${s.from ? `: from ${peso(s.from)}` : ''}. ${s.tagline || s.description}`), '')
   if (d.packages.length) lines.push('## Packages', ...d.packages.map((p) => `- [${p.name}](${d.origin}/packages): ${p.tagline}`), '')
