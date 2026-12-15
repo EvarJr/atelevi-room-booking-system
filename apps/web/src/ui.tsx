@@ -1,4 +1,4 @@
-import { useEffect, useState, type ReactNode } from 'react'
+import { useEffect, useRef, useState, type ReactNode } from 'react'
 import { Check, Minus, Plus, Waves, X } from 'lucide-react'
 import { createStore } from './lib/store'
 import { app } from './state'
@@ -79,20 +79,34 @@ export function Counter({ label, value, setValue, min = 0, max = 999, hint }: { 
 export function Photo({ src, alt, className = '', focus, zoom = true }: { src?: string; alt: string; className?: string; focus?: { x: number; y: number; z?: number } | null; zoom?: boolean }) {
   const [bad, setBad] = useState(false)
   useEffect(() => setBad(false), [src])
+  const [k, setK] = useState(1)
+  const box = useRef<HTMLSpanElement>(null)
+  const nat = useRef({ w: 0, h: 0 })
+  const measure = () => { const el = box.current, { w, h } = nat.current; if (el && w && h && el.clientWidth && el.clientHeight) setK(coverFactor(w, h, el.clientWidth, el.clientHeight)) }
+  useEffect(() => { const el = box.current; if (!el || typeof ResizeObserver === 'undefined') return; const o = new ResizeObserver(measure); o.observe(el); return () => o.disconnect() }, [src, focus?.z])
   if (!src || bad) return <div className={`photo-fallback ${className}`} role="img" aria-label={alt}><Waves size={28} /><span>{alt}</span></div>
-  // zoom 1 fills the frame; above 1 moves in closer; below 1 shows the whole photo, smaller, and a blurred copy of the same photo fills the rest of the frame
-  const out = zoom && !!focus?.z && focus.z < 1
-  if (out && focus) {
+  // zoom 100% fills the frame (the photo is cropped to fit); lower shows more of it, down to the whole photo; higher moves in closer.
+  // The photo is always drawn "whole" and scaled by zoom x k, where k is how much bigger "fills the frame" is than "whole photo", so the slider is smooth.
+  // Where the whole photo does not fill the frame, a soft blur of the same photo fills the rest.
+  if (zoom && focus?.z && focus.z !== 1) {
     const fill = { position: 'absolute', inset: 0, width: '100%', height: '100%' } as const
+    const pos = `${focus.x}% ${focus.y}%`
     return (
-      <span className={className} style={{ position: 'relative', display: 'block', overflow: 'hidden', background: 'var(--sand-100)' }}>
-        <img src={src} alt="" aria-hidden style={{ ...fill, objectFit: 'cover', objectPosition: `${focus.x}% ${focus.y}%`, filter: 'blur(18px)', transform: 'scale(1.15)' }} />
-        <img src={src} alt={alt} style={{ ...fill, objectFit: 'contain', objectPosition: `${focus.x}% ${focus.y}%`, transform: `scale(${focus.z})`, transformOrigin: `${focus.x}% ${focus.y}%` }} loading="lazy" onError={() => setBad(true)} />
+      <span ref={box} className={className} style={{ position: 'relative', display: 'block', overflow: 'hidden', background: 'var(--sand-100)' }}>
+        {focus.z * k < k && <img src={src} alt="" aria-hidden style={{ ...fill, objectFit: 'cover', objectPosition: pos, filter: 'blur(18px)', transform: 'scale(1.15)' }} />}
+        <img src={src} alt={alt} style={{ ...fill, objectFit: 'contain', objectPosition: pos, transform: `scale(${focus.z * k})`, transformOrigin: pos }} loading="lazy" onError={() => setBad(true)}
+          onLoad={(e) => { nat.current = { w: e.currentTarget.naturalWidth, h: e.currentTarget.naturalHeight }; measure() }} />
       </span>
     )
   }
-  const style = focus ? { objectPosition: `${focus.x}% ${focus.y}%`, ...(zoom && focus.z && focus.z !== 1 ? { transform: `scale(${focus.z})`, transformOrigin: `${focus.x}% ${focus.y}%` } : {}) } : undefined
+  const style = focus ? { objectPosition: `${focus.x}% ${focus.y}%` } : undefined
   return <img className={className} src={src} alt={alt} style={style} loading="lazy" onError={() => setBad(true)} />
+}
+
+/** How much bigger the photo is when it fills a frame than when the whole photo is shown in it. */
+export function coverFactor(imgW: number, imgH: number, boxW: number, boxH: number) {
+  const r = imgW / imgH, f = boxW / boxH
+  return Math.max(f / r, r / f)
 }
 
 export function Modal({ title, onClose, children, wide = false, glass = false }: { title: string; onClose: () => void; children: ReactNode; wide?: boolean; glass?: boolean }) {

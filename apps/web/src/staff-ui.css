@@ -611,3 +611,5 @@ html.staff-ui body { -webkit-text-size-adjust: 100%; }
 .zoom-step { width: 32px; height: 32px; border-radius: 8px; border: 1px solid var(--sand-300, #d9d3c7); background: #fff; font-size: 18px; line-height: 1; cursor: pointer; }
 .zoom-num { display: inline-flex; align-items: center; gap: 2px; font-size: 14px; }
 .zoom-num input { width: 58px; padding: 4px 6px; }
+.zoom-presets { display: flex; gap: 8px; margin-top: 8px; flex-wrap: wrap; }
+.zoom-presets button { padding: 6px 10px; border-radius: 8px; border: 1px solid var(--sand-300, #d9d3c7); background: #fff; font-size: 13px; cursor: pointer; }

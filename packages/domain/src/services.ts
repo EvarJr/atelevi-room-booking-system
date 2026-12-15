@@ -49,7 +49,7 @@ export interface ServiceOption {
 }
 export interface Service {
   id: string; kind: ServiceKind; name: string; tagline: string; description: string; photo: string; visible: boolean
-  /** Which part of the picture stays in view and how close it is zoomed (x and y in percent, z from 0.4 to 3). Unset = centred. */
+  /** Which part of the picture stays in view and how close it is zoomed (x and y in percent, z from 0.2 to 3). Unset = centred. */
   photoFocus?: { x: number; y: number; z?: number }
   /** The shape of the picture's frame on the cards. Unset = the whole picture. */
   photoRatio?: PhotoRatio
