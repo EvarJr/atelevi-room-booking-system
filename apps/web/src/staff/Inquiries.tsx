@@ -218,9 +218,10 @@ function InquiryDetail({ id, ids, onGo, onClose, onChanged, roomName }: { id: st
             ) })}
             {q!.discount > 0 && <div className="price-line discount"><span>{q!.promoName}</span><strong>−{peso(q!.discount)}</strong></div>}
             {q!.charges.map((c) => <div className="price-line" key={c.id}><span>{c.name}{c.mode === 'included' && <small>Included in the price</small>}</span><strong>{c.mode === 'added' ? `+${peso(c.amount)}` : peso(c.amount)}</strong></div>)}
-            {q!.extras && q!.extras.lines.length > 0 && <>
+            {q!.extras && (q!.extras.lines.length > 0 || (q!.extras.adjustments ?? []).length > 0) && <>
               <div className="price-sub"><span>Rooms and stay</span><strong>{peso(data.inquiry.total)}</strong></div>
               {q!.extras.lines.map((l, k) => <div className="price-line" key={k}><span>{l.service}: {l.option}<small>{[...describeExtra(l, fmtWeekday, (h) => h, false), ...howWithFees(l, peso)].filter(Boolean).join(' · ')}</small></span><strong>+{peso(l.amount)}</strong></div>)}
+              {(q!.extras.adjustments ?? []).map((a) => <div className="price-line discount" key={a.id}><span>{a.label}</span><strong>−{peso(-a.amount)}</strong></div>)}
             </>}
             <div className="total-line"><span>Total quoted</span><strong>{peso(data.inquiry.total + (q!.extras?.total ?? 0))}</strong></div>
           </div>

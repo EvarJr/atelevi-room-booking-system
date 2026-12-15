@@ -8,8 +8,8 @@ import type { RoomSelection } from '@atelevi/domain/types'
 import { Button, Photo, peso, toast } from '../ui'
 import { guestsText, nightsText, t } from '../i18n'
 
-const KIND_ICON = { transfer: Car, activity: Compass, other: Sparkles } as const
-const priceText = (o: ServiceOption, pax?: number) => o.basis === 'flat' && o.caps?.length ? (() => { const parts = pax ? capParts(o, pax)! : undefined, low = [...o.caps].sort((a, b) => a.upTo - b.upTo)[0]; return parts ? (parts.length === 1 ? t('{price} for up to {n} people', { price: peso(parts[0].price), n: parts[0].upTo }) : t('{price} for your group of {n}', { price: peso(parts.reduce((n, x) => n + x.price, 0)), n: pax! })) : t('From {price} for up to {n} people', { price: peso(low.price), n: low.upTo }) })() : o.basis === 'age' ? t('By age') : o.basis === 'person' ? t('{price} per person', { price: peso(o.price) }) : o.basis === 'unit' ? t('{price} per {unit}', { price: peso(o.price), unit: o.unitLabel || t('unit') }) : t('{price} for the group', { price: peso(o.price) })
+export const KIND_ICON = { transfer: Car, activity: Compass, other: Sparkles } as const
+export const priceText = (o: ServiceOption, pax?: number) => o.basis === 'flat' && o.caps?.length ? (() => { const parts = pax ? capParts(o, pax)! : undefined, low = [...o.caps].sort((a, b) => a.upTo - b.upTo)[0]; return parts ? (parts.length === 1 ? t('{price} for up to {n} people', { price: peso(parts[0].price), n: parts[0].upTo }) : t('{price} for your group of {n}', { price: peso(parts.reduce((n, x) => n + x.price, 0)), n: pax! })) : t('From {price} for up to {n} people', { price: peso(low.price), n: low.upTo }) })() : o.basis === 'age' ? t('By age') : o.basis === 'person' ? t('{price} per person', { price: peso(o.price) }) : o.basis === 'unit' ? t('{price} per {unit}', { price: peso(o.price), unit: o.unitLabel || t('unit') }) : t('{price} for the group', { price: peso(o.price) })
 export const clock = (hhmm: string) => { const [h, m] = hhmm.split(':').map(Number); return `${h % 12 || 12}:${String(m).padStart(2, '0')} ${h < 12 ? 'AM' : 'PM'}` }
 
 interface Draft {
@@ -23,7 +23,7 @@ const HIDE_KEY = 'atelevi.hiddenExtras'
 const readHidden = (): string[] => { try { const v = JSON.parse(sessionStorage.getItem(HIDE_KEY) || '[]'); return Array.isArray(v) ? v.filter((x) => typeof x === 'string') : [] } catch { return [] } }
 const saveHidden = (l: string[]) => { try { sessionStorage.setItem(HIDE_KEY, JSON.stringify(l)) } catch { /* private mode: it is only a convenience */ } }
 /** The lowest price a guest would pay for one of this service's options, to show as "From". */
-const fromPrice = (sv: Service): number => {
+export const fromPrice = (sv: Service): number => {
   const all = sv.options.flatMap((o) => o.basis === 'age' ? o.ages.map((a) => a.price) : o.basis === 'flat' && o.caps?.length ? o.caps.map((c) => c.price) : [o.price]).filter((n) => n > 0)
   return all.length ? Math.min(...all) : 0
 }

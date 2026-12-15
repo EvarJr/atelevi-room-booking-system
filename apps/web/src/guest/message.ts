@@ -35,6 +35,7 @@ export function buildMessage(q: Inquiry, rooms: RoomInfo[], hotelName: string, f
     ...(q.contact?.email ? [`Email: ${q.contact.email}`] : []),
     ...q.quote.charges.filter((c) => c.mode === 'added').map((c) => `${c.name}: +${peso(c.amount)}`),
     ...(q.quote.extras?.lines.length ? [t('Extra services:'), ...q.quote.extras.lines.map((l) => `- ${extraLineText(l, (n) => n.toLocaleString('en-PH'))}${describeExtra(l, fmtWeekday, (h) => h, false).map((x) => ` | ${x}`).join('')} = ${peso(l.amount)}`)] : []),
+    ...(q.quote.extras?.adjustments ?? []).map((a) => `${a.label}: -${peso(-a.amount)}`),
     `${t('Total:')} ${peso(q.quote.total + extrasTotal(q.quote))}${q.quote.promoName ? ` (${t('includes')} ${q.quote.promoName})` : ''}`,
     ...(q.request ? ['', `${t('Request:')} ${q.request}`] : []),
     ...forms.flatMap((f) => ['', f]),

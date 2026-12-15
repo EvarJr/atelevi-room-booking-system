@@ -11,6 +11,7 @@ import { ResultsPage } from './guest/Results'
 import { RoomsPage } from './guest/Rooms'
 import { ReviewPage } from './guest/Review'
 import { SentPage } from './guest/Sent'
+import { PackagesPage, ServicesPage } from './guest/Offers'
 import { ExplorePage, MaintenancePage, NotFound, PrivacyPage } from './guest/Pages'
 import { Dashboard, LoginPage } from './admin/Shell'
 import { StaffArea } from './staff/Shell'
@@ -37,7 +38,7 @@ export default function App() {
 
   // the browser tab says where you are, never a template name
   useEffect(() => {
-    const page = path === '/rooms' ? t('Rooms') : path === '/results' ? t('Available rooms') : path === '/explore' ? t('Explore the hotel') : path === '/review' ? t('Review your inquiry') : path === '/login' || path.startsWith('/staff') || staff ? 'Staff' : ''
+    const page = path === '/rooms' ? t('Rooms') : path === '/results' ? t('Available rooms') : path === '/explore' ? t('Explore the hotel') : path === '/services' ? t('Services') : path === '/packages' ? t('Packages') : path === '/review' ? t('Review your inquiry') : path === '/login' || path.startsWith('/staff') || staff ? 'Staff' : ''
     document.title = page ? `${page} · ${st.hotel.name}` : `${st.hotel.name} · Boracay`
   }, [path, staff, st.hotel.name, lang])
 
@@ -89,6 +90,8 @@ export default function App() {
       path === '/review' ? <ReviewPage /> :
       path === '/sent' ? <SentPage /> :
       path === '/explore' ? <ExplorePage /> :
+      path === '/services' ? <ServicesPage /> :
+      path === '/packages' ? <PackagesPage /> :
       path === '/privacy' ? <PrivacyPage /> : <NotFound />
     view = <GuestShell showOffer={path === '/'}><div key={path} className="page-enter">{page}</div></GuestShell>
   }

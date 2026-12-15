@@ -1,6 +1,6 @@
 import { useEffect, useState } from 'react'
 import { ArrowLeft, ArrowRight, Check, Clock3, MessageCircle, ShieldCheck, Sparkles } from 'lucide-react'
-import { app, extrasOf, grandTotal, checkSelection, contactOf, contactProblem, guestRoomName, leadRoom, nightsOf, patchSearch, pricing, search, sendInquiry, type Check as CheckResult } from '../state'
+import { app, packageView, grandTotal, checkSelection, contactOf, contactProblem, guestRoomName, leadRoom, nightsOf, patchSearch, pricing, search, sendInquiry, type Check as CheckResult } from '../state'
 import { fmtRange, fmtWeekday, toDay } from '@atelevi/domain/dates'
 import { describeExtra, howWithFees } from '@atelevi/domain/services'
 import { Button, Modal, Notice, Photo, go, peso, toast } from '../ui'
@@ -32,7 +32,7 @@ export function ReviewPage() {
       </div></main>
     )
   }
-  const extras = extrasOf(s, check.selection)
+  const view = packageView(s, check.selection, undefined, { total: check.quote.total, discount: check.quote.discount }), extras = view.extras
   const q = extras ? { ...check.quote, extras } : check.quote
   const grand = grandTotal(q)
   const seasonDays = [...new Set(q.lines.filter((l) => l.seasonName).map((l) => l.seasonName))]
@@ -135,6 +135,13 @@ export function ReviewPage() {
           </div>
 
           <aside className="price-panel panel">
+            {view.bundle && (
+              <div className={`package-chip${view.missing.length ? ' package-chip--off' : ''}`} role="status">
+                <div><strong>{t('Package')}: {view.bundle.name}</strong>
+                  {view.missing.length === 0 ? <small>{view.saving === 0 ? t('Your offer already saves more than this package.') : check.quote.discount > 0 && !view.bundle.stackable ? t('Saves {amount} in all, together with your offer', { amount: peso(view.full) }) : t('Saves {amount}', { amount: peso(view.saving) })}</small> : <ul>{view.missing.map((m) => <li key={m}>{t(m)}</li>)}</ul>}</div>
+                <button type="button" className="link-btn" onClick={() => patchSearch({ bundleId: '' })}>{t('Remove package')}</button>
+              </div>
+            )}
             <span className="eyebrow">{t('Price breakdown')}</span><h2>{t('Your total')}</h2>
             {check.selection.map((r, i) => {
               const g = groupRoom(q, r.roomId, r.slot != null ? i : undefined)
@@ -149,9 +156,10 @@ export function ReviewPage() {
             {q.charges.map((c) => <div className="price-line" key={c.id}><span>{c.name}{c.mode === 'included' && <small>{t('Already included in the price')}</small>}</span><strong>{c.mode === 'added' ? `+${peso(c.amount)}` : peso(c.amount)}</strong></div>)}
             {extras && <>
               <div className="price-sub"><span>{t('Rooms and stay')}</span><strong>{peso(q.total)}</strong></div>
-              <h4 className="price-group">{t('Extra services')}</h4>
+              {extras.lines.length > 0 && <h4 className="price-group">{t('Extra services')}</h4>}
               {extras.lines.map((l) => <div className="price-line" key={`${l.serviceId}/${l.optionId}/${l.date ?? ''}`}><span>{l.service}: {l.option}<small>{[...describeExtra(l, fmtWeekday, clock, false), ...howWithFees(l, peso)].filter(Boolean).join(' · ')}</small></span><strong>+{peso(l.amount)}</strong></div>)}
-              <div className="price-sub"><span>{t('Extra services total')}</span><strong>+{peso(extras.lines.reduce((n, l) => n + l.amount, 0))}</strong></div>
+              {extras.lines.length > 0 && <div className="price-sub"><span>{t('Extra services total')}</span><strong>+{peso(extras.lines.reduce((n, l) => n + l.amount, 0))}</strong></div>}
+              {extras.adjustments?.map((a) => <div className="price-line discount" key={a.id}><span>{a.label}</span><strong>−{peso(-a.amount)}</strong></div>)}
             </>}
             <div className="total-line"><span>{t('Total')}</span><strong>{peso(grand)}</strong></div>
             {seasons.map((x) => <p className="season-note" key={x.id}><Sparkles size={14} /> {t('{name} (+{percent}%) applies to {dates}.', { name: x.name, percent: x.percent ?? 0, dates: fmtRange(x.start, x.end) })}</p>)}

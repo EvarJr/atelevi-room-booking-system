@@ -1,3 +1,4 @@
+import { PackageBanner } from './Offers'
 import { useMemo, useState } from 'react'
 import { ArrowLeft, ArrowRight, BedDouble, Check, ChevronUp, CircleHelp, Clock3, Minus, Plus, Sparkles, Users } from 'lucide-react'
 import { app, availability, booking, changeSameRoom, checkSelection, guestRoomName, leadRoom, nightsOf, patchSearch, pricing, removeRoom, sameRoom, search, suggestSplit, toggleRoom, visibleRooms } from '../state'
@@ -103,6 +104,7 @@ export function ResultsPage() {
         <SearchPanel compact />
       </div></div>
 
+      <PackageBanner />
       <div className="container results-head" id="choose-rooms">
         <span className="eyebrow">{t('{n} of {m} rooms shown', { n: shown.length, m: cards.length })}</span>
         <h1>{t('Choose your island base')}</h1>

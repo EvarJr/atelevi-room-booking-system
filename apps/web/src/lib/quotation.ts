@@ -88,6 +88,6 @@ export function buildQuotation(i: QuoteSource, roomName: (id: string) => string,
   const dp = Math.round(grand * DOWNPAYMENT_PERCENT / 100) // the down payment covers the extra services too
   return fillTemplate(fmt.quotation, {
     rooms: [blocks.map((b) => b.join('\n')).join('\n\n'), ...(q.discount > 0 ? [`${q.promoName} -${num(q.discount)}`] : []), ...q.charges.map((c) => `${c.name} ${c.mode === 'added' ? '+' : ''}${num(c.amount)}${c.mode === 'included' ? ' (included)' : ''}`)].join('\n'),
-    extras: ex.map(extraText).join('\n'), total: num(grand), down_payment: num(dp), dp_percent: DOWNPAYMENT_PERCENT, booking_form: withForm ? buildBookingForm(i, fmt) : '',
+    extras: [...ex.map(extraText), ...(q.extras?.adjustments ?? []).map((a) => `${a.label} -${num(-a.amount)}`)].join('\n'), total: num(grand), down_payment: num(dp), dp_percent: DOWNPAYMENT_PERCENT, booking_form: withForm ? buildBookingForm(i, fmt) : '',
   })
 }

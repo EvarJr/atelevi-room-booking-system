@@ -9,6 +9,7 @@ import { postInquiry, getServices, getBooking, getFormats } from './lib/api'
 import { DEFAULT_FORMATS, type Formats } from '@atelevi/domain/formats'
 import { DEFAULT_HIGHLIGHTS, type Highlight } from '@atelevi/domain/highlights'
 import { DEFAULT_EXPLORE, type Explore } from '@atelevi/domain/explore'
+import { applyBundle, BundleOffering, nightsOf as stayNights, type Bundle, type BundleCheck } from '@atelevi/domain/bundles'
 import { DEFAULT_CATALOG, emptyCatalog, guestCatalog, priceExtras, type Catalog, type ExtraPick, type ExtrasQuote } from '@atelevi/domain/services'
 import type { Admin, AuditEntry, BookedMap, Inquiry, InquiryStatus, PriceVersion, Quote, QuoteOk, RoomInfo, RoomSelection, Settings } from '@atelevi/domain/types'
 
@@ -69,6 +70,8 @@ export interface Search {
   note: string; firstName: string; /** the optional Room booking form */ contactName: string; contactPhone: string; contactEmail: string; lastCode: string | null
   /** The extra services the guest added on the review page (ids and their own answers; prices come from the catalog). */
   extras: ExtraPick[]
+  /** The package the guest chose on the Packages page (an id; the package itself comes from the catalog). Empty = none. */
+  bundleId: string
   /** One key per inquiry, so a double tap or a retry never creates two. */
   idem: string | null
   /** Search tips: has the guest looked at the guests box, and have they turned the tips off? */
@@ -80,7 +83,7 @@ export interface Search {
 const freshSearch = (): Search => ({
   checkIn: LIVE ? '' : '2026-12-18', checkOut: LIVE ? '' : '2026-12-21',
   adults: LIVE ? 2 : 3, kids: LIVE ? [] : [8], promo: '', selected: [], split: {}, chain: [],
-  note: '', firstName: '', contactName: '', contactPhone: '', contactEmail: '', lastCode: null, extras: [], idem: null, sent: null, guestsSeen: !LIVE, tipsOff: false,
+  note: '', firstName: '', contactName: '', contactPhone: '', contactEmail: '', lastCode: null, extras: [], bundleId: '', idem: null, sent: null, guestsSeen: !LIVE, tipsOff: false,
 })
 export const search = createStore<Search>(freshSearch(), {
   key: 'atelevi-search-v1', storage: 'session',
@@ -245,14 +248,37 @@ export async function loadBooking() {
   if (!LIVE) return
   try { booking.set(readSplit((await getBooking()).split)) } catch { /* stays off */ }
 }
-/** The guest's extras, priced with the same code the server uses. A pick that no longer fits (the dates changed, a service was hidden) is left out. */
-export function extrasOf(s: Pick<Search, 'checkIn' | 'checkOut' | 'extras'>, sel: RoomSelection[], cat: Catalog = services.get()): ExtrasQuote | undefined {
-  if (!s.extras.length) return undefined
-  const ctx = { pax: paxOf(sel), checkIn: s.checkIn, checkOut: s.checkOut }
-  const seen = new Set<string>(), fit = s.extras.filter((p) => { const k = `${p.serviceId}/${p.optionId}/${p.date ?? ''}`; if (seen.has(k) || !priceExtras(cat, [p], ctx).ok) return false; seen.add(k); return true })
-  const r = priceExtras(cat, fit, ctx)
-  return r.ok && r.extras.lines.length ? r.extras : undefined
+/** The package the guest chose, if it is still on offer. */
+export const bundleOf = (s: Pick<Search, 'bundleId'>, cat: Catalog = services.get()): Bundle | undefined => (s.bundleId ? (cat.bundles ?? []).find((b) => b.id === s.bundleId) : undefined)
+type Stay = Pick<Search, 'checkIn' | 'checkOut' | 'extras' | 'bundleId' | 'adults' | 'kids'>
+/** The services on the booking: the guest's own picks, plus what the chosen package adds. The guest's own answer wins when both name the same one. */
+export function picksOf(s: Stay, sel: RoomSelection[], cat: Catalog = services.get()): ExtraPick[] {
+  const b = bundleOf(s, cat); if (!b) return s.extras
+  const own = new Set(s.extras.map((p) => `${p.serviceId}/${p.optionId}`))
+  const added = new BundleOffering(b).picks({ ...bundleCheck(s, sel, cat), lines: [] }).filter((p) => !own.has(`${p.serviceId}/${p.optionId}`))
+  return [...added, ...s.extras]
 }
+const bundleCheck = (s: Pick<Search, 'checkIn' | 'checkOut'>, sel: RoomSelection[], cat: Catalog, room = { total: 0, discount: 0 }): BundleCheck => {
+  const g = guestsOf(sel)
+  return { checkIn: s.checkIn, checkOut: s.checkOut, nights: stayNights(s.checkIn, s.checkOut), rooms: sel, roomTotal: room.total, promoDiscount: room.discount, lines: [], adults: g.adults + g.extra, kidAges: g.kids, pax: paxOf(sel), catalog: cat }
+}
+/** The guest's extras and package, priced with the same code the server uses. A pick that no longer fits (the dates changed, a service was hidden) is left out.
+ *  `room` is the room price (after any promo), which a package needs to work out its saving. `missing` says why the chosen package does not fit yet. */
+export function packageView(s: Stay, sel: RoomSelection[], cat: Catalog = services.get(), room?: { total: number; discount: number }): { extras?: ExtrasQuote; bundle?: Bundle; saving: number; full: number; missing: string[] } {
+  const bundle = bundleOf(s, cat), picks = picksOf(s, sel, cat)
+  let extras: ExtrasQuote | undefined
+  if (picks.length) {
+    const ctx = { pax: paxOf(sel), checkIn: s.checkIn, checkOut: s.checkOut }
+    const seen = new Set<string>(), fit = picks.filter((p) => { const k = `${p.serviceId}/${p.optionId}/${p.date ?? ''}`; if (seen.has(k) || !priceExtras(cat, [p], ctx).ok) return false; seen.add(k); return true })
+    const r = priceExtras(cat, fit, ctx)
+    extras = r.ok && r.extras.lines.length ? r.extras : undefined
+  }
+  if (!bundle) return { extras, saving: 0, full: 0, missing: [] }
+  const r = applyBundle(cat.bundles ?? [], bundle.id, { ...bundleCheck(s, sel, cat, room), lines: extras?.lines ?? [] }, extras)
+  if (!r.ok) return { extras, bundle, saving: 0, full: 0, missing: 'missing' in r ? r.missing : ['This package is no longer offered'] }
+  return { extras: r.extras.lines.length || r.extras.adjustments?.length ? r.extras : undefined, bundle, saving: r.discount, full: r.full, missing: [] }
+}
+export const extrasOf = (s: Stay, sel: RoomSelection[], cat: Catalog = services.get(), room?: { total: number; discount: number }): ExtrasQuote | undefined => packageView(s, sel, cat, room).extras
 /** What the guest pays in all: rooms plus extra services. */
 export const grandTotal = (q: { total: number; extras?: ExtrasQuote }) => q.total + (q.extras?.total ?? 0)
 
@@ -262,7 +288,7 @@ export type SendResult =
 export interface SendExtras { turnstileToken?: string; website?: string }
 
 /** The picks that still fit, which is what is sent to the server. */
-const usablePicks = (s: Search, sel: RoomSelection[]): ExtraPick[] => { const ex = extrasOf(s, sel); return ex ? ex.lines.map((l) => s.extras.find((p) => p.serviceId === l.serviceId && p.optionId === l.optionId && (p.date ?? undefined) === l.date)!).filter(Boolean) : [] }
+const usablePicks = (s: Search, sel: RoomSelection[]): ExtraPick[] => { const ex = extrasOf(s, sel), all = picksOf(s, sel); return ex ? ex.lines.map((l) => all.find((p) => p.serviceId === l.serviceId && p.optionId === l.optionId && (p.date ?? undefined) === l.date)!).filter(Boolean) : [] }
 const newKey = () => (crypto.randomUUID ? crypto.randomUUID() : String(Date.now()) + Math.random().toString(16).slice(2))
 
 /** Demo only: the "server" side of Send, using the sample settings in the browser. */
@@ -270,12 +296,12 @@ function sendDemo(shownTotal: number): SendResult {
   const st = app.get(), s = search.get()
   const c = checkSelection(st, s)
   if (!c.ok) return { ok: false, reason: c.reason === 'room-unavailable' ? 'room-unavailable' : 'invalid' }
-  const ex = extrasOf(s, c.selection), quote: QuoteOk = ex ? { ...c.quote, extras: ex } : c.quote
+  const ex = extrasOf(s, c.selection, undefined, { total: c.quote.total, discount: c.quote.discount }), quote: QuoteOk = ex ? { ...c.quote, extras: ex } : c.quote
   if (grandTotal(quote) !== shownTotal) return { ok: false, reason: 'price-changed', quote, shown: shownTotal }
   const code = newCode(st)
   const inquiry = makeInquiry(code, s, quote, c.selection)
   app.set((x) => ({ ...x, inquiries: [inquiry, ...x.inquiries], counters: { ...x.counters, sent: x.counters.sent + 1 } }))
-  patchSearch({ lastCode: code, sent: inquiry, extras: [], contactName: '', contactPhone: '', contactEmail: '' })
+  patchSearch({ lastCode: code, sent: inquiry, extras: [], bundleId: '', contactName: '', contactPhone: '', contactEmail: '' })
   return { ok: true, inquiry }
 }
 
@@ -310,14 +336,15 @@ export async function sendInquiry(shownTotal: number, extras: SendExtras = {}): 
   if (!c.ok) return { ok: false, reason: c.reason === 'room-unavailable' ? 'room-unavailable' : 'invalid' }
   const idem = s.idem ?? newKey()
   if (!s.idem) patchSearch({ idem })
+  const view = packageView(s, c.selection, undefined, { total: c.quote.total, discount: c.quote.discount }), bundleToSend = view.bundle && !view.missing.length ? view.bundle.id : undefined
   const r = await postInquiry({
     idempotencyKey: idem, checkIn: s.checkIn, checkOut: s.checkOut, rooms: c.selection,
-    promoCode: s.promo || undefined, request: s.note.trim() || undefined, contact: contactOf(s), shownTotal, extras: usablePicks(s, c.selection),
+    promoCode: s.promo || undefined, request: s.note.trim() || undefined, contact: contactOf(s), shownTotal, extras: usablePicks(s, c.selection), bundleId: bundleToSend,
     turnstileToken: extras.turnstileToken, website: extras.website, source: 'booking-page',
   })
   if (r.ok) {
     const inquiry = makeInquiry(r.refCode, s, r.quote ?? c.quote, c.selection)
-    patchSearch({ lastCode: r.refCode, sent: inquiry, idem: null, extras: [], contactName: '', contactPhone: '', contactEmail: '' })
+    patchSearch({ lastCode: r.refCode, sent: inquiry, idem: null, extras: [], bundleId: '', contactName: '', contactPhone: '', contactEmail: '' })
     return { ok: true, inquiry }
   }
   if (r.error === 'price-changed') { patchSearch({ idem: null }); return { ok: false, reason: 'price-changed', quote: r.quote, shown: shownTotal } }

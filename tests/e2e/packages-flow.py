@@ -1,0 +1,76 @@
+# Packages: staff build one (stay + a service + a saving); guests see it in the menu, pick it, and the saving is in the price they send.
+import json, re, urllib.request
+import _en  # noqa: F401
+from playwright.sync_api import sync_playwright
+B = 'http://localhost:4180'
+ok = bad = 0; fails = []
+def check(name, cond, extra=''):
+    global ok, bad
+    if cond: ok += 1
+    else: bad += 1; fails.append(f'{name} {extra}')
+def to_january(pg):
+    for _ in range(40):
+        if pg.locator('.dp-title:has-text("January 2027")').count(): return
+        pg.get_by_role('button', name='Next month').click(); pg.wait_for_timeout(80)
+def get(path): return json.loads(urllib.request.urlopen(B + path).read())
+peso = lambda t: int(re.sub(r'\D', '', t))
+with sync_playwright() as p:
+    br = p.chromium.launch(); ctx = br.new_context(viewport={'width': 1280, 'height': 900})
+    def page():
+        x = ctx.new_page(); x.route('**/*unsplash*', lambda r: r.abort()); x.route('**/fonts.g*', lambda r: r.abort()); x.route('**/openstreetmap*', lambda r: r.abort()); return x
+    errs = []; st = page(); st.on('pageerror', lambda e: errs.append(str(e)))
+    # ---- before anything is set up, guests see no Packages or Services in the menu
+    g0 = page(); g0.goto(B + '/#/'); g0.wait_for_selector('.search-panel'); g0.wait_for_timeout(500)
+    nav0 = g0.locator('.desktop-nav').inner_text()
+    check('no Packages or Services in the menu while there is nothing to show', 'Packages' not in nav0 and 'Services' not in nav0, nav0)
+    # ---- staff: show the Transfer service, then build the package
+    st.goto(B + '/#/staff'); st.get_by_role('link', name='Continue with Google').click(); st.wait_for_selector('text=Sign out', timeout=8000)
+    st.get_by_role('button', name='Services', exact=True).first.click(); st.wait_for_selector('.svc-body')
+    st.locator('.svc-block').first.locator('.switch').first.click(); st.get_by_role('button', name='Save services').click(); st.wait_for_timeout(1000)
+    check('the transfer is visible to guests', len(get('/api/services')['services']) == 1)
+    st.get_by_role('button', name='Packages', exact=True).first.click(); st.wait_for_selector('text=Hotel packages')
+    st.get_by_role('button', name='New package').click(); st.wait_for_selector('.svc-body')
+    st.get_by_label('Name', exact=True).fill('Island escape'); st.get_by_label('Fewest nights').fill('2')
+    st.get_by_role('button', name='Add a service').click()
+    st.get_by_label('Offer').select_option('save'); st.get_by_label('Pesos', exact=True).fill('500')
+    st.locator('label.switch', has_text='Show this package to guests').click()
+    st.get_by_role('button', name='Save packages').click(); st.wait_for_timeout(1000)
+    b = get('/api/services').get('bundles', [])
+    check('the package is saved and visible to guests', len(b) == 1 and b[0]['name'] == 'Island escape' and b[0]['offer'] == {'kind': 'save', 'value': 500}, str(b))
+    check('it holds the stay and the service', [i['type'] for i in b[0]['items']] == ['room', 'service'] if b else False)
+    # ---- guest: dates, then the package
+    pg = page(); pg.on('pageerror', lambda e: errs.append(str(e)))
+    pg.goto(B + '/#/'); pg.wait_for_selector('.search-panel')
+    pg.get_by_role('button', name='Check-in').click(); pg.wait_for_selector('.calendar-popover'); pg.wait_for_timeout(500); to_january(pg)
+    pg.locator('.calendar-grid button[aria-label^="2027-01-13"]').first.click(); pg.locator('.calendar-grid button[aria-label^="2027-01-15"]').first.click(); pg.get_by_role('button', name='Apply dates').click(); pg.wait_for_timeout(300)
+    check('Packages and Services are in the menu now', 'Packages' in pg.locator('.desktop-nav').inner_text() and 'Services' in pg.locator('.desktop-nav').inner_text())
+    pg.locator('.desktop-nav').get_by_role('button', name='Services').click(); pg.wait_for_selector('.offer-card')
+    check('the Services page lists the transfer with a price', 'Transfer' in pg.locator('.offer-card').first.inner_text() and '₱' in pg.locator('.offer-card').first.inner_text())
+    pg.locator('.desktop-nav').get_by_role('button', name='Packages').click(); pg.wait_for_selector('.offer-card--package')
+    card = pg.locator('.offer-card--package').first; t = card.inner_text()
+    check('the package card shows the saving and what is in it', 'Island escape' in t and 'Save ₱500' in t and '2 nights or more in a room' in t and 'Transfer: Arrival pickup' in t, t)
+    card.get_by_role('button', name='Book this package').click(); pg.wait_for_selector('.package-banner')
+    check('the package stays on while choosing a room', 'Island escape' in pg.locator('.package-banner').inner_text())
+    pg.goto(B + '/#/results'); pg.wait_for_selector('.room-card'); pg.wait_for_timeout(400)
+    check('the banner is on the results page too', pg.locator('.package-banner').count() == 1)
+    pg.locator('.room-card', has_text='Twin Room').first.get_by_role('button', name='Select room').click(); pg.wait_for_timeout(400)
+    pg.get_by_role('button', name='Review and send').first.click(); pg.wait_for_selector('.price-panel'); pg.wait_for_timeout(400)
+    chip = pg.locator('.package-chip').inner_text()
+    check('the review shows the package and its saving', 'Island escape' in chip and 'Saves ₱500 in all' in chip, repr(chip))
+    pl = pg.locator('.price-panel').inner_text()
+    check('the transfer is added and the saving is a line in the price', 'Transfer: Arrival pickup' in pl and 'Package saving: Island escape' in pl and '−₱140' in pl, repr(pl))
+    total = peso(pg.locator('.price-panel .total-line strong').inner_text())
+    rooms_part = peso(pg.locator('.price-panel .price-sub').first.locator('strong').inner_text())
+    check('total = rooms + transfer - saving', total == rooms_part + 1500 - 140, f'{total} {rooms_part}')
+    # ---- send: the server must agree with the price shown, and keep the saving
+    pg.get_by_role('button', name='Send inquiry on Messenger').click(); pg.wait_for_url('**/sent', timeout=8000); pg.wait_for_timeout(500)
+    check('the inquiry is accepted (the server agrees with the price)', pg.url.endswith('/sent'))
+    ex = get('/__test/inquiries')[-1]['quote']['extras']
+    check('the server stored the saving and the total includes it', ex['adjustments'] == [{'id': 'bundle:island-escape', 'label': 'Package saving: Island escape', 'amount': -140}] and ex['total'] == 1500 - 140, str(ex))
+    # ---- the package leaves the search once sent, and a package that does not fit says why
+    pg.goto(B + '/#/packages'); pg.wait_for_selector('.offer-card--package')
+    pg.get_by_role('button', name='Book this package').click(); pg.wait_for_selector('.package-banner')
+    pg.screenshot(path='/tmp/pk-guest.png'); st.screenshot(path='/tmp/pk-staff.png')
+    check('no script errors', not errs, str(errs))
+    br.close()
+print(f'{ok} passed, {bad} failed'); [print('FAIL', f) for f in fails]

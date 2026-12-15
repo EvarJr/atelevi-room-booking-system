@@ -7,7 +7,7 @@ export interface ApiRoom { id: string; name: string; floorNote: string | null; d
 export interface ApiClosed { roomId: string; checkIn: string; checkOut: string }
 export interface InquiryRequest {
   idempotencyKey: string; checkIn: string; checkOut: string; rooms: RoomSelection[]; promoCode?: string
-  request?: string; contact?: { name: string; phone: string; email: string }; shownTotal: number; extras?: ExtraPick[]; turnstileToken?: string; website?: string; source?: string
+  request?: string; contact?: { name: string; phone: string; email: string }; shownTotal: number; extras?: ExtraPick[]; bundleId?: string; turnstileToken?: string; website?: string; source?: string
 }
 export type InquiryReply =
   | { ok: true; refCode: string; quote?: QuoteOk; replayed?: boolean }
@@ -46,7 +46,7 @@ export async function postInquiry(body: InquiryRequest): Promise<InquiryReply> {
   if (res.status === 403) return { ok: false, error: 'bot-check-failed' }
   if (res.status === 429) return { ok: false, error: 'slow-down' }
   if (res.status === 503) return { ok: false, error: 'maintenance' }
-  if (res.status === 422) return { ok: false, error: b.error === 'bad-extras' ? 'bad-extras' : 'no-quote' }
+  if (res.status === 422) return { ok: false, error: b.error === 'bad-extras' || b.error === 'bad-bundle' ? 'bad-extras' : 'no-quote' }
   if (res.status === 400) return { ok: false, error: 'bad-request' }
   return { ok: false, error: 'server' }
 }

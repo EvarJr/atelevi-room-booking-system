@@ -5,6 +5,7 @@ import { fmtRange, fromDay, toDay } from '@atelevi/domain/dates'
 import { Button, Modal, Notice, Photo, go, peso } from '../ui'
 import { SearchPanel, guestsText } from './SearchPanel'
 import { RoomDetail } from './RoomDetail'
+import { PackageBanner } from './Offers'
 import { adultsText, kidsText, nightsText, roomsText, t } from '../i18n'
 
 /** Every room, always. Dates and guests only matter once the guest taps Book room. */
@@ -16,6 +17,7 @@ export function RoomsPage() {
   const from = (id: string) => Math.min(...Object.values(st.published.rooms.find((r) => r.id === id)?.rates ?? { 0: 0 }))
   return (
     <main className="results-page">
+      <PackageBanner />
       <div className="container results-head">
         <span className="eyebrow">{roomsText(rooms.length)}</span>
         <h1>{t('Our rooms')}</h1>

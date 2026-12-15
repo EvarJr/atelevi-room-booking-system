@@ -23,7 +23,7 @@ describe('packages', () => {
   })
   it('percent: takes the percentage off the room and the services together', () => {
     const c = ctx(), worth = 9000 + c.lines.reduce((n, l) => n + l.amount, 0), r = new BundleOffering(base).evaluate(c)
-    expect(r).toEqual({ ok: true, worth, discount: Math.round(worth / 10) })
+    expect(r).toEqual({ ok: true, worth, discount: Math.round(worth / 10), full: Math.round(worth / 10) })
   })
   it('save and total: a fixed saving, or one package price (never below zero, never more than the worth)', () => {
     const c = ctx(), worth = 9000 + c.lines.reduce((n, l) => n + l.amount, 0)
@@ -40,7 +40,7 @@ describe('packages', () => {
   })
   it('a promo and a package do not add up unless the package says so', () => {
     const c = ctx({ promoDiscount: 500 }), worth = 9000 + c.lines.reduce((n, l) => n + l.amount, 0), full = Math.round(worth / 10)
-    expect(new BundleOffering({ ...base, stackable: false }).evaluate(c)).toMatchObject({ discount: full - 500 })
+    expect(new BundleOffering({ ...base, stackable: false }).evaluate(c)).toMatchObject({ discount: full - 500, full })
     expect(new BundleOffering(base).evaluate(c)).toMatchObject({ discount: full })
   })
   it('puts the saving in the extras: the total already includes it, and it stays when guests change', () => {

@@ -92,7 +92,8 @@ const ITEM_TYPES: Record<BundleItemSpec['type'], (spec: never) => BundleItem> = 
 }
 export const itemOf = (spec: BundleItemSpec): BundleItem => ITEM_TYPES[spec.type](spec as never)
 
-export type BundleResult = { ok: true; discount: number; worth: number } | { ok: false; missing: string[] }
+/** `discount` is what the package takes off now; `full` is what it offers before a promo that already saved something. */
+export type BundleResult = { ok: true; discount: number; full: number; worth: number } | { ok: false; missing: string[] }
 
 /** One package: can this booking have it, and how much does it take off? */
 export class BundleOffering {
@@ -109,9 +110,8 @@ export class BundleOffering {
     if (missing.length) return { ok: false, missing }
     const worth = this.items.reduce((n, i) => n + i.worth(c), 0), { kind, value } = this.bundle.offer
     const raw = kind === 'percent' ? worth * value / 100 : kind === 'save' ? value : worth - value
-    let discount = Math.max(0, Math.min(worth, Math.round(raw)))
-    if (!this.bundle.stackable) discount = Math.max(0, discount - c.promoDiscount)
-    return { ok: true, discount, worth }
+    const full = Math.max(0, Math.min(worth, Math.round(raw)))
+    return { ok: true, full, discount: this.bundle.stackable ? full : Math.max(0, full - c.promoDiscount), worth }
   }
 }
 
@@ -121,7 +121,7 @@ export const guestBundles = (bundles: Bundle[], cat: Catalog): Bundle[] => bundl
 export const offerText = (o: BundleOffer, fmt: (n: number) => string = (n) => n.toLocaleString('en-US')) =>
   o.kind === 'percent' ? `Save ${o.value}%` : o.kind === 'save' ? `Save ${fmt(o.value)}` : `Package price ${fmt(o.value)}`
 
-export type BundleApplied = { ok: true; extras: ExtrasQuote; discount: number } | { ok: false; missing: string[] } | { ok: false; reason: 'unknown-bundle' }
+export type BundleApplied = { ok: true; extras: ExtrasQuote; discount: number; full: number } | { ok: false; missing: string[] } | { ok: false; reason: 'unknown-bundle' }
 /** Put a package on a priced booking: the extras with a "package saving" line taken off (the total already includes it). */
 export function applyBundle(bundles: Bundle[], bundleId: string, c: BundleCheck, extras: ExtrasQuote | undefined): BundleApplied {
   const b = bundles.find((x) => x.id === bundleId), off = b && new BundleOffering(b)
@@ -129,6 +129,6 @@ export function applyBundle(bundles: Bundle[], bundleId: string, c: BundleCheck,
   const r = off.evaluate(c); if (!r.ok) return r
   const lines = extras?.lines ?? [], adjustments: ExtraAdjustment[] = [...(extras?.adjustments ?? [])]
   if (r.discount > 0) adjustments.push({ id: `bundle:${b.id}`, label: `Package saving: ${b.name}`, amount: -r.discount })
-  return { ok: true, discount: r.discount, extras: { lines, ...(adjustments.length ? { adjustments } : {}), total: lines.reduce((n, l) => n + l.amount, 0) + adjustments.reduce((n, a) => n + a.amount, 0) } }
+  return { ok: true, discount: r.discount, full: r.full, extras: { lines, ...(adjustments.length ? { adjustments } : {}), total: lines.reduce((n, l) => n + l.amount, 0) + adjustments.reduce((n, a) => n + a.amount, 0) } }
 }
 export const nightsOf = (checkIn: string, checkOut: string) => toDay(checkOut) - toDay(checkIn)

@@ -1,13 +1,15 @@
 import { useEffect, useState, type ReactNode } from 'react'
-import { ArrowRight, BedDouble, Compass, Home, Menu, MessageCircle, ShieldCheck, X } from 'lucide-react'
-import { app, trackVisit } from '../state'
+import { ArrowRight, BedDouble, Compass, ConciergeBell, Home, Menu, MessageCircle, PackageOpen, ShieldCheck, X } from 'lucide-react'
+import { app, services, trackVisit } from '../state'
 import { Brand, Button, go, usePath } from '../ui'
 import { messengerLink } from './message'
 import { t } from '../i18n'
 import { LangSwitch } from '../i18n/LangSwitch'
 
 export function GuestShell({ children, showOffer = false }: { children: ReactNode; showOffer?: boolean }) {
-  const st = app.use()
+  const st = app.use(), cat = services.use()
+  // these pages only appear in the menu once there is something to show on them
+  const hasServices = cat.services.length > 0, hasPackages = (cat.bundles ?? []).length > 0
   const path = usePath()
   const [open, setOpen] = useState(false)
   useEffect(() => { trackVisit() }, [])
@@ -29,6 +31,8 @@ export function GuestShell({ children, showOffer = false }: { children: ReactNod
           <nav className="desktop-nav" aria-label={t('Main navigation')}>
             <button className={path === '/' ? 'on' : ''} onClick={() => go('/')}>{t('Home')}</button>
             <button className={path === '/rooms' || path === '/results' ? 'on' : ''} onClick={() => go('/rooms')}>{t('Rooms')}</button>
+            {hasPackages && <button className={path === '/packages' ? 'on' : ''} onClick={() => go('/packages')}>{t('Packages')}</button>}
+            {hasServices && <button className={path === '/services' ? 'on' : ''} onClick={() => go('/services')}>{t('Services')}</button>}
             <button className={path === '/explore' ? 'on' : ''} onClick={() => go('/explore')}>{t('Explore the hotel')}</button>
           </nav>
           <div className="header-actions">
@@ -44,6 +48,8 @@ export function GuestShell({ children, showOffer = false }: { children: ReactNod
             <div className="drawer-head"><Brand name={st.hotel.name} /><button className="icon-button" aria-label={t('Close menu')} onClick={() => setOpen(false)}><X /></button></div>
             <button onClick={() => nav('/')}><Home /> {t('Home')}</button>
             <button onClick={() => nav('/rooms')}><BedDouble /> {t('Rooms')}</button>
+            {hasPackages && <button onClick={() => nav('/packages')}><PackageOpen /> {t('Packages')}</button>}
+            {hasServices && <button onClick={() => nav('/services')}><ConciergeBell /> {t('Services')}</button>}
             <button onClick={() => nav('/explore')}><Compass /> {t('Explore the hotel')}</button>
             <div className="drawer-lang"><LangSwitch /></div>
             <div className="drawer-foot"><MessageCircle /> {t('Questions? Chat with our friendly staff.')}</div>

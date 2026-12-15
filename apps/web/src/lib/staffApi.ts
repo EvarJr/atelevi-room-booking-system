@@ -1,5 +1,6 @@
 import type { Formats } from '@atelevi/domain/formats'
 import type { Catalog } from '@atelevi/domain/services'
+import type { Bundle } from '@atelevi/domain/bundles'
 // The staff screens' only way to reach the server. The session lives in an HttpOnly cookie the page cannot read;
 // every change-making call carries a header that another website cannot add.
 import type { InquiryStatus, QuoteOk, RoomInfo, RoomSelection, Settings } from '@atelevi/domain/types'
@@ -148,6 +149,8 @@ export const staffApi = {
   saveExpenseLists: (b: { categories: string[]; methods: string[] }) => call<{ ok: true }>('PUT', '/api/admin/expenses/lists', b),
   formats: () => call<Formats>('GET', '/api/admin/formats'),
   saveFormats: (f: Formats) => call<{ ok: true; formats: Formats }>('PUT', '/api/admin/formats', f),
+  bundles: () => call<{ bundles: Bundle[] }>('GET', '/api/admin/bundles'),
+  saveBundles: (bundles: Bundle[]) => call<{ ok: true }>('PUT', '/api/admin/bundles', { bundles }),
   saveServices: (c: Catalog) => call<{ ok: true }>('PUT', '/api/admin/services', c),
   saveRooms: (rooms: RoomInfo[]) => call<{ ok: true }>('PUT', '/api/admin/rooms', { rooms }),
   uploadImage: (mime: string, data: string) => call<{ url: string }>('POST', '/api/admin/images', { mime, data }),
