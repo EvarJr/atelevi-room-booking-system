@@ -53,3 +53,17 @@ describe('services without a room', () => {
     expect((await (await call('GET', '/api/availability?from=2026-12-18&to=2026-12-25', undefined, '')).json()).closed).toEqual([])
   })
 })
+
+describe('per-way options', () => {
+  it('saves an option priced per way and prices a guest request with the ways they chose', async () => {
+    const opt = { id: 'boat', name: 'Boat', note: '', price: 2500, basis: 'unit', leg: 'arrival', unitLabel: 'boat', maxQty: 3, includes: [], capacity: 50, upgrade: true, category: 'Boat', perWay: true, wayDefault: 1 }
+    const svc = { id: 'transfer', kind: 'transfer', name: 'Transfer', tagline: '', description: '', photo: '', visible: true, askDate: true, askTime: false, detailLabel: '', airports: [], options: [opt, { ...opt, id: 'plain', upgrade: false, category: '', perWay: false, wayDefault: undefined }] }
+    expect((await call('PUT', '/api/admin/services', { services: [svc] })).status).toBe(200)
+    const saved = (await (await call('GET', '/api/admin/services')).json()).services[0].options[0]
+    expect(saved.perWay).toBe(true); expect(saved.wayDefault).toBe(1)
+    const one = await call('POST', '/api/inquiries', { ...req(), extras: [{ serviceId: 'transfer', optionId: 'boat', qty: 1, date: '2026-12-20', ways: 1 }], shownTotal: 2500 }, '')
+    expect(one.status).toBe(201)
+    const two = await call('POST', '/api/inquiries', { ...req({ idempotencyKey: 'k-two' }), extras: [{ serviceId: 'transfer', optionId: 'boat', qty: 1, date: '2026-12-20', ways: 2 }], shownTotal: 5000 }, '')
+    expect(two.status).toBe(201)
+  })
+})
