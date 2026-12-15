@@ -38,7 +38,7 @@ const nightList = (list: { checkIn: string; checkOut: string }[]) => list.map((n
 export async function checkAvailability(repo: Repository, from: string, to: string, nowMs: number, roomId?: string): Promise<AvailabilityCheck> {
   const [rooms, closed, base, stays, overlay, closures, meta, status, master, sheetCfg] = await Promise.all([
     repo.roomNames(), guestClosed(repo, from, to), repo.closedNights(from, to), repo.setting<SheetStay[]>('sheet_stays', []), repo.setting<BoardOverlay | null>('board_overlay', null),
-    repo.setting<Closure[]>('closures', []), repo.setting<Record<string, { off?: boolean }>>('room_meta', {}), repo.setting<SheetStatus | null>('sheet_status', null), masterOn(repo), repo.setting<{ url?: string }>('sheet', {}),
+    repo.setting<Closure[]>('closures', []), repo.setting<Record<string, { off?: boolean }>>('room_meta', {}), repo.setting<SheetStatus | null>('sheet_status', null), masterOn(repo), repo.setting<{ url?: string; checkout?: 'night' | 'leave' }>('sheet', {}),
   ])
   const touches = (a: string, b: string) => a < to && from < b
   const days = (a: string, b: string) => Math.round((Date.parse(b) - Date.parse(a)) / 86400000)
@@ -71,6 +71,7 @@ export async function checkAvailability(repo: Repository, from: string, to: stri
     if (status.bad?.length) health.push({ level: 'warn', text: `${status.bad.length} sheet row${status.bad.length === 1 ? '' : 's'} could not be read, for example line ${status.bad[0].line}: ${status.bad[0].reason}. Those stays close nothing.` })
     if (status.coverage?.length && !status.coverage.some((c) => c.from <= from && to <= c.to)) health.push({ level: 'warn', text: `The sheet's calendar has not been prepared for all of ${from} → ${to}. Dates outside it are not in the sheet yet.` })
   }
+  if (sheetCfg.url && !master && sheetCfg.checkout === 'leave') health.unshift({ level: 'bad', text: 'The sheet is being read as "the last coloured row is the day the guest LEAVES". If your last coloured row is the guest\'s last NIGHT, every stay is one night too short here, so the room looks free for the night it is really taken. Set "The last coloured row of a stay is" to "The last night" in Maintenance, under the sheet settings.' })
   const freed = out.filter((r) => r.boardFreed.length)
   if (freed.length) health.push({ level: 'warn', text: `Board edits freed nights in ${freed.map((r) => r.name).join(', ')}. If the sheet still shows a booking there, the board change is why guests see it free.` })
   return { from, to, rooms: out, health }

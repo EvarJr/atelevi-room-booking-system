@@ -30,6 +30,11 @@ describe('double-checking availability', () => {
     const t = (await checkAvailability(repo, '2026-12-14', '2026-12-17', NOW)).health.map((h) => h.text).join(' | ')
     expect(t).toContain('failed'); expect(t).toContain('ROOM 9')
   })
+  it('warns loudly when the sheet is read with the last coloured row as the leaving day', async () => {
+    await repo.putSetting('sheet', { url: 'https://script.google.com/macros/s/x/exec', checkout: 'leave' }, null as never)
+    const h = (await checkAvailability(repo, '2026-12-14', '2026-12-17', NOW)).health[0]
+    expect(h.level).toBe('bad'); expect(h.text).toContain('one night too short')
+  })
   it('a board edit that freed the nights is named as the reason', async () => {
     await repo.putSetting('board_overlay', { at: NOW, freed: [{ roomId: 'twin', from: '2026-12-15', to: '2026-12-16' }], taken: [] }, null as never)
     const c = await checkAvailability(repo, '2026-12-14', '2026-12-17', NOW)
