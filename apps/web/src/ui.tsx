@@ -80,9 +80,18 @@ export function Photo({ src, alt, className = '', focus, zoom = true }: { src?: 
   const [bad, setBad] = useState(false)
   useEffect(() => setBad(false), [src])
   if (!src || bad) return <div className={`photo-fallback ${className}`} role="img" aria-label={alt}><Waves size={28} /><span>{alt}</span></div>
-  // zoom 1 fills the frame; above 1 moves in closer; below 1 shows the whole photo, smaller, with the frame colour around it
+  // zoom 1 fills the frame; above 1 moves in closer; below 1 shows the whole photo, smaller, and a blurred copy of the same photo fills the rest of the frame
   const out = zoom && !!focus?.z && focus.z < 1
-  const style = focus ? { objectPosition: `${focus.x}% ${focus.y}%`, ...(out ? { objectFit: 'contain' as const, background: 'var(--sand-100)' } : {}), ...(zoom && focus.z && focus.z !== 1 ? { transform: `scale(${focus.z})`, transformOrigin: `${focus.x}% ${focus.y}%` } : {}) } : undefined
+  if (out && focus) {
+    const fill = { position: 'absolute', inset: 0, width: '100%', height: '100%' } as const
+    return (
+      <span className={className} style={{ position: 'relative', display: 'block', overflow: 'hidden', background: 'var(--sand-100)' }}>
+        <img src={src} alt="" aria-hidden style={{ ...fill, objectFit: 'cover', objectPosition: `${focus.x}% ${focus.y}%`, filter: 'blur(18px)', transform: 'scale(1.15)' }} />
+        <img src={src} alt={alt} style={{ ...fill, objectFit: 'contain', objectPosition: `${focus.x}% ${focus.y}%`, transform: `scale(${focus.z})`, transformOrigin: `${focus.x}% ${focus.y}%` }} loading="lazy" onError={() => setBad(true)} />
+      </span>
+    )
+  }
+  const style = focus ? { objectPosition: `${focus.x}% ${focus.y}%`, ...(zoom && focus.z && focus.z !== 1 ? { transform: `scale(${focus.z})`, transformOrigin: `${focus.x}% ${focus.y}%` } : {}) } : undefined
   return <img className={className} src={src} alt={alt} style={style} loading="lazy" onError={() => setBad(true)} />
 }
 
