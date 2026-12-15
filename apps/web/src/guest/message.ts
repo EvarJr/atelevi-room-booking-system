@@ -1,4 +1,4 @@
-import { fmtLong, fmtRange, fmtWeekday } from '@atelevi/domain/dates'
+import { addDays, fmtLong, fmtRange, fmtWeekday } from '@atelevi/domain/dates'
 import { describeExtra, extraLineText, extrasTotal } from '@atelevi/domain/services'
 import type { Inquiry, RoomInfo } from '@atelevi/domain/types'
 import { buildServiceForms } from '../lib/serviceForms'
@@ -22,13 +22,15 @@ export function buildMessage(q: Inquiry, rooms: RoomInfo[], hotelName: string, f
     if (r.kids?.length) parts.push(`${kidsText(r.kids.length)} (${t('age')} ${r.kids.join(', ')})`)
     return `- ${name(r.roomId)}${r.slot != null ? ` (${fmtRange(r.from!, r.to!)})` : ''}: ${parts.join(', ')}`
   })
+  const noRoom = q.rooms.length === 0 // a request for services only
+  const lastDay = addDays(q.checkOut, -1)
   return [
-    t("Hi! I'd like to inquire about {hotel}.", { hotel: hotelName }),
+    noRoom ? t("Hi! I'd like to request services from {hotel}.", { hotel: hotelName }) : t("Hi! I'd like to inquire about {hotel}.", { hotel: hotelName }),
     '',
     ...(q.code ? [t('Reference: {code}', { code: q.code })] : []),
-    `${t('Dates:')} ${fmtRange(q.checkIn, q.checkOut)}, ${fmtLong(q.checkOut).slice(-4)} (${nightsText(q.quote.nights)})`,
-    t('Rooms:'),
-    ...lines,
+    ...(noRoom
+      ? [`${t('Dates:')} ${lastDay > q.checkIn ? `${fmtRange(q.checkIn, lastDay)}, ${fmtLong(lastDay).slice(-4)}` : fmtLong(q.checkIn)}`, t('No room needed.')]
+      : [`${t('Dates:')} ${fmtRange(q.checkIn, q.checkOut)}, ${fmtLong(q.checkOut).slice(-4)} (${nightsText(q.quote.nights)})`, t('Rooms:'), ...lines]),
     `${t('Guests:')} ${guestsText(q.adults, q.kids)}`,
     ...(q.contact?.name ? [`${t('Lead guest:')} ${q.contact.name}`] : []),
     ...(q.contact?.phone ? [`CP#: ${q.contact.phone}`] : []),
@@ -40,6 +42,6 @@ export function buildMessage(q: Inquiry, rooms: RoomInfo[], hotelName: string, f
     ...(q.request ? ['', `${t('Request:')} ${q.request}`] : []),
     ...forms.flatMap((f) => ['', f]),
     '',
-    t('Please confirm availability. Thank you!'),
+    noRoom ? t('Please confirm the services. Thank you!') : t('Please confirm availability. Thank you!'),
   ].join('\n')
 }

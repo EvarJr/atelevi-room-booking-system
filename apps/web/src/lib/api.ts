@@ -6,7 +6,7 @@ import type { QuoteOk, RoomSelection, Settings } from '@atelevi/domain/types'
 export interface ApiRoom { id: string; name: string; floorNote: string | null; description: string | null; capacity: number; maxExtra: number }
 export interface ApiClosed { roomId: string; checkIn: string; checkOut: string }
 export interface InquiryRequest {
-  idempotencyKey: string; checkIn: string; checkOut: string; rooms: RoomSelection[]; promoCode?: string
+  idempotencyKey: string; checkIn: string; checkOut: string; rooms: RoomSelection[]; /** only when there are no rooms: who the services are for */ party?: { adults: number; kids: number[] }; promoCode?: string
   request?: string; contact?: { name: string; phone: string; email: string }; shownTotal: number; extras?: ExtraPick[]; bundleId?: string; turnstileToken?: string; website?: string; source?: string
 }
 export type InquiryReply =

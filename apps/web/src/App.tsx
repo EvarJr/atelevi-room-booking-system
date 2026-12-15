@@ -1,5 +1,5 @@
 import { useEffect } from 'react'
-import { app, LIVE, signIn } from './state'
+import { app, LIVE, patchSearch, search, signIn } from './state'
 import { liveStatus, loadLive } from './live'
 import { messengerLink } from './guest/message'
 import { Button } from './ui'
@@ -12,6 +12,7 @@ import { RoomsPage } from './guest/Rooms'
 import { ReviewPage } from './guest/Review'
 import { SentPage } from './guest/Sent'
 import { PackagesPage, ServicesPage } from './guest/Offers'
+import { RequestPage } from './guest/Request'
 import { ExplorePage, MaintenancePage, NotFound, PrivacyPage } from './guest/Pages'
 import { Dashboard, LoginPage } from './admin/Shell'
 import { StaffArea } from './staff/Shell'
@@ -35,10 +36,12 @@ export default function App() {
   useEffect(() => { document.documentElement.classList.toggle('staff-ui', !guestSide) }, [guestSide])
 
   useEffect(() => { void loadLive() }, [])
+  // the room pages are for a stay: leaving a services-only request for them starts a normal booking
+  useEffect(() => { if (['/rooms', '/results', '/review'].includes(path) && search.get().noRoom) patchSearch({ noRoom: false, bundleId: '', extras: [] }) }, [path])
 
   // the browser tab says where you are, never a template name
   useEffect(() => {
-    const page = path === '/rooms' ? t('Rooms') : path === '/results' ? t('Available rooms') : path === '/explore' ? t('Explore the hotel') : path === '/services' ? t('Services') : path === '/packages' ? t('Packages') : path === '/review' ? t('Review your inquiry') : path === '/login' || path.startsWith('/staff') || staff ? 'Staff' : ''
+    const page = path === '/rooms' ? t('Rooms') : path === '/results' ? t('Available rooms') : path === '/explore' ? t('Explore the hotel') : path === '/request' ? t('Request services') : path === '/services' ? t('Services') : path === '/packages' ? t('Packages') : path === '/review' ? t('Review your inquiry') : path === '/login' || path.startsWith('/staff') || staff ? 'Staff' : ''
     document.title = page ? `${page} · ${st.hotel.name}` : `${st.hotel.name} · Boracay`
   }, [path, staff, st.hotel.name, lang])
 
@@ -90,6 +93,7 @@ export default function App() {
       path === '/review' ? <ReviewPage /> :
       path === '/sent' ? <SentPage /> :
       path === '/explore' ? <ExplorePage /> :
+      path === '/request' ? <RequestPage /> :
       path === '/services' ? <ServicesPage /> :
       path === '/packages' ? <PackagesPage /> :
       path === '/privacy' ? <PrivacyPage /> : <NotFound />

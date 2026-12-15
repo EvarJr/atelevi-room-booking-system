@@ -2,7 +2,7 @@ import { useEffect, useRef, useState } from 'react'
 import { ChevronDown, X, Check, Car, Compass, Sparkles, ChevronLeft, ChevronRight, ShieldCheck, CalendarDays, Users, UserRound, Pencil } from 'lucide-react'
 import { fromDay, fmtShort, fmtWeekday, toDay } from '@atelevi/domain/dates'
 import { ageTotal, bandText, capParts, pricedBands, sizeText, transferFees, describeExtra, isPackage, optionTotal, suggestedCounts, suggestedQty, type ExtraLine, type ExtraPick, type Service, type ServiceOption } from '@atelevi/domain/services'
-import { services, extrasOf, paxOf } from '../state'
+import { services, extrasOf, partyPax } from '../state'
 import { search, patchSearch } from '../state'
 import type { RoomSelection } from '@atelevi/domain/types'
 import { Button, Photo, peso, toast } from '../ui'
@@ -35,13 +35,13 @@ export function ExtrasPanel({ selection }: { selection: RoomSelection[] }) {
   const [open, setOpen] = useState<string | null>(null), [hidden, setHidden] = useState<string[]>(readHidden)
   const row = useRef<HTMLDivElement>(null)
   if (!cat.services.length) return null
-  const pax = paxOf(selection), priced = extrasOf(s, selection)
-  const dates = Array.from({ length: toDay(s.checkOut) - toDay(s.checkIn) + 1 }, (_, i) => fromDay(toDay(s.checkIn) + i))
+  const pax = partyPax(s, selection), priced = extrasOf(s, selection)
+  const dates = Array.from({ length: toDay(s.checkOut) - toDay(s.checkIn) + (s.noRoom ? 0 : 1) }, (_, i) => fromDay(toDay(s.checkIn) + i))
   const remove = (l: ExtraLine) => patchSearch({ extras: s.extras.filter((p) => !(p.serviceId === l.serviceId && p.optionId === l.optionId && (p.date ?? undefined) === l.date)) })
   const add = (picks: ExtraPick | ExtraPick[]) => {
     const list = Array.isArray(picks) ? picks : [picks], key = (x: ExtraPick) => `${x.serviceId}/${x.optionId}/${x.date ?? ''}`
     patchSearch({ extras: [...s.extras.filter((x) => !list.some((p) => key(x) === key(p))), ...list] }) // the same option on the same day is replaced, never doubled
-    setOpen(null); toast(t('Added to your stay. It is now in your price breakdown.'))
+    setOpen(null); toast(s.noRoom ? t('Added to your request. It is now in your price.') : t('Added to your stay. It is now in your price breakdown.'))
     setTimeout(() => { const el = document.querySelector<HTMLElement>('.price-panel'); if (!el) return; el.scrollIntoView({ behavior: 'smooth', block: 'center' }); el.classList.remove('price-flash'); void el.offsetWidth; el.classList.add('price-flash') }, 250)
   }
   const hide = (id: string) => { const next = [...hidden, id]; setHidden(next); saveHidden(next) }
@@ -52,7 +52,7 @@ export function ExtrasPanel({ selection }: { selection: RoomSelection[] }) {
   return (
     <section className="panel extras-panel" aria-labelledby="extras-h">
       <div className="extras-head">
-        <h2 id="extras-h">{t('Suggested for your stay')}</h2>
+        <h2 id="extras-h">{s.noRoom ? t('Choose your services') : t('Suggested for your stay')}</h2>
         {hiddenCount > 0 && <button type="button" className="link-btn" onClick={showAll}>{t('Show {n} hidden', { n: hiddenCount })}</button>}
       </div>
       <p className="muted-note">{t('Optional. Prices are fixed. We confirm availability with you in the chat.')}</p>
@@ -154,7 +154,7 @@ function BookingSummary({ dates, needContact }: { dates: string[]; needContact: 
   const [open, setOpen] = useState(missing)
   return (
     <div className="from-booking">
-      <p className="from-booking__title"><Check size={14} aria-hidden="true" /> {t('From your booking. No need to type these again.')}</p>
+      <p className="from-booking__title"><Check size={14} aria-hidden="true" /> {c.noRoom ? t('From your request. No need to type these again.') : t('From your booking. No need to type these again.')}</p>
       <ul className="from-booking__chips">
         <li><CalendarDays size={15} aria-hidden="true" />{fmtShort(dates[0])} – {fmtShort(dates[dates.length - 1])}</li>
         <li><Users size={15} aria-hidden="true" />{who}</li>
@@ -297,7 +297,7 @@ function ExtraForm({ service: sv, pax, dates, onAdd }: { service: Service; pax: 
       )}
       <div className="extra-foot">
         <span>{o ? <>{t('Adds')} <strong>{peso(total)}</strong>{o.basis === 'person' && <small> · {d.persons} {t('pax')}</small>}</> : need}{o && need && <small className="extra-need"> {need}</small>}{fees.map((f) => <small key={f.label} className="extra-fee">{f.label} +{peso(f.amount)}</small>)}</span>
-        <Button disabled={Boolean(need)} onClick={() => onAdd(build())}>{t('Add to my stay')}</Button>
+        <Button disabled={Boolean(need)} onClick={() => onAdd(build())}>{search.get().noRoom ? t('Add to my request') : t('Add to my stay')}</Button>
       </div>
     </div>
   )

@@ -3,6 +3,7 @@ import { addDays } from '@atelevi/domain/dates'
 import { BundleOffering, type Bundle } from '@atelevi/domain/bundles'
 import { fromPrice, KIND_ICON, priceText } from './Extras'
 import { patchSearch, search, services } from '../state'
+import { startRequest } from './Request'
 import { Button, Photo, go, peso } from '../ui'
 import { t } from '../i18n'
 
@@ -13,7 +14,7 @@ export function choosePackage(b: Bundle) {
   const s = search.get(), room = b.items.find((i) => i.type === 'room')
   const need = room?.type === 'room' ? room.minNights : 0
   const nights = s.checkIn && s.checkOut ? (Date.parse(s.checkOut) - Date.parse(s.checkIn)) / 86_400_000 : 0
-  patchSearch({ bundleId: b.id, ...(s.checkIn && need && (nights < need || (room?.type === 'room' && room.maxNights && nights > room.maxNights)) ? { checkOut: addDays(s.checkIn, need) } : {}) })
+  patchSearch({ bundleId: b.id, noRoom: false, ...(s.checkIn && need && (nights < need || (room?.type === 'room' && room.maxNights && nights > room.maxNights)) ? { checkOut: addDays(s.checkIn, need) } : {}) })
   go('/rooms')
 }
 
@@ -35,7 +36,7 @@ export function ServicesPage() {
   const cat = services.use()
   return (
     <main className="offers-page">
-      <section className="explore-hero"><div className="container"><h1>{t('Services')}</h1><p>{t('Transfers, activities and more. Add them when you book a room and they are included in your price.')}</p></div></section>
+      <section className="explore-hero"><div className="container"><h1>{t('Services')}</h1><p>{t('Transfers, activities and more. Book them on their own, or add them when you book a room.')}</p></div></section>
       <div className="container offers-grid">
         {cat.services.length === 0 && <p className="muted-note">{t('Nothing to show yet.')}</p>}
         {cat.services.map((sv) => { const Icon = KIND_ICON[sv.kind], from = fromPrice(sv); return (
@@ -52,7 +53,7 @@ export function ServicesPage() {
           </article>
         ) })}
       </div>
-      <div className="container offers-cta"><Button onClick={() => go('/rooms')}>{t('Choose a room')}</Button></div>
+      <div className="container offers-cta"><Button onClick={() => startRequest()}>{t('Request services without a room')}</Button><Button variant="secondary" onClick={() => go('/rooms')}>{t('Choose a room')}</Button></div>
     </main>
   )
 }
@@ -62,7 +63,7 @@ export function PackagesPage() {
   const cat = services.use(), list = cat.bundles ?? []
   return (
     <main className="offers-page">
-      <section className="explore-hero"><div className="container"><h1>{t('Packages')}</h1><p>{t('A room with transfers and activities, together at a saving. Pick one, then choose your dates and room.')}</p></div></section>
+      <section className="explore-hero"><div className="container"><h1>{t('Packages')}</h1><p>{t('Rooms, transfers and activities together at a saving. Pick one, then choose your dates. Packages without a stay need no room.')}</p></div></section>
       <div className="container offers-grid">
         {list.length === 0 && <p className="muted-note">{t('Nothing to show yet.')}</p>}
         {list.map((b) => (
@@ -74,7 +75,9 @@ export function PackagesPage() {
               {b.tagline && <p className="offer-card__tag">{t(b.tagline)}</p>}
               {b.description && <p>{t(b.description)}</p>}
               <ul className="offer-card__checks">{new BundleOffering(b).describe(cat).map((x) => <li key={x}><Check size={15} aria-hidden /> {t(x)}</li>)}</ul>
-              <Button onClick={() => choosePackage(b)}>{t('Book this package')}</Button>
+              {b.items.some((i) => i.type === 'room')
+                ? <Button onClick={() => choosePackage(b)}>{t('Book this package')}</Button>
+                : <Button onClick={() => startRequest(b.id)}>{t('Request this package')}</Button>}
             </div>
           </article>
         ))}

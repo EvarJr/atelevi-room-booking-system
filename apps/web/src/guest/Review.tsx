@@ -4,7 +4,7 @@ import { app, packageView, grandTotal, checkSelection, contactOf, contactProblem
 import { fmtRange, fmtWeekday, toDay } from '@atelevi/domain/dates'
 import { describeExtra, howWithFees } from '@atelevi/domain/services'
 import { Button, Modal, Notice, Photo, go, peso, toast } from '../ui'
-import { turnstileEnabled, useTurnstile } from './Turnstile'
+import { useSend } from './useSend'
 import { buildMessage, messengerLink, whatsappLink, isPlaceholderPage } from './message'
 import { copyText } from './Sent'
 import { adultsText, extraText, guestsText, kidsText, nightsText, roomsText, t } from '../i18n'
@@ -16,10 +16,6 @@ export function ReviewPage() {
   const check = checkSelection(st, s)
   const nights = nightsOf(s)
   const [codeMsg, setCodeMsg] = useState<{ tone: 'success' | 'danger' | 'info'; text: string } | null>(null)
-  const bot = useTurnstile()
-  const [busy, setBusy] = useState(false)
-  const [trap, setTrap] = useState('')
-  const [modal, setModal] = useState<null | { kind: 'price' | 'room'; was?: number; now?: number }>(null)
   const roomName = (id: string) => guestRoomName(st, id)
   const formProblem = contactProblem(s)
   const formBad = Boolean(formProblem.phone || formProblem.email)
@@ -55,29 +51,7 @@ export function ReviewPage() {
     if (!isPlaceholderPage(st.hotel.messengerPage)) window.open(messengerLink(st.hotel.messengerPage), '_blank', 'noopener')
     else if (st.hotel.whatsapp) window.open(whatsappLink(st.hotel.whatsapp, text), '_blank', 'noopener')
   }
-  const [waiting, setWaiting] = useState<number | null>(null)
-  const send = async (shown: number) => {
-    if (busy) return
-    if (formBad) { toast(t('Please check the phone number and email in the booking form.')); return }
-    if (turnstileEnabled && !bot.token && bot.failed) { sendByHand(); return }
-    if (turnstileEnabled && !bot.token) { setWaiting(shown); return } // the check finishes in a moment: send by itself as soon as it does
-    setWaiting(null); setBusy(true)
-    const r = await sendInquiry(shown, { turnstileToken: bot.token ?? undefined, website: trap })
-    setBusy(false)
-    if (r.ok) { bot.reset(); go('/sent'); return }
-    bot.reset()
-    if (r.reason === 'price-changed') setModal({ kind: 'price', was: r.shown, now: r.quote ? grandTotal(r.quote) : undefined })
-    else if (r.reason === 'extras-changed') toast(t('One of your extra services is no longer available. Please review them and send again.'))
-    else if (r.reason === 'room-unavailable') setModal({ kind: 'room' })
-    else if (r.reason === 'slow-down') toast(t('Too many tries. Please wait a minute and send again.'))
-    else if (r.reason === 'bot-check') toast(t('The security check did not pass. Please try again.'))
-    else if (r.reason === 'maintenance') toast(t('We are making improvements. Please message us on Messenger.'))
-    else if (r.reason === 'network') toast(t('We could not reach the server. Check your connection and try again.'))
-    else toast(t('Something in your inquiry needs a second look. Go back and check your dates and rooms.'))
-  }
-
-  useEffect(() => { if (waiting != null && bot.token) void send(waiting) }, [waiting, bot.token]) // eslint-disable-line react-hooks/exhaustive-deps
-  useEffect(() => { if (waiting != null && bot.failed) setWaiting(null) }, [waiting, bot.failed])
+  const { bot, busy, trap, setTrap, modal, setModal, waiting, send } = useSend(formBad, sendByHand)
   return (
     <main className="review-page">
       <div className="container narrow">

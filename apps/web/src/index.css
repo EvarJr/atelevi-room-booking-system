@@ -1801,3 +1801,8 @@ body:has(.gt-row--drag) { cursor: grabbing; user-select: none; }
 .package-banner small, .package-chip small { color: var(--ink-600); }
 .package-chip ul { margin: 2px 0 0; padding-left: 18px; font-size: .86rem; color: #8f2a30; }
 .package-chip--off { background: #fdeceb; border-color: #efb4b7; }
+
+/* services-only request: the children's ages */
+.party-kids { display: flex; flex-wrap: wrap; align-items: center; gap: 10px; }
+.party-kid { display: inline-flex; align-items: center; gap: 4px; }
+.party-kid select { width: auto; }

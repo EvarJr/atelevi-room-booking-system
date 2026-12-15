@@ -28,10 +28,25 @@ import { closedNightsFor } from './overlay'
 export class Preflight {
   constructor(private repo: Repository, private today: string) {}
 
+  private servicesOnly(i: InquiryView): PreflightItem[] {
+    const items: PreflightItem[] = [
+      i.checkIn < this.today
+        ? { id: 'dates', level: 'block', label: 'Dates', detail: `The services were asked for ${i.checkIn}, which has already passed.` }
+        : { id: 'dates', level: 'ok', label: 'Dates', detail: `Services asked for from ${i.checkIn}${i.checkOut > i.checkIn ? ` to ${i.checkOut}` : ''}. No room is involved.` },
+      { id: 'guests', level: 'warn', label: 'Guests', detail: `${i.adults} guest${i.adults > 1 ? 's' : ''}${i.kids.length ? `, kids aged ${i.kids.join(', ')}` : ''}. Confirm who is coming.` },
+    ]
+    if (i.request) items.push({ id: 'request', level: 'warn', label: 'Guest request', detail: `The guest asked: “${i.request.length > 160 ? i.request.slice(0, 160) + '…' : i.request}”. Make sure it is answered.` })
+    if (!i.messengerName) items.push({ id: 'name', level: 'warn', label: 'Guest name', detail: 'The guest’s Messenger name is not written down yet. Add it so the team knows who this is.' })
+    if (!i.contact || (!i.contact.phone && !i.contact.email)) items.push({ id: 'contact', level: 'warn', label: 'Contact details', detail: 'No phone or email from the booking form. Make sure you can reach the guest.' })
+    return items
+  }
+
   async check(i: InquiryView): Promise<PreflightItem[]> {
     const { settings } = await this.repo.livePrices()
     const items: PreflightItem[] = []
     const nights = Math.round((toDay(i.checkOut) - toDay(i.checkIn)))
+    // a services-only request has no room to choose, no nights to keep free and no room price to compare: only the day and the people need a look
+    if (!i.selection.length) return this.servicesOnly(i)
 
     // 1. which real room: required whenever the type has identical rooms
     const left = roomsToChoose(settings, { status: 'New', selection: i.selection })

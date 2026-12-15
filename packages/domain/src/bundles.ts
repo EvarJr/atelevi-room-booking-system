@@ -56,6 +56,7 @@ class RoomItem extends BundleItem<RoomItemSpec> {
   }
   problem(c: BundleCheck) {
     const { minNights: lo, maxNights: hi, roomIds } = this.spec
+    if (!c.rooms.length) return 'Choose a room for this package'
     if (c.nights < lo || (hi > 0 && c.nights > hi)) return lo === hi ? `Stay exactly ${lo} night${lo === 1 ? '' : 's'}` : hi > 0 ? `Stay ${lo} to ${hi} nights` : `Stay at least ${lo} nights`
     if (roomIds.length && !c.rooms.some((r) => roomIds.includes(r.roomId))) return 'Pick one of the rooms in this package'
     return null

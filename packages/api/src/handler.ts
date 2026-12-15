@@ -4,6 +4,7 @@ import { canEditInquiry, LOCKED } from './inquiry-access'
 import { AvailabilityService } from '@atelevi/domain/availability'
 import { addDays, toDay, todayIso } from '@atelevi/domain/dates'
 import { PricingService } from '@atelevi/domain/pricing'
+import { REQUEST_LIMITS, serviceOnlyQuote } from '@atelevi/domain/servicerequest'
 import type { BookedMap } from '@atelevi/domain/types'
 import { RefCodeTaken, RoomAlreadyBooked, type ClosedNight, type Repository } from './repository'
 import { closureNights, type Closure } from './closures'
@@ -63,7 +64,9 @@ export function createHandler(deps: Deps) {
     return map
   }
 
-  function checkDates(checkIn: string, checkOut: string): Response | null {
+  /** For a services-only request the dates are the days the services are for: a stretch of up to REQUEST_LIMITS.maxDays, starting today or later. */
+  function checkDates(checkIn: string, checkOut: string, stay = true): Response | null {
+    if (!stay && toDay(checkOut) - toDay(checkIn) > REQUEST_LIMITS.maxDays) return err(400, 'too-long', { message: 'Choose a shorter stretch of days.' })
     const today = todayIso(now())
     if (checkIn < today) return err(400, 'past-date', { message: 'Check-in cannot be in the past.' })
     if (checkIn > addDays(today, 550)) return err(400, 'too-far', { message: 'That date is too far ahead.' })
@@ -179,10 +182,11 @@ export function createHandler(deps: Deps) {
         const b = inquiryBody(await req.json().catch(() => { throw new BadRequest('body', 'expected JSON') }))
         if (b.trap) return json({ refCode: 'BQ-0000', total: 0 }, 200) // looks like success, stores nothing
         // everything this needs is read at the same time as the security check is verified, so the guest waits for the slowest one, not for all of them in a row
-        const badDates = checkDates(b.checkIn, b.checkOut)
+        const serviceOnly = b.rooms.length === 0
+        const badDates = checkDates(b.checkIn, b.checkOut, !serviceOnly)
         const [human, again, live, catalog, booked, packs] = await Promise.all([
           deps.turnstile(b.turnstileToken, ip), repo.inquiryByKey(b.idempotencyKey),
-          badDates ? null : repo.livePrices(), badDates || !(b.extras.length || b.bundleId) ? null : repo.setting<Catalog>('services', DEFAULT_CATALOG), badDates ? null : bookedMap(b.checkIn, b.checkOut),
+          badDates ? null : repo.livePrices(), badDates || !(b.extras.length || b.bundleId) ? null : repo.setting<Catalog>('services', DEFAULT_CATALOG), badDates || serviceOnly ? null : bookedMap(b.checkIn, b.checkOut),
           b.bundleId ? repo.setting('bundles', []) : null,
         ])
         if (!human) return err(403, 'bot-check-failed')
@@ -196,19 +200,21 @@ export function createHandler(deps: Deps) {
           if (why) return err(422, 'bad-split', { reason: why, message: 'The rooms you chose do not cover every night of your stay.' })
         }
         const { version, settings } = live!
-        const quote = new PricingService(settings).quote(b)
+        // who the services are for: the guests in the rooms, or the party of a services-only request
+        const party = serviceOnly ? { adults: b.party!.adults, extra: 0, kids: b.party!.kids } : guestsOf(b.rooms)
+        const quote = serviceOnly ? serviceOnlyQuote(version) : new PricingService(settings).quote({ checkIn: b.checkIn, checkOut: b.checkOut, rooms: b.rooms, promoCode: b.promoCode })
         if (!quote.ok) return err(422, 'no-quote', { reason: quote.reason, detail: quote.detail ?? null })
         // extra services are priced here from the saved catalog, never from what the page sent
         let withExtras = quote
         if (b.extras.length) {
-          const r = priceExtras(catalog!, b.extras, { pax: ((g) => g.adults + g.extra + g.kids.length)(guestsOf(b.rooms)), checkIn: b.checkIn, checkOut: b.checkOut })
+          const r = priceExtras(catalog!, b.extras, { pax: party.adults + party.extra + party.kids.length, checkIn: b.checkIn, checkOut: b.checkOut })
           if (!r.ok) return err(422, 'bad-extras', { reason: r.reason, detail: r.detail, message: 'One of the extra services is no longer available. Review them and try again.' })
           withExtras = { ...quote, extras: r.extras }
         }
         // a package: the server checks the booking really has what the package needs, then takes its saving off
         if (b.bundleId) {
-          const g = guestsOf(b.rooms)
-          const r = applyBundle(readBundles(packs), b.bundleId, { checkIn: b.checkIn, checkOut: b.checkOut, nights: nightsOf(b.checkIn, b.checkOut), rooms: b.rooms, roomTotal: quote.total, promoDiscount: quote.discount,
+          const g = party
+          const r = applyBundle(readBundles(packs), b.bundleId, { checkIn: b.checkIn, checkOut: b.checkOut, nights: serviceOnly ? 0 : nightsOf(b.checkIn, b.checkOut), rooms: b.rooms, roomTotal: quote.total, promoDiscount: quote.discount,
             lines: withExtras.extras?.lines ?? [], adults: g.adults + g.extra, kidAges: g.kids, pax: g.adults + g.extra + g.kids.length, catalog: guestCatalog(catalog!) }, withExtras.extras)
           if (!r.ok) return err(422, 'bad-bundle', { reason: 'missing' in r ? r.missing : [r.reason], message: 'That package does not match your booking. Review it and try again.' })
           withExtras = { ...withExtras, extras: r.extras }
@@ -216,14 +222,14 @@ export function createHandler(deps: Deps) {
         const grand = withExtras.total + (withExtras.extras?.total ?? 0)
         if (b.shownTotal != null && b.shownTotal !== grand) return err(409, 'price-changed', { quote: withExtras, grandTotal: grand })
 
-        const avail = new AvailabilityService(settings.rooms, booked!)
+        const avail = new AvailabilityService(settings.rooms, booked ?? {})
         const span = (r: (typeof b.rooms)[number]) => ({ roomId: r.roomId, from: toDay(r.from ?? b.checkIn), to: toDay(r.to ?? b.checkOut) })
         const taken = b.rooms.filter((r) => { const x = span(r); return avail.roomStatus(x.roomId, x.from, x.to).status !== 'available' }).map((r) => r.roomId)
         if (taken.length) return err(409, 'unavailable', { rooms: taken })
 
         const real = avail.placeRanges(b.rooms.map(span)); if (!real) return err(409, 'unavailable', { rooms: b.rooms.map((r) => r.roomId) })
         const placed = b.rooms.map((r, i) => ({ ...r, roomId: real[i] })) // identical rooms book real rooms that are free, never the same one twice
-        const input = { idempotencyKey: b.idempotencyKey, checkIn: b.checkIn, checkOut: b.checkOut, adults: ((g) => g.adults + g.extra)(guestsOf(b.rooms)), kids: guestsOf(b.rooms).kids, rooms: placed, promoCode: b.promoCode, request: b.request, contact: b.contact, source: b.source, quote: withExtras, priceVersion: version }
+        const input = { idempotencyKey: b.idempotencyKey, checkIn: b.checkIn, checkOut: b.checkOut, adults: party.adults + party.extra, kids: party.kids, rooms: placed, promoCode: b.promoCode, request: b.request, contact: b.contact, source: b.source, quote: withExtras, priceVersion: version }
         for (let tries = 0; ; tries++) {
           try {
             const row = await repo.createInquiry({ ...input, refCode: refCode() })

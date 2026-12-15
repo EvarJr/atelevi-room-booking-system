@@ -37,8 +37,8 @@ const text = (v: unknown, field: string, max: number, optional = false) => {
   return v
 }
 
-export function rooms(v: unknown): RoomSelection[] {
-  if (!Array.isArray(v) || v.length < 1 || v.length > 24) throw new BadRequest('rooms', 'expected 1 to 24 rooms')
+export function rooms(v: unknown, min = 1): RoomSelection[] {
+  if (!Array.isArray(v) || v.length < min || v.length > 24) throw new BadRequest('rooms', min ? 'expected 1 to 24 rooms' : 'expected up to 24 rooms')
   return v.map((r, i) => {
     const o = obj(r, `rooms[${i}]`); only(o, ['roomId', 'adults', 'extra', 'kids', 'from', 'to', 'slot'])
     if (o.slot == null && (o.from != null || o.to != null)) throw new BadRequest(`rooms[${i}].slot`, 'a room with its own nights needs a slot')
@@ -179,15 +179,27 @@ function contactBody(v: unknown): { name: string; phone: string; email: string }
   return name || phone || addr ? { name, phone, email: addr } : undefined
 }
 
+/** Who is asking when there is no room: a services-only request. Adults and the ages of the kids. */
+function partyBody(v: unknown): { adults: number; kids: number[] } {
+  const o = obj(v, 'party'); only(o, ['adults', 'kids'])
+  const kids = o.kids == null ? [] : o.kids
+  if (!Array.isArray(kids) || kids.length > 10) throw new BadRequest('party.kids', 'expected up to 10 ages')
+  return { adults: int(o.adults, 'party.adults', 1, 20), kids: kids.map((k, j) => int(k, `party.kids[${j}]`, 0, 17)) }
+}
+
+/** A booking inquiry: rooms and dates, plus any services. With no rooms it is a services-only request: `party` says who, the dates are the days the services are for, and at least one service or a package is needed. */
 export function inquiryBody(b: unknown) {
-  const o = obj(b, 'body'); only(o, ['idempotencyKey', 'checkIn', 'checkOut', 'rooms', 'promoCode', 'request', 'shownTotal', 'turnstileToken', 'source', 'website', 'contact', 'extras', 'bundleId'])
+  const o = obj(b, 'body'); only(o, ['idempotencyKey', 'checkIn', 'checkOut', 'rooms', 'party', 'promoCode', 'request', 'shownTotal', 'turnstileToken', 'source', 'website', 'contact', 'extras', 'bundleId'])
+  const stay = rooms(o.rooms, 0), extras = extrasBody(o.extras), bundleId = o.bundleId == null || o.bundleId === '' ? undefined : slug(o.bundleId, 'bundleId')
+  if (!stay.length && !(extras.length || bundleId)) throw new BadRequest('extras', 'Choose a service or a package, or a room.')
+  if (stay.length && o.party != null) throw new BadRequest('party', 'party is only for a request without rooms')
   return {
-    ...quoteBody({ checkIn: o.checkIn, checkOut: o.checkOut, rooms: o.rooms, promoCode: o.promoCode }),
+    checkIn: date(o.checkIn, 'checkIn'), checkOut: date(o.checkOut, 'checkOut'), rooms: stay, promoCode: stay.length ? text(o.promoCode, 'promoCode', 40, true) : undefined,
+    party: stay.length ? undefined : partyBody(o.party),
     idempotencyKey: text(o.idempotencyKey, 'idempotencyKey', 64)!,
     request: text(o.request, 'request', 200, true),
     contact: contactBody(o.contact),
-    extras: extrasBody(o.extras),
-    bundleId: o.bundleId == null || o.bundleId === '' ? undefined : slug(o.bundleId, 'bundleId'),
+    extras, bundleId,
     shownTotal: o.shownTotal == null ? undefined : int(o.shownTotal, 'shownTotal', 0, 10_000_000),
     turnstileToken: text(o.turnstileToken, 'turnstileToken', 2048, true),
     source: text(o.source, 'source', 80, true),

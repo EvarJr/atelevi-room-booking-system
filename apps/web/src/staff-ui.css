@@ -613,3 +613,4 @@ html.staff-ui body { -webkit-text-size-adjust: 100%; }
 .zoom-num input { width: 58px; padding: 4px 6px; }
 .zoom-presets { display: flex; gap: 8px; margin-top: 8px; flex-wrap: wrap; }
 .zoom-presets button { padding: 6px 10px; border-radius: 8px; border: 1px solid var(--sand-300, #d9d3c7); background: #fff; font-size: 13px; cursor: pointer; }
+.services-only-tag { font-style: normal; font-size: 12px; padding: 2px 8px; border-radius: 99px; background: var(--sand-100, #f3efe6); }

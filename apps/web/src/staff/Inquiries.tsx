@@ -2,7 +2,7 @@ import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { AlertTriangle, ChevronLeft, ChevronRight, Clock, Copy, DoorOpen, PlaneLanding, RefreshCw, Search, UserCheck, X } from 'lucide-react'
 import type { InquiryStatus } from '@atelevi/domain/types'
 import { describeExtra, howWithFees } from '@atelevi/domain/services'
-import { fmtRange, fmtWeekday, timeAgo, todayIso } from '@atelevi/domain/dates'
+import { addDays, fmtRange, fmtWeekday, timeAgo, todayIso } from '@atelevi/domain/dates'
 import { nextStep, whenIs } from '../lib/nextStep'
 import { app, formats, LIVE } from '../state'
 import { ApiError, staffApi, type InquiryEvent, type InquiryRow, type Person, type PreflightItem } from '../lib/staffApi'
@@ -93,7 +93,7 @@ export function StaffInquiries() {
           <button className="table-row" key={i.id} onClick={() => setOpen(i.id)}>
             <span><strong>{i.refCode}</strong>{i.messengerName && <small className="row-sub messenger-name">{i.messengerName}</small>}{!!i.roomsToChoose && <small className="row-sub need-room-tag"><DoorOpen size={12} /> Choose room</small>}{i.bookedByName && <small className="row-sub booked-by-tag"><UserCheck size={12} /> {i.bookedByName}</small>}</span>
             <span>{fmtRange(i.checkIn, i.checkOut)}{!['Lost', 'Cancelled'].includes(i.status) && i.checkOut >= today && <small className="row-sub row-when">Arrives {whenIs(i.checkIn, today)}</small>}<small className="row-sub">{i.quote.nights} night{i.quote.nights > 1 ? 's' : ''}, {i.adults} adult{i.adults > 1 ? 's' : ''}{i.kids.length ? `, ${i.kids.length} kid${i.kids.length > 1 ? 's' : ''}` : ''}</small></span>
-            <span>{i.rooms.map((r) => roomName(r.roomId)).join(i.rooms.some((r) => r.from) ? ' → ' : ', ')}</span>
+            <span>{i.rooms.length ? i.rooms.map((r) => roomName(r.roomId)).join(i.rooms.some((r) => r.from) ? ' → ' : ', ') : <em className="services-only-tag">Services only</em>}</span>
             <span><strong>{peso(i.total + (i.quote.extras?.total ?? 0))}</strong>{i.quote.extras && i.quote.extras.lines.length > 0 && <small className="row-sub">+ {i.quote.extras.lines.length} extra{i.quote.extras.lines.length > 1 ? 's' : ''}</small>}</span>
             <span><span className={statusClass(i.status)}>{i.status}</span></span>
             <span>{timeAgo(i.createdAt)}{i.status === 'New' && Date.now() - i.createdAt > 2 * 3_600_000 && <small className="row-sub row-late">Waiting {Math.floor((Date.now() - i.createdAt) / 3_600_000)}h</small>}</span>
@@ -208,7 +208,8 @@ function InquiryDetail({ id, ids, onGo, onClose, onChanged, roomName }: { id: st
             </div>
             <div className="inq-col inq-col--info">
               {data.inquiry.selection.some((x) => x.slot != null) && <Notice tone="info" title="Room by room stay">The guest moves between rooms: {chainText(data.inquiry.rooms, roomName)}. To change the rooms, ask the guest to send a new inquiry and cancel this one.</Notice>}
-              {!data.inquiry.selection.some((x) => x.slot != null) && <SelectionEditor inquiry={data.inquiry} locked={data.inquiry.status === 'Booked' || !canEdit} onSaved={() => { void refresh(); onChanged(); void refreshNeedRoom() }} />}
+              {data.inquiry.rooms.length === 0 && <Notice tone="info" title="Services only, no room">The guest asked for services for {fmtRange(data.inquiry.checkIn, addDays(data.inquiry.checkOut, -1) > data.inquiry.checkIn ? addDays(data.inquiry.checkOut, -1) : data.inquiry.checkIn)} ({data.inquiry.adults} adult{data.inquiry.adults > 1 ? 's' : ''}{data.inquiry.kids.length ? `, kids aged ${data.inquiry.kids.join(', ')}` : ''}). No room is held when you book it.</Notice>}
+              {data.inquiry.rooms.length > 0 && !data.inquiry.selection.some((x) => x.slot != null) && <SelectionEditor inquiry={data.inquiry} locked={data.inquiry.status === 'Booked' || !canEdit} onSaved={() => { void refresh(); onChanged(); void refreshNeedRoom() }} />}
               <div className="price-list">
             {data.inquiry.rooms.map((r, n) => { const g = group(r.roomId, r.from ? n : undefined); return (
               <div key={`${r.roomId}-${r.from ?? ''}-${n}`}>

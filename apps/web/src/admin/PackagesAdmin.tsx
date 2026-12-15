@@ -33,7 +33,7 @@ function Editor({ saved, cat, onSaved, prices }: { saved: Bundle[]; cat: Catalog
   const dirty = JSON.stringify(x) !== JSON.stringify(saved)
   const bad = x.flatMap((b) => [
     !b.name.trim() && 'A package needs a name.',
-    !b.items.some((i) => i.type === 'room') && b.name.trim() && `${b.name}: add the stay (how many nights).`,
+    b.name.trim() && !b.items.some((i) => i.type === 'service') && `${b.name}: add at least one service.`,
     b.items.some((i) => i.type === 'service' && !cat.services.find((s) => s.id === i.serviceId)?.options.some((o) => o.id === i.optionId)) && `${b.name || 'A package'}: one of its services no longer exists.`,
   ]).filter(Boolean) as string[]
   const set = (id: string, patch: Partial<Bundle>) => setX(x.map((b) => (b.id === id ? { ...b, ...patch } : b)))
@@ -49,7 +49,7 @@ function Editor({ saved, cat, onSaved, prices }: { saved: Bundle[]; cat: Catalog
   }
   return (
     <>
-      <Card title={prices ? 'Package prices' : 'Hotel packages'} sub="A stay with services sold together at a saving, for example a room, a transfer and an activity. Guests find them under Packages on the site. Build them from your rooms and services." action={<Button variant="secondary" disabled={x.length >= L.bundles} onClick={add}><Plus size={16} /> New package</Button>}>
+      <Card title={prices ? 'Package prices' : 'Hotel packages'} sub="Services, with or without a stay, sold together at a saving, for example a room, a transfer and an activity, or a transfer and an activity with no room. Guests find them under Packages on the site. Build them from your rooms and services." action={<Button variant="secondary" disabled={x.length >= L.bundles} onClick={add}><Plus size={16} /> New package</Button>}>
         {x.length === 0 && <p className="muted-note">No packages yet. Add one, pick what is in it, and set the saving.</p>}
         {x.map((b) => <Block key={b.id} b={b} cat={cat} rooms={rooms} open={openId === b.id} onToggle={() => setOpenId(openId === b.id ? null : b.id)} onChange={(p) => set(b.id, p)} onDelete={() => setX(x.filter((o) => o.id !== b.id))} />)}
       </Card>
@@ -91,6 +91,7 @@ function Block({ b, cat, rooms, open, onToggle, onChange, onDelete }: { b: Bundl
             </div>
           </div>
           <h4>What is in it</h4>
+          <Switch checked={!!stay} onChange={(on) => onChange({ items: on ? [{ type: 'room', minNights: 1, maxNights: 0, roomIds: [] }, ...b.items] : b.items.filter((i) => i.type !== 'room') })} label={stay ? 'Includes a stay in a room' : 'No room: guests ask for the services only, without choosing a room'} />
           <div className="svc-grid">
             {stay && <>
               <Field label="Fewest nights"><input type="number" min={1} max={L.nights} value={stay.minNights} onChange={(e) => setItem(b.items.indexOf(stay), { ...stay, minNights: Math.max(1, Math.min(L.nights, Number(e.target.value) || 1)) })} /></Field>
