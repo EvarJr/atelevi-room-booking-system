@@ -1,4 +1,5 @@
 export { createHandler, memoryLimiter } from './handler'
+export { jobsAt, TURNS, type Job } from './schedule'
 export { seoReply, loadSeo, renderHtml, jsonLd, robotsTxt, sitemapXml, llmsTxt, SEO_PATHS, isSeoPath } from './seo'
 export type { Deps, Staff } from './handler'
 export { MemoryRepository } from './memory'

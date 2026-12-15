@@ -1,6 +1,6 @@
 // Cloudflare Worker entry. Only /api/* runs this code; every other request is served straight from the built site
 // (see wrangler.toml). All the logic lives in @atelevi/api.
-import { seoReply, backupIfDue, createHandler, memoryLimiter, scriptMailer, sessionAuth, SupabaseRepository, supabaseIdentity, syncSheet, sharedCollector, syncBoard, syncCalendar, syncSheetWrites, syncGrid, refreshConflicts, turnstileVerifier } from '@atelevi/api'
+import { jobsAt, seoReply, backupIfDue, createHandler, memoryLimiter, scriptMailer, sessionAuth, SupabaseRepository, supabaseIdentity, syncSheet, sharedCollector, syncBoard, syncCalendar, syncSheetWrites, syncGrid, refreshConflicts, turnstileVerifier } from '@atelevi/api'
 import { todayIso } from '@atelevi/domain/dates'
 
 interface Env {
@@ -41,20 +41,23 @@ export default {
     return handle(request)
   },
 
-  // Every minute: copy the staff spreadsheet's booked dates into the site. If the sheet cannot be read, the last good dates stay.
+  // Every minute: copy the staff spreadsheet's booked dates into the site (if the sheet cannot be read, the last good dates stay),
+  // plus one other job in turn (see schedule.ts), so a single run never uses more CPU than the plan allows.
   async scheduled(_event: unknown, env: Env, ctx: { waitUntil(p: Promise<unknown>): void }): Promise<void> {
     const repo = new SupabaseRepository(env.SUPABASE_URL, env.SUPABASE_SERVICE_KEY)
+    const now = Date.now(), today = todayIso(), due = jobsAt(now)
+    const run = (name: string, work: () => Promise<unknown>) => ctx.waitUntil(work().catch((e) => console.error(name, e instanceof Error ? e.message : e)))
     const collect = sharedCollector(repo) // the calendar and the staff board need the same merged picture: read once
-    ctx.waitUntil(syncSheet(repo, fetch, Date.now(), todayIso()).catch((e) => console.error('sheet sync', e instanceof Error ? e.message : e)))
-    // every minute: booked rooms into Google Calendar (does nothing when nothing changed)
-    ctx.waitUntil(syncCalendar(repo, calendarTarget(env), Date.now(), todayIso(), fetch, false, collect).catch((e) => console.error('calendar sync', e instanceof Error ? e.message : e)))
-    // every minute: the staff board spreadsheet (all bookings, merged, with collisions noted); does nothing when nothing changed
-    ctx.waitUntil(syncBoard(repo, fetch, Date.now(), todayIso(), false, collect).catch((e) => console.error('board sync', e instanceof Error ? e.message : e)))
-    // every minute: bookings staff marked Booked, written into the spreadsheet (only when a super admin switched it on)
-    ctx.waitUntil(syncSheetWrites(repo, fetch, Date.now(), todayIso()).catch((e) => console.error('sheet write', e instanceof Error ? e.message : e)))
-    // every minute: the second spreadsheet is read, then collisions between the site and both sheets are looked for (one after the other: the second reads what the first kept)
-    ctx.waitUntil(syncGrid(repo, fetch, Date.now(), todayIso()).then(() => refreshConflicts(repo, Date.now(), todayIso())).catch((e) => console.error('conflicts', e instanceof Error ? e.message : e)))
+    if (due.includes('sheet')) run('sheet sync', () => syncSheet(repo, fetch, now, today))
+    // booked rooms into Google Calendar (does nothing when nothing changed)
+    if (due.includes('calendar')) run('calendar sync', () => syncCalendar(repo, calendarTarget(env), now, today, fetch, false, collect))
+    // the staff board spreadsheet (all bookings, merged, with collisions noted); does nothing when nothing changed
+    if (due.includes('board')) run('board sync', () => syncBoard(repo, fetch, now, today, false, collect))
+    // bookings staff marked Booked, written into the spreadsheet (only when a super admin switched it on)
+    if (due.includes('writes')) run('sheet write', () => syncSheetWrites(repo, fetch, now, today))
+    // the second spreadsheet is read, then collisions between the site and both sheets are looked for (one after the other: the second reads what the first kept)
+    if (due.includes('grid')) run('conflicts', () => syncGrid(repo, fetch, now, today).then(() => refreshConflicts(repo, now, today)))
     // once a night (03:00 Philippine time): a readable copy of the data into the private backup sheet
-    ctx.waitUntil(backupIfDue(repo, backupTarget(env), Date.now()).catch((e) => console.error('backup', e instanceof Error ? e.message : e)))
+    if (due.includes('backup')) run('backup', () => backupIfDue(repo, backupTarget(env), now))
   },
 }
