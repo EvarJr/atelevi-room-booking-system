@@ -226,11 +226,11 @@ function ExtraForm({ service: sv, pax, dates, onAdd }: { service: Service; pax: 
     else { if (groupOf(x)) for (const y of upgrades) if (groupOf(y) === groupOf(x)) delete ups[y.id]; ups[x.id] = suggestedQty(x, pax) }
     return { ...v, ups, upWays: { ...v.upWays, [x.id]: x.wayDefault ?? 2 } }
   })
-  // priced per way: the guest takes one way or both ways (both to start with unless the super admin set it otherwise)
+  // priced per way: one button flips between one way and both ways (both to start with unless the super admin set it otherwise)
   const waysPick = (label: string, value: 1 | 2, on: (w: 1 | 2) => void) => (
-    <div className="ways-pick" role="radiogroup" aria-label={label}><span>{label}</span>
-      {([1, 2] as const).map((w) => <button type="button" role="radio" aria-checked={value === w} className={value === w ? 'on' : ''} key={w} onClick={() => on(w)}>{w === 1 ? t('One way') : t('Both ways')}</button>)}
-    </div>
+    <button type="button" role="switch" aria-checked={value === 2} aria-label={`${label}: ${value === 2 ? t('Both ways') : t('One way')}`} className={`ways-toggle ${value === 2 ? 'on' : ''}`} onClick={() => on(value === 2 ? 1 : 2)}>
+      <i aria-hidden="true" /><span>{value === 2 ? t('Both ways') : t('One way')}</span>
+    </button>
   )
   const upRow = (x: ServiceOption) => (
     <label className={`extra-opt ${d.ups[x.id] !== undefined ? 'is-on' : ''}`} key={x.id}>
