@@ -53,6 +53,11 @@ const ageProblems = (name: string, ages: AgeBand[]): string[] => {
   return out
 }
 const problems = (c: Catalog): string[] => c.services.flatMap((s) => [
+  // a rate per head that charges nobody would show guests a free activity
+  ...s.options.filter(isHeadRate).flatMap((o) => { const who = `${s.name || 'A service'} / ${o.name || 'an option'}`; return [
+    ...(o.ages.length && !o.ages.some((a) => !a.rule) ? [`${who}: every age is set to free. Set at least one age (for example “Everyone”) to “Pays the group rate”.`] : []),
+    ...((o.headRates ?? []).every((r) => r.price === 0) ? [`${who}: every group size has a rate of 0, so guests would pay nothing. Enter what each person pays.`] : []),
+  ] }),
   ...s.options.filter((o) => o.minPax && o.maxPax && o.minPax > o.maxPax).map((o) => `${s.name || 'A service'} / ${o.name || 'an option'}: the fewest people is more than the most.`),
   ...s.options.filter((o) => o.basis === 'age').flatMap((o) => [...ageProblems(`${s.name || 'A service'} / ${o.name || 'an option'}`, o.ages), ...sizeProblems(`${s.name || 'A service'} / ${o.name || 'an option'}`, o.sizes ?? []), ...sizeProblems(`${s.name || 'A service'} / ${o.name || 'an option'}`, (o.headRates ?? []).map((r) => ({ ...r, prices: {} })))]),
   ...(!s.name.trim() ? ['A service has no name.'] : []),
