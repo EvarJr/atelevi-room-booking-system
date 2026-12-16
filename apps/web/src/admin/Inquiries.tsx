@@ -7,7 +7,7 @@ import { Button, Notice, peso, statusClass, toast, usePath } from '../ui'
 import { Card } from './kit'
 import { buildMessage } from '../guest/message'
 
-const STATUSES: InquiryStatus[] = ['New', 'Replied', 'Positive inquiry', 'Booked', 'Lost']
+const STATUSES: InquiryStatus[] = ['New', 'Replied', 'Quoted', 'Positive inquiry', 'Booked', 'Lost']
 
 export function Inquiries() {
   const st = app.use()
@@ -122,7 +122,7 @@ export function CalendarView() {
     const inq = st.inquiries.filter((q) => q.rooms.some((r) => r.roomId === roomId) && d >= q.checkIn && d < q.checkOut)
     const bookedInq = inq.find((q) => q.status === 'Booked')
     const pos = inq.find((q) => q.status === 'Positive inquiry')
-    const pend = inq.find((q) => q.status === 'New' || q.status === 'Replied')
+    const pend = inq.find((q) => q.status === 'New' || q.status === 'Replied' || q.status === 'Quoted')
     if (inSheet) return { cls: 'cal-booked', title: 'Booked (staff sheet)' }
     if (bookedInq) return { cls: 'cal-booked cal-from-inq', title: `Booked: ${bookedInq.code}` }
     if (pos) return { cls: 'cal-positive', title: `Positive inquiry: ${pos.code}` }

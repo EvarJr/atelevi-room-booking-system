@@ -27,7 +27,7 @@ export function Overview() {
   const labels = dayLabels()
   const stats = sup
     ? [['Visits', st.counters.visits.toLocaleString(), 'All time'], ['Inquiries sent', st.counters.sent.toLocaleString(), 'All time'], ['Conversion', `${((st.counters.sent / st.counters.visits) * 100).toFixed(1)}%`, 'Inquiries per visit'], ['Booked', String(by('Booked')), 'In the inbox']]
-    : [['New inquiries', String(by('New')), 'Need a reply'], ['Replied', String(by('Replied')), 'Waiting on guest'], ['Booked', String(by('Booked')), 'Confirmed'], ['Overlap alerts', String(overlapCount), overlapCount ? 'Check now' : 'All clear']]
+    : [['New inquiries', String(by('New')), 'Need a reply'], ['Quote sent', String(by('Replied') + by('Quoted')), 'Waiting on guest'], ['Booked', String(by('Booked')), 'Confirmed'], ['Overlap alerts', String(overlapCount), overlapCount ? 'Check now' : 'All clear']]
   const hour = new Date().getHours()
   return (
     <>
@@ -48,7 +48,7 @@ export function Overview() {
 
 export function Reports() {
   const st = app.use()
-  const statuses = ['New', 'Replied', 'Positive inquiry', 'Booked', 'Lost'] as const
+  const statuses = ['New', 'Replied', 'Quoted', 'Positive inquiry', 'Booked', 'Lost'] as const
   const byRoom = st.rooms.map((r) => ({ name: r.name, n: st.inquiries.filter((q) => q.rooms.some((x) => x.roomId === r.id)).length }))
   const avg = Math.round(st.inquiries.reduce((a, q) => a + q.quote.total, 0) / Math.max(1, st.inquiries.length))
   const replies = st.inquiries.map((q) => { const r = q.history.find((h) => /changed/.test(h.text)); return r ? r.at - q.createdAt : null }).filter((x): x is number => x !== null)

@@ -23,7 +23,7 @@ export class MemoryRepository implements Repository {
   }
   async splitReady() { return true }
   async roomInUse(id: string, today: string) {
-    return this.inquiries.filter((i) => ['New', 'Replied', 'Positive inquiry', 'Booked'].includes(i.status) && i.checkOut >= today && i.rooms.some((r) => r.roomId === id)).length
+    return this.inquiries.filter((i) => ['New', 'Replied', 'Quoted', 'Positive inquiry', 'Booked'].includes(i.status) && i.checkOut >= today && i.rooms.some((r) => r.roomId === id)).length
   }
   async deleteRoom(id: string) { this.roomList = this.roomList.filter((r) => r.id !== id); return true }
   async addRoom(r: { id: string; name: string; capacity: number; maxExtra: number }) { this.roomList.push({ id: r.id, name: r.name, floorNote: null, description: null, capacity: r.capacity, maxExtra: r.maxExtra }) }

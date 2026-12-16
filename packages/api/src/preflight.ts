@@ -10,7 +10,7 @@ import type { InquiryView, Repository } from './repository'
 export type Level = 'ok' | 'warn' | 'block'
 export interface PreflightItem { id: string; level: Level; label: string; detail: string }
 
-const OPEN = new Set(['New', 'Replied', 'Positive inquiry'])
+const OPEN = new Set(['New', 'Replied', 'Quoted', 'Positive inquiry'])
 const peso = (n: number) => '₱' + Math.round(n).toLocaleString('en-PH')
 
 /** How many rooms of this inquiry still need staff to pick the real room (an inquiry for a type that has identical rooms). */

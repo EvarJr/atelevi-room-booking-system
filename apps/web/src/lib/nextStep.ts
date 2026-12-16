@@ -19,8 +19,9 @@ export function nextStep(i: InquiryRow, today: string): NextStep {
     case 'New':
       return i.roomsToChoose
         ? { tone: 'warning', title: 'Choose the room, then reply', text: 'The guest picked a type with more than one room. Pick the real room below, copy the quotation and reply on Messenger.' }
-        : { tone: 'info', title: 'Reply to the guest', text: 'Copy the quotation, send it on Messenger, then mark this Replied.' }
+        : { tone: 'info', title: 'Reply to the guest', text: 'Copy the quotation, send it on Messenger, then mark this Quoted (quote sent).' }
     case 'Replied':
+    case 'Quoted':
     case 'Positive inquiry':
       return i.roomsToChoose
         ? { tone: 'warning', title: 'Choose the room before booking', text: 'Booking is locked until you pick which real room the guest gets.' }

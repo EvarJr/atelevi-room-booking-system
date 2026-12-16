@@ -20,7 +20,7 @@ with sync_playwright() as p:
     pg.locator('.attention__tile').first.click(); pg.wait_for_timeout(500); check('the tile filters the list', pg.locator('.chip-filters').get_by_role('button', name='New').get_attribute('aria-pressed') == 'true')
     pg.locator('.table-row').first.click(); pg.wait_for_selector('.inq-detail')
     check('the window says what to do next', 'Reply to the guest' in pg.inner_text('.next-step'), pg.inner_text('.next-step'))
-    check('status is a row of choices', pg.get_by_role('radio').count() == 6 and pg.get_by_role('radio', name='New').get_attribute('aria-checked') == 'true')
+    check('status is a row of choices', pg.get_by_role('radio').count() == 7 and pg.get_by_role('radio', name='New').get_attribute('aria-checked') == 'true')
     check('nothing to save until another status is chosen', pg.locator('.inq-save').is_disabled())
     first = pg.locator('.modal__head h2').inner_text(); check('position shown', '1 of 3' in pg.inner_text('.inq-nav'), pg.inner_text('.inq-nav'))
     pg.get_by_role('button', name='Next inquiry').click(); pg.wait_for_timeout(700)

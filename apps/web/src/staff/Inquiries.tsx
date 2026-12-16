@@ -20,13 +20,19 @@ import { copyText } from '../guest/Sent'
 import { ConflictsAlert, useReport } from '../admin/Conflicts'
 import { PaymentBox } from './Payments'
 
-const STATUSES: InquiryStatus[] = ['New', 'Replied', 'Positive inquiry', 'Booked', 'Lost', 'Cancelled']
+/** The inquiry to open the next time this page shows (set by the staff card after an inquiry is made). */
+export const OPEN_ONCE = 'atelevi.openInquiry'
+const STATUSES: InquiryStatus[] = ['New', 'Replied', 'Quoted', 'Positive inquiry', 'Booked', 'Lost', 'Cancelled']
 
 export function StaffInquiries() {
   const st = app.use()
   const [status, setStatus] = useState(''), [q, setQ] = useState(''), [rows, setRows] = useState<InquiryRow[]>([])
   const [next, setNext] = useState<number | null>(null), [loading, setLoading] = useState(true), [error, setError] = useState('')
-  const [open, setOpen] = useState<string | null>(() => { const id = readDraft<string>('inq:open'); return id && hasDraft(`sel:${id}`) ? id : null })
+  const [open, setOpen] = useState<string | null>(() => {
+    // the staff card on the "Inquiry ready" page sends staff straight to one inquiry, to confirm the booking there
+    try { const go = sessionStorage.getItem(OPEN_ONCE); if (go) { sessionStorage.removeItem(OPEN_ONCE); return go } } catch { /* private mode */ }
+    const id = readDraft<string>('inq:open'); return id && hasDraft(`sel:${id}`) ? id : null
+  })
   useEffect(() => { if (open) writeDraft('inq:open', open); else dropDraft('inq:open') }, [open])
   const seq = useRef(0)
   const sheet = sheetNames.use()
@@ -288,7 +294,7 @@ function GuestForm({ inquiry }: { inquiry: InquiryRow }) {
 }
 
 /** A ready message: staff copy it and paste it in the guest's Messenger chat to confirm. They can change it first. */
-function Quotation({ inquiry, roomName }: { inquiry: InquiryRow; roomName: (id: string) => string }) {
+export function Quotation({ inquiry, roomName }: { inquiry: InquiryRow; roomName: (id: string) => string }) {
   const hotel = app.use().hotel.name, fmt = formats.use()
   const [withForm, setWithForm] = useState(true)
   const base = useMemo(() => buildQuotation({ ref: inquiry.refCode, checkIn: inquiry.checkIn, checkOut: inquiry.checkOut, adults: inquiry.adults, kids: inquiry.kids, selection: inquiry.selection, quote: inquiry.quote, contact: inquiry.contact, request: inquiry.request }, roomName, hotel, withForm, fmt), [inquiry, roomName, hotel, withForm, fmt])

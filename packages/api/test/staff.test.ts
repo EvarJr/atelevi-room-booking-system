@@ -432,6 +432,11 @@ describe('Booked by: the admin who handles an inquiry', () => {
     expect((await status(id, sup, 'Positive inquiry')).status).toBe(200) // super admins are not affected
     expect((await call('GET', '/api/staff/inquiries', undefined, samC).then((r) => r.json()) as any).inquiries.find((i: any) => i.id === id).canEdit).toBe(false)
   })
+  it('accepts the Quoted status (quote sent, waiting for the guest) and then Booked', async () => {
+    const { sup } = await crew(); const id = await inquiry()
+    expect((await status(id, sup, 'Quoted')).status).toBe(200)
+    expect((await view(id, sup)).status).toBe('Quoted')
+  })
   it('keeps untagged inquiries open to every admin, and tags whoever marks it Booked', async () => {
     const { samC, joyC } = await crew(); const id = await inquiry()
     expect((await view(id, joyC)).canEdit).toBe(true)

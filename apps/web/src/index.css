@@ -359,6 +359,7 @@ footer .brand__mark { background: var(--white); color: var(--ocean-700); }
 .status { justify-self: start; padding: 4px 8px; border-radius: var(--pill); font-weight: 800; font-size: .62rem; }
 .status--new { background: var(--ocean-50); color: var(--ocean-700); }
 .status--replied { background: var(--ocean-50); color: var(--ocean-700); }
+.status--quoted { background: #e8f1ff; color: #1d4ea0; }
 .status--positive { background: #fff5d8; color: #805b00; }
 .status--booked { background: #e7f6ef; color: #176d46; }
 .detail-drawer { width: min(480px, 100%); overflow-y: auto; }

@@ -21,7 +21,7 @@ const taken = (e: unknown): never => {
 const INQ = 'id,ref_code,status,check_in,check_out,adults,kids,total_pesos,quote,request_text,promo_code,created_at,selection,messenger_name,contact,booked_by,inquiry_rooms(room_id,adults)'
 interface InqRow { id: string; ref_code: string; status: string; check_in: string; check_out: string; adults: number; kids: number[]; total_pesos: number; quote: InquiryView['quote']; request_text: string | null; promo_code: string | null; created_at: string; selection: import('@atelevi/domain/types').RoomSelection[] | null; messenger_name: string | null; contact?: import('@atelevi/domain/types').Contact | null; booked_by?: string | null; inquiry_rooms: { room_id: string; adults: number }[] }
 const toView = (r: InqRow): InquiryView => ({ id: r.id, refCode: r.ref_code, status: API_STATUS[r.status], checkIn: r.check_in, checkOut: r.check_out, adults: r.adults, kids: r.kids, rooms: r.selection?.some((x) => x.slot != null) ? r.selection.map((x) => ({ roomId: x.roomId, adults: x.adults + (x.extra ?? 0), from: x.from, to: x.to })) : r.inquiry_rooms.map((x) => ({ roomId: x.room_id, adults: x.adults })), total: r.total_pesos, request: r.request_text, createdAt: Date.parse(r.created_at), promoCode: r.promo_code, quote: r.quote, messengerName: r.messenger_name ?? null, contact: r.contact ?? null, bookedBy: r.booked_by ?? null, selection: r.selection ?? selectionFromQuote(r.inquiry_rooms.map((x) => ({ roomId: x.room_id, adults: x.adults })), r.quote, r.kids) })
-const DB_STATUS: Record<InquiryStatus, string> = { New: 'new', Replied: 'replied', 'Positive inquiry': 'positive', Booked: 'booked', Lost: 'lost', Cancelled: 'cancelled' }
+const DB_STATUS: Record<InquiryStatus, string> = { New: 'new', Replied: 'replied', Quoted: 'quoted', 'Positive inquiry': 'positive', Booked: 'booked', Lost: 'lost', Cancelled: 'cancelled' }
 const API_STATUS = Object.fromEntries(Object.entries(DB_STATUS).map(([k, v]) => [v, k])) as Record<string, InquiryStatus>
 
 /** Headers for a server-side call. New-style keys (sb_secret_...) are not tokens, so they go in `apikey` only; old-style JWT keys are also sent as the bearer. */
@@ -76,7 +76,7 @@ export class SupabaseRepository implements Repository {
   }
   async splitReady() { try { await this.req('inquiry_rooms?select=stay_from&limit=1'); return true } catch { return false } }
   async roomInUse(id: string, today: string) {
-    const open = ['New', 'Replied', 'Positive inquiry', 'Booked'].map((x) => DB_STATUS[x as keyof typeof DB_STATUS]).join(',')
+    const open = ['New', 'Replied', 'Quoted', 'Positive inquiry', 'Booked'].map((x) => DB_STATUS[x as keyof typeof DB_STATUS]).join(',')
     const rows = await this.req(`inquiry_rooms?select=inquiry_id,inquiries!inner(status,check_out)&room_id=eq.${encodeURIComponent(id)}&inquiries.check_out=gte.${today}&inquiries.status=in.(${open})`) as unknown[]
     return rows.length
   }

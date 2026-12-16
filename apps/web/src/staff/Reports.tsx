@@ -8,7 +8,7 @@ import { SectionTabs, TabPanel, useTab } from '../admin/SectionTabs'
 import { BusinessHealth } from './Business'
 import { ExportData } from './Export'
 
-const STATUSES = ['New', 'Replied', 'Positive inquiry', 'Booked', 'Lost', 'Cancelled']
+const STATUSES = ['New', 'Replied', 'Quoted', 'Positive inquiry', 'Booked', 'Lost', 'Cancelled']
 const monthName = (m: string) => new Date(m + '-01T00:00:00').toLocaleDateString('en-PH', { month: 'short', year: 'numeric' })
 
 const dayLabel = (d: string) => new Date(d + 'T00:00:00').toLocaleDateString('en-PH', { weekday: 'short', month: 'short', day: 'numeric' })

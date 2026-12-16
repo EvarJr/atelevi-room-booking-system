@@ -1,4 +1,4 @@
-import { useState } from 'react'
+import { lazy, Suspense, useState } from 'react'
 import { Check, Copy, MessageCircle, Phone } from 'lucide-react'
 import { app, guestRoomName, LIVE, search } from '../state'
 import { Button, go, toast } from '../ui'
@@ -11,6 +11,8 @@ export async function copyText(text: string) {
     try { const t = document.createElement('textarea'); t.value = text; t.style.position = 'fixed'; t.style.opacity = '0'; document.body.appendChild(t); t.select(); const ok = document.execCommand('copy'); t.remove(); return ok } catch { return false }
   }
 }
+
+const SentStaff = lazy(() => import('../staff/SentStaff'))
 
 export function SentPage() {
   const st = app.use(), s = search.use()
@@ -47,6 +49,7 @@ export function SentPage() {
           <p>{t('No problem. Copy the message above and send it to us in {apps}, in whichever app you use. Keep the reference', { apps })} <b>{q.code}</b> {t('and the details in it, so staff can find your inquiry right away.')}</p>
           <Button variant="secondary" onClick={() => copy(t('Message'))}><Copy size={17} /> {t('Copy message')}</Button>
         </div>
+        {LIVE && <Suspense fallback={null}><SentStaff code={q.code} /></Suspense>}
         <div className="next-steps"><strong>{t('What happens next')}</strong><span><b>1</b> {t('Paste or send your message')}</span><span><b>2</b> {q.rooms.length ? t('Staff checks your rooms') : t('Staff checks your services')}</span><span><b>3</b> {t('Confirm your stay in chat')}</span></div>
         <button className="text-button" onClick={() => { app.get(); go('/') }}>{t('Make another inquiry')}</button>
       </div>

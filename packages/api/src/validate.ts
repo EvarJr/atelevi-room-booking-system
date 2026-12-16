@@ -219,7 +219,7 @@ export function inquiryBody(b: unknown) {
   }
 }
 
-export const STATUSES: InquiryStatus[] = ['New', 'Replied', 'Positive inquiry', 'Booked', 'Lost', 'Cancelled']
+export const STATUSES: InquiryStatus[] = ['New', 'Replied', 'Quoted', 'Positive inquiry', 'Booked', 'Lost', 'Cancelled']
 export function statusBody(b: unknown) {
   const o = obj(b, 'body'); only(o, ['status', 'note', 'checked'])
   if (!STATUSES.includes(o.status as InquiryStatus)) throw new BadRequest('status', 'unknown status')
