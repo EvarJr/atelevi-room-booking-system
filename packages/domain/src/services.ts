@@ -3,7 +3,7 @@
 import { toDay } from './dates'
 import { SERVICE_LIMITS } from './servicelimits'
 import { isFailure, serviceType } from './servicetypes'
-import { basisOf, capParts, flatPrice, howPieces, optionTotal, partsText, pricedBands, type CapPart } from './pricebasis'
+import { basisOf, capParts, flatPrice, howPieces, optionTotal, partsText, paxFits, paxLimitText, pricedBands, type CapPart } from './pricebasis'
 export * from './pricebasis'
 
 /** person: price x number of guests. unit: price x a number the guest picks (vans, boats, trips). flat: one price for the whole group. */
@@ -46,6 +46,9 @@ export interface ServiceOption {
   capacity?: number
   /** Transfers: listed under "Upgrade service" instead of the normal choices. */
   upgrade?: boolean
+  /** The fewest and the most people this option takes (0 or missing = no limit). For options priced per person, by age or for the whole group. */
+  minPax?: number
+  maxPax?: number
   /** Priced per way (a transfer leg, a boat each direction): the guest chooses one way or both ways and the price is multiplied. Any kind of service can use it. */
   perWay?: boolean
   /** What is chosen to start with when priced per way: both ways (2, the default) or one way (1). */
@@ -172,6 +175,8 @@ export function priceExtras(catalog: Catalog, picks: ExtraPick[], ctx: { pax: nu
     // price per person counts the people who join (all of the group unless the guest says fewer)
     let persons = ctx.pax
     if (o.basis === 'person' && p.persons != null) { if (!Number.isInteger(p.persons) || p.persons < 1 || p.persons > ctx.pax) return { ok: false, reason: 'qty', detail: `${s.name}: ${o.name}` }; persons = p.persons; extra.persons = p.persons }
+    // some options only take a certain number of people
+    if (o.basis !== 'unit' && !paxFits(o, o.basis === 'age' ? agePeople : o.basis === 'person' ? persons : ctx.pax)) return { ok: false, reason: 'qty', detail: `${s.name}: ${o.name} is for ${paxLimitText(o)}` }
     const basis = basisOf(o.basis), qty = basis.quantity({ persons, agePeople, picked: p.qty })
     if (!Number.isInteger(qty) || qty < 1 || (o.basis === 'unit' && qty > o.maxQty)) return { ok: false, reason: 'qty', detail: `${s.name}: ${o.name}` }
     const parts = o.basis === 'flat' ? capParts(o, ctx.pax) : undefined

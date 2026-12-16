@@ -606,7 +606,13 @@ export const TL: Record<string, string> = {
   'Both ways': 'Dalawang biyahe',
   'Trip': 'Biyahe',
   'per way': 'bawat biyahe',
+  'This option is {limit}.': 'Ang opsyong ito ay {limit}.',
+  'for {n} people': 'para sa {n} tao',
+  'for {from} to {to} people': 'para sa {from} hanggang {to} tao',
+  'for up to {n} people': 'para sa hanggang {n} tao',
+  'for at least {n} people': 'para sa hindi bababa sa {n} tao',
 }
+
 
 
 

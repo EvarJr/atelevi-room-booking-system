@@ -105,7 +105,7 @@ export function servicesBody(b: unknown): Catalog {
     if (!['transfer', 'activity', 'other'].includes(s.kind as string)) throw new BadRequest(`${f}.kind`, 'unknown kind')
     const oids = new Set<string>()
     const options = arr(s.options, `${f}.options`, SL.options).map((y, j) => {
-      const g = `${f}.options[${j}]`, p = obj(y, g); only(p, ['id', 'name', 'note', 'price', 'basis', 'leg', 'ages', 'unitLabel', 'maxQty', 'includes', 'sizes', 'capacity', 'upgrade', 'perWay', 'wayDefault', 'category', 'caps', 'overflow'])
+      const g = `${f}.options[${j}]`, p = obj(y, g); only(p, ['id', 'name', 'note', 'price', 'basis', 'leg', 'ages', 'unitLabel', 'maxQty', 'includes', 'sizes', 'capacity', 'upgrade', 'minPax', 'maxPax', 'perWay', 'wayDefault', 'category', 'caps', 'overflow'])
       const oid = slug(p.id, `${g}.id`); if (oids.has(oid)) throw new BadRequest(`${g}.id`, 'two options share an id'); oids.add(oid)
       if (!['person', 'age', 'unit', 'flat'].includes(p.basis as string)) throw new BadRequest(`${g}.basis`, 'unknown price type')
       if (!['arrival', 'departure', 'both'].includes((p.leg ?? 'arrival') as string)) throw new BadRequest(`${g}.leg`, 'unknown trip')
@@ -135,7 +135,7 @@ export function servicesBody(b: unknown): Catalog {
       const bySize = [...sizes].sort((x, y) => x.from - y.from)
       bySize.forEach((x, k) => { if (k && (bySize[k - 1].to == null || bySize[k - 1].to! >= x.from)) throw new BadRequest(`${g}.sizes`, 'group sizes must not overlap') })
       if (p.overflow != null && p.overflow !== 'split' && p.overflow !== 'last') throw new BadRequest(`${g}.overflow`, 'expected split or last')
-      return { id: oid, ...(caps.length ? { caps } : {}), ...(p.basis === 'flat' && p.overflow === 'last' ? { overflow: 'last' as const } : {}), ages: p.basis === 'age' ? ages : [], ...(sizes.length ? { sizes } : {}), ...(p.capacity ? { capacity: int(p.capacity, `${g}.capacity`, 0, SL.capacity) } : {}), ...(text(p.category, `${g}.category`, SL.category, true)?.trim() ? { category: text(p.category, `${g}.category`, SL.category, true)!.trim() } : {}), ...(p.upgrade ? { upgrade: bool(p.upgrade, `${g}.upgrade`) } : {}), ...(p.perWay ? { perWay: bool(p.perWay, `${g}.perWay`), ...(p.wayDefault === 1 ? { wayDefault: 1 as const } : {}) } : {}), leg: (p.leg ?? 'arrival') as TransferLeg, name: text(p.name, `${g}.name`, SL.name)!, note: text(p.note, `${g}.note`, SL.note, true) ?? '', price: caps.length ? caps[0].price : int(p.price ?? 0, `${g}.price`, 0, SL.price), basis: p.basis as PriceBasis,
+      return { id: oid, ...(caps.length ? { caps } : {}), ...(p.basis === 'flat' && p.overflow === 'last' ? { overflow: 'last' as const } : {}), ages: p.basis === 'age' ? ages : [], ...(sizes.length ? { sizes } : {}), ...(p.capacity ? { capacity: int(p.capacity, `${g}.capacity`, 0, SL.capacity) } : {}), ...(text(p.category, `${g}.category`, SL.category, true)?.trim() ? { category: text(p.category, `${g}.category`, SL.category, true)!.trim() } : {}), ...limits(p, g), ...(p.upgrade ? { upgrade: bool(p.upgrade, `${g}.upgrade`) } : {}), ...(p.perWay ? { perWay: bool(p.perWay, `${g}.perWay`), ...(p.wayDefault === 1 ? { wayDefault: 1 as const } : {}) } : {}), leg: (p.leg ?? 'arrival') as TransferLeg, name: text(p.name, `${g}.name`, SL.name)!, note: text(p.note, `${g}.note`, SL.note, true) ?? '', price: caps.length ? caps[0].price : int(p.price ?? 0, `${g}.price`, 0, SL.price), basis: p.basis as PriceBasis,
         unitLabel: text(p.unitLabel, `${g}.unitLabel`, SL.unitLabel, true) ?? '', maxQty: int(p.maxQty ?? 1, `${g}.maxQty`, 1, SL.maxQty),
         includes: arr(p.includes ?? [], `${g}.includes`, SL.includes).map((z, k) => text(z, `${g}.includes[${k}]`, SL.include)!) }
     })
@@ -725,4 +725,11 @@ export function reviewsBody(b: unknown): Review[] {
     if (typeof r.visible !== 'boolean') throw new BadRequest(`${f}.visible`, 'expected true or false')
     return { id, text: t, label: (text(r.label ?? '', `${f}.label`, RL.label, true) ?? '').trim(), month, visible: r.visible }
   })
+}
+
+/** The fewest and the most people an option takes. 0 or missing means no limit. */
+function limits(p: Record<string, unknown>, g: string): { minPax?: number; maxPax?: number } {
+  const lo = p.minPax == null ? 0 : int(p.minPax, `${g}.minPax`, 0, SL.capacity), hi = p.maxPax == null ? 0 : int(p.maxPax, `${g}.maxPax`, 0, SL.capacity)
+  if (lo && hi && lo > hi) throw new BadRequest(`${g}.minPax`, 'the fewest people is more than the most')
+  return { ...(lo ? { minPax: lo } : {}), ...(hi ? { maxPax: hi } : {}) }
 }

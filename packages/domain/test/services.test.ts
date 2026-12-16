@@ -195,3 +195,32 @@ describe('priced per way', () => {
     expect(priceExtras(mk({ perWay: true }), [{ ...pick(), ways: 3 as 1 }], ctx)).toMatchObject({ ok: false })
   })
 })
+
+describe('options that take only some group sizes', () => {
+  const adult = { id: 'adult', label: 'Adults', from: 18, to: null, price: 1000 }, kid = { id: 'kid', label: 'Kids', from: 0, to: 17, price: 500 }
+  const base = { id: 'tour', name: 'Island tour', note: '', price: 0, leg: 'arrival' as const, ages: [adult, kid], basis: 'age' as const, unitLabel: '', maxQty: 1, includes: [] }
+  const mk = (o: object): Catalog => ({ services: [{ ...cat.services[1], options: [{ ...base, ...o }] }] })
+  const pick = (a: number, k = 0) => ({ serviceId: 'act', optionId: 'tour', date: '2027-01-11', counts: { adult: a, kid: k } })
+  const at = (c: Catalog, pax: number, a: number, k = 0) => priceExtras(c, [pick(a, k)], { ...ctx, pax })
+  it('takes any group when there is no limit', () => { expect(at(mk({}), 9, 9).ok).toBe(true) })
+  it('refuses a group smaller than the fewest or bigger than the most, for an option priced by age', () => {
+    const c = mk({ minPax: 2, maxPax: 4 })
+    expect(at(c, 1, 1)).toMatchObject({ ok: false, reason: 'qty' }); expect(at(c, 5, 5)).toMatchObject({ ok: false, reason: 'qty' })
+    const r = at(c, 3, 2, 1); expect(r.ok && r.extras.total).toBe(2500)
+  })
+  it('applies to a whole-group price and to a per-person price too, and names the limit', () => {
+    const flat = mk({ basis: 'flat', price: 3000, caps: [{ upTo: 10, price: 3000 }], maxPax: 10 })
+    expect(priceExtras(flat, [{ serviceId: 'act', optionId: 'tour', date: '2027-01-11' }], { ...ctx, pax: 11 })).toMatchObject({ ok: false, detail: expect.stringContaining('up to 10 people') })
+    expect(priceExtras(flat, [{ serviceId: 'act', optionId: 'tour', date: '2027-01-11' }], { ...ctx, pax: 10 }).ok).toBe(true)
+    const person = mk({ basis: 'person', price: 800, minPax: 2 })
+    expect(priceExtras(person, [{ serviceId: 'act', optionId: 'tour', date: '2027-01-11' }], { ...ctx, pax: 1 })).toMatchObject({ ok: false })
+    expect(priceExtras(person, [{ serviceId: 'act', optionId: 'tour', date: '2027-01-11' }], { ...ctx, pax: 2 }).ok).toBe(true)
+  })
+  it('works for a transfer option priced by age with group-size rows', () => {
+    const c: Catalog = { services: [{ ...cat.services[0], options: [{ ...base, id: 'tr', leg: 'arrival' as const, maxPax: 8, sizes: [{ from: 1, to: 4, prices: { adult: 800, kid: 400 } }, { from: 5, to: null, prices: { adult: 700, kid: 350 } }] }] }] }
+    const go = (a: number, k: number) => priceExtras(c, [{ serviceId: 'transfer', optionId: 'tr', date: '2027-01-10', airport: 'Caticlan Airport', counts: { adult: a, kid: k } }], { ...ctx, pax: a + k })
+    const r = go(2, 1); expect(r.ok && r.extras.total).toBe(2000)
+    const big = go(5, 1); expect(big.ok && big.extras.total).toBe(3850)
+    expect(go(8, 1)).toMatchObject({ ok: false })
+  })
+})

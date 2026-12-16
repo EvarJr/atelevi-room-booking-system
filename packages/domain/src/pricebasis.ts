@@ -99,3 +99,9 @@ export const basisOf = (b: PriceBasis): BasisPricing => BASES.find((x) => x.basi
 export const optionTotal = (o: ServiceOption, pax: number, qty: number, ways = 1) => basisOf(o.basis).amount(o, { pax, persons: pax, qty }) * (o.perWay ? ways : 1)
 /** How an amount was worked out, as short pieces: "2 pax x 800", or one piece per age group. Empty for a flat price. */
 export const howPieces = (l: ExtraLine, fmt: (n: number) => string = fmtDefault): string[] => basisOf(l.basis).how(l, fmt)
+
+/** Does this many people fit the option's limits? No limits (0 or missing) fits anyone. */
+export const paxFits = (o: Pick<ServiceOption, 'minPax' | 'maxPax'>, people: number): boolean => (!o.minPax || people >= o.minPax) && (!o.maxPax || people <= o.maxPax)
+/** "2 to 10 people", "up to 10 people", "at least 2 people", or '' when there is no limit. */
+export const paxLimitText = (o: Pick<ServiceOption, 'minPax' | 'maxPax'>): string =>
+  o.minPax && o.maxPax ? (o.minPax === o.maxPax ? `${o.minPax} people` : `${o.minPax} to ${o.maxPax} people`) : o.maxPax ? `up to ${o.maxPax} people` : o.minPax ? `at least ${o.minPax} people` : ''

@@ -1,7 +1,7 @@
 import { useEffect, useRef, useState } from 'react'
 import { ChevronDown, X, Check, Car, Compass, Sparkles, ChevronLeft, ChevronRight, ShieldCheck, CalendarDays, Users, UserRound, Pencil } from 'lucide-react'
 import { fromDay, fmtShort, fmtWeekday, toDay } from '@atelevi/domain/dates'
-import { fromPrice, ageTotal, bandText, capParts, pricedBands, sizeText, transferFees, describeExtra, isPackage, optionTotal, suggestedCounts, suggestedQty, type ExtraLine, type ExtraPick, type Service, type ServiceOption } from '@atelevi/domain/services'
+import { fromPrice, ageTotal, bandText, capParts, paxFits, pricedBands, sizeText, transferFees, describeExtra, isPackage, optionTotal, suggestedCounts, suggestedQty, type ExtraLine, type ExtraPick, type Service, type ServiceOption } from '@atelevi/domain/services'
 import { services, extrasOf, partyPax } from '../state'
 import { search, patchSearch } from '../state'
 import type { RoomSelection } from '@atelevi/domain/types'
@@ -9,6 +9,9 @@ import { Button, Photo, peso, toast } from '../ui'
 import { guestsText, nightsText, t } from '../i18n'
 
 export const KIND_ICON = { transfer: Car, activity: Compass, other: Sparkles } as const
+/** "for 2 to 10 people" in the guest's language, or '' when the option has no limit. */
+export const limitText = (o: Pick<ServiceOption, 'minPax' | 'maxPax'>): string =>
+  o.minPax && o.maxPax ? (o.minPax === o.maxPax ? t('for {n} people', { n: o.minPax }) : t('for {from} to {to} people', { from: o.minPax, to: o.maxPax })) : o.maxPax ? t('for up to {n} people', { n: o.maxPax }) : o.minPax ? t('for at least {n} people', { n: o.minPax }) : ''
 export const priceText = (o: ServiceOption, pax?: number) => o.basis === 'flat' && o.caps?.length ? (() => { const parts = pax ? capParts(o, pax)! : undefined, low = [...o.caps].sort((a, b) => a.upTo - b.upTo)[0]; return parts ? (parts.length === 1 && parts[0].n <= parts[0].upTo ? t('{price} for up to {n} people', { price: peso(parts[0].price), n: parts[0].upTo }) : t('{price} for your group of {n}', { price: peso(parts.reduce((n, x) => n + x.price, 0)), n: pax! })) : t('From {price} for up to {n} people', { price: peso(low.price), n: low.upTo }) })() : o.basis === 'age' ? t('By age') : o.basis === 'person' ? t('{price} per person', { price: peso(o.price) }) : o.basis === 'unit' ? t('{price} per {unit}', { price: peso(o.price), unit: o.unitLabel || t('unit') }) : t('{price} for the group', { price: peso(o.price) })
 export const clock = (hhmm: string) => { const [h, m] = hhmm.split(':').map(Number); return `${h % 12 || 12}:${String(m).padStart(2, '0')} ${h < 12 ? 'AM' : 'PM'}` }
 
@@ -196,7 +199,8 @@ function ExtraForm({ service: sv, pax, dates, onAdd }: { service: Service; pax: 
   const pickOption = (x: ServiceOption) => set({ airport: transfer ? airportIn(x) : '', airport2: transfer ? airportIn(x) : '', counts: x.basis === 'age' ? suggestedCounts(x.ages, q.adults, q.kids) : {}, ways: x.wayDefault ?? 2, optionId: x.id, qty: suggestedQty(x, pax), date: transfer && x.leg === 'departure' ? dates[dates.length - 1] : dates[0] })
   useEffect(() => { if (sv.options.length === 1 && !d.optionId) pickOption(sv.options[0]) }, []) // eslint-disable-line react-hooks/exhaustive-deps
   const people = o?.basis === 'age' ? Object.values(d.counts).reduce((n, v) => n + v, 0) : 0
-  const need = !o ? t('Choose one option first.') : o.basis === 'age' && (people < 1 || people > pax) ? (people < 1 ? t('Choose how many people.') : t('That is more people than your booking has.')) : sv.askDate && !d.date ? t('Choose a date.') : transfer && (!d.airport.trim() || (both && !d.airport2.trim())) ? t('Choose the airport.') : transfer && (!d.time || (both && !d.time2)) ? t('Enter the time.') : transfer && (!d.flight.trim() || (both && !d.flight2.trim())) ? t('Enter the flight number.') : ''
+  const joining = !o || o.basis === 'unit' ? 0 : o.basis === 'age' ? people : o.basis === 'person' ? d.persons : pax
+  const need = !o ? t('Choose one option first.') : o.basis !== 'unit' && joining > 0 && !paxFits(o, joining) ? t('This option is {limit}.', { limit: limitText(o) }) : o.basis === 'age' && (people < 1 || people > pax) ? (people < 1 ? t('Choose how many people.') : t('That is more people than your booking has.')) : sv.askDate && !d.date ? t('Choose a date.') : transfer && (!d.airport.trim() || (both && !d.airport2.trim())) ? t('Choose the airport.') : transfer && (!d.time || (both && !d.time2)) ? t('Enter the time.') : transfer && (!d.flight.trim() || (both && !d.flight2.trim())) ? t('Enter the flight number.') : ''
   const base = o ? (o.basis === 'age' ? ageTotal(pricedBands(o, people), d.counts) * (o.perWay ? d.ways : 1) : optionTotal(o, o.basis === 'person' ? d.persons : pax, d.qty, d.ways)) : 0
   const fees = o ? transferFees(sv, o, { time: d.time, foreignIds: d.foreignIds }) : []
   const upTotal = chosenUps.reduce((n, x) => n + optionTotal(x, x.basis === 'person' ? d.persons : pax, d.ups[x.id], d.upWays[x.id] ?? 2), 0)
@@ -204,7 +208,7 @@ function ExtraForm({ service: sv, pax, dates, onAdd }: { service: Service; pax: 
   const row = (x: ServiceOption) => (
     <label className={`extra-opt ${d.optionId === x.id ? 'is-on' : ''} `} key={x.id}>
       <input type="radio" name={`opt-${sv.id}`} checked={d.optionId === x.id} onChange={() => pickOption(x)} />
-      <span className="extra-opt__text"><b>{x.name}</b>{x.note && <small>{x.note}</small>}{isPackage(x) && <small className="extra-opt__inc">{t('Includes')}: {x.includes.join(', ')}</small>}{x.basis === 'age' && <small>{x.ages.map((a) => `${a.label} (${bandText(a)}): ${a.price ? peso(a.price) : t('free')}`).join(' · ')}</small>}{x.basis === 'flat' && (x.caps?.length ?? 0) > 1 && <small>{[...x.caps!].sort((a, b) => a.upTo - b.upTo).map((c) => `${t('Up to {n} people', { n: c.upTo })}: ${peso(c.price)}`).join(' · ')}</small>}{x.basis === 'flat' && capParts(x, pax)!.length > 1 && <small>{t('Your group of {n} is more than the biggest size covers, so it is split: {parts}.', { n: pax, parts: capParts(x, pax)!.map((p) => `${p.n} ${t('people')} ${peso(p.price)}`).join(' + ') })}</small>}{x.basis === 'age' && (x.sizes ?? []).map((z, k) => <small key={k} className="extra-opt__size">{sizeText(z)}: {x.ages.map((a) => `${a.label} ${(z.prices[a.id] ?? a.price) ? peso(z.prices[a.id] ?? a.price) : t('free')}`).join(' · ')}</small>)}</span>
+      <span className="extra-opt__text"><b>{x.name}</b>{x.note && <small>{x.note}</small>}{limitText(x) && x.basis !== 'unit' && <small>{limitText(x)}</small>}{isPackage(x) && <small className="extra-opt__inc">{t('Includes')}: {x.includes.join(', ')}</small>}{x.basis === 'age' && <small>{x.ages.map((a) => `${a.label} (${bandText(a)}): ${a.price ? peso(a.price) : t('free')}`).join(' · ')}</small>}{x.basis === 'flat' && (x.caps?.length ?? 0) > 1 && <small>{[...x.caps!].sort((a, b) => a.upTo - b.upTo).map((c) => `${t('Up to {n} people', { n: c.upTo })}: ${peso(c.price)}`).join(' · ')}</small>}{x.basis === 'flat' && capParts(x, pax)!.length > 1 && <small>{t('Your group of {n} is more than the biggest size covers, so it is split: {parts}.', { n: pax, parts: capParts(x, pax)!.map((p) => `${p.n} ${t('people')} ${peso(p.price)}`).join(' + ') })}</small>}{x.basis === 'age' && (x.sizes ?? []).map((z, k) => <small key={k} className="extra-opt__size">{sizeText(z)}: {x.ages.map((a) => `${a.label} ${(z.prices[a.id] ?? a.price) ? peso(z.prices[a.id] ?? a.price) : t('free')}`).join(' · ')}</small>)}</span>
       <span className="extra-opt__price">{priceText(x, pax)}{x.perWay ? ` ${t('per way')}` : ''}</span>
     </label>
   )
@@ -235,7 +239,7 @@ function ExtraForm({ service: sv, pax, dates, onAdd }: { service: Service; pax: 
   const upRow = (x: ServiceOption) => (
     <label className={`extra-opt ${d.ups[x.id] !== undefined ? 'is-on' : ''}`} key={x.id}>
       <input type={groupOf(x) ? 'radio' : 'checkbox'} name={groupOf(x) ? `up-${sv.id}-${groupOf(x)}` : undefined} checked={d.ups[x.id] !== undefined} onChange={() => toggleUp(x)} onClick={() => { if (groupOf(x) && d.ups[x.id] !== undefined) toggleUp(x) }} />
-      <span className="extra-opt__text"><b>{x.name}</b>{x.note && <small>{x.note}</small>}</span>
+      <span className="extra-opt__text"><b>{x.name}</b>{x.note && <small>{x.note}</small>}{limitText(x) && x.basis !== 'unit' && <small>{limitText(x)}</small>}</span>
       <span className="extra-opt__price">+ {priceText(x, pax)}{x.perWay ? ` ${t('per way')}` : ''}</span>
     </label>
   )
