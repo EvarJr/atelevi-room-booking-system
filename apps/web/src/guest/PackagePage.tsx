@@ -3,7 +3,7 @@ import { ArrowLeft, ArrowRight, Check, CalendarDays, Clock3, PackageOpen, Users 
 import { addDays, fmtRange, fromDay, todayIso, toDay } from '@atelevi/domain/dates'
 import { BundleOffering, cheapestChoices, choicesOf, dn, packageNights } from '@atelevi/domain/bundles'
 import type { RoomSelection } from '@atelevi/domain/types'
-import { app, availability, bundleOf, checkSelection, leadRoom, packageView, patchSearch, pricing, search, services, toggleRoom, visibleRooms } from '../state'
+import { app, availability, bundleOf, checkSelection, chooseRooms, leadRoom, packageView, patchSearch, pricing, search, services, suggestSplit, visibleRooms } from '../state'
 import { Button, Notice, Photo, go, peso } from '../ui'
 import { SearchPanel } from './SearchPanel'
 import { RoomDetail } from './RoomDetail'
@@ -38,8 +38,8 @@ export function PackagePage() {
   const effective = { ...(hasChoice && hasDates ? cheapestChoices(b, party) : {}), ...s.bundleChoices }
 
   const useWindow = (from: number) => patchSearch({ checkIn: fromDay(from), checkOut: fromDay(from + Math.max(stay.minNights, 1)), selected: [], split: {} })
-  // a group can take several rooms: each tap adds or removes one, and the guests are shared out between them
-  const choose = (roomId: string) => { patchSearch({ bundleId: b.id, noRoom: false }); toggleRoom(roomId) }
+  // choosing replaces what was chosen: one room, or a combination the system suggested, with the guests shared out between its rooms
+  const pick = (ids: string[]) => { patchSearch({ bundleId: b.id, noRoom: false }); chooseRooms(ids) }
 
   const cards = visibleRooms(st).filter((r) => !stay.roomIds.length || stay.roomIds.includes(r.id)).flatMap((info) => {
     const room = leadRoom(st, info.id); if (!room) return []
@@ -51,15 +51,35 @@ export function PackagePage() {
     const view = q?.ok ? packageView({ ...s, bundleId: b.id, noRoom: false, bundleChoices: effective }, [sel], cat, { total: q.total, discount: q.discount }) : null
     const priced = q?.ok && view && !view.missing.length ? { total: q.total + (view.extras?.total ?? 0), view } : null
     const minStay = q && !q.ok && q.reason === 'min-stay' ? Number(q.detail) : 0
-    const canSelect = hasDates && nightsFit && status === 'available' && !minStay
+    const open = hasDates && nightsFit && status === 'available' && !minStay, canSelect = open && holds
     const why = !hasDates || !nightsFit ? '' : status !== 'available' ? t('Not free on your dates') : minStay ? t('Needs at least {n} nights for these dates', { n: minStay }) : ''
-    return [{ info, room, free, priced, why, holds, canSelect, blocked: hasDates && nightsFit && !canSelect, from: free.length ? free[0][0] : Infinity }]
+    return [{ info, room, free, priced, why, holds, canSelect, open, blocked: hasDates && nightsFit && !open, from: free.length ? free[0][0] : Infinity }]
   })
   // sorted like the rooms page: what the guest can book comes first; then by price, or (recommended) by the room that fits the party best
   const fit = (c: (typeof cards)[number]) => (c.room.capacity >= s.adults ? 0 : 1)
   const shown = cards.filter((c) => !(onlyFree && hasDates && nightsFit && c.blocked)).sort((a, z) => Number(z.canSelect) - Number(a.canSelect)
     || (sort === 'price' ? (a.priced?.total ?? 1e9) - (z.priced?.total ?? 1e9) || a.from - z.from : fit(a) - fit(z) || a.room.capacity - z.room.capacity || a.from - z.from))
   // the whole selection, priced as one package: every room together, with the guests shared out between them
+  // rooms that are open for the dates but too small alone: the system pairs them (then threes) so the whole party fits, each room needed
+  const combos = (() => {
+    if (!hasDates || !nightsFit || s.adults < 2) return []
+    const pool = cards.filter((c) => c.open), cap = (c: (typeof cards)[number]) => c.room.capacity + c.room.maxExtra
+    const sets: (typeof cards)[] = []
+    for (let i = 0; i < pool.length; i++) for (let j = i + 1; j < pool.length; j++) {
+      const g = [pool[i], pool[j]], sum = g.reduce((n, c) => n + cap(c), 0)
+      if (sum >= s.adults && sum - Math.min(...g.map(cap)) < s.adults) sets.push(g)
+    }
+    if (!sets.length) for (let i = 0; i < pool.length; i++) for (let j = i + 1; j < pool.length; j++) for (let k = j + 1; k < pool.length; k++) {
+      const g = [pool[i], pool[j], pool[k]], sum = g.reduce((n, c) => n + cap(c), 0)
+      if (sum >= s.adults && sum - Math.min(...g.map(cap)) < s.adults && s.adults >= 3) sets.push(g)
+    }
+    return sets.flatMap((g) => {
+      const ids = g.map((c) => c.info.id), tryS = { ...s, bundleId: b.id, noRoom: false, bundleChoices: effective, selected: ids, split: suggestSplit(st, s.adults, ids) }
+      const r = checkSelection(st, tryS); if (!r.ok) return []
+      const v = packageView(tryS, r.selection, cat, { total: r.quote.total, discount: r.quote.discount }); if (v.missing.length) return []
+      return [{ ids, cards: g, total: r.quote.total + (v.extras?.total ?? 0), view: v }]
+    }).sort((a, z) => a.total - z.total).slice(0, 4)
+  })()
   const picks = s.selected.length ? checkSelection(st, { ...s, bundleId: b.id }) : null
   const total = picks?.ok ? packageView({ ...s, bundleId: b.id, noRoom: false, bundleChoices: effective }, picks.selection, cat, { total: picks.quote.total, discount: picks.quote.discount }) : null
   const placed = s.selected.reduce((n, id) => n + (s.split[id]?.adults ?? 0) + (s.split[id]?.extra ?? 0), 0)
@@ -94,6 +114,27 @@ export function PackagePage() {
 
         {hasChoice && <section className="package-dates panel"><h2>{t('Choose what is included')}</h2><PackageChoices bundle={b} /></section>}
 
+        {combos.length > 0 && (
+          <section className="package-combos" aria-label={t('Suggested for your group')}>
+            <h2 className="package-rooms__title">{t('Suggested for your group')}</h2>
+            <p className="muted-note">{t('These rooms go together, so your whole group fits. Tap a room to see its details.')}</p>
+            <div className="package-rooms">
+              {combos.map((c) => {
+                const on = s.selected.length === c.ids.length && c.ids.every((id) => selectedIds.has(av.leadOf(id)))
+                return (
+                  <article className={`room-card package-room package-combo${on ? ' room-card--selected' : ''}`} key={c.ids.join('+')}>
+                    <div className="package-combo__rooms">{c.cards.map((x) => <button key={x.info.id} type="button" className="package-combo__room" onClick={() => setDetail(x.info.id)} aria-label={t('See details of {name}', { name: x.info.name })}><div className="room-photo"><Photo src={x.info.photos[0]} focus={x.info.focus?.[0]} alt={t('{name} room', { name: x.info.name })} /></div><h3>{x.info.name}</h3></button>)}</div>
+                    <div className="room-price">
+                      <div><small>{roomsText(c.ids.length)} · {guestsText(s.adults, s.kids)} · {dn(nights)}</small><b>{peso(c.total)}</b>{c.view.saving > 0 && <em className="package-save">{t('You save {amount} ({percent}%)', { amount: peso(c.view.saving), percent: c.view.percent })}</em>}</div>
+                      <Button variant={on ? 'secondary' : 'primary'} onClick={() => pick(c.ids)}>{on ? <><Check size={18} /> {t('Selected')}</> : t('Select these rooms')}</Button>
+                    </div>
+                  </article>
+                )
+              })}
+            </div>
+          </section>
+        )}
+
         <div className="package-rooms__head">
           <h2 className="package-rooms__title">{t('Rooms with this package')}</h2>
           <div className="package-tools">
@@ -103,7 +144,7 @@ export function PackagePage() {
         </div>
         {shown.length === 0 && <p className="muted-note">{cards.length ? t('No rooms match. Try other dates, or switch off “Available only”.') : t('No rooms are open for this package right now. Message us and we will help.')}</p>}
         <div className="package-rooms">
-          {shown.map(({ info, room, free, priced, why, holds, canSelect }) => {
+          {shown.map(({ info, room, free, priced, why, holds, open, canSelect }) => {
             const isSel = selectedIds.has(av.leadOf(info.id))
             return (
               <article className={`room-card package-room${isSel ? ' room-card--selected' : ''}`} key={info.id}>
@@ -123,10 +164,10 @@ export function PackagePage() {
                   <div className="room-price">
                     {priced
                       ? <div><small>{done || !hasChoice ? t('Package total') : t('From')} · {dn(nights)}</small><b>{peso(priced.total)}</b>{priced.view.saving > 0 && <em className="package-save">{t('You save {amount} ({percent}%)', { amount: peso(priced.view.saving), percent: priced.view.percent })}</em>}</div>
-                      : <div><small>{!hasDates ? t('Pick your dates to see the price') : !nightsFit ? t('Pick dates that suit this package') : canSelect && !holds ? t('Combine rooms for your group') : ''}</small></div>}
+                      : <div><small>{!hasDates ? t('Pick your dates to see the price') : !nightsFit ? t('Pick dates that suit this package') : open && !holds ? t('Too small for your group alone: see the suggested rooms above') : ''}</small></div>}
                     <span className="package-room__actions">
                       <button type="button" className="link-btn" onClick={() => setDetail(info.id)}>{t('Details')}</button>
-                      <Button variant={isSel ? 'secondary' : 'primary'} disabled={!canSelect} onClick={() => choose(info.id)}>{isSel ? <><Check size={18} /> {t('Selected')}</> : t('Select room')}</Button>
+                      <Button variant={isSel ? 'secondary' : 'primary'} disabled={!canSelect} onClick={() => pick([info.id])}>{isSel ? <><Check size={18} /> {t('Selected')}</> : t('Select room')}</Button>
                     </span>
                   </div>
                 </div>
@@ -149,7 +190,7 @@ export function PackagePage() {
           </span>
         </div>
       )}
-      {detail && <RoomDetail roomId={detail} selected={selectedIds.has(av.leadOf(detail))} onSelect={() => choose(detail)} onClose={() => setDetail(null)} />}
+      {detail && <RoomDetail roomId={detail} selected={selectedIds.has(av.leadOf(detail))} onSelect={() => { const c = cards.find((x) => x.info.id === detail); if (c?.canSelect) pick([detail]); setDetail(null) }} onClose={() => setDetail(null)} />}
     </main>
   )
 }

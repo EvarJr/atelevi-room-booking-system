@@ -1975,3 +1975,10 @@ body:has(.gt-row--drag) { cursor: grabbing; user-select: none; }
 .package-proceed__actions { display: flex; align-items: center; gap: 14px; }
 .package-proceed__warn { color: var(--warning); font-size: 1rem !important; }
 @media (max-width: 560px) { .package-proceed { flex-wrap: wrap; } .package-proceed__actions { width: 100%; justify-content: space-between; } }
+
+.package-combo { display: grid; gap: 12px; padding: 12px; }
+.package-combo__rooms { display: grid; grid-template-columns: repeat(auto-fit, minmax(150px, 1fr)); gap: 10px; }
+.package-combo__room { all: unset; cursor: pointer; display: grid; gap: 6px; }
+.package-combo__room:focus-visible { outline: 2px solid currentColor; outline-offset: 2px; }
+.package-combo__room .room-photo { aspect-ratio: 4 / 3; }
+.package-combo__room h3 { margin: 0; font-size: 1rem; }
