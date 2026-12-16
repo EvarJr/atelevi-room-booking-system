@@ -795,3 +795,6 @@ html.staff-dark.staff-ui .sidebar img, html.staff-dark.staff-ui .pl-bar-s img { 
 @media (max-width: 780px) { .svc-head { flex-wrap: wrap; } .svc-title { flex-basis: 100%; } .svc-thumb { width: 42px; height: 42px; } }
 @media (prefers-reduced-motion: reduce) { .svc-chev { transition: none; } }
 .svc-body .svc-sub + .svc-grid { margin-top: 6px; }
+
+.pkg-choice { border: 1px dashed var(--line); border-radius: 12px; padding: 12px; margin-top: 12px; display: grid; gap: 10px; background: rgba(16, 104, 128, .03); }
+.pkg-choice__foot { display: flex; justify-content: space-between; gap: 8px; flex-wrap: wrap; }

@@ -17,7 +17,7 @@ const OFFER: Record<OfferKind, { label: string; hint: string }> = {
   total: { label: 'One package price', hint: 'The room and services cost this much together. If their normal price is lower, there is no saving.' },
   none: { label: 'No overall saving', hint: 'Only the amounts per person that you set on the room and services below are taken off.' },
 }
-const perHeadOf = (b: Bundle) => b.items.reduce((n, i) => n + (i.perHead ?? 0), 0)
+const perHeadOf = (b: Bundle) => b.items.reduce((n, i) => n + (i.perHead ?? 0) + ('free' in i && i.free ? 1 : 0), 0)
 
 /** Packages: a stay plus services sold together at a saving. Staff build them from the services and rooms that already exist. */
 export function PackagesAdmin({ prices = false }: { prices?: boolean }) {
@@ -36,7 +36,8 @@ function Editor({ saved, cat, onSaved, prices }: { saved: Bundle[]; cat: Catalog
   const bad = x.flatMap((b) => [
     !b.name.trim() && 'A package needs a name.',
     b.name.trim() && b.offer.kind === 'none' && perHeadOf(b) === 0 && `${b.name}: set a saving, either overall or an amount per person.`,
-    b.name.trim() && !b.items.some((i) => i.type === 'service') && `${b.name}: add at least one service.`,
+    b.name.trim() && !b.items.some((i) => i.type === 'service' || i.type === 'choice') && `${b.name}: add at least one service.`,
+    b.items.some((i) => i.type === 'choice' && (!i.label.trim() || i.options.some((o) => !cat.services.find((s) => s.id === o.serviceId)?.options.some((v) => v.id === o.optionId)))) && `${b.name || 'A package'}: a choice needs a name and options that still exist.`,
     b.items.some((i) => i.type === 'service' && !cat.services.find((s) => s.id === i.serviceId)?.options.some((o) => o.id === i.optionId)) && `${b.name || 'A package'}: one of its services no longer exists.`,
   ]).filter(Boolean) as string[]
   const set = (id: string, patch: Partial<Bundle>) => setX(x.map((b) => (b.id === id ? { ...b, ...patch } : b)))
@@ -69,6 +70,7 @@ function Editor({ saved, cat, onSaved, prices }: { saved: Bundle[]; cat: Catalog
 function Block({ b, cat, rooms, open, onToggle, onChange, onDelete }: { b: Bundle; cat: Catalog; rooms: { id: string; name: string }[]; open: boolean; onToggle: () => void; onChange: (p: Partial<Bundle>) => void; onDelete: () => void }) {
   const file = useRef<HTMLInputElement>(null), [sure, setSure] = useState(false)
   const stay = b.items.find((i) => i.type === 'room') as Extract<BundleItemSpec, { type: 'room' }> | undefined
+  const choices = b.items.map((i, k) => ({ i, k })).filter((e): e is { i: Extract<BundleItemSpec, { type: 'choice' }>; k: number } => e.i.type === 'choice')
   const services = b.items.map((i, k) => ({ i, k })).filter((e): e is { i: Extract<BundleItemSpec, { type: 'service' }>; k: number } => e.i.type === 'service')
   const setItem = (k: number, it: BundleItemSpec) => onChange({ items: b.items.map((x, j) => (j === k ? it : x)) })
   const pick = async (f?: File) => { if (!f) return; try { onChange({ photo: await keep(await resizeImage(f, 900, false, 300_000)) }); toast('Picture added. Press Save packages.') } catch (e) { toast(whyPhotoFailed(e)) } }
@@ -110,7 +112,7 @@ function Block({ b, cat, rooms, open, onToggle, onChange, onDelete }: { b: Bundl
             return (
               <div className="svc-grid pkg-service" key={k}>
                 <Field label="Service">
-                  <select value={i.serviceId} onChange={(e) => { const s = cat.services.find((x) => x.id === e.target.value); setItem(k, { type: 'service', serviceId: e.target.value, optionId: s?.options[0]?.id ?? '' }) }}>
+                  <select value={i.serviceId} onChange={(e) => { const s = cat.services.find((x) => x.id === e.target.value); setItem(k, { ...i, serviceId: e.target.value, optionId: s?.options[0]?.id ?? '' }) }}>
                     {gone(i) && !svc && <option value={i.serviceId}>(removed)</option>}
                     {cat.services.map((s) => <option key={s.id} value={s.id}>{s.name || s.id}{s.visible ? '' : ' (hidden)'}</option>)}
                   </select>
@@ -121,11 +123,45 @@ function Block({ b, cat, rooms, open, onToggle, onChange, onDelete }: { b: Bundl
                   </select>
                 </Field>
                 <Field label="Take off per person (optional)" hint="Pesos off for each guest. 0 = none."><input type="number" inputMode="numeric" min={0} step={50} value={i.perHead ?? 0} onChange={(e) => setItem(k, { ...i, perHead: Math.max(0, Math.min(L.value, Math.round(Number(e.target.value) || 0))) })} /></Field>
+                <Switch checked={!!i.free} onChange={(v) => setItem(k, { ...i, free: v || undefined })} label="Free: take its whole price off" />
                 <Button variant="ghost" onClick={() => onChange({ items: b.items.filter((_, j) => j !== k) })}><Trash2 size={15} /> Remove</Button>
               </div>
             )
           })}
+          {choices.map(({ i, k }) => (
+            <div className="pkg-choice" key={k}>
+              <Field label="Guests choose one" hint="For example: Choose 1 free activity. The guest picks one of the options below."><input value={i.label} maxLength={L.name} onChange={(e) => setItem(k, { ...i, label: e.target.value })} placeholder="Choose 1 free activity" /></Field>
+              {i.options.map((o, n) => {
+                const svc = cat.services.find((s) => s.id === o.serviceId)
+                return (
+                  <div className="svc-grid pkg-service" key={n}>
+                    <Field label="Service">
+                      <select value={o.serviceId} onChange={(e) => { const s = cat.services.find((x) => x.id === e.target.value); setItem(k, { ...i, options: i.options.map((y, m) => (m === n ? { serviceId: e.target.value, optionId: s?.options[0]?.id ?? '' } : y)) }) }}>
+                        {!svc && <option value={o.serviceId}>(removed)</option>}
+                        {cat.services.map((s) => <option key={s.id} value={s.id}>{s.name || s.id}{s.visible ? '' : ' (hidden)'}</option>)}
+                      </select>
+                    </Field>
+                    <Field label="Which choice">
+                      <select value={o.optionId} onChange={(e) => setItem(k, { ...i, options: i.options.map((y, m) => (m === n ? { ...y, optionId: e.target.value } : y)) })}>
+                        {(svc?.options ?? []).map((v) => <option key={v.id} value={v.id}>{v.name}</option>)}
+                      </select>
+                    </Field>
+                    <Button variant="ghost" disabled={i.options.length <= 1} onClick={() => setItem(k, { ...i, options: i.options.filter((_, m) => m !== n) })}><Trash2 size={15} /> Remove option</Button>
+                  </div>
+                )
+              })}
+              <div className="svc-grid">
+                <Field label="Take off per person (optional)" hint="Pesos off for each guest. 0 = none."><input type="number" inputMode="numeric" min={0} step={50} value={i.perHead ?? 0} onChange={(e) => setItem(k, { ...i, perHead: Math.max(0, Math.min(L.value, Math.round(Number(e.target.value) || 0))) })} /></Field>
+                <Switch checked={!!i.free} onChange={(v) => setItem(k, { ...i, free: v || undefined })} label="Free: the one they choose costs nothing" />
+              </div>
+              <div className="pkg-choice__foot">
+                <Button variant="secondary" disabled={i.options.length >= L.items || cat.services.length === 0} onClick={() => { const sv = cat.services[0]; setItem(k, { ...i, options: [...i.options, { serviceId: sv.id, optionId: sv.options[0]?.id ?? '' }] }) }}><Plus size={16} /> Add an option</Button>
+                <Button variant="ghost" onClick={() => onChange({ items: b.items.filter((_, j) => j !== k) })}><Trash2 size={15} /> Remove this choice</Button>
+              </div>
+            </div>
+          ))}
           <Button variant="secondary" disabled={b.items.length >= L.items || cat.services.length === 0} onClick={() => { const s = cat.services[0]; onChange({ items: [...b.items, { type: 'service', serviceId: s.id, optionId: s.options[0]?.id ?? '' }] }) }}><Plus size={16} /> Add a service</Button>
+          <Button variant="secondary" disabled={b.items.length >= L.items || cat.services.length === 0} onClick={() => { const sv = cat.services[0]; onChange({ items: [...b.items, { type: 'choice', id: unique('choice', b.items.flatMap((x) => (x.type === 'choice' ? [x.id] : []))), label: 'Choose 1 free activity', free: true, options: [{ serviceId: sv.id, optionId: sv.options[0]?.id ?? '' }] }] }) }}><Plus size={16} /> Add a choice (guest picks one)</Button>
           {cat.services.length === 0 && <p className="muted-note">Add a service first (Services), then it can go in a package.</p>}
           <h4>The overall saving</h4>
           <p className="muted-note">Optional. The amounts per person above add to this. Guests see what they save in pesos and in percent.</p>

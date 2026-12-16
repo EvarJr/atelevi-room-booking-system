@@ -13,10 +13,13 @@ export const BUNDLE_LIMITS = { bundles: 20, items: 12, name: 60, tagline: 100, d
 export type OfferKind = 'percent' | 'save' | 'total' | 'none'
 export interface BundleOffer { kind: OfferKind; value: number }
 /** What is saved for one item. `type` says which class reads it. */
-export type BundleItemSpec = RoomItemSpec | ServiceItemSpec
+/** `free`: the item's whole price is taken off (a free activity). */
+export type BundleItemSpec = RoomItemSpec | ServiceItemSpec | ChoiceItemSpec
 /** `perHead`: pesos taken off for every guest because this item is in the package (optional, 0 = none). */
 export interface RoomItemSpec { type: 'room'; minNights: number; maxNights: number; roomIds: string[]; perHead?: number }
-export interface ServiceItemSpec { type: 'service'; serviceId: string; optionId: string; perHead?: number }
+export interface ServiceItemSpec { type: 'service'; serviceId: string; optionId: string; perHead?: number; free?: boolean }
+/** The guest chooses one of these ("choose 1 free activity"). `id` names the choice, so the guest's pick can be kept with the booking. */
+export interface ChoiceItemSpec { type: 'choice'; id: string; label: string; options: { serviceId: string; optionId: string }[]; perHead?: number; free?: boolean }
 export interface Bundle {
   id: string; name: string; tagline: string; description: string; photo: string; visible: boolean
   items: BundleItemSpec[]; offer: BundleOffer
@@ -36,6 +39,8 @@ export interface BundleCheck {
   promoDiscount: number
   /** The extra services priced so far. */
   lines: ExtraLine[]
+  /** What the guest chose for each choice in the package: the choice's id, then "serviceId/optionId". */
+  choices?: Record<string, string>
   adults: number; kidAges: number[]; pax: number
   catalog: Catalog
 }
@@ -54,6 +59,25 @@ export abstract class BundleItem<S extends BundleItemSpec = BundleItemSpec> {
   available(_cat: Catalog): boolean { return true }
   /** Pesos off for each guest because of this item. */
   get perHead(): number { return this.spec.perHead ?? 0 }
+  /** Free: the item's whole price comes off. */
+  get free(): boolean { return (this.spec as { free?: boolean }).free === true }
+  /** What this item takes off the package: its whole price when it is free, plus the amount per guest. */
+  saving(c: BundleCheck): number { return (this.free ? this.worth(c) : 0) + this.perHead * c.pax }
+}
+
+/** The pick that puts one option of a service on a booking, with the answers filled in as far as they can be. */
+function pickFor(cat: Catalog, serviceId: string, optionId: string, c: Pick<BundleCheck, 'checkIn' | 'checkOut' | 'pax' | 'adults' | 'kidAges'>): ExtraPick | null {
+  const s = cat.services.find((x) => x.id === serviceId), o = s?.options.find((x) => x.id === optionId); if (!s || !o) return null
+  const p: ExtraPick = { serviceId: s.id, optionId: o.id }
+  if (s.askDate) p.date = c.checkIn
+  if (s.kind === 'transfer') {
+    if (s.airports.length) p.airport = s.airports[0]
+    if (o.leg === 'both') { p.date2 = c.checkOut; if (s.airports.length) p.airport2 = s.airports[0] }
+    if (o.leg === 'departure') p.date = c.checkOut
+  }
+  if (o.basis === 'unit') p.qty = suggestedQty(o, c.pax)
+  if (o.basis === 'age') p.counts = suggestedCounts(o.ages, c.adults, c.kidAges)
+  return p
 }
 
 class RoomItem extends BundleItem<RoomItemSpec> {
@@ -78,18 +102,27 @@ class ServiceItem extends BundleItem<ServiceItemSpec> {
   problem(c: BundleCheck) { return this.lines(c).length ? null : `${this.describe(c.catalog)} is part of this package` }
   private lines(c: BundleCheck) { return c.lines.filter((l) => l.serviceId === this.spec.serviceId && l.optionId === this.spec.optionId) }
   worth(c: BundleCheck) { return this.lines(c).reduce((n, l) => n + l.amount, 0) }
+  picks(c: BundleCheck): ExtraPick[] { const p = pickFor(c.catalog, this.spec.serviceId, this.spec.optionId, c); return p ? [p] : [] }
+}
+
+/** "Choose 1": the guest picks one of several services. Its price counts in the package like any other item. */
+class ChoiceItem extends BundleItem<ChoiceItemSpec> {
+  private key = (o: { serviceId: string; optionId: string }) => `${o.serviceId}/${o.optionId}`
+  /** The options that still exist and are shown to guests. */
+  options(cat: Catalog) { return this.spec.options.flatMap((o) => { const s = cat.services.find((x) => x.id === o.serviceId), v = s?.options.find((x) => x.id === o.optionId); return s && v && s.visible ? [{ ...o, name: `${s.name}: ${v.name}` }] : [] }) }
+  describe(cat: Catalog) { return `${this.spec.label}: ${this.options(cat).map((o) => o.name).join(' · ')}` }
+  available(cat: Catalog) { return this.options(cat).length > 0 }
+  /** The lines of the option the guest chose (or, when no choice is recorded, the first option on the booking). */
+  private chosen(c: BundleCheck): ExtraLine[] {
+    const keys = this.spec.options.map(this.key), want = c.choices?.[this.spec.id]
+    const key = want && keys.includes(want) && c.lines.some((l) => `${l.serviceId}/${l.optionId}` === want) ? want : keys.find((k) => c.lines.some((l) => `${l.serviceId}/${l.optionId}` === k))
+    return key ? c.lines.filter((l) => `${l.serviceId}/${l.optionId}` === key) : []
+  }
+  problem(c: BundleCheck) { return this.chosen(c).length ? null : `Choose: ${this.spec.label}` }
+  worth(c: BundleCheck) { return this.chosen(c).reduce((n, l) => n + l.amount, 0) }
   picks(c: BundleCheck): ExtraPick[] {
-    const f = this.find(c.catalog); if (!f?.o) return []
-    const { s, o } = f, p: ExtraPick = { serviceId: s.id, optionId: o.id }
-    if (s.askDate) p.date = c.checkIn
-    if (s.kind === 'transfer') {
-      if (s.airports.length) p.airport = s.airports[0]
-      if (o.leg === 'both') { p.date2 = c.checkOut; if (s.airports.length) p.airport2 = s.airports[0] }
-      if (o.leg === 'departure') p.date = c.checkOut
-    }
-    if (o.basis === 'unit') p.qty = suggestedQty(o, c.pax)
-    if (o.basis === 'age') p.counts = suggestedCounts(o.ages, c.adults, c.kidAges)
-    return [p]
+    const want = c.choices?.[this.spec.id], o = this.options(c.catalog).find((x) => this.key(x) === want); if (!o) return []
+    const p = pickFor(c.catalog, o.serviceId, o.optionId, c); return p ? [p] : []
   }
 }
 
@@ -97,6 +130,7 @@ class ServiceItem extends BundleItem<ServiceItemSpec> {
 const ITEM_TYPES: Record<BundleItemSpec['type'], (spec: never) => BundleItem> = {
   room: (spec) => new RoomItem(spec),
   service: (spec) => new ServiceItem(spec),
+  choice: (spec) => new ChoiceItem(spec),
 }
 export const itemOf = (spec: BundleItemSpec): BundleItem => ITEM_TYPES[spec.type](spec as never)
 
@@ -120,7 +154,7 @@ export class BundleOffering {
     if (missing.length) return { ok: false, missing }
     const worth = this.items.reduce((n, i) => n + i.worth(c), 0), { kind, value } = this.bundle.offer
     const overall = kind === 'percent' ? worth * value / 100 : kind === 'save' ? value : kind === 'total' ? worth - value : 0
-    const full = Math.max(0, Math.min(worth, Math.round(overall + this.perHead() * c.pax)))
+    const full = Math.max(0, Math.min(worth, Math.round(overall + this.items.reduce((n, i) => n + i.saving(c), 0))))
     const discount = this.bundle.stackable ? full : Math.max(0, full - c.promoDiscount)
     return { ok: true, full, discount, worth, percent: percentOf(discount, worth) }
   }
@@ -155,9 +189,30 @@ export function applyBundle(bundles: Bundle[], bundleId: string, c: BundleCheck,
 }
 export const nightsOf = (checkIn: string, checkOut: string) => toDay(checkOut) - toDay(checkIn)
 
+/** The services a package is made of (including every option of a choice). */
+export const bundleServiceIds = (b: Pick<Bundle, 'items'>): Set<string> => new Set(b.items.flatMap((i) => (i.type === 'service' ? [i.serviceId] : i.type === 'choice' ? i.options.map((o) => o.serviceId) : [])))
+
+// ---------- choices in a package ----------
+export const choicesOf = (b: Pick<Bundle, 'items'>): ChoiceItemSpec[] => b.items.filter((i): i is ChoiceItemSpec => i.type === 'choice')
+/** For each choice, the option that leaves the guest paying least (what a card can honestly say "from" about, before the guest chooses). */
+export function cheapestChoices(b: Pick<Bundle, 'items'>, c: Pick<BundleCheck, 'catalog' | 'checkIn' | 'checkOut' | 'pax' | 'adults' | 'kidAges'>): Record<string, string> {
+  const out: Record<string, string> = {}
+  for (const ch of choicesOf(b)) {
+    let best: { key: string; net: number; amount: number } | null = null
+    for (const o of ch.options) {
+      const p = pickFor(c.catalog, o.serviceId, o.optionId, c); if (!p) continue
+      const r = priceExtras(c.catalog, [p], { pax: c.pax, checkIn: c.checkIn, checkOut: c.checkOut }); if (!r.ok) continue
+      const amount = r.extras.total, net = amount - (ch.free ? amount : 0) - (ch.perHead ?? 0) * c.pax
+      if (!best || net < best.net || (net === best.net && amount < best.amount)) best = { key: `${o.serviceId}/${o.optionId}`, net, amount }
+    }
+    if (best) out[ch.id] = best.key
+  }
+  return out
+}
+
 // ---------- the package value table ----------
 /** One cell of a package's value table: a room for a number of nights, at the room's fewest guests, with the package's services. */
-export interface PackageCell { roomId: string; nights: number; guests: number; worth: number; saving: number; percent: number; total: number; perPerson: number }
+export interface PackageCell { /** true when a choice in the package could change the price: the cell shows the lowest */ from: boolean; roomId: string; nights: number; guests: number; worth: number; saving: number; percent: number; total: number; perPerson: number }
 export interface PackageRoomInfo { id: string; /** the fewest guests the room is priced for */ guests: number }
 /** How many rows the table lists: the package's own range of nights, at most this many. */
 export const GRID_ROWS = 10
@@ -177,10 +232,11 @@ export function packageGrid(b: Bundle, cat: Catalog, rooms: PackageRoomInfo[], c
   const cells: PackageCell[] = []
   for (const nights of packageNights(b)) for (const r of eligible) {
     const checkOut = addDays(checkIn, nights), roomTotal = roomPrice(r.id, checkIn, checkOut, r.guests); if (roomTotal == null) continue
-    const base = { checkIn, checkOut, nights, rooms: [{ roomId: r.id }], roomTotal, promoDiscount: 0, lines: [] as ExtraLine[], adults: r.guests, kidAges: [] as number[], pax: r.guests, catalog: cat }
+    const base: BundleCheck = { checkIn, checkOut, nights, rooms: [{ roomId: r.id }], roomTotal, promoDiscount: 0, lines: [] as ExtraLine[], adults: r.guests, kidAges: [] as number[], pax: r.guests, catalog: cat }
+    base.choices = cheapestChoices(b, base)
     const priced = priceExtras(cat, off.picks(base), { pax: r.guests, checkIn, checkOut }); if (!priced.ok) continue
     const res = off.evaluate({ ...base, lines: priced.extras.lines }); if (!res.ok) continue
-    cells.push({ roomId: r.id, nights, guests: r.guests, worth: res.worth, saving: res.discount, percent: res.percent, total: res.worth - res.discount, perPerson: Math.round((res.worth - res.discount) / r.guests) })
+    cells.push({ from: choicesOf(b).some((x) => x.options.length > 1), roomId: r.id, nights, guests: r.guests, worth: res.worth, saving: res.discount, percent: res.percent, total: res.worth - res.discount, perPerson: Math.round((res.worth - res.discount) / r.guests) })
   }
   return { nights: packageNights(b), rooms: eligible, cells }
 }

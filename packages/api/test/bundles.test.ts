@@ -75,4 +75,20 @@ describe('packages (room + services at a saving)', () => {
     const bad = [{ type: 'room', minNights: 2, maxNights: 3, roomIds: [], perHead: -5 }, { type: 'service', serviceId: 'transfer', optionId: 'arrival' }]
     expect((await call('PUT', '/api/admin/bundles', { bundles: [pack({ items: bad })] })).status).toBe(400)
   })
+  it('choose one free activity: the guest picks, the server prices the pick and takes it off', async () => {
+    const tour = svc({ id: 'tour', kind: 'activity', name: 'Tours', options: [opt({ id: 'a', name: 'Island hopping', price: 900, basis: 'person', unitLabel: '', maxQty: 1 }), opt({ id: 'b', name: 'ATV ride', price: 1200, basis: 'person', unitLabel: '', maxQty: 1 })] })
+    const put = await call('PUT', '/api/admin/services', { services: [svc(), tour] }); expect([put.status, JSON.stringify(await put.json())]).toEqual([200, expect.anything()])
+    const choice = { type: 'choice', id: 'act', label: 'Choose 1 free activity', free: true, options: [{ serviceId: 'tour', optionId: 'a' }, { serviceId: 'tour', optionId: 'b' }] }
+    expect((await call('PUT', '/api/admin/bundles', { bundles: [pack({ items: [{ type: 'room', minNights: 2, maxNights: 3, roomIds: [] }, choice], offer: { kind: 'none', value: 0 } })] })).status).toBe(200)
+    const shown = (await (await call('GET', '/api/services', undefined, '')).json()).bundles[0]
+    expect(shown.items[1]).toMatchObject({ type: 'choice', free: true })
+    const b = { extras: [{ serviceId: 'tour', optionId: 'b', date: '2026-12-20' }], bundleId: 'welcome', bundleChoices: { act: 'tour/b' } }
+    const r = await call('POST', '/api/inquiries', inq({ ...b, shownTotal: 3600 }), '')
+    expect(r.status).toBe(201); expect((await r.json()).quote.extras.adjustments).toEqual([{ id: 'bundle:welcome', label: 'Package saving: Welcome package', amount: -2400 }])
+    // no activity chosen: the package does not fit
+    const none = await call('POST', '/api/inquiries', inq({ bundleId: 'welcome' }), ''); expect(none.status).toBe(422)
+    // a malformed choice is refused
+    expect((await call('POST', '/api/inquiries', inq({ ...b, bundleChoices: { act: 'nonsense' } }), '')).status).toBe(400)
+    expect((await call('PUT', '/api/admin/bundles', { bundles: [pack({ items: [{ type: 'choice', id: 'x', label: 'Pick', options: [] }] })] })).status).toBe(400)
+  })
 })

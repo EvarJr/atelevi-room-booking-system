@@ -199,9 +199,16 @@ function partyBody(v: unknown): { adults: number; kids: number[] } {
   return { adults: int(o.adults, 'party.adults', 1, 20), kids: kids.map((k, j) => int(k, `party.kids[${j}]`, 0, 17)) }
 }
 
+/** What the guest chose in a package: the choice's id, then "serviceId/optionId". */
+function choicesBody(v: unknown): Record<string, string> {
+  if (v == null) return {}
+  const o = obj(v, 'bundleChoices'), keys = Object.keys(o); if (keys.length > BL.items) throw new BadRequest('bundleChoices', 'too many choices')
+  return Object.fromEntries(keys.map((k) => { const [a, b, ...more] = text(o[k], `bundleChoices.${k}`, 130)!.split('/'); if (!a || !b || more.length) throw new BadRequest(`bundleChoices.${k}`, 'a choice is a service and an option'); return [slug(k, `bundleChoices.${k}`), `${slug(a, 'serviceId')}/${slug(b, 'optionId')}`] }))
+}
+
 /** A booking inquiry: rooms and dates, plus any services. With no rooms it is a services-only request: `party` says who, the dates are the days the services are for, and at least one service or a package is needed. */
 export function inquiryBody(b: unknown) {
-  const o = obj(b, 'body'); only(o, ['idempotencyKey', 'checkIn', 'checkOut', 'rooms', 'party', 'promoCode', 'request', 'shownTotal', 'turnstileToken', 'source', 'website', 'contact', 'extras', 'bundleId'])
+  const o = obj(b, 'body'); only(o, ['idempotencyKey', 'checkIn', 'checkOut', 'rooms', 'party', 'promoCode', 'request', 'shownTotal', 'turnstileToken', 'source', 'website', 'contact', 'extras', 'bundleId', 'bundleChoices'])
   const stay = rooms(o.rooms, 0), extras = extrasBody(o.extras), bundleId = o.bundleId == null || o.bundleId === '' ? undefined : slug(o.bundleId, 'bundleId')
   if (!stay.length && !(extras.length || bundleId)) throw new BadRequest('extras', 'Choose a service or a package, or a room.')
   if (stay.length && o.party != null) throw new BadRequest('party', 'party is only for a request without rooms')
@@ -211,7 +218,7 @@ export function inquiryBody(b: unknown) {
     idempotencyKey: text(o.idempotencyKey, 'idempotencyKey', 64)!,
     request: text(o.request, 'request', 200, true),
     contact: contactBody(o.contact),
-    extras, bundleId,
+    extras, bundleId, bundleChoices: choicesBody(o.bundleChoices),
     shownTotal: o.shownTotal == null ? undefined : int(o.shownTotal, 'shownTotal', 0, 10_000_000),
     turnstileToken: text(o.turnstileToken, 'turnstileToken', 2048, true),
     source: text(o.source, 'source', 80, true),
@@ -712,14 +719,21 @@ export function bundlesBody(b: unknown): Bundle[] {
         if (max && max < min) throw new BadRequest(`${g}.maxNights`, 'the most nights cannot be below the fewest')
         return { type: 'room', minNights: min, maxNights: max, roomIds: arr(it.roomIds ?? [], `${g}.roomIds`, 40).map((r, k) => slug(r, `${g}.roomIds[${k}]`)), ...head(it, g) }
       }
-      if (it.type === 'service') { only(it, ['type', 'serviceId', 'optionId', 'perHead']); return { type: 'service', serviceId: slug(it.serviceId, `${g}.serviceId`), optionId: slug(it.optionId, `${g}.optionId`), ...head(it, g) } }
+      if (it.type === 'service') { only(it, ['type', 'serviceId', 'optionId', 'perHead', 'free']); return { type: 'service', serviceId: slug(it.serviceId, `${g}.serviceId`), optionId: slug(it.optionId, `${g}.optionId`), ...head(it, g), ...(bool(it.free ?? false, `${g}.free`) ? { free: true } : {}) } }
+      if (it.type === 'choice') {
+        only(it, ['type', 'id', 'label', 'options', 'perHead', 'free'])
+        const options = arr(it.options, `${g}.options`, BL.items).map((o, k) => { const x = obj(o, `${g}.options[${k}]`); only(x, ['serviceId', 'optionId']); return { serviceId: slug(x.serviceId, `${g}.options[${k}].serviceId`), optionId: slug(x.optionId, `${g}.options[${k}].optionId`) } })
+        if (!options.length) throw new BadRequest(`${g}.options`, 'a choice needs at least one option')
+        return { type: 'choice', id: slug(it.id, `${g}.id`), label: text(it.label, `${g}.label`, BL.name)!, options, ...head(it, g), ...(bool(it.free ?? false, `${g}.free`) ? { free: true } : {}) }
+      }
       throw new BadRequest(`${g}.type`, 'unknown item')
     })
+    if (new Set(items.filter((i) => i.type === 'choice').map((i) => (i as { id: string }).id)).size !== items.filter((i) => i.type === 'choice').length) throw new BadRequest(`${f}.items`, 'two choices share an id')
     if (items.filter((i) => i.type === 'room').length > 1) throw new BadRequest(`${f}.items`, 'a package has one stay item')
     const of = obj(p.offer, `${f}.offer`); only(of, ['kind', 'value'])
     if (!['percent', 'save', 'total', 'none'].includes(of.kind as string)) throw new BadRequest(`${f}.offer.kind`, 'unknown offer')
     const kind = of.kind as Bundle['offer']['kind'], value = kind === 'none' ? 0 : int(of.value, `${f}.offer.value`, kind === 'total' ? 0 : 1, kind === 'percent' ? 100 : BL.value)
-    if (kind === 'none' && !items.some((i) => (i.perHead ?? 0) > 0)) throw new BadRequest(`${f}.offer`, 'a package needs a saving: an overall one or an amount per person')
+    if (kind === 'none' && !items.some((i) => (i.perHead ?? 0) > 0 || ('free' in i && i.free))) throw new BadRequest(`${f}.offer`, 'a package needs a saving: an overall one, an amount per person, or a free item')
     return { id, name: text(p.name, `${f}.name`, BL.name)!, tagline: text(p.tagline, `${f}.tagline`, BL.tagline, true) ?? '', description: text(p.description, `${f}.description`, BL.description, true) ?? '',
       photo: picture(p.photo, `${f}.photo`), visible: bool(p.visible, `${f}.visible`), stackable: bool(p.stackable ?? false, `${f}.stackable`), items, offer: { kind, value } }
   })

@@ -73,6 +73,8 @@ export interface Search {
   extras: ExtraPick[]
   /** The package the guest chose on the Packages page (an id; the package itself comes from the catalog). Empty = none. */
   bundleId: string
+  /** What the guest chose in the package: the choice's id, then "serviceId/optionId". */
+  bundleChoices: Record<string, string>
   /** True while the guest is asking for services (or a services-only package) with no room: the dates are the days the services are for. */
   noRoom: boolean
   /** A service to open straight away on the request page (its choices), set by "Request this" on a service card. Cleared once opened. */
@@ -88,7 +90,7 @@ export interface Search {
 const freshSearch = (): Search => ({
   checkIn: LIVE ? '' : '2026-12-18', checkOut: LIVE ? '' : '2026-12-21',
   adults: LIVE ? 2 : 3, kids: LIVE ? [] : [8], promo: '', selected: [], split: {}, chain: [],
-  note: '', firstName: '', contactName: '', contactPhone: '', contactEmail: '', lastCode: null, extras: [], bundleId: '', noRoom: false, openService: '', idem: null, sent: null, guestsSeen: !LIVE, tipsOff: false,
+  note: '', firstName: '', contactName: '', contactPhone: '', contactEmail: '', lastCode: null, extras: [], bundleId: '', bundleChoices: {}, noRoom: false, openService: '', idem: null, sent: null, guestsSeen: !LIVE, tipsOff: false,
 })
 export const search = createStore<Search>(freshSearch(), {
   key: 'atelevi-search-v1', storage: 'session',
@@ -263,7 +265,7 @@ export async function loadBooking() {
 }
 /** The package the guest chose, if it is still on offer. */
 export const bundleOf = (s: Pick<Search, 'bundleId'>, cat: Catalog = services.get()): Bundle | undefined => (s.bundleId ? (cat.bundles ?? []).find((b) => b.id === s.bundleId) : undefined)
-type Stay = Pick<Search, 'checkIn' | 'checkOut' | 'extras' | 'bundleId' | 'adults' | 'kids'> & { noRoom?: boolean }
+type Stay = Pick<Search, 'checkIn' | 'checkOut' | 'extras' | 'bundleId' | 'adults' | 'kids'> & { noRoom?: boolean; bundleChoices?: Record<string, string> }
 /** Who the services are for: the guests in the rooms, or the party of a request with no room. */
 export const partyOf = (s: Stay, sel: RoomSelection[]) => s.noRoom ? { adults: s.adults, extra: 0, kids: s.kids } : guestsOf(sel)
 export const partyPax = (s: Stay, sel: RoomSelection[]) => { const g = partyOf(s, sel); return g.adults + g.extra + g.kids.length }
@@ -276,7 +278,7 @@ export function picksOf(s: Stay, sel: RoomSelection[], cat: Catalog = services.g
 }
 const bundleCheck = (s: Stay, sel: RoomSelection[], cat: Catalog, room = { total: 0, discount: 0 }): BundleCheck => {
   const g = partyOf(s, sel)
-  return { checkIn: s.checkIn, checkOut: s.checkOut, nights: s.noRoom ? 0 : stayNights(s.checkIn, s.checkOut), rooms: s.noRoom ? [] : sel, roomTotal: room.total, promoDiscount: room.discount, lines: [], adults: g.adults + g.extra, kidAges: g.kids, pax: partyPax(s, sel), catalog: cat }
+  return { checkIn: s.checkIn, checkOut: s.checkOut, nights: s.noRoom ? 0 : stayNights(s.checkIn, s.checkOut), rooms: s.noRoom ? [] : sel, roomTotal: room.total, promoDiscount: room.discount, lines: [], choices: s.bundleChoices, adults: g.adults + g.extra, kidAges: g.kids, pax: partyPax(s, sel), catalog: cat }
 }
 /** The guest's extras and package, priced with the same code the server uses. A pick that no longer fits (the dates changed, a service was hidden) is left out.
  *  `room` is the room price (after any promo), which a package needs to work out its saving. `missing` says why the chosen package does not fit yet. */
@@ -298,19 +300,30 @@ export function packageView(s: Stay, sel: RoomSelection[], cat: Catalog = servic
 export interface PackageShare { adults: { count: number; amount: number; each: number }; kids: { age: number; amount: number }[]; total: number }
 export function packageShare(s: Stay & { promo?: string }, sel: RoomSelection[], st: AppState = app.get()): PackageShare | null {
   const bundle = bundleOf(s); if (!bundle) return null
+  // a request with no room is priced from the party the guest typed; a stay from the rooms picked
+  type Party = { rooms: RoomSelection[]; kids: number[] }
+  const party: Party = { rooms: sel, kids: s.kids }
   /** what the whole booking costs for a party: the rooms, the services and the package saving */
-  const cost = (rooms: RoomSelection[]): number | null => {
-    const q = pricing(st).quote({ checkIn: s.checkIn, checkOut: s.checkOut, rooms, promoCode: s.promo || undefined }); if (!q.ok) return null
-    const v = packageView({ ...s, bundleId: bundle.id }, rooms, services.get(), { total: q.total, discount: q.discount })
+  const cost = (p: Party): number | null => {
+    if (s.noRoom) { const v = packageView({ ...s, bundleId: bundle.id, kids: p.kids }, [], services.get(), { total: 0, discount: 0 }); return v.missing.length ? null : v.extras?.total ?? 0 }
+    const q = pricing(st).quote({ checkIn: s.checkIn, checkOut: s.checkOut, rooms: p.rooms, promoCode: s.promo || undefined }); if (!q.ok) return null
+    const v = packageView({ ...s, bundleId: bundle.id }, p.rooms, services.get(), { total: q.total, discount: q.discount })
     return v.missing.length ? null : q.total + (v.extras?.total ?? 0)
   }
-  const total = cost(sel), bare = cost(sel.map((r) => ({ ...r, kids: [] }))); if (total == null || bare == null) return null
-  const kids = sel.flatMap((r, i) => (r.kids ?? []).map((age, j) => ({ age, i, j })))
-  const adds = kids.map((k) => { const only = cost(sel.map((r, i) => ({ ...r, kids: i === k.i ? [r.kids![k.j]] : [] }))); return Math.max(0, (only ?? bare) - bare) })
-  const kidsTotal = total - bare, first = adds.findIndex((a) => a > 0), left = kidsTotal - adds.reduce((n, a) => n + a, 0)
+  const bare: Party = { rooms: sel.map((r) => ({ ...r, kids: [] })), kids: [] }
+  const total = cost(party), base = cost(bare); if (total == null || base == null) return null
+  // every child, and where they are: in a room, or in the request's party
+  const kids = s.noRoom ? s.kids.map((age, j) => ({ age, i: -1, j })) : sel.flatMap((r, i) => (r.kids ?? []).map((age, j) => ({ age, i, j })))
+  const adds = kids.map((k) => { const only = cost(s.noRoom ? { rooms: [], kids: [s.kids[k.j]] } : { rooms: sel.map((r, i) => ({ ...r, kids: i === k.i ? [r.kids![k.j]] : [] })), kids: [] }); return Math.max(0, (only ?? base) - base) })
+  const kidsTotal = total - base, first = adds.findIndex((a) => a > 0), left = kidsTotal - adds.reduce((n, a) => n + a, 0)
   if (left !== 0 && first >= 0) adds[first] += left // keep the lines adding up to the total
-  const adultsAmount = total - adds.reduce((n, a) => n + a, 0), g = guestsOf(sel), count = g.adults + g.extra
+  const adultsAmount = total - adds.reduce((n, a) => n + a, 0), g = s.noRoom ? { adults: s.adults, extra: 0 } : guestsOf(sel), count = g.adults + g.extra
   return { adults: { count, amount: adultsAmount, each: count ? Math.round(adultsAmount / count) : 0 }, kids: kids.map((k, n) => ({ age: k.age, amount: adds[n] })), total }
+}
+/** The services the chosen package covers ("serviceId/optionId"), so the page can say "included" instead of showing their prices. */
+export function packageIncluded(s: Stay, sel: RoomSelection[], cat: Catalog = services.get()): Set<string> {
+  const b = bundleOf(s, cat); if (!b) return new Set()
+  return new Set(new BundleOffering(b).picks({ ...bundleCheck(s, sel, cat), lines: [] }).map((p) => `${p.serviceId}/${p.optionId}`))
 }
 export const extrasOf = (s: Stay, sel: RoomSelection[], cat: Catalog = services.get(), room?: { total: number; discount: number }): ExtrasQuote | undefined => packageView(s, sel, cat, room).extras
 /** What the guest pays in all: rooms plus extra services. */
@@ -335,7 +348,7 @@ function sendDemo(shownTotal: number): SendResult {
   const code = newCode(st)
   const inquiry = makeInquiry(code, s, quote, c.selection)
   app.set((x) => ({ ...x, inquiries: [inquiry, ...x.inquiries], counters: { ...x.counters, sent: x.counters.sent + 1 } }))
-  patchSearch({ lastCode: code, sent: inquiry, extras: [], bundleId: '', noRoom: false, contactName: '', contactPhone: '', contactEmail: '' })
+  patchSearch({ lastCode: code, sent: inquiry, extras: [], bundleId: '', bundleChoices: {}, noRoom: false, contactName: '', contactPhone: '', contactEmail: '' })
   return { ok: true, inquiry }
 }
 
@@ -373,12 +386,12 @@ export async function sendInquiry(shownTotal: number, extras: SendExtras = {}): 
   const view = packageView(s, c.selection, undefined, { total: c.quote.total, discount: c.quote.discount }), bundleToSend = view.bundle && !view.missing.length ? view.bundle.id : undefined
   const r = await postInquiry({
     idempotencyKey: idem, checkIn: s.checkIn, checkOut: s.checkOut, rooms: c.selection, party: s.noRoom ? { adults: s.adults, kids: s.kids } : undefined,
-    promoCode: s.noRoom ? undefined : s.promo || undefined, request: s.note.trim() || undefined, contact: contactOf(s), shownTotal, extras: usablePicks(s, c.selection), bundleId: bundleToSend,
+    promoCode: s.noRoom ? undefined : s.promo || undefined, request: s.note.trim() || undefined, contact: contactOf(s), shownTotal, extras: usablePicks(s, c.selection), bundleId: bundleToSend, bundleChoices: bundleToSend ? s.bundleChoices : undefined,
     turnstileToken: extras.turnstileToken, website: extras.website, source: 'booking-page',
   })
   if (r.ok) {
     const inquiry = makeInquiry(r.refCode, s, r.quote ?? c.quote, c.selection)
-    patchSearch({ lastCode: r.refCode, sent: inquiry, idem: null, extras: [], bundleId: '', noRoom: false, contactName: '', contactPhone: '', contactEmail: '' })
+    patchSearch({ lastCode: r.refCode, sent: inquiry, idem: null, extras: [], bundleId: '', bundleChoices: {}, noRoom: false, contactName: '', contactPhone: '', contactEmail: '' })
     return { ok: true, inquiry }
   }
   if (r.error === 'price-changed') { patchSearch({ idem: null }); return { ok: false, reason: 'price-changed', quote: r.quote, shown: shownTotal } }

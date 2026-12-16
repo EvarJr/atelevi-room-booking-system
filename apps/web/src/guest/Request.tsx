@@ -1,9 +1,12 @@
+import { PackageShareLines } from './PackageShareLines'
 import { useEffect } from 'react'
+import { choicesOf } from '@atelevi/domain/bundles'
+import { PackageChoices } from './PackageChoices'
 import { ArrowLeft, MessageCircle, ShieldCheck } from 'lucide-react'
 import { addDays, fmtWeekday, todayIso } from '@atelevi/domain/dates'
 import { describeExtra, howWithFees } from '@atelevi/domain/services'
 import { REQUEST_LIMITS } from '@atelevi/domain/servicerequest'
-import { app, checkRequest, contactOf, contactProblem, grandTotal, packageView, patchSearch, search, services } from '../state'
+import { packageShare, app, checkRequest, contactOf, contactProblem, grandTotal, packageView, patchSearch, search, services } from '../state'
 import { Button, Modal, Notice, go, peso, toast } from '../ui'
 import { guestsText, t } from '../i18n'
 import { buildMessage, isPlaceholderPage, messengerLink, whatsappLink } from './message'
@@ -14,7 +17,7 @@ import { useSend } from './useSend'
 /** Start a request with no room. Keeps the package and services already chosen, drops a stay's room choices. */
 export function startRequest(bundleId = '', serviceId = '') {
   const s = search.get(), today = todayIso()
-  patchSearch({ noRoom: true, bundleId, openService: serviceId, checkIn: s.checkIn >= today ? s.checkIn : today, checkOut: s.checkIn >= today && s.checkOut > s.checkIn ? s.checkOut : addDays(today, 1), adults: s.adults || 1 })
+  patchSearch({ noRoom: true, bundleId, ...(bundleId !== s.bundleId ? { bundleChoices: {} } : {}), openService: serviceId, checkIn: s.checkIn >= today ? s.checkIn : today, checkOut: s.checkIn >= today && s.checkOut > s.checkIn ? s.checkOut : addDays(today, 1), adults: s.adults || 1 })
   go('/request')
 }
 
@@ -49,6 +52,7 @@ export function RequestPage() {
   const today = todayIso(), check = checkRequest(st, { ...s, noRoom: true })
   const view = packageView({ ...s, noRoom: true }, [], cat, { total: 0, discount: 0 })
   const extras = view.extras, grand = extras ? grandTotal({ total: 0, extras }) : 0
+  const share = view.bundle && !view.missing.length ? packageShare({ ...s, noRoom: true }, []) : null
   const formProblem = contactProblem(s), formBad = Boolean(formProblem.phone || formProblem.email)
   const until = s.checkOut > s.checkIn ? addDays(s.checkOut, -1) : s.checkIn
 
@@ -78,6 +82,7 @@ export function RequestPage() {
               <Party />
               <p className="stay-sub">{guestsText(s.adults, s.kids)}</p>
             </section>
+            {view.bundle && choicesOf(view.bundle).length > 0 && <section className="panel package-panel"><h2>{t('Choose what is included')}</h2><PackageChoices bundle={view.bundle} /></section>}
             <ExtrasPanel selection={[]} />
             <section className="panel booking-form">
               <h2>{t('Your details')}</h2>
@@ -100,8 +105,10 @@ export function RequestPage() {
             )}
             <span className="eyebrow">{t('Price breakdown')}</span><h2>{t('Your total')}</h2>
             {!extras && <p className="muted-note">{t('Add a service to see the price.')}</p>}
+            {share ? <PackageShareLines name={view.bundle?.name} share={share} saving={view.saving} percent={view.percent} /> : <>
             {extras?.lines.map((l) => <div className="price-line" key={`${l.serviceId}/${l.optionId}/${l.date ?? ''}`}><span>{l.service}: {l.option}<small>{[...describeExtra(l, fmtWeekday, clock, false), ...howWithFees(l, peso)].filter(Boolean).join(' · ')}</small></span><strong>+{peso(l.amount)}</strong></div>)}
             {extras?.adjustments?.map((a) => <div className="price-line discount" key={a.id}><span>{a.label}</span><strong>−{peso(-a.amount)}</strong></div>)}
+            </>}
             <div className="total-line"><span>{t('Total')}</span><strong>{peso(grand)}</strong></div>
             <p className="price-note"><ShieldCheck /> {t('This is the real price from our current rates. Staff confirm it when they reply.')}</p>
             <input className="hp" name="website" tabIndex={-1} autoComplete="off" aria-hidden="true" value={trap} onChange={(e) => setTrap(e.target.value)} />

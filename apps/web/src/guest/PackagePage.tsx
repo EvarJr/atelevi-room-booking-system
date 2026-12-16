@@ -1,12 +1,13 @@
 import { useEffect, useMemo, useState } from 'react'
 import { ArrowLeft, ArrowRight, Check, CalendarDays, Clock3, PackageOpen, Users } from 'lucide-react'
 import { addDays, fmtRange, fromDay, todayIso, toDay } from '@atelevi/domain/dates'
-import { BundleOffering, dn, packageNights } from '@atelevi/domain/bundles'
+import { BundleOffering, cheapestChoices, choicesOf, dn, packageNights } from '@atelevi/domain/bundles'
 import type { RoomSelection } from '@atelevi/domain/types'
 import { app, availability, bundleOf, leadRoom, packageView, patchSearch, pricing, search, services, suggestSplit, visibleRooms } from '../state'
 import { Button, Notice, Photo, go, peso } from '../ui'
 import { SearchPanel } from './SearchPanel'
 import { RoomDetail } from './RoomDetail'
+import { PackageChoices, choicesDone } from './PackageChoices'
 import { badge } from './Offers'
 import { t } from '../i18n'
 
@@ -31,6 +32,10 @@ export function PackagePage() {
   const needs = stay.maxNights === stay.minNights ? dn(stay.minNights) : stay.maxNights > 0 ? `${dn(stay.minNights)} – ${dn(stay.maxNights)}` : t('{n} or longer', { n: dn(stay.minNights) })
   const nightsFit = hasDates && nights >= stay.minNights && (!stay.maxNights || nights <= stay.maxNights)
   const chosen = s.selected[0], selectedId = chosen ? av.leadOf(chosen) : ''
+  // until the guest chooses, rooms are priced with the cheapest choice and say "from"
+  const done = choicesDone(b, s.bundleChoices), hasChoice = choicesOf(b).length > 0
+  const party = { catalog: cat, checkIn: s.checkIn, checkOut: s.checkOut, pax: s.adults + s.kids.length, adults: s.adults, kidAges: s.kids }
+  const effective = { ...(hasChoice && hasDates ? cheapestChoices(b, party) : {}), ...s.bundleChoices }
 
   const useWindow = (from: number) => patchSearch({ checkIn: fromDay(from), checkOut: fromDay(from + Math.max(stay.minNights, 1)), selected: [], split: {} })
   const choose = (roomId: string) => patchSearch(selectedId === av.leadOf(roomId) ? { selected: [], split: {}, bundleId: b.id } : { selected: [roomId], split: suggestSplit(st, s.adults, [roomId]), bundleId: b.id, noRoom: false })
@@ -42,7 +47,7 @@ export function PackagePage() {
     const status = hasDates ? av.roomStatus(info.id, toDay(s.checkIn), toDay(s.checkOut)).status : null
     const here = Math.min(s.adults, maxHere), sel: RoomSelection = { roomId: info.id, adults: Math.min(here, room.capacity), extra: Math.max(0, here - room.capacity), kids: kidsFit ? s.kids : [] }
     const q = hasDates && nightsFit && status === 'available' && holds ? pr.quote({ checkIn: s.checkIn, checkOut: s.checkOut, rooms: [sel], promoCode: s.promo || undefined }) : null
-    const view = q?.ok ? packageView({ ...s, bundleId: b.id, noRoom: false }, [sel], cat, { total: q.total, discount: q.discount }) : null
+    const view = q?.ok ? packageView({ ...s, bundleId: b.id, noRoom: false, bundleChoices: effective }, [sel], cat, { total: q.total, discount: q.discount }) : null
     const priced = q?.ok && view && !view.missing.length ? { total: q.total + (view.extras?.total ?? 0), view } : null
     const why = !hasDates || !nightsFit ? '' : status !== 'available' ? t('Not free on your dates') : !holds ? t('Sleeps up to {n}', { n: maxHere }) : q && !q.ok && q.reason === 'min-stay' ? t('Needs at least {n} nights for these dates', { n: Number(q.detail) }) : ''
     return [{ info, room, free, priced, why, blocked: hasDates && nightsFit && !priced, from: free.length ? free[0][0] : Infinity }]
@@ -81,6 +86,8 @@ export function PackagePage() {
           {hasDates && !nightsFit && <Notice tone="warning" title={t('Your dates are {n}', { n: dn(nights) })}>{t('This package is {nights}.', { nights: needs })}</Notice>}
         </section>
 
+        {hasChoice && <section className="package-dates panel"><h2>{t('Choose what is included')}</h2><PackageChoices bundle={b} /></section>}
+
         <div className="package-rooms__head">
           <h2 className="package-rooms__title">{t('Rooms with this package')}</h2>
           <div className="package-tools">
@@ -109,7 +116,7 @@ export function PackagePage() {
                   {why && <Notice tone="warning" title={why} icon={<Clock3 />} />}
                   <div className="room-price">
                     {priced
-                      ? <div><small>{t('Package total')} · {dn(nights)}</small><b>{peso(priced.total)}</b>{priced.view.saving > 0 && <em className="package-save">{t('You save {amount} ({percent}%)', { amount: peso(priced.view.saving), percent: priced.view.percent })}</em>}</div>
+                      ? <div><small>{done || !hasChoice ? t('Package total') : t('From')} · {dn(nights)}</small><b>{peso(priced.total)}</b>{priced.view.saving > 0 && <em className="package-save">{t('You save {amount} ({percent}%)', { amount: peso(priced.view.saving), percent: priced.view.percent })}</em>}</div>
                       : <div><small>{hasDates ? t('Pick dates that suit this package') : t('Pick your dates to see the price')}</small></div>}
                     <span className="package-room__actions">
                       <button type="button" className="link-btn" onClick={() => setDetail(info.id)}>{t('Details')}</button>
@@ -126,7 +133,7 @@ export function PackagePage() {
       {picked?.priced && (
         <div className="package-proceed" role="region" aria-label={t('Your selection')}>
           <div><small>{picked.info.name} · {dn(nights)}</small><b>{peso(picked.priced.total)}</b>{picked.priced.view.saving > 0 && <em>{t('You save {amount} ({percent}%)', { amount: peso(picked.priced.view.saving), percent: picked.priced.view.percent })}</em>}</div>
-          <Button className="cta-twitch" onClick={() => go('/review')}>{t('Proceed')} <ArrowRight size={18} /></Button>
+          <Button className="cta-twitch" disabled={!done} onClick={() => go('/review')}>{done ? <>{t('Proceed')} <ArrowRight size={18} /></> : t('Choose your activity first')}</Button>
         </div>
       )}
       {detail && <RoomDetail roomId={detail} selected={av.leadOf(detail) === selectedId} onSelect={() => choose(detail)} onClose={() => setDetail(null)} />}

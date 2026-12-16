@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { applyBundle, BundleOffering, dn, guestBundles, offerText, packageGrid, packageNights, percentOf, type Bundle, type BundleCheck } from '../src/bundles'
+import { applyBundle, BundleOffering, cheapestChoices, dn, guestBundles, offerText, packageGrid, packageNights, percentOf, type Bundle, type BundleCheck } from '../src/bundles'
 import { DEFAULT_CATALOG, priceExtras, repriceExtras, type Catalog, type ExtrasQuote } from '../src/services'
 
 const cat: Catalog = { services: [{
@@ -110,5 +110,46 @@ describe('stay lengths in days and nights', () => {
     expect(packageNights(b).map(dn)).toEqual(['2D1N', '3D2N', '4D3N', '5D4N', '6D5N', '7D6N', '8D7N'])
     expect(new BundleOffering(b).describe(cat)[0]).toBe('2D1N to 8D7N stay in a room')
     expect(new BundleOffering({ ...b, items: b.items.map((i) => (i.type === 'room' ? { ...i, maxNights: 0, minNights: 2 } : i)) }).describe(cat)[0]).toBe('3D2N or longer stay in a room')
+  })
+})
+
+describe('choose one in a package', () => {
+  const cat2: Catalog = { services: [...cat.services, {
+    id: 'atv', kind: 'activity', name: 'ATV', tagline: '', description: '', photo: '', visible: true, askDate: true, askTime: false, detailLabel: '', airports: [],
+    options: [{ id: 'ride', name: 'Mainland ride', note: '', price: 1500, basis: 'person', leg: 'arrival', ages: [], unitLabel: '', maxQty: 1, includes: [] }],
+  }] }
+  const choose = (over: Partial<Extract<Bundle['items'][number], { type: 'choice' }>> = {}): Bundle => ({
+    ...base, offer: { kind: 'none', value: 0 }, items: [base.items[0], base.items[2], { type: 'choice', id: 'act', label: 'Choose 1 free activity', options: [{ serviceId: 'tour', optionId: 'full' }, { serviceId: 'atv', optionId: 'ride' }], free: true, ...over }],
+  })
+  const check = (b: Bundle, pick: string | null, pax = 2): BundleCheck => {
+    const base0: BundleCheck = { checkIn: '2027-02-10', checkOut: '2027-02-13', nights: 3, rooms: [{ roomId: 'twin' }], roomTotal: 9000, promoDiscount: 0, adults: pax, kidAges: [], pax, catalog: cat2, lines: [] as BundleCheck['lines'], choices: pick ? { act: pick } : {} } as BundleCheck
+    const picks = new BundleOffering(b).picks(base0), r = priceExtras(cat2, picks, { pax, checkIn: base0.checkIn, checkOut: base0.checkOut })
+    if (!r.ok) throw new Error(r.reason); return { ...base0, lines: r.extras.lines }
+  }
+  it('adds only the activity the guest chose, and says what to choose until they do', () => {
+    const b = choose()
+    expect(new BundleOffering(b).picks(check(b, 'atv/ride')).map((p) => p.serviceId).sort()).toEqual(['atv', 'transfer'])
+    const none = new BundleOffering(b).evaluate(check(b, null)); expect(none.ok).toBe(false); if (!none.ok) expect(none.missing).toEqual(['Choose: Choose 1 free activity'])
+  })
+  it('the chosen activity is part of the package price, and free takes its whole price off', () => {
+    const b = choose(), t1 = check(b, 'tour/full'), a1 = new BundleOffering(b).evaluate(t1), t2 = check(b, 'atv/ride'), a2 = new BundleOffering(b).evaluate(t2)
+    expect(a1).toMatchObject({ ok: true, discount: 800 * 2 }); expect(a2).toMatchObject({ ok: true, discount: 1500 * 2 })
+    if (a1.ok && a2.ok) { expect(a2.worth - a1.worth).toBe(1500 * 2 - 800 * 2); expect(a1.worth - a1.discount).toBe(a2.worth - a2.discount) } // free: the guest pays the same whichever they choose
+  })
+  it('a choice that is not free only takes off its per-person amount, and costs what it costs', () => {
+    const b = choose({ free: false, perHead: 100 }), a = new BundleOffering(b).evaluate(check(b, 'atv/ride'))
+    expect(a).toMatchObject({ ok: true, discount: 200 }); if (a.ok) expect(a.worth - a.discount).toBeGreaterThan(1500 * 2)
+  })
+  it('a choice is available while at least one of its options is, and a package card lists the options', () => {
+    const b = choose(), off = new BundleOffering(b)
+    expect(off.describe(cat2)[2]).toBe('Choose 1 free activity: Island hopping: Full day · ATV: Mainland ride')
+    expect(off.available({ services: cat2.services.map((s) => (s.id === 'atv' ? { ...s, visible: false } : s)) })).toBe(true)
+    expect(off.available({ services: cat2.services.filter((s) => s.id !== 'atv' && s.id !== 'tour') })).toBe(false)
+  })
+  it('the cheapest option sets the "from" value of the table', () => {
+    const b = choose(), g = packageGrid(b, cat2, [{ id: 'twin', guests: 2 }], '2027-02-10', () => 9000)
+    expect(g.cells[0].from).toBe(true)
+    // free: whichever is chosen the guest pays the same, so the cheapest by price paid is a tie broken by the lower price
+    expect(cheapestChoices(b, check(b, null))).toEqual({ act: 'tour/full' })
   })
 })

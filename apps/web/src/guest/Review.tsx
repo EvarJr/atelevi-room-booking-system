@@ -1,6 +1,9 @@
+import { BundleOffering } from '@atelevi/domain/bundles'
+import { PackageChoices } from './PackageChoices'
+import { PackageShareLines } from './PackageShareLines'
 import { lazy, Suspense, useEffect, useState } from 'react'
 import { ArrowLeft, ArrowRight, Check, Clock3, MessageCircle, ShieldCheck, Sparkles } from 'lucide-react'
-import { app, packageShare, type PackageShare, packageView, grandTotal, checkSelection, contactOf, contactProblem, guestRoomName, leadRoom, nightsOf, patchSearch, pricing, search, sendInquiry, type Check as CheckResult } from '../state'
+import { services, app, packageShare, packageView, grandTotal, checkSelection, contactOf, contactProblem, guestRoomName, leadRoom, nightsOf, patchSearch, pricing, search, sendInquiry, type Check as CheckResult } from '../state'
 import { fmtRange, fmtWeekday, toDay } from '@atelevi/domain/dates'
 import { describeExtra, howWithFees } from '@atelevi/domain/services'
 import { Button, Modal, Notice, Photo, go, peso, toast } from '../ui'
@@ -83,12 +86,19 @@ export function ReviewPage() {
                   <div className="chosen-room" key={`${r.roomId}-${r.from ?? ''}-${i}`}>
                     <Photo src={info.photos[0]} focus={info.focus?.[0]} zoom={false} alt="" />
                     <div className="chosen-room__info"><strong>{check.selection.length > 1 ? `${i + 1}. ` : ''}{info.name}</strong><span>{parts.join(', ')}</span><small>{info.floorNote}</small></div>
-                    <div className="chosen-room__price"><strong>{peso(g.roomTotal + g.kidTotal)}</strong><small>{nightsText(r.slot != null ? toDay(r.to!) - toDay(r.from!) : nights)}</small></div>
+                    <div className="chosen-room__price">{!view.bundle && <strong>{peso(g.roomTotal + g.kidTotal)}</strong>}<small>{nightsText(r.slot != null ? toDay(r.to!) - toDay(r.from!) : nights)}</small></div>
                   </div>
                 )
               })}
               {(q.discount > 0 || q.charges.some((c) => c.mode === 'added')) && <p className="selection-note">{t('Offers and extra charges are applied in your total on the right.')}</p>}
             </section>
+            {view.bundle && (
+              <section className="panel package-panel" aria-labelledby="pkg-h">
+                <h2 id="pkg-h">{t('Your package')}: {t(view.bundle.name)}</h2>
+                <ul className="package-included">{new BundleOffering(view.bundle).describe(services.get()).map((x) => <li key={x}><Check size={15} aria-hidden /> {t(x)}</li>)}</ul>
+                <PackageChoices bundle={view.bundle} />
+              </section>
+            )}
             <ExtrasPanel selection={check.selection} />
             <section className="panel booking-form">
               <h2>{t('Room booking form')}</h2>
@@ -122,12 +132,7 @@ export function ReviewPage() {
               </div>
             )}
             <span className="eyebrow">{t('Price breakdown')}</span><h2>{t('Your total')}</h2>
-            {share ? <>
-              <div className="price-line"><span>{view.bundle?.name}<small>{t('Package price per person')}</small></span><strong /></div>
-              <div className="price-line"><span>{share.adults.count === 1 ? t('1 adult') : t('{n} adults', { n: share.adults.count })}<small>{peso(share.adults.each)} {t('per adult')}</small></span><strong>{peso(share.adults.amount)}</strong></div>
-              {kidGroups(share).map((k) => <div className="price-line" key={`${k.amount}-${k.ages.join()}`}><span>{k.ages.length === 1 ? t('1 child') : t('{n} children', { n: k.ages.length })}<small>{t('Age')} {k.ages.join(', ')}{k.amount === 0 ? `: ${t('included in the package')}` : k.ages.length > 1 ? `: ${peso(k.amount / k.ages.length)} ${t('per child')}` : ''}</small></span><strong>{k.amount ? peso(k.amount) : t('Free')}</strong></div>)}
-              {view.saving > 0 && <div className="price-line discount"><span>{t('Package saving included')}<small>{t('You save {amount} ({percent}%)', { amount: peso(view.saving), percent: view.percent })}</small></span><strong>−{peso(view.saving)}</strong></div>}
-            </> : <>
+            {share ? <PackageShareLines name={view.bundle?.name} share={share} saving={view.saving} percent={view.percent} /> : <>
             {check.selection.map((r, i) => {
               const g = groupRoom(q, r.roomId, r.slot != null ? i : undefined)
               return (
@@ -178,11 +183,5 @@ export function ReviewPage() {
       )}
     </main>
   )
-}
-/** Children with the same charge are listed together. */
-function kidGroups(share: PackageShare): { amount: number; ages: number[] }[] {
-  const by = new Map<number, number[]>()
-  for (const k of share.kids) by.set(k.amount, [...(by.get(k.amount) ?? []), k.age])
-  return [...by].map(([amount, ages]) => ({ amount, ages })).sort((a, b) => a.amount - b.amount)
 }
 export type { CheckResult }

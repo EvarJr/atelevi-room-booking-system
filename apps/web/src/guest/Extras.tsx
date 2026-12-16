@@ -2,7 +2,8 @@ import { useEffect, useRef, useState } from 'react'
 import { ChevronDown, X, Check, Car, Compass, Sparkles, ChevronLeft, ChevronRight, ShieldCheck, CalendarDays, Users, UserRound, Pencil } from 'lucide-react'
 import { fromDay, fmtShort, fmtWeekday, toDay } from '@atelevi/domain/dates'
 import { fromPrice, ageTotal, bandLabel, bandText, capParts, paxFits, pricedBands, sizeText, transferFees, describeExtra, isPackage, optionTotal, suggestedCounts, suggestedQty, type ExtraLine, type ExtraPick, type Service, type ServiceOption } from '@atelevi/domain/services'
-import { services, extrasOf, partyPax } from '../state'
+import { bundleServiceIds } from '@atelevi/domain/bundles'
+import { services, bundleOf, extrasOf, partyPax, packageIncluded } from '../state'
 import { search, patchSearch } from '../state'
 import type { RoomSelection } from '@atelevi/domain/types'
 import { Button, Modal, Photo, peso, toast } from '../ui'
@@ -47,7 +48,9 @@ export function ExtrasPanel({ selection }: { selection: RoomSelection[] }) {
   // "Request this" on a service card lands here with that service's choices already open
   useEffect(() => { if (s.openService && cat.services.some((x) => x.id === s.openService)) { setOpen(s.openService); patchSearch({ openService: '' }) } }, [s.openService, cat.services])
   if (!cat.services.length) return null
-  const pax = partyPax(s, selection), priced = extrasOf(s, selection)
+  const pax = partyPax(s, selection), priced = extrasOf(s, selection), included = packageIncluded(s, selection)
+  const isIn = (l: ExtraLine) => included.has(`${l.serviceId}/${l.optionId}`)
+  const own = priced?.lines.filter((l) => !isIn(l)) ?? []
   const dates = Array.from({ length: toDay(s.checkOut) - toDay(s.checkIn) + (s.noRoom ? 0 : 1) }, (_, i) => fromDay(toDay(s.checkIn) + i))
   const remove = (l: ExtraLine) => patchSearch({ extras: s.extras.filter((p) => !(p.serviceId === l.serviceId && p.optionId === l.optionId && (p.date ?? undefined) === l.date)) })
   const add = (picks: ExtraPick | ExtraPick[]) => {
@@ -58,7 +61,10 @@ export function ExtrasPanel({ selection }: { selection: RoomSelection[] }) {
   }
   const hide = (id: string) => { const next = [...hidden, id]; setHidden(next); saveHidden(next) }
   const showAll = () => { setHidden([]); saveHidden([]) }
-  const shown = cat.services.filter((sv) => !hidden.includes(sv.id)), hiddenCount = cat.services.length - shown.length
+  // the services a package is made of are already in it: they are not offered again as extras
+  const inPackage = bundleOf(s) ? bundleServiceIds(bundleOf(s)!) : new Set<string>(), offered = cat.services.filter((sv) => !inPackage.has(sv.id))
+  const shown = offered.filter((sv) => !hidden.includes(sv.id)), hiddenCount = offered.length - shown.length
+  if (bundleOf(s) && !offered.length && !own.length) return null // everything is already in the package
   const slide = (dir: -1 | 1) => row.current?.scrollBy({ left: dir * Math.max(240, row.current.clientWidth * 0.8), behavior: matchMedia('(prefers-reduced-motion: reduce)').matches ? 'auto' : 'smooth' })
   const current = cat.services.find((x) => x.id === open)
   return (
@@ -68,9 +74,9 @@ export function ExtrasPanel({ selection }: { selection: RoomSelection[] }) {
         {hiddenCount > 0 && <button type="button" className="link-btn" onClick={showAll}>{t('Show {n} hidden', { n: hiddenCount })}</button>}
       </div>
       <p className="muted-note">{t('Optional. Prices are fixed. We confirm availability with you in the chat.')}</p>
-      {priced && priced.lines.length > 0 && (
+      {own.length > 0 && (
         <ul className="extra-added">
-          {priced.lines.map((l) => (
+          {own.map((l) => (
             <li key={`${l.serviceId}/${l.optionId}/${l.date ?? ''}`}>
               <Check size={15} />
               <span><b>{l.service}: {l.option}</b>{describeExtra(l, fmtShort, clock).map((x) => <small key={x}>{x}</small>)}</span>
@@ -104,7 +110,7 @@ export function ExtrasPanel({ selection }: { selection: RoomSelection[] }) {
           {shown.length > 1 && <button type="button" className="bubbles__nav bubbles__nav--next" aria-label={t('Next')} onClick={() => slide(1)}><ChevronRight size={20} /></button>}
         </div>
       )}
-      {priced && <p className="extras-sum">{t('Extras so far')}: <strong>{peso(priced.total)}</strong> · {nightsText(toDay(s.checkOut) - toDay(s.checkIn))}</p>}
+      {own.length > 0 && <p className="extras-sum">{t('Extras so far')}: <strong>{peso(own.reduce((n, l) => n + l.amount, 0))}</strong> · {nightsText(toDay(s.checkOut) - toDay(s.checkIn))}</p>}
       {current && <ServiceSheet service={current} pax={pax} dates={dates} onAdd={add} onClose={() => setOpen(null)} />}
       {offer && !current && <OfferPopup services={shown.slice(0, 3)} onOpen={(id) => { setOffer(false); setOpen(id) }} onClose={() => setOffer(false)} />}
     </section>

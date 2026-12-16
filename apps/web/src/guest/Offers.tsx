@@ -11,8 +11,9 @@ import { t } from '../i18n'
 export const badge = (b: Bundle) => offerParts(b).map((p) => (p.kind === 'percent' ? t('Save {n}%', { n: p.value }) : p.kind === 'save' ? t('Save {amount}', { amount: peso(p.value) }) : p.kind === 'total' ? t('Package price {amount}', { amount: peso(p.value) }) : t('Save {amount} per person', { amount: peso(p.value) }))).join(' + ')
 
 /** Pick a package: it is kept with the search and opens its own page, which lists its rooms, their open dates and the package price. */
+const s0 = () => search.get()
 export function choosePackage(b: Bundle) {
-  patchSearch({ bundleId: b.id, noRoom: false })
+  patchSearch({ bundleId: b.id, bundleChoices: s0().bundleId === b.id ? s0().bundleChoices : {}, noRoom: false })
   go('/package')
 }
 
