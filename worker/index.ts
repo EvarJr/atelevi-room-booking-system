@@ -5,7 +5,7 @@ import { todayIso } from '@atelevi/domain/dates'
 
 interface Env {
   SUPABASE_URL: string; SUPABASE_SERVICE_KEY: string; TURNSTILE_SECRET?: string
-  ASSETS: { fetch(req: Request): Promise<Response> } // the built site
+  ASSETS?: { fetch(req: Request): Promise<Response> } // the built site; present only when wrangler.toml asks for the binding (the Worker then also serves the guest pages with the hotel's facts in them)
   MAIL_SCRIPT_URL?: string; MAIL_SCRIPT_SECRET?: string // the Gmail sender for staff sign-in codes (see docs/STAFF-SIGN-IN.md)
   CALENDAR_SCRIPT_URL?: string; CALENDAR_SCRIPT_SECRET?: string // the Google Calendar sync (see docs/CALENDAR.md)
   BACKUP_SCRIPT_URL?: string; BACKUP_SCRIPT_SECRET?: string // the private backup spreadsheet (see docs/BACKUP.md)
@@ -21,10 +21,11 @@ export default {
     const repo = new SupabaseRepository(env.SUPABASE_URL, env.SUPABASE_SERVICE_KEY)
     // the guest pages, robots.txt, sitemap.xml and llms.txt: the same app, with the hotel's facts in it for search engines and AI assistants
     const url = new URL(request.url)
-    if (request.method === 'GET' && !url.pathname.startsWith('/api/')) {
-      const seo = await seoReply(repo, url, todayIso(), () => env.ASSETS.fetch(new Request(new URL('/', url), { headers: request.headers })))
+    if (env.ASSETS && request.method === 'GET' && !url.pathname.startsWith('/api/')) {
+      const assets = env.ASSETS
+      const seo = await seoReply(repo, url, todayIso(), () => assets.fetch(new Request(new URL('/', url), { headers: request.headers })))
       if (seo) return seo
-      return env.ASSETS.fetch(request)
+      return assets.fetch(request)
     }
     const handle = createHandler({
       repo,
