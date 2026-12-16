@@ -58,7 +58,11 @@ with sync_playwright() as p:
     pg.locator('.calendar-grid button[aria-label^="2027-01-13"]').first.click(); pg.locator('.calendar-grid button[aria-label^="2027-01-15"]').first.click(); pg.get_by_role('button', name='Apply dates').click(); pg.wait_for_timeout(300)
     pg.get_by_role('button', name='Search rooms').click(); pg.wait_for_selector('.room-card'); pg.wait_for_timeout(400)
     pg.locator('.room-card', has_text='Twin Room').first.get_by_role('button', name='Select room').click(); pg.wait_for_timeout(400)
-    pg.get_by_role('button', name='Review and send').first.click(); pg.wait_for_selector('.extras-panel'); pg.wait_for_timeout(300)
+    pg.evaluate("sessionStorage.removeItem('atelevi.offerSeen')")  # a guest on their first visit
+    pg.get_by_role('button', name='Review and send').first.click(); pg.wait_for_selector('.extras-panel'); pg.wait_for_timeout(1500)
+    check('the other services pop up the first time Review opens', pg.locator('.modal .offer-pop__card').count() >= 1)
+    pg.keyboard.press('Escape'); pg.wait_for_timeout(300)
+    check('Escape closes the pop-up', pg.locator('.offer-pop').count() == 0)
     base = int(re.sub(r'\D', '', pg.locator('.price-panel .total-line strong').inner_text()))
     pg.locator('.bubble__open', has_text='Transfer').click(); card = pg.locator('.svc-sheet'); pg.wait_for_timeout(300)
     check('the charges are explained', 'Late arrival 19:00 +₱300' in card.inner_text() and 'Foreign ID +₱150' in card.inner_text(), card.inner_text()[:400])

@@ -1886,3 +1886,17 @@ body:has(.gt-row--drag) { cursor: grabbing; user-select: none; }
 /* age counters as tidy cards */
 .extra-age { padding: 10px 12px; border: 1px solid var(--line); border-radius: 12px; background: #fff; }
 .extra-age .input-label { gap: 8px; }
+
+/* the other services as a pop-up on the review page */
+.offer-pop { display: grid; grid-template-columns: repeat(auto-fit, minmax(190px, 1fr)); gap: 12px; margin-top: 12px; }
+.offer-pop__card { display: flex; flex-direction: column; gap: 6px; text-align: left; padding: 0 0 12px; border: 1px solid var(--line); border-radius: 14px; background: #fff; font: inherit; cursor: pointer; overflow: hidden; }
+.offer-pop__card:hover, .offer-pop__card:focus-visible { border-color: var(--ocean-700, #0f5d6b); box-shadow: 0 4px 16px rgba(0, 0, 0, .08); }
+.offer-pop__media { display: grid; place-items: center; aspect-ratio: 16 / 10; background: #fff6dc; overflow: hidden; }
+.offer-pop__media img { width: 100%; height: 100%; object-fit: cover; }
+.offer-pop__card > b, .offer-pop__card > small, .offer-pop__foot { padding: 0 12px; }
+.offer-pop__card > small { color: var(--ink-600); line-height: 1.4; }
+.offer-pop__foot { display: flex; justify-content: space-between; align-items: baseline; gap: 8px; margin-top: auto; }
+.offer-pop__foot em { font-style: normal; font-weight: 700; } .offer-pop__foot span { color: var(--ocean-700, #0f5d6b); font-weight: 600; font-size: .9rem; }
+.offer-pop__actions { display: flex; justify-content: flex-end; margin-top: 12px; }
+@media (prefers-reduced-motion: no-preference) { .modal-backdrop { animation: pop-fade .2s ease-out; } .modal-backdrop .modal { animation: pop-rise .25s ease-out; } }
+@keyframes pop-fade { from { opacity: 0; } } @keyframes pop-rise { from { transform: translateY(14px); opacity: 0; } }

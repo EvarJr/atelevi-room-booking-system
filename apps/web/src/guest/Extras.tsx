@@ -5,7 +5,7 @@ import { fromPrice, ageTotal, bandLabel, bandText, capParts, paxFits, pricedBand
 import { services, extrasOf, partyPax } from '../state'
 import { search, patchSearch } from '../state'
 import type { RoomSelection } from '@atelevi/domain/types'
-import { Button, Photo, peso, toast } from '../ui'
+import { Button, Modal, Photo, peso, toast } from '../ui'
 import { guestsText, nightsText, t } from '../i18n'
 
 export const KIND_ICON = { transfer: Car, activity: Compass, other: Sparkles } as const
@@ -22,6 +22,7 @@ interface Draft {
   counts: Record<string, number>
 }
 
+const SEEN_KEY = 'atelevi.offerSeen'   // the "add to your stay?" pop-up is shown once per visit
 const HIDE_KEY = 'atelevi.hiddenExtras'
 const readHidden = (): string[] => { try { const v = JSON.parse(sessionStorage.getItem(HIDE_KEY) || '[]'); return Array.isArray(v) ? v.filter((x) => typeof x === 'string') : [] } catch { return [] } }
 const saveHidden = (l: string[]) => { try { sessionStorage.setItem(HIDE_KEY, JSON.stringify(l)) } catch { /* private mode: it is only a convenience */ } }
@@ -34,6 +35,15 @@ export function ExtrasPanel({ selection }: { selection: RoomSelection[] }) {
   const cat = services.use(), s = search.use()
   const [open, setOpen] = useState<string | null>(null), [hidden, setHidden] = useState<string[]>(readHidden)
   const row = useRef<HTMLDivElement>(null)
+  const [offer, setOffer] = useState(false)
+  // the first time a guest reaches the review page in a visit, the other services pop up once, like an offer (not when they came to book services only)
+  useEffect(() => {
+    if (s.noRoom || !cat.services.length || s.extras.length) return
+    let seen = false; try { seen = sessionStorage.getItem(SEEN_KEY) === '1' } catch { /* private mode: show it */ }
+    if (seen) return
+    const timer = setTimeout(() => { setOffer(true); try { sessionStorage.setItem(SEEN_KEY, '1') } catch { /* only a convenience */ } }, 900)
+    return () => clearTimeout(timer)
+  }, [s.noRoom, cat.services.length])   // eslint-disable-line react-hooks/exhaustive-deps
   // "Request this" on a service card lands here with that service's choices already open
   useEffect(() => { if (s.openService && cat.services.some((x) => x.id === s.openService)) { setOpen(s.openService); patchSearch({ openService: '' }) } }, [s.openService, cat.services])
   if (!cat.services.length) return null
@@ -96,7 +106,32 @@ export function ExtrasPanel({ selection }: { selection: RoomSelection[] }) {
       )}
       {priced && <p className="extras-sum">{t('Extras so far')}: <strong>{peso(priced.total)}</strong> · {nightsText(toDay(s.checkOut) - toDay(s.checkIn))}</p>}
       {current && <ServiceSheet service={current} pax={pax} dates={dates} onAdd={add} onClose={() => setOpen(null)} />}
+      {offer && !current && <OfferPopup services={shown.slice(0, 3)} onOpen={(id) => { setOffer(false); setOpen(id) }} onClose={() => setOffer(false)} />}
     </section>
+  )
+}
+
+/** The other services, as a pop-up the first time a guest reaches the review page. Optional, prices are fixed, nothing is charged. */
+function OfferPopup({ services: list, onOpen, onClose }: { services: Service[]; onOpen: (id: string) => void; onClose: () => void }) {
+  if (!list.length) return null
+  return (
+    <Modal title={t('Add to your stay?')} onClose={onClose}>
+      <p className="muted-note">{t('Optional. Prices are fixed. We confirm availability with you in the chat.')}</p>
+      <div className="offer-pop">
+        {list.map((sv) => {
+          const Icon = KIND_ICON[sv.kind], from = fromPrice(sv)
+          return (
+            <button type="button" className="offer-pop__card" key={sv.id} onClick={() => onOpen(sv.id)}>
+              <span className="offer-pop__media">{sv.photo ? <Photo src={sv.photo} alt="" focus={sv.photoFocus} /> : <Icon size={34} aria-hidden="true" />}</span>
+              <b>{sv.name}</b>
+              {sv.tagline && <small>{sv.tagline}</small>}
+              <span className="offer-pop__foot">{from > 0 ? <em>{t('From {price}', { price: peso(from) })}</em> : <em />}<span>{t('See details')}</span></span>
+            </button>
+          )
+        })}
+      </div>
+      <div className="offer-pop__actions"><Button variant="ghost" onClick={onClose}>{t('Maybe later')}</Button></div>
+    </Modal>
   )
 }
 

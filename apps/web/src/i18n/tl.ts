@@ -612,7 +612,10 @@ export const TL: Record<string, string> = {
   'for up to {n} people': 'para sa hanggang {n} tao',
   'for at least {n} people': 'para sa hindi bababa sa {n} tao',
   'each': 'bawat isa',
+  'Add to your stay?': 'Idagdag sa iyong pananatili?',
+  'Maybe later': 'Mamaya na lang',
 }
+
 
 
 
