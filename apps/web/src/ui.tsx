@@ -111,14 +111,14 @@ export function coverFactor(imgW: number, imgH: number, boxW: number, boxH: numb
   return Math.max(f / r, r / f)
 }
 
-export function Modal({ title, onClose, children, wide = false, glass = false }: { title: string; onClose: () => void; children: ReactNode; wide?: boolean; glass?: boolean }) {
+export function Modal({ title, onClose, children, wide = false, glass = false, full = false }: { title: string; onClose: () => void; children: ReactNode; wide?: boolean; glass?: boolean; full?: boolean }) {
   useEffect(() => {
     const k = (e: KeyboardEvent) => { if (e.key === 'Escape') onClose() }
     window.addEventListener('keydown', k); return () => window.removeEventListener('keydown', k)
   }, [onClose])
   return (
-    <div className={`modal-backdrop ${glass ? 'modal-backdrop--glass' : ''}`} onClick={onClose}>
-      <div className={`modal ${wide ? 'modal--wide' : ''}`} role="dialog" aria-modal="true" aria-label={title} onClick={(e) => e.stopPropagation()}>
+    <div className={`modal-backdrop ${glass ? 'modal-backdrop--glass' : ''}${full ? ' modal-backdrop--full' : ''}`} onClick={onClose}>
+      <div className={`modal ${wide ? 'modal--wide' : ''}${full ? ' modal--full' : ''}`} role="dialog" aria-modal="true" aria-label={title} onClick={(e) => e.stopPropagation()}>
         <div className="modal__head"><h2>{title}</h2><button className="icon-button" aria-label={t('Close')} onClick={onClose}><X /></button></div>
         {children}
       </div>

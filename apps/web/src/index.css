@@ -2000,3 +2000,11 @@ body:has(.gt-row--drag) { cursor: grabbing; user-select: none; }
 .offer-card__tap { cursor: pointer; }
 .pkg-toggle { align-self: flex-start; font-weight: 800; }
 .package-hero__photo { min-height: 0; align-content: start; }
+
+.offer-card--tap { cursor: pointer; }
+.modal-backdrop--full { padding: 0; place-items: stretch; }
+.modal--full { width: 100%; max-width: none; height: 100%; max-height: none; border-radius: 0; padding: 18px clamp(14px, 4vw, 48px) 28px; display: flex; flex-direction: column; gap: 14px; }
+.modal--full .pkg-value { margin: 0; }
+.modal--full .pkg-value table { font-size: clamp(.9rem, 1.4vw, 1.05rem); }
+.modal--full .pkg-value th, .modal--full .pkg-value td { padding: 12px 14px; }
+.pkg-full__actions { position: sticky; bottom: 0; padding: 12px 0 0; background: linear-gradient(to top, #fff 70%, transparent); display: flex; justify-content: flex-end; margin-top: auto; }

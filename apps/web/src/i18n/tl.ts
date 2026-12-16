@@ -56,7 +56,6 @@ export const TL: Record<string, string> = {
   "Suggested for your group": "Iminungkahi para sa grupo mo",
   "These rooms go together, so your whole group fits. Tap a room to see its details.": "Magkasama ang mga kuwartong ito para magkasya ang buong grupo mo. Pindutin ang kuwarto para makita ang detalye.",
   "See package prices": "Tingnan ang presyo ng package",
-  "Hide package prices": "Itago ang presyo ng package",
   "Select these rooms": "Piliin ang mga kuwartong ito",
   "Adjust guests per room": "Ayusin ang bisita kada kuwarto",
   "Check your rooms": "Tingnan ang mga kuwarto",

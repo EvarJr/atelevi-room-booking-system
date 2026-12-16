@@ -6,7 +6,7 @@ import { BundleOffering, dn, offerParts, packageGrid, type Bundle } from '@atele
 import { fromPrice, KIND_ICON, priceText } from './Extras'
 import { app, patchSearch, pricing, search, services } from '../state'
 import { startRequest } from './Request'
-import { Button, Photo, go, peso } from '../ui'
+import { Button, Modal, Photo, go, peso } from '../ui'
 import { t } from '../i18n'
 
 export const badge = (b: Bundle) => offerParts(b).map((p) => (p.kind === 'percent' ? t('Save {n}%', { n: p.value }) : p.kind === 'save' ? t('Save {amount}', { amount: peso(p.value) }) : p.kind === 'total' ? t('Package price {amount}', { amount: peso(p.value) }) : t('Save {amount} per person', { amount: peso(p.value) }))).join(' + ')
@@ -152,25 +152,24 @@ export function PackagePhoto({ b, ratio = '16 / 9', alt }: { b: Bundle; ratio?: 
   return <div className={`pkg-photo${whole ? ' is-whole' : ''}`} style={whole ? undefined : { aspectRatio: b.photoRatio || ratio }}><Photo src={b.photo} alt={alt} focus={b.photoFocus} /></div>
 }
 
-/** Packages: a stay with services at a saving, ready to book. The price table opens when the guest taps the package. */
+/** Packages: a stay with services at a saving, ready to book. The price table opens full screen when the guest taps the package. */
 export function PackagesPage() {
-  const cat = services.use(), list = cat.bundles ?? [], [openId, setOpenId] = useState<string | null>(null)
+  const cat = services.use(), list = cat.bundles ?? [], [openId, setOpenId] = useState<string | null>(null), opened = list.find((x) => x.id === openId)
   return (
     <main className="offers-page">
       <section className="explore-hero"><div className="container"><h1>{t('Packages')}</h1><p>{t('Rooms, transfers and activities together at a saving. Pick one, then choose your dates. Packages without a stay need no room.')}</p></div></section>
       <div className="container offers-grid">
         {list.length === 0 && <p className="muted-note">{t('Nothing to show yet.')}</p>}
         {list.map((b) => (
-          <article className="offer-card offer-card--package" key={b.id}>
-            <div className="offer-card__tap" onClick={() => setOpenId(openId === b.id ? null : b.id)}>{b.photo ? <PackagePhoto b={b} alt={b.name} /> : <div className="offer-card__icon"><PackageOpen aria-hidden /></div>}</div>
+          <article className="offer-card offer-card--package offer-card--tap" key={b.id} onClick={(e) => { if (!(e.target as HTMLElement).closest('button') && b.items.some((i) => i.type === 'room')) setOpenId(b.id) }}>
+            <div className="offer-card__tap">{b.photo ? <PackagePhoto b={b} alt={b.name} /> : <div className="offer-card__icon"><PackageOpen aria-hidden /></div>}</div>
             <div className="offer-card__body">
               <span className="offer-badge">{badge(b)}</span>
               <h2>{t(b.name)}</h2>
               {b.tagline && <p className="offer-card__tag">{t(b.tagline)}</p>}
               {b.description && <p className="offer-card__desc">{t(b.description)}</p>}
               <ul className="offer-card__checks">{new BundleOffering(b).describe(cat).map((x) => <li key={x}><Check size={15} aria-hidden /> {t(x)}</li>)}</ul>
-              {b.items.some((i) => i.type === 'room') && <button type="button" className="link-btn pkg-toggle" aria-expanded={openId === b.id} onClick={() => setOpenId(openId === b.id ? null : b.id)}>{openId === b.id ? t('Hide package prices') : t('See package prices')}</button>}
-              {openId === b.id && <PackageValue b={b} />}
+              {b.items.some((i) => i.type === 'room') && <button type="button" className="link-btn pkg-toggle" aria-haspopup="dialog" onClick={() => setOpenId(b.id)}>{t('See package prices')}</button>}
               {b.items.some((i) => i.type === 'room')
                 ? <Button onClick={() => choosePackage(b)}>{t('Book this package')}</Button>
                 : <Button onClick={() => startRequest(b.id)}>{t('Request this package')}</Button>}
@@ -178,6 +177,12 @@ export function PackagesPage() {
           </article>
         ))}
       </div>
+      {opened && (
+        <Modal title={t(opened.name)} onClose={() => setOpenId(null)} wide glass full>
+          <PackageValue b={opened} />
+          <div className="pkg-full__actions"><Button onClick={() => { setOpenId(null); choosePackage(opened) }}>{t('Book this package')}</Button></div>
+        </Modal>
+      )}
     </main>
   )
 }
