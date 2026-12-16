@@ -4,6 +4,9 @@ import { Button, Modal, Photo, coverFactor } from '../ui'
 import { Field } from './kit'
 
 /** Choose which part of a photo stays in view, and how close it is zoomed. */
+/** The frame shapes a super admin can pick for a picture. */
+export const PHOTO_SHAPES: Record<string, string> = { whole: 'Whole picture', '2 / 1': 'Banner', '16 / 9': 'Wide', '4 / 3': 'Standard', '1 / 1': 'Square', '3 / 4': 'Tall' }
+
 export function PhotoPlacement({ src, name, value, onSave, onClose, previews = [['16 / 10', 'Room card'], ['1 / 1', 'Small thumbnail', 96]], shapes }: { src: string; name: string; value: PhotoFocus | null | undefined; onSave: (v: PhotoFocus | null, shape?: string) => void; onClose: () => void; previews?: [string, string, number?][]; shapes?: { value: string; names: Record<string, string> } }) {
   const [shape, setShape] = useState(shapes?.value || (value ? '16 / 9' : 'whole'))
   const [v, setV] = useState<PhotoFocus>({ x: value?.x ?? 50, y: value?.y ?? 50, z: value?.z ?? 1 })

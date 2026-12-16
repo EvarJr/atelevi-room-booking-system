@@ -49,6 +49,8 @@ with sync_playwright() as p:
     pg.locator('.desktop-nav').get_by_role('button', name='Packages').click(); pg.wait_for_selector('.offer-card--package')
     card = pg.locator('.offer-card--package').first; t = card.inner_text()
     check('the package card shows the saving and what is in it', 'Island escape' in t and 'Save ₱500' in t and '3D2N or longer stay in a room' in t and 'Transfer: Arrival pickup' in t, t)
+    check('the value table stays closed until the package is tapped', card.locator('.pkg-value').count() == 0)
+    card.get_by_role('button', name='See package prices').click(); pg.wait_for_timeout(200)
     vt = card.locator('.pkg-value')
     check('the card lists the package value by room and nights', vt.count() == 1 and '3D2N' in vt.inner_text() and vt.locator('thead th').count() >= 2 and '₱' in vt.locator('tbody td').first.inner_text(), vt.inner_text() if vt.count() else 'no table')
     check('each value cell shows the saving in pesos and percent', re.search(r'Save ₱\d[\d,]* \(\d+%\)', vt.inner_text()) is not None, vt.inner_text() if vt.count() else '')

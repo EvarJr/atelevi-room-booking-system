@@ -8,7 +8,7 @@ import { Button, Notice, Photo, go, peso } from '../ui'
 import { SearchPanel } from './SearchPanel'
 import { RoomDetail } from './RoomDetail'
 import { PackageChoices, choicesDone } from './PackageChoices'
-import { badge } from './Offers'
+import { badge, PackagePhoto } from './Offers'
 import { guestsText, roomsText, t } from '../i18n'
 
 /** How far ahead the open dates are listed. */
@@ -89,7 +89,7 @@ export function PackagePage() {
       <div className="container">
         <button type="button" className="link-btn package-back" onClick={() => go('/packages')}><ArrowLeft size={16} aria-hidden /> {t('All packages')}</button>
         <section className="package-hero">
-          {b.photo ? <div className="package-hero__photo"><Photo src={b.photo} alt={b.name} /></div> : <div className="package-hero__photo package-hero__photo--none"><PackageOpen aria-hidden /></div>}
+          {b.photo ? <div className="package-hero__photo"><PackagePhoto b={b} ratio="4 / 3" alt={b.name} /></div> : <div className="package-hero__photo package-hero__photo--none"><PackageOpen aria-hidden /></div>}
           <div className="package-hero__body">
             <span className="offer-badge">{badge(b)}</span>
             <h1>{t(b.name)}</h1>

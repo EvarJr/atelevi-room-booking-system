@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState } from 'react'
-import { ImagePlus, Plus, Trash2 } from 'lucide-react'
+import { ImagePlus, Move, Plus, Trash2 } from 'lucide-react'
 import { BUNDLE_LIMITS as L, BundleOffering, dn, type Bundle, type BundleItemSpec, type OfferKind } from '@atelevi/domain/bundles'
 import type { Catalog } from '@atelevi/domain/services'
 import { ApiError, staffApi } from '../lib/staffApi'
@@ -7,6 +7,7 @@ import { dropDraft, useDraft } from '../lib/drafts'
 import { app } from '../state'
 import { Button, Notice, Photo, Switch, toast } from '../ui'
 import { Card, Field } from './kit'
+import { PhotoPlacement, PHOTO_SHAPES } from './PhotoPlacement'
 import { keep, resizeImage, whyPhotoFailed } from './RoomsContent'
 
 const slug = (s: string) => s.toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/^-+|-+$/g, '').slice(0, 30) || 'package'
@@ -68,12 +69,12 @@ function Editor({ saved, cat, onSaved, prices }: { saved: Bundle[]; cat: Catalog
 }
 
 function Block({ b, cat, rooms, open, onToggle, onChange, onDelete }: { b: Bundle; cat: Catalog; rooms: { id: string; name: string }[]; open: boolean; onToggle: () => void; onChange: (p: Partial<Bundle>) => void; onDelete: () => void }) {
-  const file = useRef<HTMLInputElement>(null), [sure, setSure] = useState(false)
+  const file = useRef<HTMLInputElement>(null), [sure, setSure] = useState(false), [place, setPlace] = useState(false)
   const stay = b.items.find((i) => i.type === 'room') as Extract<BundleItemSpec, { type: 'room' }> | undefined
   const choices = b.items.map((i, k) => ({ i, k })).filter((e): e is { i: Extract<BundleItemSpec, { type: 'choice' }>; k: number } => e.i.type === 'choice')
   const services = b.items.map((i, k) => ({ i, k })).filter((e): e is { i: Extract<BundleItemSpec, { type: 'service' }>; k: number } => e.i.type === 'service')
   const setItem = (k: number, it: BundleItemSpec) => onChange({ items: b.items.map((x, j) => (j === k ? it : x)) })
-  const pick = async (f?: File) => { if (!f) return; try { onChange({ photo: await keep(await resizeImage(f, 900, false, 300_000)) }); toast('Picture added. Press Save packages.') } catch (e) { toast(whyPhotoFailed(e)) } }
+  const pick = async (f?: File) => { if (!f) return; try { onChange({ photo: await keep(await resizeImage(f, 900, false, 300_000)), photoFocus: undefined, photoRatio: undefined }); toast('Picture added. Press Save packages.') } catch (e) { toast(whyPhotoFailed(e)) } }
   const gone = (it: Extract<BundleItemSpec, { type: 'service' }>) => !cat.services.find((s) => s.id === it.serviceId)?.options.some((o) => o.id === it.optionId)
   const listed = new BundleOffering(b).describe(cat)
   return (
@@ -89,10 +90,12 @@ function Block({ b, cat, rooms, open, onToggle, onChange, onDelete }: { b: Bundl
             <Field label="Short line under the name"><input value={b.tagline} maxLength={L.tagline} onChange={(e) => onChange({ tagline: e.target.value })} placeholder="3 nights, airport pickup and island hopping" /></Field>
             <Field label="Longer description (optional)"><textarea rows={2} value={b.description} maxLength={L.description} onChange={(e) => onChange({ description: e.target.value })} /></Field>
             <div className="svc-photo">
-              {b.photo ? <div className="svc-photo__frame"><Photo src={b.photo} alt="" /></div> : <span>No picture</span>}
+              {b.photo ? <div className="svc-photo__frame"><Photo src={b.photo} alt="" focus={b.photoFocus} /></div> : <span>No picture</span>}
               <Button variant="secondary" onClick={() => file.current?.click()}><ImagePlus size={16} /> {b.photo ? 'Change' : 'Add picture'}</Button>
-              {b.photo && <Button variant="ghost" onClick={() => onChange({ photo: '' })}>Remove</Button>}
+              {b.photo && <Button variant="secondary" onClick={() => setPlace(true)}><Move size={16} /> Size and placement</Button>}
+              {b.photo && <Button variant="ghost" onClick={() => onChange({ photo: '', photoFocus: undefined, photoRatio: undefined })}>Remove</Button>}
               <input ref={file} type="file" accept="image/*,.heic,.heif,.avif,.bmp,.gif" hidden onChange={(e) => { void pick(e.target.files?.[0]); e.target.value = '' }} />
+              {place && b.photo && <PhotoPlacement src={b.photo} name={b.name || 'package'} value={b.photoFocus} previews={[['16 / 9', 'Package card', 260], ['4 / 3', 'Package page', 200]]} shapes={{ value: b.photoRatio ?? '', names: PHOTO_SHAPES }} onSave={(v, shape) => onChange({ photoFocus: v ?? undefined, photoRatio: (shape || undefined) as Bundle['photoRatio'] })} onClose={() => setPlace(false)} />}
             </div>
           </div>
           <h4>What is in it</h4>

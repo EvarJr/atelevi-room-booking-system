@@ -1991,3 +1991,12 @@ body:has(.gt-row--drag) { cursor: grabbing; user-select: none; }
 .package-combo .room-price { margin: 0; padding: 14px 16px 16px; background: #faf8f0; }
 .package-combo .room-price b { font-size: 1.35rem; color: var(--ocean-700); font-variant-numeric: tabular-nums; }
 @media (max-width: 640px) { .package-combo__rooms { grid-template-columns: 1fr; gap: 38px; } .package-combo__photo { aspect-ratio: 16 / 9; } .package-combo__plus { left: calc(50% - 14px); top: -33px; } .package-combo .room-price { flex-direction: column; align-items: stretch; } }
+
+.pkg-photo { width: 100%; overflow: hidden; background: var(--sand-100, #f4efe6); display: grid; }
+.pkg-photo > * { width: 100%; height: 100%; min-height: 0; }
+.pkg-photo img { object-fit: cover; display: block; }
+.pkg-photo.is-whole > * { height: auto; max-height: 420px; }
+.pkg-photo.is-whole img { object-fit: contain; }
+.offer-card__tap { cursor: pointer; }
+.pkg-toggle { align-self: flex-start; font-weight: 800; }
+.package-hero__photo { min-height: 0; align-content: start; }

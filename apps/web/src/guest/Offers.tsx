@@ -1,3 +1,4 @@
+import { useState } from 'react'
 import { Check, MessageCircle, PackageOpen, Tag, Wallet } from 'lucide-react'
 import { addDays, todayIso } from '@atelevi/domain/dates'
 import { lowestKey } from '@atelevi/domain/pricing'
@@ -145,9 +146,15 @@ function PackageValue({ b }: { b: Bundle }) {
   )
 }
 
-/** Packages: a stay with services at a saving, ready to book. */
+/** A package's picture in the shape the super admin chose (the card default is wide). */
+export function PackagePhoto({ b, ratio = '16 / 9', alt }: { b: Bundle; ratio?: string; alt: string }) {
+  const whole = b.photoRatio === 'whole'
+  return <div className={`pkg-photo${whole ? ' is-whole' : ''}`} style={whole ? undefined : { aspectRatio: b.photoRatio || ratio }}><Photo src={b.photo} alt={alt} focus={b.photoFocus} /></div>
+}
+
+/** Packages: a stay with services at a saving, ready to book. The price table opens when the guest taps the package. */
 export function PackagesPage() {
-  const cat = services.use(), list = cat.bundles ?? []
+  const cat = services.use(), list = cat.bundles ?? [], [openId, setOpenId] = useState<string | null>(null)
   return (
     <main className="offers-page">
       <section className="explore-hero"><div className="container"><h1>{t('Packages')}</h1><p>{t('Rooms, transfers and activities together at a saving. Pick one, then choose your dates. Packages without a stay need no room.')}</p></div></section>
@@ -155,14 +162,15 @@ export function PackagesPage() {
         {list.length === 0 && <p className="muted-note">{t('Nothing to show yet.')}</p>}
         {list.map((b) => (
           <article className="offer-card offer-card--package" key={b.id}>
-            {b.photo ? <Photo src={b.photo} alt={b.name} /> : <div className="offer-card__icon"><PackageOpen aria-hidden /></div>}
+            <div className="offer-card__tap" onClick={() => setOpenId(openId === b.id ? null : b.id)}>{b.photo ? <PackagePhoto b={b} alt={b.name} /> : <div className="offer-card__icon"><PackageOpen aria-hidden /></div>}</div>
             <div className="offer-card__body">
               <span className="offer-badge">{badge(b)}</span>
               <h2>{t(b.name)}</h2>
               {b.tagline && <p className="offer-card__tag">{t(b.tagline)}</p>}
               {b.description && <p className="offer-card__desc">{t(b.description)}</p>}
               <ul className="offer-card__checks">{new BundleOffering(b).describe(cat).map((x) => <li key={x}><Check size={15} aria-hidden /> {t(x)}</li>)}</ul>
-              <PackageValue b={b} />
+              {b.items.some((i) => i.type === 'room') && <button type="button" className="link-btn pkg-toggle" aria-expanded={openId === b.id} onClick={() => setOpenId(openId === b.id ? null : b.id)}>{openId === b.id ? t('Hide package prices') : t('See package prices')}</button>}
+              {openId === b.id && <PackageValue b={b} />}
               {b.items.some((i) => i.type === 'room')
                 ? <Button onClick={() => choosePackage(b)}>{t('Book this package')}</Button>
                 : <Button onClick={() => startRequest(b.id)}>{t('Request this package')}</Button>}

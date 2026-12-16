@@ -149,7 +149,7 @@ export function servicesBody(b: unknown): Catalog {
         includes: arr(p.includes ?? [], `${g}.includes`, SL.includes).map((z, k) => text(z, `${g}.includes[${k}]`, SL.include)!) }
     })
     return { id, kind: s.kind as ServiceKind, name: text(s.name, `${f}.name`, SL.name)!, tagline: text(s.tagline, `${f}.tagline`, SL.tagline, true) ?? '', description: text(s.description, `${f}.description`, SL.description, true) ?? '',
-      photo: picture(s.photo, `${f}.photo`), ...(s.photoRatio == null || s.photoRatio === '' ? {} : { photoRatio: ((v) => { if (typeof v !== 'string' || !(PHOTO_RATIOS as readonly string[]).includes(v)) throw new BadRequest(`${f}.photoRatio`, 'pick one of the frame shapes'); return v as PhotoRatio })(s.photoRatio) }), ...(((pf) => pf ? { photoFocus: pf } : {})((() => { if (s.photoFocus == null) return null; const o = obj(s.photoFocus, `${f}.photoFocus`); only(o, ['x', 'y', 'z']); const n = (v: unknown, k: string, lo: number, hi: number) => { if (typeof v !== 'number' || !Number.isFinite(v)) throw new BadRequest(`${f}.photoFocus.${k}`, 'expected a number'); return Math.round(Math.min(hi, Math.max(lo, v)) * 100) / 100 }; const z = o.z === undefined ? 1 : n(o.z, 'z', 0.2, 3); return { x: n(o.x, 'x', 0, 100), y: n(o.y, 'y', 0, 100), ...(z !== 1 ? { z } : {}) } })())), visible: bool(s.visible, `${f}.visible`), askDate: bool(s.askDate, `${f}.askDate`), askTime: bool(s.askTime, `${f}.askTime`), detailLabel: text(s.detailLabel, `${f}.detailLabel`, 40, true) ?? '', options,
+      photo: picture(s.photo, `${f}.photo`), ...photoFraming(s, f), visible: bool(s.visible, `${f}.visible`), askDate: bool(s.askDate, `${f}.askDate`), askTime: bool(s.askTime, `${f}.askTime`), detailLabel: text(s.detailLabel, `${f}.detailLabel`, 40, true) ?? '', options,
       airports: arr(s.airports ?? [], `${f}.airports`, SL.airports).map((z, k) => text(z, `${f}.airports[${k}]`, SL.airport)!),
       ...(s.kind === 'transfer' && s.fees ? { fees: feesBody(s.fees, `${f}.fees`) } : {}) }
   })
@@ -474,6 +474,19 @@ export function maintenanceBody(b: unknown) {
   return { on: bool(o.on, 'on'), message: text(o.message, 'message', 300, true) ?? '', ...(returnDate ? { returnDate } : {}) }
 }
 
+/** How a picture sits in its frame: the frame shape and the point and zoom that stay in view (left out when not set). Shared by services and packages. */
+function photoFraming(s: Record<string, unknown>, f: string): { photoRatio?: PhotoRatio; photoFocus?: { x: number; y: number; z?: number } } {
+  const out: { photoRatio?: PhotoRatio; photoFocus?: { x: number; y: number; z?: number } } = {}
+  if (s.photoRatio != null && s.photoRatio !== '') { if (typeof s.photoRatio !== 'string' || !(PHOTO_RATIOS as readonly string[]).includes(s.photoRatio)) throw new BadRequest(`${f}.photoRatio`, 'pick one of the frame shapes'); out.photoRatio = s.photoRatio as PhotoRatio }
+  if (s.photoFocus != null) {
+    const o = obj(s.photoFocus, `${f}.photoFocus`); only(o, ['x', 'y', 'z'])
+    const n = (x: unknown, k: string, lo: number, hi: number) => { if (typeof x !== 'number' || !Number.isFinite(x)) throw new BadRequest(`${f}.photoFocus.${k}`, 'expected a number'); return Math.round(Math.min(hi, Math.max(lo, x)) * 100) / 100 }
+    const z = o.z === undefined ? 1 : n(o.z, 'z', 0.2, 3)
+    out.photoFocus = { x: n(o.x, 'x', 0, 100), y: n(o.y, 'y', 0, 100), ...(z !== 1 ? { z } : {}) }
+  }
+  return out
+}
+
 export function settingsBody(b: unknown, roomIds: string[]): { settings: Settings; note: string } {
   const o = obj(b, 'body'); only(o, ['settings', 'note']); const s = obj(o.settings, 'settings')
   only(s, ['version', 'rooms', 'seasons', 'kidRules', 'stayRules', 'promos', 'charges'])
@@ -707,7 +720,7 @@ export function bundlesBody(b: unknown): Bundle[] {
   const o = obj(b, 'body'); only(o, ['bundles'])
   const ids = new Set<string>()
   return arr(o.bundles, 'bundles', BL.bundles).map((x, i) => {
-    const f = `bundles[${i}]`, p = obj(x, f); only(p, ['id', 'name', 'tagline', 'description', 'photo', 'visible', 'items', 'offer', 'stackable'])
+    const f = `bundles[${i}]`, p = obj(x, f); only(p, ['id', 'name', 'tagline', 'description', 'photo', 'photoFocus', 'photoRatio', 'visible', 'items', 'offer', 'stackable'])
     const id = slug(p.id, `${f}.id`); if (ids.has(id)) throw new BadRequest(`${f}.id`, 'two packages share an id'); ids.add(id)
     /** the optional pesos-off-per-guest on an item (left out when 0) */
     const head = (it: Record<string, unknown>, g: string) => { const n = int(it.perHead ?? 0, `${g}.perHead`, 0, BL.value); return n > 0 ? { perHead: n } : {} }
@@ -735,7 +748,7 @@ export function bundlesBody(b: unknown): Bundle[] {
     const kind = of.kind as Bundle['offer']['kind'], value = kind === 'none' ? 0 : int(of.value, `${f}.offer.value`, kind === 'total' ? 0 : 1, kind === 'percent' ? 100 : BL.value)
     if (kind === 'none' && !items.some((i) => (i.perHead ?? 0) > 0 || ('free' in i && i.free))) throw new BadRequest(`${f}.offer`, 'a package needs a saving: an overall one, an amount per person, or a free item')
     return { id, name: text(p.name, `${f}.name`, BL.name)!, tagline: text(p.tagline, `${f}.tagline`, BL.tagline, true) ?? '', description: text(p.description, `${f}.description`, BL.description, true) ?? '',
-      photo: picture(p.photo, `${f}.photo`), visible: bool(p.visible, `${f}.visible`), stackable: bool(p.stackable ?? false, `${f}.stackable`), items, offer: { kind, value } }
+      photo: picture(p.photo, `${f}.photo`), ...photoFraming(p, f), visible: bool(p.visible, `${f}.visible`), stackable: bool(p.stackable ?? false, `${f}.stackable`), items, offer: { kind, value } }
   })
 }
 

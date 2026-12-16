@@ -4,7 +4,7 @@
  *  Everything here is pure: the page and the server both call it, so the price a guest sees is the price the server charges. */
 import { addDays, toDay } from './dates'
 import { suggestedCounts } from './pricebasis'
-import { priceExtras, suggestedQty, type Catalog, type ExtraAdjustment, type ExtraLine, type ExtraPick, type ExtrasQuote } from './services'
+import { priceExtras, suggestedQty, type Catalog, type PhotoRatio, type ExtraAdjustment, type ExtraLine, type ExtraPick, type ExtrasQuote } from './services'
 
 export const BUNDLE_LIMITS = { bundles: 20, items: 12, name: 60, tagline: 100, description: 500, nights: 60, value: 1_000_000, id: 60 } as const
 
@@ -22,6 +22,8 @@ export interface ServiceItemSpec { type: 'service'; serviceId: string; optionId:
 export interface ChoiceItemSpec { type: 'choice'; id: string; label: string; options: { serviceId: string; optionId: string }[]; perHead?: number; free?: boolean }
 export interface Bundle {
   id: string; name: string; tagline: string; description: string; photo: string; visible: boolean
+  /** how the picture sits in its frame (shape, point and zoom), set by the super admin */
+  photoFocus?: { x: number; y: number; z?: number }; photoRatio?: PhotoRatio
   items: BundleItemSpec[]; offer: BundleOffer
   /** false: a promo and a package never add up; the guest gets whichever saves more. */
   stackable: boolean

@@ -91,4 +91,13 @@ describe('packages (room + services at a saving)', () => {
     expect((await call('POST', '/api/inquiries', inq({ ...b, bundleChoices: { act: 'nonsense' } }), '')).status).toBe(400)
     expect((await call('PUT', '/api/admin/bundles', { bundles: [pack({ items: [{ type: 'choice', id: 'x', label: 'Pick', options: [] }] })] })).status).toBe(400)
   })
+
+  it('keeps the shape and placement of a package picture and refuses nonsense', async () => {
+    const framed = pack({ photoRatio: '4 / 3', photoFocus: { x: 30, y: 60, z: 1.4 } })
+    expect((await call('PUT', '/api/admin/bundles', { bundles: [framed] })).status).toBe(200)
+    const got = await (await call('GET', '/api/admin/bundles')).json() as { bundles: { photoRatio?: string; photoFocus?: { x: number; y: number; z?: number } }[] }
+    expect(got.bundles[0]).toMatchObject({ photoRatio: '4 / 3', photoFocus: { x: 30, y: 60, z: 1.4 } })
+    expect((await call('PUT', '/api/admin/bundles', { bundles: [pack({ photoRatio: '9 / 1' })] })).status).toBe(400)
+    expect((await call('PUT', '/api/admin/bundles', { bundles: [pack({ photoFocus: { x: 'left', y: 1 } })] })).status).toBe(400)
+  })
 })
