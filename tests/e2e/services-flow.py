@@ -47,8 +47,13 @@ with sync_playwright() as p:
     st.locator('.svc-title').nth(1).click(); st.wait_for_timeout(200)
     act = st.locator('.svc-block').nth(1)
     act.locator('.svc-opt').first.get_by_label('Price in pesos').fill('800'); act.locator('.svc-opt').nth(1).get_by_label('Price in pesos').fill('2500')
+    # a price per age group for each group size
+    g = act.locator('.svc-opt').nth(1); g.get_by_label('Price is').select_option('agegroup'); st.wait_for_timeout(200)
+    check('the group-size rows appear for "a price for each age group"', 'Price for each age group, by group size' in g.inner_text() and g.locator('.size-row').count() == 1)
     st.get_by_role('button', name='Save prices').click(); st.wait_for_timeout(1200)
     svc = get('/api/services')['services']
+    sv2 = [o for s in svc for o in s['options'] if o['basis'] == 'age' and o.get('sizes')]
+    check('a per-group-size age price is saved with its row', len(sv2) == 1 and len(sv2[0]['sizes']) == 1, str(sv2))
     check('both services are saved and shown to guests', [s['id'] for s in svc] == ['transfer', 'activities'] or len(svc) == 2, str([s['id'] for s in svc]))
     t = next(s for s in svc if s['name'] == 'Airport transfer')
     check('options got ids, prices and units', [(o['name'], o['price'], o['basis'], o['unitLabel'], o['maxQty']) for o in t['options']] == [('Arrival pickup', 1500, 'unit', 'van', 3), ('Departure drop-off', 1500, 'unit', 'van', 4), ('Round trip', 2800, 'unit', 'van', 1)], str(t['options']))
