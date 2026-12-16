@@ -16,7 +16,7 @@ export interface BundleOffer { kind: OfferKind; value: number }
 /** `free`: the item's whole price is taken off (a free activity). */
 export type BundleItemSpec = RoomItemSpec | ServiceItemSpec | ChoiceItemSpec
 /** `perHead`: pesos taken off for every guest because this item is in the package (optional, 0 = none). */
-export interface RoomItemSpec { type: 'room'; minNights: number; maxNights: number; roomIds: string[]; perHead?: number }
+export interface RoomItemSpec { type: 'room'; minNights: number; maxNights: number; roomIds: string[]; perHead?: number; /** true: the package is for one room only (a group cannot take several) */ singleRoom?: boolean }
 export interface ServiceItemSpec { type: 'service'; serviceId: string; optionId: string; perHead?: number; free?: boolean }
 /** The guest chooses one of these ("choose 1 free activity"). `id` names the choice, so the guest's pick can be kept with the booking. */
 export interface ChoiceItemSpec { type: 'choice'; id: string; label: string; options: { serviceId: string; optionId: string }[]; perHead?: number; free?: boolean }
@@ -89,7 +89,8 @@ class RoomItem extends BundleItem<RoomItemSpec> {
     const { minNights: lo, maxNights: hi, roomIds } = this.spec
     if (!c.rooms.length) return 'Choose a room for this package'
     if (c.nights < lo || (hi > 0 && c.nights > hi)) return lo === hi ? `Stay exactly ${lo} night${lo === 1 ? '' : 's'}` : hi > 0 ? `Stay ${lo} to ${hi} nights` : `Stay at least ${lo} nights`
-    if (roomIds.length && !c.rooms.some((r) => roomIds.includes(r.roomId))) return 'Pick one of the rooms in this package'
+    if (this.spec.singleRoom && c.rooms.length > 1) return 'This package is for one room'
+    if (roomIds.length && !c.rooms.every((r) => roomIds.includes(r.roomId))) return 'Pick only the rooms in this package'
     return null
   }
   worth(c: BundleCheck) { return c.roomTotal }

@@ -153,3 +153,18 @@ describe('choose one in a package', () => {
     expect(cheapestChoices(b, check(b, null))).toEqual({ act: 'tour/full' })
   })
 })
+
+describe('a group in a package', () => {
+  it('can take several rooms, all inside the package\'s rooms, unless the package is for one room', () => {
+    const two = { rooms: [{ roomId: 'twin' }, { roomId: 'family' }] }
+    expect(new BundleOffering(base).evaluate(ctx(two)).ok).toBe(true)
+    const only = new BundleOffering({ ...base, items: base.items.map((i) => (i.type === 'room' ? { ...i, roomIds: ['twin'] } : i)) }).evaluate(ctx(two))
+    expect(only.ok).toBe(false); if (!only.ok) expect(only.missing).toEqual(['Pick only the rooms in this package'])
+    const single = new BundleOffering({ ...base, items: base.items.map((i) => (i.type === 'room' ? { ...i, singleRoom: true } : i)) })
+    expect(single.evaluate(ctx(two))).toMatchObject({ ok: false, missing: ['This package is for one room'] }); expect(single.evaluate(ctx()).ok).toBe(true)
+  })
+  it('the saving per person counts every guest in every room', () => {
+    const b: Bundle = { ...base, offer: { kind: 'none', value: 0 }, items: base.items.map((i) => (i.type === 'room' ? { ...i, perHead: 100 } : i)) }
+    expect(new BundleOffering(b).evaluate(ctx({ rooms: [{ roomId: 'twin' }, { roomId: 'family' }], pax: 6, adults: 6 }))).toMatchObject({ ok: true, discount: 600 })
+  })
+})

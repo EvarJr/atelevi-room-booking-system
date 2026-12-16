@@ -3,13 +3,13 @@ import { ArrowLeft, ArrowRight, Check, CalendarDays, Clock3, PackageOpen, Users 
 import { addDays, fmtRange, fromDay, todayIso, toDay } from '@atelevi/domain/dates'
 import { BundleOffering, cheapestChoices, choicesOf, dn, packageNights } from '@atelevi/domain/bundles'
 import type { RoomSelection } from '@atelevi/domain/types'
-import { app, availability, bundleOf, leadRoom, packageView, patchSearch, pricing, search, services, suggestSplit, visibleRooms } from '../state'
+import { app, availability, bundleOf, checkSelection, leadRoom, packageView, patchSearch, pricing, search, services, toggleRoom, visibleRooms } from '../state'
 import { Button, Notice, Photo, go, peso } from '../ui'
 import { SearchPanel } from './SearchPanel'
 import { RoomDetail } from './RoomDetail'
 import { PackageChoices, choicesDone } from './PackageChoices'
 import { badge } from './Offers'
-import { t } from '../i18n'
+import { guestsText, roomsText, t } from '../i18n'
 
 /** How far ahead the open dates are listed. */
 const LOOKAHEAD_DAYS = 150
@@ -31,14 +31,15 @@ export function PackagePage() {
   const hasDates = nights >= 1, lengths = packageNights(b)
   const needs = stay.maxNights === stay.minNights ? dn(stay.minNights) : stay.maxNights > 0 ? `${dn(stay.minNights)} – ${dn(stay.maxNights)}` : t('{n} or longer', { n: dn(stay.minNights) })
   const nightsFit = hasDates && nights >= stay.minNights && (!stay.maxNights || nights <= stay.maxNights)
-  const chosen = s.selected[0], selectedId = chosen ? av.leadOf(chosen) : ''
+  const selectedIds = new Set(s.selected.map((x) => av.leadOf(x)))
   // until the guest chooses, rooms are priced with the cheapest choice and say "from"
   const done = choicesDone(b, s.bundleChoices), hasChoice = choicesOf(b).length > 0
   const party = { catalog: cat, checkIn: s.checkIn, checkOut: s.checkOut, pax: s.adults + s.kids.length, adults: s.adults, kidAges: s.kids }
   const effective = { ...(hasChoice && hasDates ? cheapestChoices(b, party) : {}), ...s.bundleChoices }
 
   const useWindow = (from: number) => patchSearch({ checkIn: fromDay(from), checkOut: fromDay(from + Math.max(stay.minNights, 1)), selected: [], split: {} })
-  const choose = (roomId: string) => patchSearch(selectedId === av.leadOf(roomId) ? { selected: [], split: {}, bundleId: b.id } : { selected: [roomId], split: suggestSplit(st, s.adults, [roomId]), bundleId: b.id, noRoom: false })
+  // a group can take several rooms: each tap adds or removes one, and the guests are shared out between them
+  const choose = (roomId: string) => { patchSearch({ bundleId: b.id, noRoom: false }); toggleRoom(roomId) }
 
   const cards = visibleRooms(st).filter((r) => !stay.roomIds.length || stay.roomIds.includes(r.id)).flatMap((info) => {
     const room = leadRoom(st, info.id); if (!room) return []
@@ -49,14 +50,19 @@ export function PackagePage() {
     const q = hasDates && nightsFit && status === 'available' && holds ? pr.quote({ checkIn: s.checkIn, checkOut: s.checkOut, rooms: [sel], promoCode: s.promo || undefined }) : null
     const view = q?.ok ? packageView({ ...s, bundleId: b.id, noRoom: false, bundleChoices: effective }, [sel], cat, { total: q.total, discount: q.discount }) : null
     const priced = q?.ok && view && !view.missing.length ? { total: q.total + (view.extras?.total ?? 0), view } : null
-    const why = !hasDates || !nightsFit ? '' : status !== 'available' ? t('Not free on your dates') : !holds ? t('Sleeps up to {n}', { n: maxHere }) : q && !q.ok && q.reason === 'min-stay' ? t('Needs at least {n} nights for these dates', { n: Number(q.detail) }) : ''
-    return [{ info, room, free, priced, why, blocked: hasDates && nightsFit && !priced, from: free.length ? free[0][0] : Infinity }]
+    const minStay = q && !q.ok && q.reason === 'min-stay' ? Number(q.detail) : 0
+    const canSelect = hasDates && nightsFit && status === 'available' && !minStay
+    const why = !hasDates || !nightsFit ? '' : status !== 'available' ? t('Not free on your dates') : minStay ? t('Needs at least {n} nights for these dates', { n: minStay }) : ''
+    return [{ info, room, free, priced, why, holds, canSelect, blocked: hasDates && nightsFit && !canSelect, from: free.length ? free[0][0] : Infinity }]
   })
   // sorted like the rooms page: what the guest can book comes first; then by price, or (recommended) by the room that fits the party best
   const fit = (c: (typeof cards)[number]) => (c.room.capacity >= s.adults ? 0 : 1)
-  const shown = cards.filter((c) => !(onlyFree && hasDates && nightsFit && c.blocked)).sort((a, z) => Number(!!z.priced) - Number(!!a.priced)
+  const shown = cards.filter((c) => !(onlyFree && hasDates && nightsFit && c.blocked)).sort((a, z) => Number(z.canSelect) - Number(a.canSelect)
     || (sort === 'price' ? (a.priced?.total ?? 1e9) - (z.priced?.total ?? 1e9) || a.from - z.from : fit(a) - fit(z) || a.room.capacity - z.room.capacity || a.from - z.from))
-  const picked = cards.find((c) => av.leadOf(c.info.id) === selectedId && c.priced)
+  // the whole selection, priced as one package: every room together, with the guests shared out between them
+  const picks = s.selected.length ? checkSelection(st, { ...s, bundleId: b.id }) : null
+  const total = picks?.ok ? packageView({ ...s, bundleId: b.id, noRoom: false, bundleChoices: effective }, picks.selection, cat, { total: picks.quote.total, discount: picks.quote.discount }) : null
+  const placed = s.selected.reduce((n, id) => n + (s.split[id]?.adults ?? 0) + (s.split[id]?.extra ?? 0), 0)
 
   return (
     <main className="package-page">
@@ -97,8 +103,8 @@ export function PackagePage() {
         </div>
         {shown.length === 0 && <p className="muted-note">{cards.length ? t('No rooms match. Try other dates, or switch off “Available only”.') : t('No rooms are open for this package right now. Message us and we will help.')}</p>}
         <div className="package-rooms">
-          {shown.map(({ info, room, free, priced, why }) => {
-            const isSel = av.leadOf(info.id) === selectedId
+          {shown.map(({ info, room, free, priced, why, holds, canSelect }) => {
+            const isSel = selectedIds.has(av.leadOf(info.id))
             return (
               <article className={`room-card package-room${isSel ? ' room-card--selected' : ''}`} key={info.id}>
                 <div className="room-photo room-photo--click" onClick={() => setDetail(info.id)}><Photo src={info.photos[0]} focus={info.focus?.[0]} alt={t('{name} room', { name: info.name })} /></div>
@@ -117,10 +123,10 @@ export function PackagePage() {
                   <div className="room-price">
                     {priced
                       ? <div><small>{done || !hasChoice ? t('Package total') : t('From')} · {dn(nights)}</small><b>{peso(priced.total)}</b>{priced.view.saving > 0 && <em className="package-save">{t('You save {amount} ({percent}%)', { amount: peso(priced.view.saving), percent: priced.view.percent })}</em>}</div>
-                      : <div><small>{hasDates ? t('Pick dates that suit this package') : t('Pick your dates to see the price')}</small></div>}
+                      : <div><small>{!hasDates ? t('Pick your dates to see the price') : !nightsFit ? t('Pick dates that suit this package') : canSelect && !holds ? t('Combine rooms for your group') : ''}</small></div>}
                     <span className="package-room__actions">
                       <button type="button" className="link-btn" onClick={() => setDetail(info.id)}>{t('Details')}</button>
-                      <Button variant={isSel ? 'secondary' : 'primary'} disabled={!priced} onClick={() => choose(info.id)}>{isSel ? <><Check size={18} /> {t('Selected')}</> : t('Select room')}</Button>
+                      <Button variant={isSel ? 'secondary' : 'primary'} disabled={!canSelect} onClick={() => choose(info.id)}>{isSel ? <><Check size={18} /> {t('Selected')}</> : t('Select room')}</Button>
                     </span>
                   </div>
                 </div>
@@ -130,13 +136,20 @@ export function PackagePage() {
         </div>
       </div>
 
-      {picked?.priced && (
+      {s.selected.length > 0 && (
         <div className="package-proceed" role="region" aria-label={t('Your selection')}>
-          <div><small>{picked.info.name} · {dn(nights)}</small><b>{peso(picked.priced.total)}</b>{picked.priced.view.saving > 0 && <em>{t('You save {amount} ({percent}%)', { amount: peso(picked.priced.view.saving), percent: picked.priced.view.percent })}</em>}</div>
-          <Button className="cta-twitch" disabled={!done} onClick={() => go('/review')}>{done ? <>{t('Proceed')} <ArrowRight size={18} /></> : t('Choose your activity first')}</Button>
+          {total && !total.missing.length ? (
+            <div><small>{roomsText(s.selected.length)} · {dn(nights)} · {guestsText(s.adults, s.kids)}</small><b>{peso(picks!.ok ? picks!.quote.total + (total.extras?.total ?? 0) : 0)}</b>{total.saving > 0 && <em>{t('You save {amount} ({percent}%)', { amount: peso(total.saving), percent: total.percent })}</em>}</div>
+          ) : (
+            <div><small>{roomsText(s.selected.length)} · {dn(nights)}</small>{placed !== s.adults ? <b className="package-proceed__warn">{t('{n} of {m} adults placed', { n: placed, m: s.adults })}</b> : <b className="package-proceed__warn">{t(picks?.ok === false && picks.reason === 'room-unavailable' ? 'A room is no longer free' : 'Check your rooms')}</b>}<small>{placed < s.adults ? t('Add another room or extra persons.') : placed > s.adults ? t('Remove adults or a room.') : ''}</small></div>
+          )}
+          <span className="package-proceed__actions">
+            {s.selected.length > 0 && <button type="button" className="link-btn" onClick={() => go('/results')}>{t('Adjust guests per room')}</button>}
+            <Button className="cta-twitch" disabled={!done || !total || total.missing.length > 0} onClick={() => go('/review')}>{!done ? t('Choose your activity first') : <>{t('Proceed')} <ArrowRight size={18} /></>}</Button>
+          </span>
         </div>
       )}
-      {detail && <RoomDetail roomId={detail} selected={av.leadOf(detail) === selectedId} onSelect={() => choose(detail)} onClose={() => setDetail(null)} />}
+      {detail && <RoomDetail roomId={detail} selected={selectedIds.has(av.leadOf(detail))} onSelect={() => choose(detail)} onClose={() => setDetail(null)} />}
     </main>
   )
 }

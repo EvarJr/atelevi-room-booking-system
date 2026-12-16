@@ -714,10 +714,10 @@ export function bundlesBody(b: unknown): Bundle[] {
     const items = arr(p.items, `${f}.items`, BL.items).map((y, j): BundleItemSpec => {
       const g = `${f}.items[${j}]`, it = obj(y, g)
       if (it.type === 'room') {
-        only(it, ['type', 'minNights', 'maxNights', 'roomIds', 'perHead'])
+        only(it, ['type', 'minNights', 'maxNights', 'roomIds', 'perHead', 'singleRoom'])
         const min = int(it.minNights, `${g}.minNights`, 1, BL.nights), max = int(it.maxNights ?? 0, `${g}.maxNights`, 0, BL.nights)
         if (max && max < min) throw new BadRequest(`${g}.maxNights`, 'the most nights cannot be below the fewest')
-        return { type: 'room', minNights: min, maxNights: max, roomIds: arr(it.roomIds ?? [], `${g}.roomIds`, 40).map((r, k) => slug(r, `${g}.roomIds[${k}]`)), ...head(it, g) }
+        return { type: 'room', minNights: min, maxNights: max, roomIds: arr(it.roomIds ?? [], `${g}.roomIds`, 40).map((r, k) => slug(r, `${g}.roomIds[${k}]`)), ...head(it, g), ...(bool(it.singleRoom ?? false, `${g}.singleRoom`) ? { singleRoom: true } : {}) }
       }
       if (it.type === 'service') { only(it, ['type', 'serviceId', 'optionId', 'perHead', 'free']); return { type: 'service', serviceId: slug(it.serviceId, `${g}.serviceId`), optionId: slug(it.optionId, `${g}.optionId`), ...head(it, g), ...(bool(it.free ?? false, `${g}.free`) ? { free: true } : {}) } }
       if (it.type === 'choice') {
