@@ -56,7 +56,7 @@ with sync_playwright() as p:
     pg.locator('.room-card', has_text='Twin Room').first.get_by_role('button', name='Select room').click(); pg.wait_for_timeout(400)
     pg.get_by_role('button', name='Review and send').first.click(); pg.wait_for_selector('.price-panel'); pg.wait_for_timeout(400)
     chip = pg.locator('.package-chip').inner_text()
-    check('the review shows the package and its saving', 'Island escape' in chip and 'Saves ₱500 in all' in chip, repr(chip))
+    check('the review shows the package and its saving', 'Island escape' in chip and 'Saves ₱500 (11%) in all' in chip, repr(chip))
     pl = pg.locator('.price-panel').inner_text()
     check('the transfer is added and the saving is a line in the price', 'Transfer: Arrival pickup' in pl and 'Package saving: Island escape' in pl and '−₱140' in pl, repr(pl))
     total = peso(pg.locator('.price-panel .total-line strong').inner_text())

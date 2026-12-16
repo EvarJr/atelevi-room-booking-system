@@ -15,7 +15,9 @@ const OFFER: Record<OfferKind, { label: string; hint: string }> = {
   percent: { label: 'Percent off', hint: 'Takes this % off the room and the services together.' },
   save: { label: 'Pesos off', hint: 'Takes this many pesos off the total.' },
   total: { label: 'One package price', hint: 'The room and services cost this much together. If their normal price is lower, there is no saving.' },
+  none: { label: 'No overall saving', hint: 'Only the amounts per person that you set on the room and services below are taken off.' },
 }
+const perHeadOf = (b: Bundle) => b.items.reduce((n, i) => n + (i.perHead ?? 0), 0)
 
 /** Packages: a stay plus services sold together at a saving. Staff build them from the services and rooms that already exist. */
 export function PackagesAdmin({ prices = false }: { prices?: boolean }) {
@@ -33,6 +35,7 @@ function Editor({ saved, cat, onSaved, prices }: { saved: Bundle[]; cat: Catalog
   const dirty = JSON.stringify(x) !== JSON.stringify(saved)
   const bad = x.flatMap((b) => [
     !b.name.trim() && 'A package needs a name.',
+    b.name.trim() && b.offer.kind === 'none' && perHeadOf(b) === 0 && `${b.name}: set a saving, either overall or an amount per person.`,
     b.name.trim() && !b.items.some((i) => i.type === 'service') && `${b.name}: add at least one service.`,
     b.items.some((i) => i.type === 'service' && !cat.services.find((s) => s.id === i.serviceId)?.options.some((o) => o.id === i.optionId)) && `${b.name || 'A package'}: one of its services no longer exists.`,
   ]).filter(Boolean) as string[]
@@ -96,6 +99,7 @@ function Block({ b, cat, rooms, open, onToggle, onChange, onDelete }: { b: Bundl
             {stay && <>
               <Field label="Fewest nights"><input type="number" min={1} max={L.nights} value={stay.minNights} onChange={(e) => setItem(b.items.indexOf(stay), { ...stay, minNights: Math.max(1, Math.min(L.nights, Number(e.target.value) || 1)) })} /></Field>
               <Field label="Most nights" hint="0 = no limit"><input type="number" min={0} max={L.nights} value={stay.maxNights} onChange={(e) => setItem(b.items.indexOf(stay), { ...stay, maxNights: Math.max(0, Math.min(L.nights, Number(e.target.value) || 0)) })} /></Field>
+              <Field label="Take off per person (optional)" hint="Pesos off for each guest because the stay is in this package. 0 = none."><input type="number" inputMode="numeric" min={0} step={50} value={stay.perHead ?? 0} onChange={(e) => setItem(b.items.indexOf(stay), { ...stay, perHead: Math.max(0, Math.min(L.value, Math.round(Number(e.target.value) || 0))) })} /></Field>
               <Field label="Which rooms" hint="Tick none to allow any room.">
                 <div className="chip-row">{rooms.map((r) => <label key={r.id} className="chip-check"><input type="checkbox" checked={stay.roomIds.includes(r.id)} onChange={(e) => setItem(b.items.indexOf(stay), { ...stay, roomIds: e.target.checked ? [...stay.roomIds, r.id] : stay.roomIds.filter((x) => x !== r.id) })} /> {r.name}</label>)}</div>
               </Field>
@@ -116,20 +120,22 @@ function Block({ b, cat, rooms, open, onToggle, onChange, onDelete }: { b: Bundl
                     {(svc?.options ?? []).map((o) => <option key={o.id} value={o.id}>{o.name}</option>)}
                   </select>
                 </Field>
+                <Field label="Take off per person (optional)" hint="Pesos off for each guest. 0 = none."><input type="number" inputMode="numeric" min={0} step={50} value={i.perHead ?? 0} onChange={(e) => setItem(k, { ...i, perHead: Math.max(0, Math.min(L.value, Math.round(Number(e.target.value) || 0))) })} /></Field>
                 <Button variant="ghost" onClick={() => onChange({ items: b.items.filter((_, j) => j !== k) })}><Trash2 size={15} /> Remove</Button>
               </div>
             )
           })}
           <Button variant="secondary" disabled={b.items.length >= L.items || cat.services.length === 0} onClick={() => { const s = cat.services[0]; onChange({ items: [...b.items, { type: 'service', serviceId: s.id, optionId: s.options[0]?.id ?? '' }] }) }}><Plus size={16} /> Add a service</Button>
           {cat.services.length === 0 && <p className="muted-note">Add a service first (Services), then it can go in a package.</p>}
-          <h4>The saving</h4>
+          <h4>The overall saving</h4>
+          <p className="muted-note">Optional. The amounts per person above add to this. Guests see what they save in pesos and in percent.</p>
           <div className="svc-grid">
             <Field label="Offer" hint={OFFER[b.offer.kind].hint}>
-              <select value={b.offer.kind} onChange={(e) => onChange({ offer: { kind: e.target.value as OfferKind, value: e.target.value === 'percent' ? 10 : b.offer.value } })}>
+              <select value={b.offer.kind} onChange={(e) => onChange({ offer: { kind: e.target.value as OfferKind, value: e.target.value === 'percent' ? 10 : e.target.value === 'none' ? 0 : b.offer.value } })}>
                 {(Object.keys(OFFER) as OfferKind[]).map((k) => <option key={k} value={k}>{OFFER[k].label}</option>)}
               </select>
             </Field>
-            <Field label={b.offer.kind === 'percent' ? 'Percent' : 'Pesos'}><input type="number" min={b.offer.kind === 'total' ? 0 : 1} max={b.offer.kind === 'percent' ? 100 : L.value} value={b.offer.value} onChange={(e) => onChange({ offer: { ...b.offer, value: Math.max(0, Math.round(Number(e.target.value) || 0)) } })} /></Field>
+            {b.offer.kind !== 'none' && <Field label={b.offer.kind === 'percent' ? 'Percent' : 'Pesos'}><input type="number" min={b.offer.kind === 'total' ? 0 : 1} max={b.offer.kind === 'percent' ? 100 : L.value} value={b.offer.value} onChange={(e) => onChange({ offer: { ...b.offer, value: Math.max(0, Math.round(Number(e.target.value) || 0)) } })} /></Field>}
           </div>
           <Switch checked={b.stackable} onChange={(v) => onChange({ stackable: v })} label="Can be combined with a promo code (otherwise the guest gets whichever saves more)" />
           <Switch checked={b.visible} onChange={(v) => onChange({ visible: v })} label="Show this package to guests" />

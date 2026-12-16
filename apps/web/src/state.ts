@@ -10,7 +10,7 @@ import { postInquiry, getServices, getBooking, getFormats } from './lib/api'
 import { DEFAULT_FORMATS, type Formats } from '@atelevi/domain/formats'
 import { DEFAULT_HIGHLIGHTS, type Highlight } from '@atelevi/domain/highlights'
 import { DEFAULT_EXPLORE, type Explore } from '@atelevi/domain/explore'
-import { applyBundle, BundleOffering, nightsOf as stayNights, type Bundle, type BundleCheck } from '@atelevi/domain/bundles'
+import { applyBundle, BundleOffering, nightsOf as stayNights, percentOf, type Bundle, type BundleCheck } from '@atelevi/domain/bundles'
 import { DEFAULT_CATALOG, emptyCatalog, guestCatalog, priceExtras, type Catalog, type ExtraPick, type ExtrasQuote } from '@atelevi/domain/services'
 import type { Admin, AuditEntry, BookedMap, Inquiry, InquiryStatus, PriceVersion, Quote, QuoteOk, RoomInfo, RoomSelection, Settings } from '@atelevi/domain/types'
 
@@ -280,7 +280,7 @@ const bundleCheck = (s: Stay, sel: RoomSelection[], cat: Catalog, room = { total
 }
 /** The guest's extras and package, priced with the same code the server uses. A pick that no longer fits (the dates changed, a service was hidden) is left out.
  *  `room` is the room price (after any promo), which a package needs to work out its saving. `missing` says why the chosen package does not fit yet. */
-export function packageView(s: Stay, sel: RoomSelection[], cat: Catalog = services.get(), room?: { total: number; discount: number }): { extras?: ExtrasQuote; bundle?: Bundle; saving: number; full: number; missing: string[] } {
+export function packageView(s: Stay, sel: RoomSelection[], cat: Catalog = services.get(), room?: { total: number; discount: number }): { extras?: ExtrasQuote; bundle?: Bundle; saving: number; full: number; /** the saving, and the full package saving, as whole percent of the package's normal price */ percent: number; fullPercent: number; missing: string[] } {
   const bundle = bundleOf(s, cat), picks = picksOf(s, sel, cat)
   let extras: ExtrasQuote | undefined
   if (picks.length) {
@@ -289,10 +289,10 @@ export function packageView(s: Stay, sel: RoomSelection[], cat: Catalog = servic
     const r = priceExtras(cat, fit, ctx)
     extras = r.ok && r.extras.lines.length ? r.extras : undefined
   }
-  if (!bundle) return { extras, saving: 0, full: 0, missing: [] }
+  if (!bundle) return { extras, saving: 0, full: 0, percent: 0, fullPercent: 0, missing: [] }
   const r = applyBundle(cat.bundles ?? [], bundle.id, { ...bundleCheck(s, sel, cat, room), lines: extras?.lines ?? [] }, extras)
-  if (!r.ok) return { extras, bundle, saving: 0, full: 0, missing: 'missing' in r ? r.missing : ['This package is no longer offered'] }
-  return { extras: r.extras.lines.length || r.extras.adjustments?.length ? r.extras : undefined, bundle, saving: r.discount, full: r.full, missing: [] }
+  if (!r.ok) return { extras, bundle, saving: 0, full: 0, percent: 0, fullPercent: 0, missing: 'missing' in r ? r.missing : ['This package is no longer offered'] }
+  return { extras: r.extras.lines.length || r.extras.adjustments?.length ? r.extras : undefined, bundle, saving: r.discount, full: r.full, percent: r.percent, fullPercent: percentOf(r.full, r.worth), missing: [] }
 }
 export const extrasOf = (s: Stay, sel: RoomSelection[], cat: Catalog = services.get(), room?: { total: number; discount: number }): ExtrasQuote | undefined => packageView(s, sel, cat, room).extras
 /** What the guest pays in all: rooms plus extra services. */

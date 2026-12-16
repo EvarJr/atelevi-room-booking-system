@@ -61,4 +61,18 @@ describe('packages (room + services at a saving)', () => {
     expect(noService.status).toBe(422)
     expect((await call('POST', '/api/inquiries', inq({ extras: [pick], bundleId: 'nope' }), '')).status).toBe(422)
   })
+  it('a saving per person on the room and the services, with no overall saving, is taken off for each guest', async () => {
+    const items = [{ type: 'room', minNights: 2, maxNights: 3, roomIds: [], perHead: 50 }, { type: 'service', serviceId: 'transfer', optionId: 'arrival', perHead: 100 }]
+    expect((await call('PUT', '/api/admin/bundles', { bundles: [pack({ items, offer: { kind: 'none', value: 0 } })] })).status).toBe(200)
+    const guest = (await (await call('GET', '/api/services', undefined, '')).json()).bundles[0]
+    expect(guest.items.map((i: { perHead?: number }) => i.perHead)).toEqual([50, 100]); expect(guest.offer).toEqual({ kind: 'none', value: 0 })
+    const r = await call('POST', '/api/inquiries', inq({ extras: [pick], bundleId: 'welcome', shownTotal: 3600 + 1500 - 300 }), '')
+    expect(r.status).toBe(201); const b = await r.json()
+    expect(b.quote.extras.adjustments).toEqual([{ id: 'bundle:welcome', label: 'Package saving: Welcome package', amount: -300 }])
+  })
+  it('a package with no saving at all, or a negative per-person amount, is refused', async () => {
+    expect((await call('PUT', '/api/admin/bundles', { bundles: [pack({ offer: { kind: 'none', value: 0 } })] })).status).toBe(400)
+    const bad = [{ type: 'room', minNights: 2, maxNights: 3, roomIds: [], perHead: -5 }, { type: 'service', serviceId: 'transfer', optionId: 'arrival' }]
+    expect((await call('PUT', '/api/admin/bundles', { bundles: [pack({ items: bad })] })).status).toBe(400)
+  })
 })

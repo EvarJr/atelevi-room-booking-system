@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { applyBundle, BundleOffering, guestBundles, type Bundle, type BundleCheck } from '../src/bundles'
+import { applyBundle, BundleOffering, guestBundles, offerText, percentOf, type Bundle, type BundleCheck } from '../src/bundles'
 import { DEFAULT_CATALOG, priceExtras, repriceExtras, type Catalog, type ExtrasQuote } from '../src/services'
 
 const cat: Catalog = { services: [{
@@ -23,7 +23,7 @@ describe('packages', () => {
   })
   it('percent: takes the percentage off the room and the services together', () => {
     const c = ctx(), worth = 9000 + c.lines.reduce((n, l) => n + l.amount, 0), r = new BundleOffering(base).evaluate(c)
-    expect(r).toEqual({ ok: true, worth, discount: Math.round(worth / 10), full: Math.round(worth / 10) })
+    expect(r).toEqual({ ok: true, worth, discount: Math.round(worth / 10), full: Math.round(worth / 10), percent: 10 })
   })
   it('save and total: a fixed saving, or one package price (never below zero, never more than the worth)', () => {
     const c = ctx(), worth = 9000 + c.lines.reduce((n, l) => n + l.amount, 0)
@@ -31,6 +31,30 @@ describe('packages', () => {
     expect(new BundleOffering({ ...base, offer: { kind: 'save', value: 99999999 } }).evaluate(c)).toMatchObject({ discount: worth })
     expect(new BundleOffering({ ...base, offer: { kind: 'total', value: worth - 700 } }).evaluate(c)).toMatchObject({ discount: 700 })
     expect(new BundleOffering({ ...base, offer: { kind: 'total', value: worth + 500 } }).evaluate(c)).toMatchObject({ discount: 0 })
+  })
+  it('per person: an amount off for every guest, on the room and on each service, with or without an overall saving', () => {
+    const c = ctx({ pax: 3 }), worth = 9000 + c.lines.reduce((n, l) => n + l.amount, 0)
+    const items = base.items.map((i) => (i.type === 'room' ? { ...i, perHead: 200 } : i.type === 'service' && i.serviceId === 'tour' ? { ...i, perHead: 100 } : i))
+    const only = new BundleOffering({ ...base, items, offer: { kind: 'none', value: 0 } }).evaluate(c)
+    expect(only).toMatchObject({ ok: true, discount: (200 + 100) * 3, full: 900, worth, percent: percentOf(900, worth) })
+    const both = new BundleOffering({ ...base, items, offer: { kind: 'save', value: 500 } }).evaluate(c)
+    expect(both).toMatchObject({ discount: 1400 })
+    // never more than the package is worth
+    expect(new BundleOffering({ ...base, items: items.map((i) => ({ ...i, perHead: 99_999 })), offer: { kind: 'none', value: 0 } }).evaluate(c)).toMatchObject({ discount: worth, percent: 100 })
+  })
+  it('says the percent saved in whole numbers, at least 1 for any saving', () => {
+    expect(percentOf(0, 1000)).toBe(0); expect(percentOf(1, 100000)).toBe(1); expect(percentOf(250, 1000)).toBe(25); expect(percentOf(333, 1000)).toBe(33)
+  })
+  it('a package card says what it saves, overall and per person', () => {
+    const items = base.items.map((i, k) => (k === 1 ? { ...i, perHead: 150 } : k === 2 ? { ...i, perHead: 50 } : i))
+    expect(offerText({ ...base, items })).toBe('Save 10% + Save 200 per person')
+    expect(offerText({ ...base, items, offer: { kind: 'none', value: 0 } })).toBe('Save 200 per person')
+    expect(offerText(base)).toBe('Save 10%')
+  })
+  it('applyBundle reports the saving and its percent, and the saving line is taken off the total', () => {
+    const c = ctx({ pax: 2 }), items = base.items.map((i, k) => (k === 1 ? { ...i, perHead: 100 } : i))
+    const r = applyBundle([{ ...base, items, offer: { kind: 'none', value: 0 } }], 'honey', c, { lines: c.lines, total: c.lines.reduce((n, l) => n + l.amount, 0) })
+    expect(r.ok).toBe(true); if (r.ok) { expect(r.discount).toBe(200); expect(r.percent).toBe(percentOf(200, r.worth)); expect(r.extras.adjustments?.[0]).toMatchObject({ amount: -200 }) }
   })
   it('says what is missing: the nights, the room, a service not added', () => {
     const r = new BundleOffering(base).evaluate(ctx({ nights: 2, lines: [] }))

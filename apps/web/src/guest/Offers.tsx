@@ -7,7 +7,11 @@ import { startRequest } from './Request'
 import { Button, Photo, go, peso } from '../ui'
 import { t } from '../i18n'
 
-const badge = (b: Bundle) => b.offer.kind === 'percent' ? t('Save {n}%', { n: b.offer.value }) : b.offer.kind === 'save' ? t('Save {amount}', { amount: peso(b.offer.value) }) : t('Package price {amount}', { amount: peso(b.offer.value) })
+const badge = (b: Bundle) => {
+  const o = b.offer, per = b.items.reduce((n, i) => n + (i.perHead ?? 0), 0)
+  const main = o.kind === 'percent' ? t('Save {n}%', { n: o.value }) : o.kind === 'save' ? t('Save {amount}', { amount: peso(o.value) }) : o.kind === 'total' ? t('Package price {amount}', { amount: peso(o.value) }) : ''
+  return [main, per > 0 ? t('Save {amount} per person', { amount: peso(per) }) : ''].filter(Boolean).join(' + ')
+}
 
 /** Pick a package: it is kept with the search, and the guest chooses dates and a room as usual. Dates are stretched to the package's shortest stay. */
 export function choosePackage(b: Bundle) {

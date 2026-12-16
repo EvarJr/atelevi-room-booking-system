@@ -94,7 +94,7 @@ export function RequestPage() {
             {view.bundle && (
               <div className={`package-chip${view.missing.length ? ' package-chip--off' : ''}`} role="status">
                 <div><strong>{t('Package')}: {view.bundle.name}</strong>
-                  {view.missing.length === 0 ? <small>{t('Saves {amount}', { amount: peso(view.saving) })}</small> : <small>{view.missing.map((m) => t(m)).join(' · ')}</small>}</div>
+                  {view.missing.length === 0 ? <small>{t('You save {amount} ({percent}%)', { amount: peso(view.saving), percent: view.percent })}</small> : <small>{view.missing.map((m) => t(m)).join(' · ')}</small>}</div>
                 <button type="button" className="link-btn" onClick={() => patchSearch({ bundleId: '' })}>{t('Remove package')}</button>
               </div>
             )}

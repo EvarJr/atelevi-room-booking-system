@@ -116,7 +116,7 @@ export function ReviewPage() {
             {view.bundle && (
               <div className={`package-chip${view.missing.length ? ' package-chip--off' : ''}`} role="status">
                 <div><strong>{t('Package')}: {view.bundle.name}</strong>
-                  {view.missing.length === 0 ? <small>{view.saving === 0 ? t('Your offer already saves more than this package.') : check.quote.discount > 0 && !view.bundle.stackable ? t('Saves {amount} in all, together with your offer', { amount: peso(view.full) }) : t('Saves {amount}', { amount: peso(view.saving) })}</small> : <ul>{view.missing.map((m) => <li key={m}>{t(m)}</li>)}</ul>}</div>
+                  {view.missing.length === 0 ? <small>{view.saving === 0 ? t('Your offer already saves more than this package.') : check.quote.discount > 0 && !view.bundle.stackable ? t('Saves {amount} ({percent}%) in all, together with your offer', { amount: peso(view.full), percent: view.fullPercent }) : t('You save {amount} ({percent}%)', { amount: peso(view.saving), percent: view.percent })}</small> : <ul>{view.missing.map((m) => <li key={m}>{t(m)}</li>)}</ul>}</div>
                 <button type="button" className="link-btn" onClick={() => patchSearch({ bundleId: '' })}>{t('Remove package')}</button>
               </div>
             )}

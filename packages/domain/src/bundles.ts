@@ -8,13 +8,15 @@ import { suggestedQty, type Catalog, type ExtraAdjustment, type ExtraLine, type 
 
 export const BUNDLE_LIMITS = { bundles: 20, items: 12, name: 60, tagline: 100, description: 500, nights: 60, value: 1_000_000, id: 60 } as const
 
-/** percent: this % off everything in the package. save: this many pesos off. total: the package costs this much in all. */
-export type OfferKind = 'percent' | 'save' | 'total'
+/** percent: this % off everything in the package. save: this many pesos off. total: the package costs this much in all.
+ *  none: no overall saving (the saving then comes only from the per-person amounts on the items). */
+export type OfferKind = 'percent' | 'save' | 'total' | 'none'
 export interface BundleOffer { kind: OfferKind; value: number }
 /** What is saved for one item. `type` says which class reads it. */
 export type BundleItemSpec = RoomItemSpec | ServiceItemSpec
-export interface RoomItemSpec { type: 'room'; minNights: number; maxNights: number; roomIds: string[] }
-export interface ServiceItemSpec { type: 'service'; serviceId: string; optionId: string }
+/** `perHead`: pesos taken off for every guest because this item is in the package (optional, 0 = none). */
+export interface RoomItemSpec { type: 'room'; minNights: number; maxNights: number; roomIds: string[]; perHead?: number }
+export interface ServiceItemSpec { type: 'service'; serviceId: string; optionId: string; perHead?: number }
 export interface Bundle {
   id: string; name: string; tagline: string; description: string; photo: string; visible: boolean
   items: BundleItemSpec[]; offer: BundleOffer
@@ -47,6 +49,8 @@ export abstract class BundleItem<S extends BundleItemSpec = BundleItemSpec> {
   picks(_c: BundleCheck): ExtraPick[] { return [] }
   /** True when the item still exists (a service can be hidden or removed later). */
   available(_cat: Catalog): boolean { return true }
+  /** Pesos off for each guest because of this item. */
+  get perHead(): number { return this.spec.perHead ?? 0 }
 }
 
 class RoomItem extends BundleItem<RoomItemSpec> {
@@ -94,7 +98,7 @@ const ITEM_TYPES: Record<BundleItemSpec['type'], (spec: never) => BundleItem> = 
 export const itemOf = (spec: BundleItemSpec): BundleItem => ITEM_TYPES[spec.type](spec as never)
 
 /** `discount` is what the package takes off now; `full` is what it offers before a promo that already saved something. */
-export type BundleResult = { ok: true; discount: number; full: number; worth: number } | { ok: false; missing: string[] }
+export type BundleResult = { ok: true; discount: number; full: number; worth: number; percent: number } | { ok: false; missing: string[] }
 
 /** One package: can this booking have it, and how much does it take off? */
 export class BundleOffering {
@@ -104,25 +108,34 @@ export class BundleOffering {
   describe(cat: Catalog): string[] { return this.items.map((i) => i.describe(cat)) }
   /** Guests see a package only while everything in it still exists. */
   available(cat: Catalog): boolean { return this.bundle.visible && this.items.length > 0 && this.items.every((i) => i.available(cat)) }
+  /** Pesos off per guest, all items together. */
+  perHead(): number { return this.items.reduce((n, i) => n + i.perHead, 0) }
   /** The service picks the package adds to a booking. */
   picks(c: BundleCheck): ExtraPick[] { return this.items.flatMap((i) => i.picks(c)) }
   evaluate(c: BundleCheck): BundleResult {
     const missing = this.items.map((i) => i.problem(c)).filter((x): x is string => !!x)
     if (missing.length) return { ok: false, missing }
     const worth = this.items.reduce((n, i) => n + i.worth(c), 0), { kind, value } = this.bundle.offer
-    const raw = kind === 'percent' ? worth * value / 100 : kind === 'save' ? value : worth - value
-    const full = Math.max(0, Math.min(worth, Math.round(raw)))
-    return { ok: true, full, discount: this.bundle.stackable ? full : Math.max(0, full - c.promoDiscount), worth }
+    const overall = kind === 'percent' ? worth * value / 100 : kind === 'save' ? value : kind === 'total' ? worth - value : 0
+    const full = Math.max(0, Math.min(worth, Math.round(overall + this.perHead() * c.pax)))
+    const discount = this.bundle.stackable ? full : Math.max(0, full - c.promoDiscount)
+    return { ok: true, full, discount, worth, percent: percentOf(discount, worth) }
   }
 }
 
+/** How much of the package's normal price a saving is, in whole percent (a saving of at least 1 peso never shows as 0%). */
+export const percentOf = (saving: number, worth: number): number => (saving <= 0 || worth <= 0 ? 0 : Math.max(1, Math.round((saving * 100) / worth)))
 export const readBundles = (v: unknown): Bundle[] => (Array.isArray(v) ? (v as Bundle[]) : [])
 export const guestBundles = (bundles: Bundle[], cat: Catalog): Bundle[] => bundles.filter((b) => new BundleOffering(b).available(cat))
-/** The lowest worth of the package's offer on its own, to show on a card ("Save 15%", "Save 1,200", "Package price 4,999"). */
-export const offerText = (o: BundleOffer, fmt: (n: number) => string = (n) => n.toLocaleString('en-US')) =>
-  o.kind === 'percent' ? `Save ${o.value}%` : o.kind === 'save' ? `Save ${fmt(o.value)}` : `Package price ${fmt(o.value)}`
+/** What a package card says it saves: the overall offer and the per-person amount ("Save 15%", "Save 1,200", "Save 300 per person", "Package price 4,999"). */
+export function offerText(b: Pick<Bundle, 'offer' | 'items'>, fmt: (n: number) => string = (n) => n.toLocaleString('en-US')): string {
+  const o = b.offer, per = b.items.reduce((n, i) => n + (i.perHead ?? 0), 0)
+  const main = o.kind === 'percent' ? `Save ${o.value}%` : o.kind === 'save' ? `Save ${fmt(o.value)}` : o.kind === 'total' ? `Package price ${fmt(o.value)}` : ''
+  const head = per > 0 ? `Save ${fmt(per)} per person` : ''
+  return [main, head].filter(Boolean).join(' + ')
+}
 
-export type BundleApplied = { ok: true; extras: ExtrasQuote; discount: number; full: number } | { ok: false; missing: string[] } | { ok: false; reason: 'unknown-bundle' }
+export type BundleApplied = { ok: true; extras: ExtrasQuote; discount: number; full: number; worth: number; percent: number } | { ok: false; missing: string[] } | { ok: false; reason: 'unknown-bundle' }
 /** Put a package on a priced booking: the extras with a "package saving" line taken off (the total already includes it). */
 export function applyBundle(bundles: Bundle[], bundleId: string, c: BundleCheck, extras: ExtrasQuote | undefined): BundleApplied {
   const b = bundles.find((x) => x.id === bundleId), off = b && new BundleOffering(b)
@@ -130,6 +143,6 @@ export function applyBundle(bundles: Bundle[], bundleId: string, c: BundleCheck,
   const r = off.evaluate(c); if (!r.ok) return r
   const lines = extras?.lines ?? [], adjustments: ExtraAdjustment[] = [...(extras?.adjustments ?? [])]
   if (r.discount > 0) adjustments.push({ id: `bundle:${b.id}`, label: `Package saving: ${b.name}`, amount: -r.discount })
-  return { ok: true, discount: r.discount, full: r.full, extras: { lines, ...(adjustments.length ? { adjustments } : {}), total: lines.reduce((n, l) => n + l.amount, 0) + adjustments.reduce((n, a) => n + a.amount, 0) } }
+  return { ok: true, discount: r.discount, full: r.full, worth: r.worth, percent: r.percent, extras: { lines, ...(adjustments.length ? { adjustments } : {}), total: lines.reduce((n, l) => n + l.amount, 0) + adjustments.reduce((n, a) => n + a.amount, 0) } }
 }
 export const nightsOf = (checkIn: string, checkOut: string) => toDay(checkOut) - toDay(checkIn)

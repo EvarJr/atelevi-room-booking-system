@@ -702,21 +702,24 @@ export function bundlesBody(b: unknown): Bundle[] {
   return arr(o.bundles, 'bundles', BL.bundles).map((x, i) => {
     const f = `bundles[${i}]`, p = obj(x, f); only(p, ['id', 'name', 'tagline', 'description', 'photo', 'visible', 'items', 'offer', 'stackable'])
     const id = slug(p.id, `${f}.id`); if (ids.has(id)) throw new BadRequest(`${f}.id`, 'two packages share an id'); ids.add(id)
+    /** the optional pesos-off-per-guest on an item (left out when 0) */
+    const head = (it: Record<string, unknown>, g: string) => { const n = int(it.perHead ?? 0, `${g}.perHead`, 0, BL.value); return n > 0 ? { perHead: n } : {} }
     const items = arr(p.items, `${f}.items`, BL.items).map((y, j): BundleItemSpec => {
       const g = `${f}.items[${j}]`, it = obj(y, g)
       if (it.type === 'room') {
-        only(it, ['type', 'minNights', 'maxNights', 'roomIds'])
+        only(it, ['type', 'minNights', 'maxNights', 'roomIds', 'perHead'])
         const min = int(it.minNights, `${g}.minNights`, 1, BL.nights), max = int(it.maxNights ?? 0, `${g}.maxNights`, 0, BL.nights)
         if (max && max < min) throw new BadRequest(`${g}.maxNights`, 'the most nights cannot be below the fewest')
-        return { type: 'room', minNights: min, maxNights: max, roomIds: arr(it.roomIds ?? [], `${g}.roomIds`, 40).map((r, k) => slug(r, `${g}.roomIds[${k}]`)) }
+        return { type: 'room', minNights: min, maxNights: max, roomIds: arr(it.roomIds ?? [], `${g}.roomIds`, 40).map((r, k) => slug(r, `${g}.roomIds[${k}]`)), ...head(it, g) }
       }
-      if (it.type === 'service') { only(it, ['type', 'serviceId', 'optionId']); return { type: 'service', serviceId: slug(it.serviceId, `${g}.serviceId`), optionId: slug(it.optionId, `${g}.optionId`) } }
+      if (it.type === 'service') { only(it, ['type', 'serviceId', 'optionId', 'perHead']); return { type: 'service', serviceId: slug(it.serviceId, `${g}.serviceId`), optionId: slug(it.optionId, `${g}.optionId`), ...head(it, g) } }
       throw new BadRequest(`${g}.type`, 'unknown item')
     })
     if (items.filter((i) => i.type === 'room').length > 1) throw new BadRequest(`${f}.items`, 'a package has one stay item')
     const of = obj(p.offer, `${f}.offer`); only(of, ['kind', 'value'])
-    if (!['percent', 'save', 'total'].includes(of.kind as string)) throw new BadRequest(`${f}.offer.kind`, 'unknown offer')
-    const kind = of.kind as Bundle['offer']['kind'], value = int(of.value, `${f}.offer.value`, kind === 'total' ? 0 : 1, kind === 'percent' ? 100 : BL.value)
+    if (!['percent', 'save', 'total', 'none'].includes(of.kind as string)) throw new BadRequest(`${f}.offer.kind`, 'unknown offer')
+    const kind = of.kind as Bundle['offer']['kind'], value = kind === 'none' ? 0 : int(of.value, `${f}.offer.value`, kind === 'total' ? 0 : 1, kind === 'percent' ? 100 : BL.value)
+    if (kind === 'none' && !items.some((i) => (i.perHead ?? 0) > 0)) throw new BadRequest(`${f}.offer`, 'a package needs a saving: an overall one or an amount per person')
     return { id, name: text(p.name, `${f}.name`, BL.name)!, tagline: text(p.tagline, `${f}.tagline`, BL.tagline, true) ?? '', description: text(p.description, `${f}.description`, BL.description, true) ?? '',
       photo: picture(p.photo, `${f}.photo`), visible: bool(p.visible, `${f}.visible`), stackable: bool(p.stackable ?? false, `${f}.stackable`), items, offer: { kind, value } }
   })
