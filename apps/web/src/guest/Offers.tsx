@@ -134,7 +134,7 @@ export function PackagesPage() {
               <span className="offer-badge">{badge(b)}</span>
               <h2>{t(b.name)}</h2>
               {b.tagline && <p className="offer-card__tag">{t(b.tagline)}</p>}
-              {b.description && <p>{t(b.description)}</p>}
+              {b.description && <p className="offer-card__desc">{t(b.description)}</p>}
               <ul className="offer-card__checks">{new BundleOffering(b).describe(cat).map((x) => <li key={x}><Check size={15} aria-hidden /> {t(x)}</li>)}</ul>
               {b.items.some((i) => i.type === 'room')
                 ? <Button onClick={() => choosePackage(b)}>{t('Book this package')}</Button>

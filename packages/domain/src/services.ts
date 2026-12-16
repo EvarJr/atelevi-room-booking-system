@@ -134,6 +134,8 @@ export function transferFees(s: Pick<Service, 'kind' | 'fees'>, o: Pick<ServiceO
   return serviceType(s.kind).fees(s as Service, o as ServiceOption, a)
 }
 export const feesTotal = (l: { fees?: FeeLine[] }) => (l.fees ?? []).reduce((n, f) => n + f.amount, 0)
+/** An age group's name for guests: its name, plus its ages unless the name already says them ("Kids (4-5 years old)"). */
+export const bandLabel = (b: AgeBand) => (/\d/.test(b.label) ? b.label : `${b.label} (${bandText(b)})`)
 export const bandText = (b: AgeBand) => (b.to == null ? `${b.from} and up` : b.from === b.to ? `${b.from}` : `${b.from} to ${b.to}`)
 
 export const capText = (c: GroupCap) => `up to ${c.upTo} ${c.upTo === 1 ? 'person' : 'people'}`

@@ -86,6 +86,8 @@ with sync_playwright() as p:
     check('hidden bubbles come back', pg.locator('.bubble').count() == 2)
     # tapping a bubble opens everything about it full screen; Escape closes it
     pg.locator('.bubble__open', has_text='Airport transfer').click(); pg.wait_for_selector('.svc-sheet'); pg.wait_for_timeout(250)
+    d = pg.locator('.svc-sheet__desc')
+    check('the description keeps the line breaks the owner typed', d.count() == 0 or d.first.evaluate('e => getComputedStyle(e).whiteSpace') == 'pre-line')
     box = pg.locator('.svc-sheet').bounding_box(); vp = pg.viewport_size
     check('the details fill the screen', box and box['width'] >= vp['width'] - 1 and box['height'] >= vp['height'] - 1, str(box))
     check('the details list every option and its price', all(x in pg.locator('.svc-sheet').inner_text() for x in ('What is offered', 'Round trip', '₱')), pg.locator('.svc-sheet').inner_text()[:300])

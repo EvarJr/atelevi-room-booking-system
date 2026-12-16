@@ -1879,3 +1879,10 @@ body:has(.gt-row--drag) { cursor: grabbing; user-select: none; }
 .ways-toggle i::after { content: ''; position: absolute; top: 3px; left: 3px; width: 18px; height: 18px; border-radius: 50%; background: #fff; transition: transform .15s; }
 .ways-toggle.on i { background: var(--ocean-700, #0f5d6b); } .ways-toggle.on i::after { transform: translateX(18px); }
 .ways-toggle:focus-visible { outline: 3px solid var(--ocean-600, #1b6ea8); outline-offset: 2px; }
+
+/* descriptions keep the line breaks the owner typed (lists, destinations, notes) */
+.svc-sheet__desc, .offer-card__desc { white-space: pre-line; overflow-wrap: anywhere; }
+.svc-sheet__desc { line-height: 1.65; }
+/* age counters as tidy cards */
+.extra-age { padding: 10px 12px; border: 1px solid var(--line); border-radius: 12px; background: #fff; }
+.extra-age .input-label { gap: 8px; }

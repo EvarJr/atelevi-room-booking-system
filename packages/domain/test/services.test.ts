@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { DEFAULT_CATALOG, fromPrice, OPTION_FIELDS, SERVICE_FIELDS, onlyFields, capFor, capParts, capText, flatPrice, bandFor, defaultAgeBands, suggestedCounts, guestCatalog, priceExtras, extraLineText, suggestedQty, type Catalog, type ServiceOption } from '../src/services'
+import { DEFAULT_CATALOG, bandLabel, fromPrice, OPTION_FIELDS, SERVICE_FIELDS, onlyFields, capFor, capParts, capText, flatPrice, bandFor, defaultAgeBands, suggestedCounts, guestCatalog, priceExtras, extraLineText, suggestedQty, type Catalog, type ServiceOption } from '../src/services'
 
 const cat: Catalog = { services: [
   { ...DEFAULT_CATALOG.services[0], visible: true, airports: ['Caticlan Airport', 'Kalibo Airport'] },
@@ -250,4 +250,11 @@ describe('one rate per head by group size, with free and not-counted ages', () =
   it('keeps an age that is not counted out of the size of the group', () => { expect(total({ adult: 4, crew: 1 })).toBe(5600); expect(total({ adult: 5 })).toBe(6000) })
   it('refuses a group bigger than the most people', () => { expect(go({ adult: 8 })).toMatchObject({ ok: false }) })
   it('shows the lowest rate as the "from" price', () => { expect(fromPrice(c.services[0])).toBe(1200) })
+})
+
+describe('age group names for guests', () => {
+  it('adds the ages unless the name already has them', () => {
+    expect(bandLabel({ id: 'a', label: 'Adults', from: 5, to: null, price: 0 })).toBe('Adults (5 and up)')
+    expect(bandLabel({ id: 'k', label: 'Kids (4-5 years old)', from: 0, to: 4, price: 0 })).toBe('Kids (4-5 years old)')
+  })
 })

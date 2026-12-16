@@ -1,7 +1,7 @@
 import { useEffect, useRef, useState } from 'react'
 import { ChevronDown, X, Check, Car, Compass, Sparkles, ChevronLeft, ChevronRight, ShieldCheck, CalendarDays, Users, UserRound, Pencil } from 'lucide-react'
 import { fromDay, fmtShort, fmtWeekday, toDay } from '@atelevi/domain/dates'
-import { fromPrice, ageTotal, bandText, capParts, paxFits, pricedBands, sizeText, transferFees, describeExtra, isPackage, optionTotal, suggestedCounts, suggestedQty, type ExtraLine, type ExtraPick, type Service, type ServiceOption } from '@atelevi/domain/services'
+import { fromPrice, ageTotal, bandLabel, bandText, capParts, paxFits, pricedBands, sizeText, transferFees, describeExtra, isPackage, optionTotal, suggestedCounts, suggestedQty, type ExtraLine, type ExtraPick, type Service, type ServiceOption } from '@atelevi/domain/services'
 import { services, extrasOf, partyPax } from '../state'
 import { search, patchSearch } from '../state'
 import type { RoomSelection } from '@atelevi/domain/types'
@@ -208,7 +208,7 @@ function ExtraForm({ service: sv, pax, dates, onAdd }: { service: Service; pax: 
   const row = (x: ServiceOption) => (
     <label className={`extra-opt ${d.optionId === x.id ? 'is-on' : ''} `} key={x.id}>
       <input type="radio" name={`opt-${sv.id}`} checked={d.optionId === x.id} onChange={() => pickOption(x)} />
-      <span className="extra-opt__text"><b>{x.name}</b>{x.note && <small>{x.note}</small>}{limitText(x) && x.basis !== 'unit' && <small>{limitText(x)}</small>}{isPackage(x) && <small className="extra-opt__inc">{t('Includes')}: {x.includes.join(', ')}</small>}{x.basis === 'age' && x.headRates?.length ? <>{[...x.headRates].sort((a, b) => a.from - b.from).map((r, k) => <small key={k} className="extra-opt__size">{sizeText(r)}: {peso(r.price)} {t('each')}</small>)}{x.ages.filter((a) => a.rule).map((a) => <small key={a.id}>{a.label} ({bandText(a)}): {t('free')}</small>)}</> : null}{x.basis === 'age' && !x.headRates?.length && <small>{x.ages.map((a) => `${a.label} (${bandText(a)}): ${a.price ? peso(a.price) : t('free')}`).join(' · ')}</small>}{x.basis === 'flat' && (x.caps?.length ?? 0) > 1 && <small>{[...x.caps!].sort((a, b) => a.upTo - b.upTo).map((c) => `${t('Up to {n} people', { n: c.upTo })}: ${peso(c.price)}`).join(' · ')}</small>}{x.basis === 'flat' && capParts(x, pax)!.length > 1 && <small>{t('Your group of {n} is more than the biggest size covers, so it is split: {parts}.', { n: pax, parts: capParts(x, pax)!.map((p) => `${p.n} ${t('people')} ${peso(p.price)}`).join(' + ') })}</small>}{x.basis === 'age' && !x.headRates?.length && (x.sizes ?? []).map((z, k) => <small key={k} className="extra-opt__size">{sizeText(z)}: {x.ages.map((a) => `${a.label} ${(z.prices[a.id] ?? a.price) ? peso(z.prices[a.id] ?? a.price) : t('free')}`).join(' · ')}</small>)}</span>
+      <span className="extra-opt__text"><b>{x.name}</b>{x.note && <small>{x.note}</small>}{limitText(x) && x.basis !== 'unit' && <small>{limitText(x)}</small>}{isPackage(x) && <small className="extra-opt__inc">{t('Includes')}: {x.includes.join(', ')}</small>}{x.basis === 'age' && x.headRates?.length ? <>{[...x.headRates].sort((a, b) => a.from - b.from).map((r, k) => <small key={k} className="extra-opt__size">{sizeText(r)}: {peso(r.price)} {t('each')}</small>)}{x.ages.filter((a) => a.rule).map((a) => <small key={a.id}>{bandLabel(a)}: {t('free')}</small>)}</> : null}{x.basis === 'age' && !x.headRates?.length && <small>{x.ages.map((a) => `${bandLabel(a)}: ${a.price ? peso(a.price) : t('free')}`).join(' · ')}</small>}{x.basis === 'flat' && (x.caps?.length ?? 0) > 1 && <small>{[...x.caps!].sort((a, b) => a.upTo - b.upTo).map((c) => `${t('Up to {n} people', { n: c.upTo })}: ${peso(c.price)}`).join(' · ')}</small>}{x.basis === 'flat' && capParts(x, pax)!.length > 1 && <small>{t('Your group of {n} is more than the biggest size covers, so it is split: {parts}.', { n: pax, parts: capParts(x, pax)!.map((p) => `${p.n} ${t('people')} ${peso(p.price)}`).join(' + ') })}</small>}{x.basis === 'age' && !x.headRates?.length && (x.sizes ?? []).map((z, k) => <small key={k} className="extra-opt__size">{sizeText(z)}: {x.ages.map((a) => `${a.label} ${(z.prices[a.id] ?? a.price) ? peso(z.prices[a.id] ?? a.price) : t('free')}`).join(' · ')}</small>)}</span>
       <span className="extra-opt__price">{priceText(x, pax)}{x.perWay ? ` ${t('per way')}` : ''}</span>
     </label>
   )
@@ -222,7 +222,7 @@ function ExtraForm({ service: sv, pax, dates, onAdd }: { service: Service; pax: 
       <span className="stepper-inline"><button type="button" aria-label={t('Fewer')} disabled={value <= min} onClick={() => on(value - 1)}>−</button><b aria-live="polite">{value}</b><button type="button" aria-label={t('More')} disabled={value >= max} onClick={() => on(value + 1)}>+</button></span>
     </label>
   )
-  const ageSteppers = o?.basis === 'age' ? pricedBands(o, people, d.counts).map((a) => <div className="extra-age" key={a.id}>{stepper(`${a.label} (${bandText(a)})`, d.counts[a.id] ?? 0, 0, 50, (n) => set({ counts: { ...d.counts, [a.id]: n } }))}<small>{a.price ? t('{price} each', { price: peso(a.price) }) : t('free')}</small></div>) : null
+  const ageSteppers = o?.basis === 'age' ? pricedBands(o, people, d.counts).map((a) => <div className="extra-age" key={a.id}>{stepper(bandLabel(a), d.counts[a.id] ?? 0, 0, 50, (n) => set({ counts: { ...d.counts, [a.id]: n } }))}<small>{a.price ? t('{price} each', { price: peso(a.price) }) : t('free')}</small></div>) : null
   // an upgrade in a pick-one group works like a radio (taking it drops the others in its group); one with no group is a checkbox that stands alone
   const toggleUp = (x: ServiceOption) => setD((v) => {
     const ups = { ...v.ups }
@@ -307,7 +307,7 @@ function ExtraForm({ service: sv, pax, dates, onAdd }: { service: Service; pax: 
             </>
           ) : (
             <div className="extra-fields">
-              {sv.askDate && dateSel(d.date, (v) => set({ date: v }))}
+              {sv.askDate && <div className="extra-wide">{dateSel(d.date, (v) => set({ date: v }))}</div>}
               {sv.askTime && <label className="input-label">{t('Time (optional)')}<input type="time" value={d.time} onChange={(e) => set({ time: e.target.value })} /></label>}
               {o.basis === 'age' && ageSteppers}
               {o.basis === 'person' && sv.kind === 'activity' && stepper(t('No. of person'), d.persons, 1, pax, (n) => set({ persons: n }))}
