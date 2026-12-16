@@ -278,7 +278,7 @@ html.staff-ui body { -webkit-text-size-adjust: 100%; }
 .section-tabs button.active { background: var(--white); color: var(--ocean-700); box-shadow: 0 1px 3px rgba(13,19,33,.12); }
 .section-tabs button:focus-visible { outline: 2px solid var(--ocean-600, #1b6ea8); outline-offset: 1px; }
 .tab-dot { position: absolute; top: 8px; right: 8px; width: 8px; height: 8px; border-radius: 50%; background: #d64545; }
-.content-col { max-width: 860px; }
+.content-col { max-width: none; width: 100%; }
 .drawer-body { padding-top: 4px; }
 .wide-drawer .section-tabs { position: sticky; top: -20px; z-index: 2; margin-top: -4px; }
 @media (max-width: 780px) {
