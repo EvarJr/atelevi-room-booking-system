@@ -123,7 +123,7 @@ export function PackagePage() {
                 const on = s.selected.length === c.ids.length && c.ids.every((id) => selectedIds.has(av.leadOf(id)))
                 return (
                   <article className={`room-card package-room package-combo${on ? ' room-card--selected' : ''}`} key={c.ids.join('+')}>
-                    <div className="package-combo__rooms">{c.cards.map((x, i) => { const here = c.split[x.info.id]; return (
+                    <div className="package-combo__rooms" style={{ ["--n" as string]: c.cards.length }}>{c.cards.map((x, i) => { const here = c.split[x.info.id]; return (
                       <div className="package-combo__item" key={x.info.id}>
                         {i > 0 && <span className="package-combo__plus" aria-hidden>+</span>}
                         <button type="button" className="package-combo__room" onClick={() => setDetail(x.info.id)} aria-label={t('See details of {name}', { name: x.info.name })}>

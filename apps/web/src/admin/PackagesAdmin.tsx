@@ -95,8 +95,8 @@ function Block({ b, cat, rooms, open, onToggle, onChange, onDelete }: { b: Bundl
               {b.photo && <Button variant="secondary" onClick={() => setPlace(true)}><Move size={16} /> Size and placement</Button>}
               {b.photo && <Button variant="ghost" onClick={() => onChange({ photo: '', photoFocus: undefined, photoRatio: undefined })}>Remove</Button>}
               <input ref={file} type="file" accept="image/*,.heic,.heif,.avif,.bmp,.gif" hidden onChange={(e) => { void pick(e.target.files?.[0]); e.target.value = '' }} />
-              {place && b.photo && <PhotoPlacement src={b.photo} name={b.name || 'package'} value={b.photoFocus} previews={[['16 / 9', 'Package card', 260], ['4 / 3', 'Package page', 200]]} shapes={{ value: b.photoRatio ?? '', names: PHOTO_SHAPES }} onSave={(v, shape) => onChange({ photoFocus: v ?? undefined, photoRatio: (shape || undefined) as Bundle['photoRatio'] })} onClose={() => setPlace(false)} />}
             </div>
+              {place && b.photo && <PhotoPlacement src={b.photo} name={b.name || 'package'} value={b.photoFocus} previews={[['16 / 9', 'Package card', 300], ['4 / 3', 'Package page', 240]]} shapes={{ value: b.photoRatio ?? '', names: { ...PHOTO_SHAPES, whole: 'Fit the card to my picture' } }} onSave={(v, shape) => onChange({ photoFocus: v ?? undefined, photoRatio: (shape || undefined) as Bundle['photoRatio'] })} onClose={() => setPlace(false)} />}
           </div>
           <h4>What is in it</h4>
           <Switch checked={!!stay} onChange={(on) => onChange({ items: on ? [{ type: 'room', minNights: 1, maxNights: 0, roomIds: [] }, ...b.items] : b.items.filter((i) => i.type !== 'room') })} label={stay ? 'Includes a stay in a room' : 'No room: guests ask for the services only, without choosing a room'} />
