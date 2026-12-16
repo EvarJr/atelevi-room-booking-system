@@ -1,6 +1,6 @@
 import { useEffect, useRef, useState } from 'react'
 import { ArrowDown, ArrowUp, ImagePlus, Move, Plus, Trash2 } from 'lucide-react'
-import { DEFAULT_CATALOG, DEFAULT_TRANSFER_FEES, SERVICE_LIMITS as L, transferVariants, sizeText, capText, defaultAgeBands, isPackage, type AgeBand, type GroupCap, type SizeTier, type Catalog, type Service, type ServiceKind, type ServiceOption } from '@atelevi/domain/services'
+import { DEFAULT_CATALOG, OPTION_FIELDS, SERVICE_FIELDS, onlyFields, DEFAULT_TRANSFER_FEES, SERVICE_LIMITS as L, transferVariants, sizeText, capText, defaultAgeBands, isPackage, type AgeBand, type GroupCap, type SizeTier, type Catalog, type Service, type ServiceKind, type ServiceOption } from '@atelevi/domain/services'
 import { ApiError } from '../lib/staffApi'
 import { staffApi } from '../lib/staffApi'
 import { useDraft, dropDraft } from '../lib/drafts'
@@ -21,8 +21,8 @@ const move = <T,>(a: T[], i: number, d: number) => { const j = i + d; if (j < 0 
 const SHAPES: Record<string, string> = { whole: 'Whole picture', '2 / 1': 'Banner', '16 / 9': 'Wide', '4 / 3': 'Standard', '1 / 1': 'Square', '3 / 4': 'Tall' }
 const clean = (c: Catalog): Catalog => ({ services: c.services.map((s) => {
   const taken: string[] = []
-  return { ...s, askDate: s.kind === 'other' ? s.askDate : true, askTime: s.kind === 'transfer' ? true : s.askTime, name: s.name.trim(), tagline: s.tagline.trim(), description: s.description.trim(), detailLabel: s.detailLabel.trim(), airports: s.kind === 'transfer' ? s.airports.map((a) => a.trim()).filter(Boolean) : [],
-    options: s.options.map((o) => { const id = o.id.startsWith('option') && o.name.trim() ? unique(slug(o.name), taken) : o.id; taken.push(id); return { ...o, id, ...ageFields(o), name: o.name.trim(), note: o.note.trim(), unitLabel: o.basis === 'unit' ? (o.unitLabel.trim() || 'trip') : '', maxQty: o.basis === 'unit' ? o.maxQty : 1, includes: o.includes.map((x) => x.trim()).filter(Boolean) } }) }
+  return onlyFields({ ...s, askDate: s.kind === 'other' ? s.askDate : true, askTime: s.kind === 'transfer' ? true : s.askTime, name: s.name.trim(), tagline: s.tagline.trim(), description: s.description.trim(), detailLabel: s.detailLabel.trim(), airports: s.kind === 'transfer' ? s.airports.map((a) => a.trim()).filter(Boolean) : [],
+    options: s.options.map((o) => { const id = o.id.startsWith('option') && o.name.trim() ? unique(slug(o.name), taken) : o.id; taken.push(id); return onlyFields({ ...o, id, ...ageFields(o), name: o.name.trim(), note: o.note.trim(), unitLabel: o.basis === 'unit' ? (o.unitLabel.trim() || 'trip') : '', maxQty: o.basis === 'unit' ? o.maxQty : 1, includes: o.includes.map((x) => x.trim()).filter(Boolean) }, OPTION_FIELDS) }) }, SERVICE_FIELDS)
 }) })
 /** Trim labels and give a new group an id from its label. */
 const uniqueAges = (ages: AgeBand[]): AgeBand[] => { const taken: string[] = []; return ages.map((a) => { const id = a.id.startsWith('group') && a.label.trim() ? unique(slug(a.label), taken) : a.id; taken.push(id); return { ...a, id, label: a.label.trim() } }) }

@@ -1,3 +1,4 @@
+import { OPTION_FIELDS, SERVICE_FIELDS } from '@atelevi/domain/services'
 import { REVIEW_LIMITS as RL, type Review } from '@atelevi/domain/reviews'
 import { videoOf } from '@atelevi/domain/video'
 import { AREAS, DEFAULT_GRANTS, isJob, JOBS, type Grants, type Job } from '@atelevi/domain/roles'
@@ -17,7 +18,7 @@ import { SERVICE_LIMITS as SL, PHOTO_RATIOS, type PhotoRatio, type Catalog, type
 export class BadRequest extends Error { constructor(public field: string, msg: string) { super(msg) } }
 
 const iso = /^\d{4}-\d{2}-\d{2}$/
-const only = (o: Record<string, unknown>, allowed: string[]) => {
+const only = (o: Record<string, unknown>, allowed: readonly string[]) => {
   for (const k of Object.keys(o)) if (!allowed.includes(k)) throw new BadRequest(k, 'unknown field')
 }
 const obj = (v: unknown, field: string): Record<string, unknown> => {
@@ -100,12 +101,12 @@ export function servicesBody(b: unknown): Catalog {
   const o = obj(b, 'body'); only(o, ['services'])
   const ids = new Set<string>()
   const services = arr(o.services, 'services', SL.services).map((x, i) => {
-    const f = `services[${i}]`, s = obj(x, f); only(s, ['id', 'kind', 'name', 'tagline', 'description', 'photo', 'photoFocus', 'photoRatio', 'visible', 'askDate', 'askTime', 'detailLabel', 'airports', 'fees', 'options'])
+    const f = `services[${i}]`, s = obj(x, f); only(s, SERVICE_FIELDS)
     const id = slug(s.id, `${f}.id`); if (ids.has(id)) throw new BadRequest(`${f}.id`, 'two services share an id'); ids.add(id)
     if (!['transfer', 'activity', 'other'].includes(s.kind as string)) throw new BadRequest(`${f}.kind`, 'unknown kind')
     const oids = new Set<string>()
     const options = arr(s.options, `${f}.options`, SL.options).map((y, j) => {
-      const g = `${f}.options[${j}]`, p = obj(y, g); only(p, ['id', 'name', 'note', 'price', 'basis', 'leg', 'ages', 'unitLabel', 'maxQty', 'includes', 'sizes', 'capacity', 'upgrade', 'minPax', 'maxPax', 'perWay', 'wayDefault', 'category', 'caps', 'overflow'])
+      const g = `${f}.options[${j}]`, p = obj(y, g); only(p, OPTION_FIELDS)
       const oid = slug(p.id, `${g}.id`); if (oids.has(oid)) throw new BadRequest(`${g}.id`, 'two options share an id'); oids.add(oid)
       if (!['person', 'age', 'unit', 'flat'].includes(p.basis as string)) throw new BadRequest(`${g}.basis`, 'unknown price type')
       if (!['arrival', 'departure', 'both'].includes((p.leg ?? 'arrival') as string)) throw new BadRequest(`${g}.leg`, 'unknown trip')

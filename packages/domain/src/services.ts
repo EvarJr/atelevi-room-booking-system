@@ -271,3 +271,11 @@ export const fromPrice = (sv: Pick<Service, 'options'>): number => {
   const all = sv.options.flatMap((o) => o.basis === 'age' ? o.ages.map((a) => a.price) : o.basis === 'flat' && o.caps?.length ? o.caps.map((c) => c.price) : [o.price]).filter((n) => n > 0)
   return all.length ? Math.min(...all) : 0
 }
+
+/** The fields a service and an option may have. The server rejects any other, and the editor drops any other before saving
+ *  (an old unsaved draft in someone's browser can still hold a field from an earlier version). */
+export const SERVICE_FIELDS = ['id', 'kind', 'name', 'tagline', 'description', 'photo', 'photoFocus', 'photoRatio', 'visible', 'askDate', 'askTime', 'detailLabel', 'airports', 'fees', 'options'] as const
+export const OPTION_FIELDS = ['id', 'name', 'note', 'price', 'basis', 'leg', 'ages', 'unitLabel', 'maxQty', 'includes', 'sizes', 'capacity', 'upgrade', 'minPax', 'maxPax', 'perWay', 'wayDefault', 'category', 'caps', 'overflow'] as const
+/** The object with only the allowed fields (and no empty ones). */
+export const onlyFields = <T extends object>(o: T, allowed: readonly string[]): T =>
+  Object.fromEntries(Object.entries(o).filter(([k, v]) => allowed.includes(k) && v !== undefined)) as T

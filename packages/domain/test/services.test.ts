@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { DEFAULT_CATALOG, capFor, capParts, capText, flatPrice, bandFor, defaultAgeBands, suggestedCounts, guestCatalog, priceExtras, extraLineText, suggestedQty, type Catalog, type ServiceOption } from '../src/services'
+import { DEFAULT_CATALOG, OPTION_FIELDS, SERVICE_FIELDS, onlyFields, capFor, capParts, capText, flatPrice, bandFor, defaultAgeBands, suggestedCounts, guestCatalog, priceExtras, extraLineText, suggestedQty, type Catalog, type ServiceOption } from '../src/services'
 
 const cat: Catalog = { services: [
   { ...DEFAULT_CATALOG.services[0], visible: true, airports: ['Caticlan Airport', 'Kalibo Airport'] },
@@ -222,5 +222,13 @@ describe('options that take only some group sizes', () => {
     const r = go(2, 1); expect(r.ok && r.extras.total).toBe(2000)
     const big = go(5, 1); expect(big.ok && big.extras.total).toBe(3850)
     expect(go(8, 1)).toMatchObject({ ok: false })
+  })
+})
+
+describe('what an old unsaved draft may carry', () => {
+  it('keeps only the fields the server accepts, and drops empty ones', () => {
+    const o = onlyFields({ id: 'a', name: 'A', upGroup: 'Boat', perWay: true, wayDefault: undefined, minPax: 2 }, OPTION_FIELDS)
+    expect(o).toEqual({ id: 'a', name: 'A', perWay: true, minPax: 2 })
+    expect(Object.keys(onlyFields({ id: 's', stale: 1, options: [] }, SERVICE_FIELDS)).sort()).toEqual(['id', 'options'])
   })
 })
