@@ -26,7 +26,7 @@ with sync_playwright() as p:
     pg.route(B + '/', with_csp)
     errs = []; pg.on('pageerror', lambda e: errs.append(str(e))); pg.on('console', lambda m: print('CONSOLE', m.text[:300]) if 'Refused' in m.text or 'CSP' in m.text or 'Content Security' in m.text else None)
     pg.goto(B + '/#/staff'); pg.get_by_role('link', name='Continue with Google').click(); pg.wait_for_selector('text=Sign out', timeout=8000)
-    nav = lambda n: (pg.get_by_role('button', name=n).first.click(), pg.wait_for_timeout(500))
+    nav = lambda n: (pg.get_by_role('button', name=n, exact=True).first.click(), pg.wait_for_timeout(500))
 
     # hotel details
     nav('Content'); pg.wait_for_selector('text=Hotel details')
@@ -211,10 +211,10 @@ with sync_playwright() as p:
     check('the preview follows the chosen point', '20%' in (pg.locator('.placement__box img').first.get_attribute('style') or ''), pg.locator('.placement__box img').first.get_attribute('style') or '')
     sw = pg.locator('.placement__stage').bounding_box()['width']; iw = pg.locator('.placement__stage img').bounding_box()['width']
     check('the click area is exactly the photo', abs(sw - iw) < 2, f'{sw} vs {iw}')
-    pg.locator('.placement input[type=range]').fill('0.6'); pg.wait_for_timeout(200)
+    pg.locator('.placement input[type=range][aria-label="Zoom percent"]').fill('60'); pg.wait_for_timeout(200)
     zs = pg.locator('.placement__box img').first.get_attribute('style') or ''
     check('zooming out below 1x shows the whole photo smaller', 'contain' in zs and 'scale(0.6)' in zs, zs)
-    pg.locator('.placement input[type=range]').fill('1'); pg.wait_for_timeout(100)
+    pg.locator('.placement input[type=range][aria-label="Zoom percent"]').fill('100'); pg.wait_for_timeout(100)
     pg.get_by_role('button', name='Save placement').click(); pg.wait_for_timeout(300)
     check('the photo tile shows the new placement', '20%' in (pg.locator('.detail-drawer .photo-tile').nth(n0).locator('img').get_attribute('style') or ''))
     pg.get_by_role('button', name='Cancel').first.click(); pg.wait_for_timeout(300)

@@ -760,3 +760,20 @@ html.staff-ui body { -webkit-text-size-adjust: 100%; }
 .dashboard .chip-filters button:hover { background: #f9fafb; }
 .dashboard .chip-filters button.active { background: var(--c-accent-soft); border-color: var(--c-accent); color: var(--c-accent-ink); font-weight: 600; }
 @media (prefers-reduced-motion: reduce) { .dashboard * { transition: none !important; } }
+
+/* folded cards: one line each, the details open on tap */
+.fold { padding: 0; overflow: hidden; }
+.fold-head { display: flex; align-items: center; gap: 12px; width: 100%; padding: 16px 20px; border: 0; background: transparent; font: inherit; text-align: left; cursor: pointer; }
+.fold-head:hover, .fold-head:focus-visible { background: #f9fafb; }
+.fold-title { display: grid; gap: 2px; flex: 1; min-width: 0; }
+.fold-title b { font-size: 1.02rem; font-weight: 600; color: var(--c-text, #1d2939); }
+.fold-title small { color: var(--c-sub, #667085); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.fold-status { flex: none; font-style: normal; font-size: .78rem; font-weight: 600; padding: 3px 10px; border-radius: 999px; background: #f2f4f7; color: #475467; }
+.fold-status--ok { background: #e6f5ec; color: #17653f; }
+.fold-status--warn { background: #fff4e5; color: #9a5b00; }
+.fold-head svg { flex: none; color: var(--c-sub, #667085); transition: transform .15s; }
+.fold.is-open > .fold-head svg { transform: rotate(180deg); }
+.fold.is-open > .fold-head { border-bottom: 1px solid var(--c-line, #e4e7ec); }
+.fold-body { padding: 16px 20px 20px; }
+.fold-body > .card-title { margin-bottom: 12px; }
+@media (prefers-reduced-motion: reduce) { .fold-head svg { transition: none; } }

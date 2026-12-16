@@ -150,7 +150,7 @@ export function SheetCard() {
   const linkTo = (roomId: string, label: string) => void run({ ...cfg, names: { ...cfg.names, [roomId]: cfg.names[roomId] ? `${cfg.names[roomId]}; ${label}` : label } })
   const options = (roomId: string) => sheetRooms.map((x) => ({ label: x.name, disabled: !!x.roomId && x.roomId !== roomId, note: x.roomId && x.roomId !== roomId ? `already used by ${nameOf(x.roomId)}` : undefined }))
   return (
-    <Card title="Availability spreadsheet" sub="Keep your booking sheet as it is. Every date booked for a room closes that room for guests, and the site checks the sheet every minute.">
+    <Card fold status={cfg.url ? (status?.ok === false ? { text: 'Needs a look', tone: 'warn' } : { text: 'Connected', tone: 'ok' }) : { text: 'Not connected', tone: 'off' }} title="Availability spreadsheet" sub="Keep your booking sheet as it is. Every date booked for a room closes that room for guests, and the site checks the sheet every minute.">
       <div className="sheet-card">
         <ol className="sheet-steps">
           <li><b>Your calendar sheet</b> (dates down the side, rooms across, coloured cells for bookings): add the availability script to that sheet, deploy it as a web app, and paste the web app link with its key below.</li>

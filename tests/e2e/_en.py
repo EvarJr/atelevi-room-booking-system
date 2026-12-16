@@ -7,7 +7,7 @@ _ctx, _page = Browser.new_context, Browser.new_page
 
 # The Pricing option cards start closed. Older flows type into them directly, so they open them as they appear (a test sets window.__keepClosed to look at the closed cards).
 _OPEN = """new MutationObserver(() => { if (window.__keepClosed) return;
-  document.querySelectorAll('.opt-head[aria-expanded=false]').forEach((b) => b.click());
+  document.querySelectorAll('.opt-head[aria-expanded=false], .fold-head[aria-expanded=false]').forEach((b) => b.click());
   document.querySelectorAll('details.opt-more:not([open])').forEach((d) => { d.open = true }) }).observe(document, { childList: true, subtree: true })"""
 
 def new_context(self, *a, **k):

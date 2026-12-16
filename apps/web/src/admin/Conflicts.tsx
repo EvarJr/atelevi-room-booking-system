@@ -83,7 +83,7 @@ export function ConflictsCard() {
   }
   const diffs = report?.differences ?? []
   return (
-    <Card title="Collisions and differences" sub="The site's Booked inquiries, the booking sheet and the second spreadsheet, side by side." action={<Button variant="secondary" disabled={busy} onClick={check}>{busy ? 'Checking…' : 'Check now'}</Button>}>
+    <Card fold status={report ? ((report.collisions?.length ?? 0) + diffs.length ? { text: `${(report.collisions?.length ?? 0) + diffs.length} to check`, tone: 'warn' } : { text: 'All clear', tone: 'ok' }) : { text: 'Not checked', tone: 'off' }} title="Collisions and differences" sub="The site's Booked inquiries, the booking sheet and the second spreadsheet, side by side." action={<Button variant="secondary" disabled={busy} onClick={check}>{busy ? 'Checking…' : 'Check now'}</Button>}>
       {error && <Notice tone="danger" title={error} />}
       {report === undefined && <p className="muted-note">Loading…</p>}
       {report === null && <p className="muted-note">Not checked yet. Press Check now.</p>}
@@ -125,7 +125,7 @@ export function MovesCard() {
   const what = (e: BoardEdit) => e.kind === 'add' ? <>Added <strong>{e.text.split('\n')[0]}</strong> ({range(e.from, e.to)})</> : e.kind === 'remove' ? <>Removed <strong>{e.label || 'a stay'}</strong> from the board</> : <>Changed <strong>{e.label || 'a stay'}</strong>{e.text ? <>: now "{e.text.replace(/\n/g, ' / ')}"</> : null}{e.to ? <>, check-out {day(e.to)}</> : null}</>
   const none = moves && moves.length === 0 && edits.length === 0
   return (
-    <Card title="Room moves and board edits" sub="Stays staff moved to another room, and what they typed on the staff board. The sheets themselves are never edited.">
+    <Card fold status={(moves?.length ?? 0) + edits.length ? { text: `${(moves?.length ?? 0) + edits.length} waiting`, tone: 'warn' } : { text: 'Nothing waiting', tone: 'off' }} title="Room moves and board edits" sub="Stays staff moved to another room, and what they typed on the staff board. The sheets themselves are never edited.">
       {moves === null && <p className="muted-note">Loading…</p>}
       {none && <p className="muted-note">Nothing waiting. Use Move on a collision, or type in the staff board, and it shows here.</p>}
       {moves && moves.length > 0 && (

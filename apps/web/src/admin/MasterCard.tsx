@@ -24,7 +24,7 @@ export function MasterCard() {
     <li key={name}><strong>{name}</strong>: {!s.connected ? 'not connected' : on ? `frozen. The site keeps ${s.stays} stay${s.stays === 1 ? '' : 's'} it last read ${ago(s.lastRead)}` : `${s.healthy ? 'read fine' : 'could not be read'} ${ago(s.lastRead)}, ${s.stays} stay${s.stays === 1 ? '' : 's'} held`}</li>
   )
   return (
-    <Card title="Who decides what is booked" sub="Either the two sheets and the site share it (today), or the site alone is the final truth and the staff board is where staff work.">
+    <Card fold status={{ text: on ? 'The site decides' : 'Sheets still count', tone: on ? 'ok' : 'off' }} title="Who decides what is booked" sub="Either the two sheets and the site share it (today), or the site alone is the final truth and the staff board is where staff work.">
       {error && <Notice tone="danger" title={error} />}
       {on
         ? <Notice tone="success" title="The site is the final truth">Since {info.master.since ? when(info.master.since) : 'now'}{info.master.by ? `, switched on by ${info.master.by}` : ''}. Typing in Sheet 1 or Sheet 2 no longer changes anything. Bookings are changed on the site or on the staff board.</Notice>

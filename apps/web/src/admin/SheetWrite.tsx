@@ -19,7 +19,7 @@ export function SheetWriteCard() {
   }
   const s = state?.status
   return (
-    <Card title="Write bookings into the sheet" sub="When staff mark an inquiry Booked, the guest's name, pax and reference code are filled into that room's cells for those nights, like you do by hand. A cell that already has something in it is never changed." action={state?.on ? <Button variant="secondary" disabled={busy} onClick={run}>{busy ? 'Writing…' : 'Write now'}</Button> : undefined}>
+    <Card fold status={state?.on ? { text: 'On', tone: 'ok' } : { text: 'Off', tone: 'off' }} title="Write bookings into the sheet" sub="When staff mark an inquiry Booked, the guest's name, pax and reference code are filled into that room's cells for those nights, like you do by hand. A cell that already has something in it is never changed." action={state?.on ? <Button variant="secondary" disabled={busy} onClick={run}>{busy ? 'Writing…' : 'Write now'}</Button> : undefined}>
       {error && <Notice tone="danger" title={error} />}
       {state && <Switch checked={state.on} onChange={(v) => void toggle(v)} label={state.on ? 'On: Booked inquiries are written into the sheet' : 'Off: the site only reads the sheet'} />}
       {state?.on && !s && <p className="muted-note">Nothing has been written yet. Press Write now, or wait about a minute.</p>}
