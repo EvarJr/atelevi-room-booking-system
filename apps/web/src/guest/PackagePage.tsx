@@ -77,7 +77,7 @@ export function PackagePage() {
       const ids = g.map((c) => c.info.id), tryS = { ...s, bundleId: b.id, noRoom: false, bundleChoices: effective, selected: ids, split: suggestSplit(st, s.adults, ids) }
       const r = checkSelection(st, tryS); if (!r.ok) return []
       const v = packageView(tryS, r.selection, cat, { total: r.quote.total, discount: r.quote.discount }); if (v.missing.length) return []
-      return [{ ids, cards: g, total: r.quote.total + (v.extras?.total ?? 0), view: v }]
+      return [{ ids, split: tryS.split, cards: g, total: r.quote.total + (v.extras?.total ?? 0), view: v }]
     }).sort((a, z) => a.total - z.total).slice(0, 4)
   })()
   const picks = s.selected.length ? checkSelection(st, { ...s, bundleId: b.id }) : null
@@ -123,7 +123,16 @@ export function PackagePage() {
                 const on = s.selected.length === c.ids.length && c.ids.every((id) => selectedIds.has(av.leadOf(id)))
                 return (
                   <article className={`room-card package-room package-combo${on ? ' room-card--selected' : ''}`} key={c.ids.join('+')}>
-                    <div className="package-combo__rooms">{c.cards.map((x) => <button key={x.info.id} type="button" className="package-combo__room" onClick={() => setDetail(x.info.id)} aria-label={t('See details of {name}', { name: x.info.name })}><div className="room-photo"><Photo src={x.info.photos[0]} focus={x.info.focus?.[0]} alt={t('{name} room', { name: x.info.name })} /></div><h3>{x.info.name}</h3></button>)}</div>
+                    <div className="package-combo__rooms">{c.cards.map((x, i) => { const here = c.split[x.info.id]; return (
+                      <div className="package-combo__item" key={x.info.id}>
+                        {i > 0 && <span className="package-combo__plus" aria-hidden>+</span>}
+                        <button type="button" className="package-combo__room" onClick={() => setDetail(x.info.id)} aria-label={t('See details of {name}', { name: x.info.name })}>
+                          <span className="package-combo__photo"><Photo src={x.info.photos[0]} focus={x.info.focus?.[0]} alt={t('{name} room', { name: x.info.name })} /></span>
+                          <strong>{x.info.name}</strong>
+                          <small>{here ? guestsText(here.adults + here.extra, []) : ''}</small>
+                          <em>{t('Details')}</em>
+                        </button>
+                      </div>) })}</div>
                     <div className="room-price">
                       <div><small>{roomsText(c.ids.length)} · {guestsText(s.adults, s.kids)} · {dn(nights)}</small><b>{peso(c.total)}</b>{c.view.saving > 0 && <em className="package-save">{t('You save {amount} ({percent}%)', { amount: peso(c.view.saving), percent: c.view.percent })}</em>}</div>
                       <Button variant={on ? 'secondary' : 'primary'} onClick={() => pick(c.ids)}>{on ? <><Check size={18} /> {t('Selected')}</> : t('Select these rooms')}</Button>

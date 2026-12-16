@@ -1976,9 +1976,18 @@ body:has(.gt-row--drag) { cursor: grabbing; user-select: none; }
 .package-proceed__warn { color: var(--warning); font-size: 1rem !important; }
 @media (max-width: 560px) { .package-proceed { flex-wrap: wrap; } .package-proceed__actions { width: 100%; justify-content: space-between; } }
 
-.package-combo { display: grid; gap: 12px; padding: 12px; }
-.package-combo__rooms { display: grid; grid-template-columns: repeat(auto-fit, minmax(150px, 1fr)); gap: 10px; }
-.package-combo__room { all: unset; cursor: pointer; display: grid; gap: 6px; }
-.package-combo__room:focus-visible { outline: 2px solid currentColor; outline-offset: 2px; }
-.package-combo__room .room-photo { aspect-ratio: 4 / 3; }
-.package-combo__room h3 { margin: 0; font-size: 1rem; }
+.package-combo.room-card { display: flex; flex-direction: column; padding: 0; }
+.package-combo__rooms { display: grid; grid-template-columns: repeat(auto-fill, minmax(210px, 280px)); gap: 40px; padding: 18px 18px 8px; }
+.package-combo__item { position: relative; min-width: 0; display: grid; }
+.package-combo__plus { position: absolute; left: -34px; top: 70px; width: 28px; height: 28px; border-radius: 50%; background: var(--ocean-700); color: #fff; display: grid; place-items: center; font-size: 1.1rem; font-weight: 800; line-height: 1; z-index: 1; }
+.package-combo__room { flex: 1; min-width: 0; display: grid; gap: 3px; text-align: left; background: none; border: 0; padding: 0; cursor: pointer; font: inherit; color: inherit; }
+.package-combo__photo { display: block; width: 100%; aspect-ratio: 4 / 3; border-radius: 10px; overflow: hidden; margin-bottom: 6px; background: #eee9da; }
+.package-combo__photo img { width: 100%; height: 100%; object-fit: cover; display: block; }
+.package-combo__room strong { font-size: 1rem; }
+.package-combo__room small { color: var(--ink-600); font-size: .78rem; }
+.package-combo__room em { font-style: normal; font-size: .75rem; font-weight: 800; color: var(--ocean-700); text-decoration: underline; }
+.package-combo__room:hover .package-combo__photo { box-shadow: 0 0 0 2px var(--ocean-600); }
+.package-combo__room:focus-visible { outline: 2px solid var(--ocean-600); outline-offset: 3px; border-radius: 8px; }
+.package-combo .room-price { margin: 0; padding: 14px 16px 16px; background: #faf8f0; }
+.package-combo .room-price b { font-size: 1.35rem; color: var(--ocean-700); font-variant-numeric: tabular-nums; }
+@media (max-width: 640px) { .package-combo__rooms { grid-template-columns: 1fr; gap: 38px; } .package-combo__photo { aspect-ratio: 16 / 9; } .package-combo__plus { left: calc(50% - 14px); top: -33px; } .package-combo .room-price { flex-direction: column; align-items: stretch; } }
