@@ -30,7 +30,7 @@ with sync_playwright() as p:
             check(f'{label}: the bottom bar has at most 5 tabs', pg.locator('.bottom-tabs button').count() <= 5, str(pg.locator('.bottom-tabs button').count()))
             tiles = pg.locator('.bottom-tabs button').all(); check(f'{label}: every tab is a big enough tap target', all(t.bounding_box()['height'] >= 44 and t.bounding_box()['width'] >= 44 for t in tiles))
             pg.locator('.bottom-tabs button').last.click(); pg.wait_for_selector('.more-sheet')
-            check(f'{label}: More lists the other pages and Sign out', all(x in pg.inner_text('.more-sheet') for x in ('Change log', 'Maintenance', 'Sign out', 'Preview as guest')))
+            check(f'{label}: More lists the other pages and Sign out', all(x in pg.inner_text('.more-sheet') for x in ('Change log', 'Maintenance', 'Sign out', 'Check rooms and quote')))
             pg.locator('.more-sheet').get_by_role('button', name='Change log').click(); pg.wait_for_selector('.audit-table'); check(f'{label}: More opens a page and closes itself', pg.locator('.more-sheet').count() == 0)
             pg.goto(B + '/#/staff/inquiries'); pg.wait_for_selector('text=BQ-'); pg.locator('text=BQ-').first.click(); pg.wait_for_selector('.modal')
             bb = pg.locator('.modal').bounding_box(); check(f'{label}: the inquiry opens as a full-width sheet', bb['width'] >= w - 1 and bb['y'] + bb['height'] >= h - 1, str(bb))
