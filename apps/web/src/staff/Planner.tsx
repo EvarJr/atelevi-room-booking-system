@@ -47,8 +47,8 @@ export function StaffPlanner() {
     else if (p.kind === 'start') from = addDays(s.from, n)
     else to = addDays(s.to, n)
     const roomId = rooms[ri]?.id ?? s.roomId
-    const today = data?.today ?? '', dated = from !== s.from || to !== s.to
-    const ok = to > from && to > today && free(roomId, from, to, [s.id]) && (!dated || (!s.datesLocked && from >= today))
+    const edge = data?.editFrom ?? '', dated = from !== s.from || to !== s.to
+    const ok = to > from && to > edge && free(roomId, from, to, [s.id]) && (!dated || (!s.datesLocked && from >= edge))
     return { roomId, from, to, ok }
   }
 
@@ -101,7 +101,7 @@ export function StaffPlanner() {
     if (p.kind === 'create') {
       const a = Math.min(p.a, p.b), b = Math.max(p.a, p.b) + 1, from = addDays(first, a), to = addDays(first, b), roomId = rooms[p.room]?.id
       if (!roomId) return
-      if (from < (data?.today ?? '')) { toast('Pick dates from today on.'); return }
+      if (from < (data?.editFrom ?? '')) { toast('Pick dates from the last week on. Older days are read-only.'); return }
       if (!free(roomId, from, to, [])) { toast('Those nights are taken. Drag across free nights.'); return }
       setSel(null); setDraft({ roomId, from, to }); return
     }
@@ -114,7 +114,7 @@ export function StaffPlanner() {
   }
   const key = (e: React.KeyboardEvent, s: PlanStay) => {
     if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); setDraft(null); setSel(s.id); return }
-    if (!edit || s.finished) return
+    if (!edit || s.readOnly) return
     const ri = rowOf.get(s.roomId) ?? 0
     if (e.key === 'ArrowRight' && !s.datesLocked) { e.preventDefault(); void apply(s, { from: addDays(s.from, 1), to: addDays(s.to, 1) }) }
     else if (e.key === 'ArrowLeft' && !s.datesLocked) { e.preventDefault(); void apply(s, { from: addDays(s.from, -1), to: addDays(s.to, -1) }) }
@@ -164,7 +164,7 @@ export function StaffPlanner() {
               <div key={r.id} className="pl-row" style={{ top: ri * ROW, height: ROW }}>
                 <div className="pl-room" style={{ width: ROOMCOL }}><b>{r.name}</b>{r.fits ? <small>fits {r.fits}</small> : null}</div>
                 <div className="pl-lane" style={{ left: ROOMCOL, width: zoom * dw }} onPointerDown={(e) => begin(e, 'create')}>
-                  {days.map((d, i) => <span key={d} className={`pl-cell${dow(d) === 0 || dow(d) === 6 ? ' wk' : ''}${d < data.today ? ' past' : ''}${d.endsWith('-01') ? ' ms' : ''}`} style={{ left: i * dw, width: dw }} onClick={() => { if (touch && edit && d >= data.today && free(r.id, d, addDays(d, 1), [])) { setSel(null); setDraft({ roomId: r.id, from: d, to: addDays(d, 1) }) } }} />)}
+                  {days.map((d, i) => <span key={d} className={`pl-cell${dow(d) === 0 || dow(d) === 6 ? ' wk' : ''}${d < data.editFrom ? ' past' : d < data.today ? ' recent' : ''}${d.endsWith('-01') ? ' ms' : ''}`} style={{ left: i * dw, width: dw }} onClick={() => { if (touch && edit && d >= data.today && free(r.id, d, addDays(d, 1), [])) { setSel(null); setDraft({ roomId: r.id, from: d, to: addDays(d, 1) }) } }} />)}
                 </div>
               </div>
             ))}
@@ -176,12 +176,12 @@ export function StaffPlanner() {
               const dim = find && !match.includes(s.id)
               return (
                 <div key={s.id} role="button" tabIndex={0} aria-label={`${s.who}, ${short(s.from)} to ${short(s.to)}, ${rooms[ri].name}${s.datesLocked ? ', from the site' : ''}`}
-                  className={`pl-bar-s pl-${s.src}${s.finished ? ' past' : ''}${sel === s.id ? ' sel' : ''}${moving ? ' lift' : ''}${dim ? ' dim' : ''}${match.includes(s.id) ? ' hit' : ''}${shake === s.id ? ' shake' : ''}${clipL ? ' cl' : ''}${clipR ? ' cr' : ''}`}
+                  className={`pl-bar-s pl-${s.src}${s.readOnly ? ' past' : s.finished ? ' recent' : ''}${sel === s.id ? ' sel' : ''}${moving ? ' lift' : ''}${dim ? ' dim' : ''}${match.includes(s.id) ? ' hit' : ''}${shake === s.id ? ' shake' : ''}${clipL ? ' cl' : ''}${clipR ? ' cr' : ''}`}
                   style={{ left: ROOMCOL + l, width: Math.max(r - l, 8), top: ri * ROW + 8, height: ROW - 16 }}
-                  onPointerDown={(e) => !s.finished && begin(e, 'move', s.id)} onClick={(e) => { if (touch || !edit || s.finished) { e.stopPropagation(); setDraft(null); setSel(s.id) } }} onKeyDown={(e) => key(e, s)}>
-                  {edit && !s.finished && !clipL && <span className="pl-grip l" onPointerDown={(e) => begin(e, 'start', s.id)} aria-hidden />}
+                  onPointerDown={(e) => !s.readOnly && begin(e, 'move', s.id)} onClick={(e) => { if (touch || !edit || s.readOnly) { e.stopPropagation(); setDraft(null); setSel(s.id) } }} onKeyDown={(e) => key(e, s)}>
+                  {edit && !s.readOnly && !clipL && <span className="pl-grip l" onPointerDown={(e) => begin(e, 'start', s.id)} aria-hidden />}
                   <span className="pl-txt">{s.datesLocked && <Lock size={11} aria-hidden />}<b>{s.who}</b>{(r - l) > 120 && <small>{short(s.from)} – {short(s.to)}</small>}</span>
-                  {edit && !s.finished && !clipR && <span className="pl-grip r" onPointerDown={(e) => begin(e, 'end', s.id)} aria-hidden />}
+                  {edit && !s.readOnly && !clipR && <span className="pl-grip r" onPointerDown={(e) => begin(e, 'end', s.id)} aria-hidden />}
                 </div>
               )
             })}

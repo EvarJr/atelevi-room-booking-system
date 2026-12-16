@@ -1,14 +1,14 @@
 // Room collisions and differences between the three places bookings live: the site (Booked inquiries), the first booking sheet and the
 // second spreadsheet (grid.ts). A collision is two different guests in one room on the same night. A difference is a booking one place
 // has and another does not (or with other dates). Staff are told on the dashboard; the Google Calendar stays the place they look at.
-import { nightsOverlap } from '@atelevi/domain/dates'
+import { editFloor, monthStart, nightsOverlap } from '@atelevi/domain/dates'
 import type { Repository } from './repository'
 import { inSavedOrder, staffRoomName } from './roomname'
 import type { SheetStatus } from './sheet'
 import type { GridStay, GridStatus } from './grid'
 import { subtractRanges, type BoardOverlay, type Range } from './overlay'
 import type { BoardStay } from './calendar'
-import { histOid, layer, moveId, addLog, type BoardEdit, type MoveLogEntry, type StayMove } from './moves'
+import { histOid, layer, layerOf, moveId, addLog, type BoardEdit, type MoveLogEntry, type StayMove } from './moves'
 import { freeRoomsFor, paxOf, type RoomInfo } from './suggest'
 
 export type Source = 'site' | 'sheet' | 'grid' | 'board'
@@ -72,7 +72,7 @@ export function findDifferences(pairs: { from: Item[]; to: Item[]; other: Source
 /** Every stay the three places list from today on, in the room staff see it in (moves applied), plus what the moves need. */
 export async function gatherStays(repo: Repository, todayIso: string, withPast = false) {
   // The staff board shows the whole current month, finished stays too. Those are known (so an edit on one is found, kept and not retired) but only listed when asked for: collisions and guest availability look ahead.
-  const floor = todayIso.slice(0, 8) + '01'
+  const floor = monthStart(editFloor(todayIso)) // the planner can still change stays that ended in the last few days, which may be in last month
   const cfg = await repo.settingsOf(['room_content', 'room_meta', 'sheet', 'sheet_stays', 'sheet_status', 'grid', 'grid_status', 'grid_stays', 'stay_moves', 'board_edits', 'board_hist'])
   const content = (cfg.room_content ?? []) as { id: string; name?: string; floor?: string; floorNote?: string }[]
   const rooms = inSavedOrder(await repo.roomNames(), content), names = new Map(rooms.map((r) => [r.id, r.name]))
@@ -135,7 +135,9 @@ export async function gatherStays(repo: Repository, todayIso: string, withPast =
   for (const b of (cfg.board_hist ?? []) as BoardStay[]) {
     const oid = histOid(b); raw.add(oid)
     if (!withPast || gone.has(oid) || have.has(oid) || b.to > todayIso || b.src === 'board') continue
-    past.push({ src: b.src, roomId: b.roomId, oid, from: b.from, to: b.to, label: b.text.replace(/\n/g, ' ').trim(), first: b.text.split('\n')[0].trim(), ident: b.who, ref: b.ref || undefined })
+    const ly = layerOf(moves, edits, oid, b.roomId, b.from, b.to) // what staff changed on a finished stay applies to it like any other
+    const text = (ly.text ?? b.text).trim()
+    past.push({ src: b.src, roomId: ly.roomId, ...(ly.was ? { was: ly.was } : {}), oid, from: ly.from, to: ly.to, label: text.replace(/\n/g, ' ').trim(), first: text.split('\n')[0].trim(), ident: b.who, ref: b.ref || undefined })
   }
   const sheetOn = !!sheetStatus?.ok
   // rooms in their usual order, with the kind of room and how many guests they take

@@ -18,7 +18,7 @@ function Panel({ title, sub, onClose, children }: { title: string; sub?: string;
 export function StayPanel({ s, data, free, edit, busy, onClose, onSave, onRemove }: { s: PlanStay; data: PlannerData; free: (r: string, f: string, t: string, i: string[]) => boolean; edit: boolean; busy: boolean; onClose: () => void; onSave: (p: { roomId?: string; from?: string; to?: string }) => void; onRemove: () => void }) {
   const [roomId, setRoomId] = useState(s.roomId), [from, setFrom] = useState(s.from), [to, setTo] = useState(s.to), [sure, setSure] = useState(false)
   const n = diff(from, to), changed = roomId !== s.roomId || from !== s.from || to !== s.to
-  const can = edit && !s.finished, okDates = n >= 1 && n <= 60 && from >= data.today || (from === s.from && n >= 1)
+  const can = edit && !s.readOnly, okDates = n >= 1 && n <= 60 && from >= data.editFrom || (from === s.from && n >= 1)
   const open = free(roomId, from, to, [s.id]) && okDates
   const names = s.text.split('\n').slice(1).map((x) => x.trim()).filter(Boolean)
   return (
@@ -28,7 +28,8 @@ export function StayPanel({ s, data, free, edit, busy, onClose, onSave, onRemove
         {names.length > 0 && <div><dt>Notes</dt><dd>{names.join(' · ')}</dd></div>}
         {s.ref && <div><dt>Reference</dt><dd><button type="button" className="pl-ref" onClick={() => void copyText(s.ref).then(() => toast('Reference copied'))}>{s.ref}</button></dd></div>}
       </dl>
-      {s.finished && <Notice tone="info" title="This stay is finished">Past stays are kept for the books. They cannot be changed here.</Notice>}
+      {s.readOnly && <Notice tone="info" title="This stay ended a while ago">Stays that ended more than 7 days ago are kept for the books. They cannot be changed here.</Notice>}
+      {s.finished && !s.readOnly && <p className="pl-note">This stay has ended. You can still correct it for a week after check-out.</p>}
       {can && <>
         <label className="pl-f">Room
           <select value={roomId} onChange={(e) => setRoomId(e.target.value)}>
@@ -36,7 +37,7 @@ export function StayPanel({ s, data, free, edit, busy, onClose, onSave, onRemove
           </select>
         </label>
         <div className="pl-f2">
-          <label className="pl-f">Check-in<input type="date" value={from} min={s.datesLocked ? undefined : data.today} disabled={s.datesLocked} onChange={(e) => { setFrom(e.target.value); if (e.target.value >= to) setTo(addDays(e.target.value, 1)) }} /></label>
+          <label className="pl-f">Check-in<input type="date" value={from} min={s.datesLocked ? undefined : data.editFrom} disabled={s.datesLocked} onChange={(e) => { setFrom(e.target.value); if (e.target.value >= to) setTo(addDays(e.target.value, 1)) }} /></label>
           <label className="pl-f">Check-out<input type="date" value={to} min={addDays(from, 1)} disabled={s.datesLocked} onChange={(e) => setTo(e.target.value)} /></label>
         </div>
         {!s.datesLocked && <div className="pl-step" role="group" aria-label="Nights"><button type="button" aria-label="One night less" disabled={n <= 1} onClick={() => setTo(addDays(to, -1))}><Minus size={15} /></button><span><b>{Math.max(n, 0)}</b> night{n === 1 ? '' : 's'}</span><button type="button" aria-label="One night more" onClick={() => setTo(addDays(to, 1))}><Plus size={15} /></button></div>}
@@ -58,7 +59,7 @@ export function StayPanel({ s, data, free, edit, busy, onClose, onSave, onRemove
 export function NewPanel({ draft, data, free, busy, onClose, onSave }: { draft: { roomId: string; from: string; to: string }; data: PlannerData; free: (r: string, f: string, t: string, i: string[]) => boolean; busy: boolean; onClose: () => void; onSave: (b: { roomId: string; from: string; to: string; text: string; price?: number | null }) => void }) {
   const [roomId, setRoomId] = useState(draft.roomId), [from, setFrom] = useState(draft.from), [to, setTo] = useState(draft.to)
   const [name, setName] = useState(''), [pax, setPax] = useState(2), [note, setNote] = useState(''), [price, setPrice] = useState('')
-  const n = diff(from, to), open = n >= 1 && n <= 60 && from >= data.today && free(roomId, from, to, []), priceN = price.trim() === '' ? null : Number(price.replace(/,/g, ''))
+  const n = diff(from, to), open = n >= 1 && n <= 60 && from >= data.editFrom && free(roomId, from, to, []), priceN = price.trim() === '' ? null : Number(price.replace(/,/g, ''))
   const priceBad = priceN !== null && (!Number.isFinite(priceN) || priceN < 0)
   const ref = useRef<HTMLInputElement>(null)
   useEffect(() => { ref.current?.focus() }, [])
@@ -68,7 +69,7 @@ export function NewPanel({ draft, data, free, busy, onClose, onSave }: { draft: 
         <label className="pl-f">Guest name<input ref={ref} value={name} maxLength={80} onChange={(e) => setName(e.target.value)} placeholder="e.g. Ana Cruz" /></label>
         <label className="pl-f">Room<select value={roomId} onChange={(e) => setRoomId(e.target.value)}>{data.rooms.map((r) => <option key={r.id} value={r.id}>{r.name}{free(r.id, from, to, []) ? ' · free' : ' · taken'}</option>)}</select></label>
         <div className="pl-f2">
-          <label className="pl-f">Check-in<input type="date" value={from} min={data.today} onChange={(e) => { setFrom(e.target.value); if (e.target.value >= to) setTo(addDays(e.target.value, 1)) }} /></label>
+          <label className="pl-f">Check-in<input type="date" value={from} min={data.editFrom} onChange={(e) => { setFrom(e.target.value); if (e.target.value >= to) setTo(addDays(e.target.value, 1)) }} /></label>
           <label className="pl-f">Check-out<input type="date" value={to} min={addDays(from, 1)} onChange={(e) => setTo(e.target.value)} /></label>
         </div>
         <div className="pl-f2">

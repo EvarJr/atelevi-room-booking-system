@@ -2,6 +2,8 @@ import { beforeEach, describe, expect, it } from 'vitest'
 import { MemoryRepository } from '../src'
 import { plannerAdd, plannerEdit, plannerRemove, undoBoardEdit } from '../src/stayedit'
 import { plannerView } from '../src/planner'
+import { collectEvents } from '../src/calendar'
+import { boardPayload } from '../src/board'
 import { stayKey } from '@atelevi/domain/ledger'
 import type { Settings } from '@atelevi/domain/types'
 
@@ -68,5 +70,60 @@ describe('the planner', () => {
     expect(r.ok).toBe(true); expect((await view()).some((x) => x.who.startsWith('CY'))).toBe(false)
     expect((await undoBoardEdit(repo, NOW, TODAY, r.editId, 'ana', null)).ok).toBe(true)
     expect((await view()).some((x) => x.who.startsWith('CY'))).toBe(true)
+  })
+})
+
+describe('the last few days can still be changed', () => {
+  const grid = (name: string, from: string, to: string, room = 'twin-b') => repo.putSetting('grid_stays', [{ roomId: room, checkIn: from, checkOut: to, name, pax: 2 }], null as never)
+  it('changes a stay that ended in the last 7 days, and refuses one that ended earlier', async () => {
+    await grid('RECENT', '2026-12-09', '2026-12-12') // ended 2 days ago
+    const r = await find('RECENT'); expect(r.finished).toBe(true); expect(r.readOnly).toBe(false)
+    expect(((await plannerEdit(repo, NOW, TODAY, r.id, { roomId: 'tiny' }, 'ana', null)) as any).ok).toBe(true)
+    expect((await find('RECENT')).roomId).toBe('tiny')
+    const moved = await find('RECENT')
+    expect(((await plannerEdit(repo, NOW, TODAY, moved.id, { from: '2026-12-08', to: '2026-12-12' }, 'ana', null)) as any).ok).toBe(true)
+    expect(await find('RECENT')).toMatchObject({ from: '2026-12-08', to: '2026-12-12' })
+    await grid('ANCIENT', '2026-12-03', '2026-12-06') // ended 8 days ago
+    const o = await find('ANCIENT'); expect(o.readOnly).toBe(true)
+    expect(((await plannerEdit(repo, NOW, TODAY, o.id, { roomId: 'tiny' }, 'ana', null)) as any).status).toBe(409)
+    expect(((await plannerRemove(repo, NOW, TODAY, o.id, 'ana', null)) as any).status).toBe(409)
+    expect(((await plannerAdd(repo, NOW, TODAY, { roomId: 'tiny', from: '2026-12-05', to: '2026-12-08', text: 'LATE', cents: null }, 'ana', null)) as any).status).toBe(400)
+    expect(((await plannerAdd(repo, NOW, TODAY, { roomId: 'twin', from: '2026-12-10', to: '2026-12-12', text: 'LATE', cents: null }, 'ana', null)) as any).ok).toBe(true)
+  })
+  it('a change stays when the sheets send the same information again', async () => {
+    await grid('RECENT', '2026-12-09', '2026-12-12')
+    const r = await find('RECENT')
+    await plannerEdit(repo, NOW, TODAY, r.id, { roomId: 'tiny', to: '2026-12-13' }, 'ana', null)
+    // the sheet is read again, and again: it still says twin-b, 12-12
+    for (let i = 0; i < 3; i++) await grid('RECENT', '2026-12-09', '2026-12-12')
+    expect(await find('RECENT')).toMatchObject({ roomId: 'tiny', to: '2026-12-13' })
+    expect((await repo.setting<any[]>('grid_stays', []))[0]).toMatchObject({ roomId: 'twin-b', checkOut: '2026-12-12' }) // the sheet itself is never edited
+  })
+  it('the change reaches the Google Calendar and the staff board', async () => {
+    await grid('RECENT', '2026-12-09', '2026-12-12')
+    const r = await find('RECENT')
+    await plannerEdit(repo, NOW, TODAY, r.id, { roomId: 'tiny', to: '2026-12-13' }, 'ana', null)
+    const ev = (await collectEvents(repo, TODAY)).events.find((e) => e.title.startsWith('RECENT'))
+    expect(ev).toMatchObject({ roomId: 'tiny', from: '2026-12-09', to: '2026-12-13' })
+    const b = (await boardPayload(repo, TODAY)).stays.find((x) => x.who.startsWith('RECENT'))
+    expect(b).toMatchObject({ roomId: 'tiny', to: '2026-12-13' })
+  })
+  it('a finished stay that only the board remembers can be changed too, and the change sticks', async () => {
+    await grid('RECENT', '2026-12-09', '2026-12-12')
+    await boardPayload(repo, TODAY) // the board remembers it
+    await repo.putSetting('grid_stays', [], null as never) // its source stops listing it
+    const r = await find('RECENT'); expect(r).toBeTruthy()
+    expect(((await plannerEdit(repo, NOW, TODAY, r.id, { roomId: 'tiny' }, 'ana', null)) as any).ok).toBe(true)
+    expect(await find('RECENT')).toMatchObject({ roomId: 'tiny' })
+    const ev = (await collectEvents(repo, TODAY)).events.find((e) => e.title.startsWith('RECENT'))
+    expect(ev).toMatchObject({ roomId: 'tiny' })
+    expect((await boardPayload(repo, TODAY)).stays.find((x) => x.who.startsWith('RECENT'))).toMatchObject({ roomId: 'tiny' })
+  })
+  it('reaches back into last month at the start of a month', async () => {
+    const T = '2026-12-03', N = Date.parse('2026-12-03T04:00:00Z')
+    await grid('NOVEMBER', '2026-11-27', '2026-11-30')
+    const v = await plannerView(repo, T), s = v.stays.find((x) => x.who.startsWith('NOVEMBER'))!
+    expect(v.floor).toBe('2026-11-01'); expect(s.readOnly).toBe(false)
+    expect(((await plannerEdit(repo, N, T, s.id, { roomId: 'tiny' }, 'ana', null)) as any).ok).toBe(true)
   })
 })

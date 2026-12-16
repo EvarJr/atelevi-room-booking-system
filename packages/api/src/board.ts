@@ -1,5 +1,5 @@
 import { collectEvents, fingerprint, type BoardStay } from './calendar'
-import { histOid, type BoardEdit } from './moves'
+import { histOid, layerOf, type BoardEdit, type StayMove } from './moves'
 import type { Repository } from './repository'
 import { sheetUrlOk } from './sheet'
 
@@ -42,15 +42,16 @@ export async function boardPayload(repo: Repository, todayIso: string, collect: 
   const hist = [...kept.values()].sort((a, b) => (a.to < b.to ? -1 : a.to > b.to ? 1 : 0)).slice(-HIST_CAP)
   if (JSON.stringify(hist) !== JSON.stringify(before)) await repo.putSetting('board_hist', hist, null)
   // What staff changed on the board applies to the remembered stays too, or a finished stay they deleted would come straight back from this memory.
-  const edits = await repo.setting<BoardEdit[]>('board_edits', [])
-  const gone = new Set(edits.filter((e) => e.kind === 'remove').map((e) => e.target)), reworded = new Map(edits.flatMap((e) => (e.kind === 'edit' ? [[e.target, e] as const] : [])))
+  const [edits, moves] = await Promise.all([repo.setting<BoardEdit[]>('board_edits', []), repo.setting<StayMove[]>('stay_moves', [])])
+  const gone = new Set(edits.filter((e) => e.kind === 'remove').map((e) => e.target))
   const typedIds = new Set(edits.filter((e) => e.kind === 'add').map((e) => e.id))
   const merged = new Map<string, BoardStay>()
   for (const b of hist) {
     const o = histOid(b)
     if (gone.has(o) || liveOid.has(o) || (b.src === 'board' && !typedIds.has(b.key.replace(/^board:/, '')))) continue
-    const e = reworded.get(o), text = e?.text
-    merged.set(sig(b), text ? { ...b, text, who: text.split('\n')[0].trim() } : b)
+    // room, dates and words: a finished stay shows what staff changed on it, even after its source stopped listing it
+    const ly = layerOf(moves, edits, o, b.roomId, b.from, b.to), text = ly.text
+    merged.set(sig(b), { ...b, roomId: ly.roomId, from: ly.from, to: ly.to, ...(text ? { text, who: text.split('\n')[0].trim() } : {}) })
   }
   for (const b of board) merged.set(sig(b), b)
   const months = boardMonths(todayIso), first = `${months[0]}-01`, [ly, lm] = months[months.length - 1].split('-').map(Number)

@@ -6,7 +6,8 @@
 import type { Repository } from './repository'
 import { findCollisions, sameBooking, type Item, type Source } from './conflicts'
 import { freeRoomsFor, paxOf, suggestionFor, type RoomInfo } from './suggest'
-import { layer, type BoardEdit, type StayMove } from './moves'
+import { editFloor, monthStart } from '@atelevi/domain/dates'
+import { histOid, layer, layerOf, type BoardEdit, type StayMove } from './moves'
 import type { GridStay } from './grid'
 
 export interface CalendarTarget { url: string; secret: string }
@@ -36,7 +37,7 @@ export function sharedCollector(repo: Repository): (todayIso: string) => Promise
 }
 
 export async function collectEvents(repo: Repository, todayIso: string): Promise<{ rooms: { id: string; name: string }[]; events: CalendarEvent[]; moves: CalendarEvent[]; board: BoardStay[]; movable: MovableStay[] }> {
-  const cfg = await repo.settingsOf(['room_content', 'room_meta', 'sheet', 'sheet_stays', 'grid_status', 'grid_stays', 'stay_moves', 'board_edits'])
+  const cfg = await repo.settingsOf(['room_content', 'room_meta', 'sheet', 'sheet_stays', 'grid_status', 'grid_stays', 'stay_moves', 'board_edits', 'board_hist'])
   const moves = (cfg.stay_moves ?? []) as StayMove[], edits = (cfg.board_edits ?? []) as BoardEdit[]
   const content = (cfg.room_content ?? []) as { id: string; name?: string; floor?: string; floorNote?: string }[]
   const meta = (cfg.room_meta ?? {}) as Record<string, { label?: string; category?: string }>
@@ -44,7 +45,8 @@ export async function collectEvents(repo: Repository, todayIso: string): Promise
   const rooms = inSavedOrder(await repo.roomNames(), content).map((r) => { const c = content.find((x) => x.id === r.id); return { id: r.id, name: staffRoomName(meta[r.id]?.label, c?.name || r.name, c?.floorNote || c?.floor, sheetNames[r.id]) } })
   const name = new Map(rooms.map((r) => [r.id, r.name]))
   const events: CalendarEvent[] = [], stays: Stay[] = [], items: Item[] = [], board: BoardStay[] = []
-  const floor = todayIso.slice(0, 8) + '01' // the staff board shows the whole month, so this month's finished stays are read too (the calendar only uses what is still ahead)
+  const floor = monthStart(editFloor(todayIso)) // the staff board shows the whole month, so finished stays are read too
+  const edge = editFloor(todayIso) // the calendar keeps a stay until it is this old, so a change staff make to a stay that just finished shows there too
   const same = (it: Item) => items.some((x) => x.roomId === it.roomId && x.from < it.to && it.from < x.to && sameBooking(x, it)) // the same booking written in another place
   for (let before: number | undefined; ;) {
     const page = await repo.listInquiries({ status: 'Booked', limit: 500, before })
@@ -61,7 +63,7 @@ export async function collectEvents(repo: Repository, todayIso: string): Promise
         stays.push({ room: name.get(rid) ?? rid, order: rooms.findIndex((x) => x.id === rid), from, to, who: gname, pax: `${pax} PAX${kidsNote}`, ref: i.refCode, key })
         items.push({ src: 'site', roomId: rid, from, to, label: `${gname} ${i.refCode}`.trim(), ref: i.refCode, key, pax, ident: i.refCode, was: mv.was, oid: mv.oid, first: gname })
         board.push({ key, roomId: rid, from, to, src: 'site', text: mv.text ?? [gname, `${pax} PAX${kidsNote}`, i.refCode, shift].filter(Boolean).join('\n'), who: gname, pax: `${pax} PAX${kidsNote}`, ref: i.refCode, oid: mv.oid })
-        if (to <= todayIso) continue // leaves today: only the check-out list needs it
+        if (to <= edge) continue // finished long ago: only the books need it
         // a normal booking lists all its rooms, like the staff sheet ("10 PAX, RM 1 & 2"); a room by room piece lists its own room
         const roomsText = (r.from ? [r.roomId] : [...new Set(i.rooms.map((x) => x.roomId))]).map((id) => name.get(id === r.roomId ? rid : id) ?? id).join(' & ')
         const nights = Math.round((Date.parse(to) - Date.parse(from)) / 86_400_000)
@@ -88,7 +90,7 @@ export async function collectEvents(repo: Repository, todayIso: string): Promise
     stays.push({ room, order: rooms.findIndex((x) => x.id === rid), from: ci, to: co, who: note, pax: '', ref: '', key })
     items.push(item)
     board.push({ key, roomId: rid, from: ci, to: co, src: 'sheet', text: [note, shift].filter(Boolean).join('\n'), who: note, pax: '', ref: '', oid: mv.oid })
-    if (co <= todayIso) return
+    if (co <= edge) return
     events.push({
       key, roomId: rid, from: ci, to: co,
       title: note ? `${note} · ${room}` : `${room} · Sheet`,
@@ -107,7 +109,7 @@ export async function collectEvents(repo: Repository, todayIso: string): Promise
     stays.push({ room, order: rooms.findIndex((x) => x.id === rid), from: ci, to: co, who, pax, ref: '', key })
     items.push(item)
     board.push({ key, roomId: rid, from: ci, to: co, src: 'grid', text: [who, pax, shift].filter(Boolean).join('\n'), who, pax, ref: '', oid: mv.oid })
-    if (co <= todayIso) return
+    if (co <= edge) return
     events.push({
       key, roomId: rid, from: ci, to: co,
       title: `${who}${pax ? ' · ' + pax : ''} · ${room}`,
@@ -122,8 +124,17 @@ export async function collectEvents(repo: Repository, todayIso: string): Promise
     stays.push({ room, order: rooms.findIndex((x) => x.id === rid), from: a.from, to: a.to, who, pax: '', ref: '', key })
     items.push(item)
     board.push({ key, roomId: rid, from: a.from, to: a.to, src: 'board', text: [a.text, shift].filter(Boolean).join('\n'), who, pax: '', ref: '', oid: mv.oid })
-    if (a.to <= todayIso) continue
+    if (a.to <= edge) continue
     events.push({ key, roomId: rid, from: a.from, to: a.to, title: `${who} · ${room}`, description: numbered([`Details: ${a.text}`, `Room: ${room}`, `Stay: ${a.from} to ${a.to}`, shift, `Added on the staff board by ${a.by}`]) })
+  }
+  // finished stays the sources stopped listing: kept on the calendar for a few days, with what staff changed on them
+  const listed = new Set(board.map((b) => b.oid))
+  for (const b of (cfg.board_hist ?? []) as BoardStay[]) {
+    const oid = histOid(b)
+    if (b.src === 'board' || listed.has(oid) || b.to > todayIso) continue
+    const mv = layerOf(moves, edits, oid, b.roomId, b.from, b.to); if (mv.hidden || mv.to <= edge) continue
+    const room = name.get(mv.roomId) ?? mv.roomId, text = (mv.text ?? b.text).trim(), who = text.split('\n')[0].trim()
+    events.push({ key: `hist:${oid}`, roomId: mv.roomId, from: mv.from, to: mv.to, title: `${who} · ${room}`, description: numbered([`Details: ${text.replace(/\n/g, ' / ')}`, `Room: ${room}`, `Stay: ${mv.from} to ${mv.to}`, mv.was ? `↪ moved from ${name.get(mv.was) ?? mv.was}` : '', 'Finished stay, kept for the last few days']) })
   }
   // two different guests in one room on the same night: both events (and the check-in and check-out lists) say so
   const fits = new Map<string, number>()

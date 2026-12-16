@@ -30,11 +30,13 @@ export type BoardEdit =
   | { id: string; kind: 'edit'; target: string; text?: string; /** a new check-in (the planner moves a stay's dates) */ from?: string; to?: string; label: string; at: number; by: string }
   | { id: string; kind: 'remove'; target: string; label: string; at: number; by: string; group?: string }
 
-/** Everything laid over one stay: where it is shown, its words, its check-out, or that it is hidden. */
-export function layer(moves: StayMove[], edits: BoardEdit[], src: Source, roomId: string, from: string, to: string, ident: string): { oid: string; roomId: string; was?: string; from: string; to: string; text?: string; hidden: boolean } {
-  const oid = moveId(src, roomId, from, to, ident), m = moves.find((x) => x.id === oid)
+/** Everything laid over one stay, found by its name: where it is shown, its words, its dates, or that it is hidden. */
+export function layerOf(moves: StayMove[], edits: BoardEdit[], oid: string, roomId: string, from: string, to: string): { oid: string; roomId: string; was?: string; from: string; to: string; text?: string; hidden: boolean } {
+  const m = moves.find((x) => x.id === oid)
   let ed: { text?: string; from?: string; to?: string } | undefined, hidden = false
   for (const e of edits) { if (e.kind === 'edit' && e.target === oid) ed = e; if (e.kind === 'remove' && e.target === oid) hidden = true }
   const f = ed?.from ?? from, t = ed?.to ?? to, ok = t > f // a changed check-in and check-out only count together, when they still make a stay
   return { oid, roomId: m ? m.toRoom : roomId, ...(m ? { was: roomId } : {}), from: ok ? f : from, to: ok ? t : to, ...(ed?.text ? { text: ed.text } : {}), hidden }
 }
+/** The same, for a stay named by its source, address and words. */
+export const layer = (moves: StayMove[], edits: BoardEdit[], src: Source, roomId: string, from: string, to: string, ident: string) => layerOf(moves, edits, moveId(src, roomId, from, to, ident), roomId, from, to)

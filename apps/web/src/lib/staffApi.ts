@@ -207,8 +207,8 @@ export interface MasterInfo {
   sheet2: { connected: boolean; lastRead: number | null; healthy: boolean; stays: number }
 }
 
-export interface PlanStay { id: string; roomId: string; was?: string; from: string; to: string; who: string; text: string; pax: number | null; src: 'site' | 'sheet' | 'grid' | 'board'; also: string[]; ref: string; inquiryId: string | null; datesLocked: boolean; finished: boolean }
-export interface PlannerData { today: string; floor: string; rooms: { id: string; name: string; category: string | null; fits: number | null }[]; stays: PlanStay[] }
+export interface PlanStay { id: string; roomId: string; was?: string; from: string; to: string; who: string; text: string; pax: number | null; src: 'site' | 'sheet' | 'grid' | 'board'; also: string[]; ref: string; inquiryId: string | null; datesLocked: boolean; finished: boolean; readOnly: boolean }
+export interface PlannerData { today: string; /** the earliest day a change can touch */ editFrom: string; floor: string; rooms: { id: string; name: string; category: string | null; fits: number | null }[]; stays: PlanStay[] }
 export interface PlannerDone { ok: true; text: string; id: string | null; before: { roomId: string; from: string; to: string } | null; editId: string | null; restore: { roomId: string; from: string; to: string; text: string } | null }
 
 /** Why each room is free or taken for some dates, as guests are told. */

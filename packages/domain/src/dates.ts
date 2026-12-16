@@ -45,3 +45,10 @@ export function timeAgo(ms: number, now = Date.now()): string {
   const d = Math.round(h / 24)
   return d === 1 ? 'Yesterday' : `${d} days ago`
 }
+
+/** How many days back staff can still change a stay that has finished (move it, change its dates, add or remove one). Older stays are read-only. */
+export const EDIT_BACK_DAYS = 7
+/** The first day of the month containing `day` ("2026-12-17" gives "2026-12-01"). */
+export const monthStart = (day: string) => day.slice(0, 8) + '01'
+/** The earliest check-out a staff change can still touch: stays that ended on or before this day are read-only. */
+export const editFloor = (today: string) => addDays(today, -EDIT_BACK_DAYS)

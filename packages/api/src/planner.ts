@@ -1,6 +1,6 @@
 // What the planner draws: every stay from today's month on, one bar per real booking (the same booking written in two places is one bar),
 // with the rooms in the order guests see them. Guest names are for staff only.
-import { nightsOverlap } from '@atelevi/domain/dates'
+import { editFloor, monthStart, nightsOverlap } from '@atelevi/domain/dates'
 import { gatherStays, sameBooking, type Item } from './conflicts'
 import type { Repository } from './repository'
 
@@ -10,6 +10,7 @@ export interface PlanStay {
   who: string; text: string; pax: number | null; src: Item['src']
   /** the other places that list the same booking */ also: Item['src'][]; ref: string; inquiryId: string | null
   /** dates cannot be changed here (a site booking) */ datesLocked: boolean; finished: boolean
+  /** ended too long ago to change (see EDIT_BACK_DAYS) */ readOnly: boolean
 }
 const RANK: Record<string, number> = { site: 4, board: 3, grid: 2, sheet: 1 }
 const overlaps = nightsOverlap
@@ -38,8 +39,8 @@ export async function plannerView(repo: Repository, today: string) {
       id: lead.oid ?? '', roomId: lead.roomId, ...(lead.was ? { was: lead.was } : {}), from: lead.from, to: lead.to,
       who: (lead.first || lead.label).trim(), text: lead.label, pax: paxOf(lead), src: lead.src,
       also: [...new Set(m.slice(1).map((x) => x.src).filter((s) => s !== lead.src))] as Item['src'][], ref: lead.ref ?? '', inquiryId: lead.ref ? ids.get(lead.ref) ?? null : null,
-      datesLocked: m.some((x) => x.src === 'site'), finished: lead.to <= today,
+      datesLocked: m.some((x) => x.src === 'site'), finished: lead.to <= today, readOnly: lead.to <= editFloor(today),
     }
   }).filter((s) => s.id).sort((a, b) => (a.from < b.from ? -1 : a.from > b.from ? 1 : a.id < b.id ? -1 : 1))
-  return { today, floor: today.slice(0, 8) + '01', rooms: g.roomInfo.map((r) => ({ id: r.id, name: r.name, category: r.category ?? null, fits: r.fits ?? null })), stays }
+  return { today, /** the earliest day a change can touch */ editFrom: editFloor(today), floor: monthStart(editFloor(today)), rooms: g.roomInfo.map((r) => ({ id: r.id, name: r.name, category: r.category ?? null, fits: r.fits ?? null })), stays }
 }

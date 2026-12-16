@@ -1,6 +1,6 @@
 // Changes staff make to stays: moving one to another room, and what they type in the staff board's month grid (a new stay, new words or a
 // new check-out, a removal). They are laid over what the sheets and the site say (see moves.ts); the sheets themselves are never edited.
-import { addDays, nightsOverlap } from '@atelevi/domain/dates'
+import { addDays, editFloor, EDIT_BACK_DAYS, nightsOverlap } from '@atelevi/domain/dates'
 import { gatherStays, refreshConflicts, sameBooking, type Item } from './conflicts'
 import { addLog, moveId, type BoardEdit, type MoveLogEntry, type StayMove } from './moves'
 import { archiveStays } from './archive'
@@ -154,6 +154,7 @@ export async function undoBoardEdit(repo: Repository, nowMs: number, today: stri
 // to the sheets), is logged, and can be undone. A site booking's dates belong to its inquiry, so only its room can change here.
 // ---------------------------------------------------------------------------------------------------------------------------------
 const NIGHTS_MAX = 60
+const OLD = `This stay ended more than ${EDIT_BACK_DAYS} days ago, so it is read-only here. Stays that ended in the last ${EDIT_BACK_DAYS} days can still be changed.`
 /** a stay's own address (room, check-in, check-out) in its source, read back from its name */
 const origin = (oid: string) => { const p = oid.split('|'); return { roomId: p[1] ?? '', from: p[2] ?? '', to: p[3] ?? '' } }
 /** the same booking written in other places (a sheet and the second sheet, say) */
@@ -185,10 +186,12 @@ export type PlannerResult = EditResult & { id?: string; before?: { roomId: strin
 export async function plannerEdit(repo: Repository, nowMs: number, today: string, id: string, patch: StayPatch, by: string, actorId: string | null): Promise<PlannerResult> {
   const g = await gatherStays(repo, today, true), all = allOf(g), me = all.find((i) => i.oid === id)
   if (!me) return fail(404, 'gone', 'That stay is not listed any more. Refresh the planner.')
-  if (me.to <= today) return fail(409, 'finished', 'This stay is finished. Past stays are read-only here.')
+  const floor = editFloor(today)
+  if (me.to <= floor) return fail(409, 'finished', OLD)
   const roomId = patch.roomId ?? me.roomId, from = patch.from ?? me.from, to = patch.to ?? me.to
   if (!ISO.test(from) || !ISO.test(to)) return fail(400, 'bad-request', 'Those dates are not valid.')
   if (to <= from) return fail(400, 'dates', 'The check-out must be after the check-in.')
+  if ((from !== me.from && from < floor) || to <= floor) return fail(409, 'finished', OLD)
   if ((Date.parse(to) - Date.parse(from)) / 86_400_000 > NIGHTS_MAX) return fail(400, 'dates', `A stay can be at most ${NIGHTS_MAX} nights.`)
   if (!planOk(g, roomId)) return fail(400, 'room', 'Choose a room from the list.')
   const dates = from !== me.from || to !== me.to, room = roomId !== me.roomId
@@ -240,7 +243,7 @@ export async function plannerAdd(repo: Repository, nowMs: number, today: string,
   if (!planOk(g, b.roomId)) return fail(400, 'room', 'Choose a room from the list.')
   if (!ISO.test(b.from) || !ISO.test(b.to) || b.to <= b.from) return fail(400, 'dates', 'The check-out must be after the check-in.')
   if ((Date.parse(b.to) - Date.parse(b.from)) / 86_400_000 > NIGHTS_MAX) return fail(400, 'dates', `A stay can be at most ${NIGHTS_MAX} nights.`)
-  if (b.to <= today) return fail(400, 'dates', 'That stay would already be over. Pick dates from today on.')
+  if (b.from < editFloor(today)) return fail(400, 'dates', `Pick dates from the last ${EDIT_BACK_DAYS} days on. Older days are read-only.`)
   const clash = taken(all, null, b.roomId, b.from, b.to)
   if (clash) return fail(409, 'taken', `${g.roomName(b.roomId)} already has ${clash.first || clash.label || 'a guest'} from ${clash.from} to ${clash.to}.`)
   const add: BoardEdit = { id: `add-${randomToken(8)}`, kind: 'add', roomId: b.roomId, from: b.from, to: b.to, text: b.text, at: nowMs, by }
@@ -259,7 +262,7 @@ export async function plannerAdd(repo: Repository, nowMs: number, today: string,
 export async function plannerRemove(repo: Repository, nowMs: number, today: string, id: string, by: string, actorId: string | null): Promise<PlannerResult> {
   const g = await gatherStays(repo, today, true), all = allOf(g), me = all.find((i) => i.oid === id)
   if (!me) return fail(404, 'gone', 'That stay is not listed any more. Refresh the planner.')
-  if (me.to <= today) return fail(409, 'finished', 'This stay is finished. Past stays are read-only here.')
+  if (me.to <= editFloor(today)) return fail(409, 'finished', OLD)
   const group = [me, ...copiesOf(all, me)]
   if (group.some((x) => x.src === 'site')) return fail(409, 'site-remove', 'This is a booking from the site. Change its status on the inquiry (for example to Cancelled).')
   const key = await bookKeyOf(repo, today, me.oid ?? '')
