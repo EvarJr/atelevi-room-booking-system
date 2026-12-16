@@ -667,3 +667,96 @@ html.staff-ui body { -webkit-text-size-adjust: 100%; }
 .svc-ask-details { margin: 16px 0 8px; }
 .svc-opt--card .svc-opt__foot { padding: 0 14px 12px; }
 .svc-opt--card .svc-opt__foot .icon-btn { margin-left: 4px; }
+
+/* ======================================================================
+   Calm staff theme. Staff read these screens for hours, so they are built to be easy on the eye:
+   - one accent (the logo's teal) for the main action and "where am I"; everything else is neutral grey
+   - colour is kept for meaning only (green done, amber needs a look, red problem)
+   - light menu and white cards on a quiet grey page; thin borders, no heavy shadows
+   - one text style for labels, one for values; headings are the only bold thing in a card
+   This block only touches the staff screens (.dashboard and the pop-ups opened from them).
+   ====================================================================== */
+.dashboard, .modal {
+  --c-bg: #f6f7f8; --c-card: #fff; --c-line: #e4e7ec; --c-line-strong: #d0d5dd;
+  --c-text: #1d2939; --c-sub: #667085; --c-label: #344054;
+  --c-accent: var(--ocean-600); --c-accent-soft: #eaf3f6; --c-accent-ink: var(--ocean-700);
+}
+.dashboard { background: var(--c-bg); color: var(--c-text); }
+
+/* menu: light, so the page and the menu feel like one surface */
+.sidebar { background: #fff; color: var(--c-label); border-right: 1px solid var(--c-line); }
+.sidebar-nav { scrollbar-color: var(--c-line-strong) transparent; }
+.nav-group { color: #98a2b3; font-weight: 600; font-size: .75rem; letter-spacing: .02em; }
+.sidebar-nav button, .sidebar > button { color: #475467; font-weight: 500; }
+.sidebar-nav button:hover, .sidebar > button:hover { background: #f2f4f7; color: var(--c-text); }
+.sidebar-nav button.active { background: var(--c-accent-soft); color: var(--c-accent-ink); font-weight: 600; box-shadow: none; }
+.sidebar > button { color: #667085; }
+.sidebar > button:first-of-type { border-top: 1px solid var(--c-line); }
+.nav-cta { box-shadow: none; }
+.nav-cta:hover { background: var(--ocean-700); }
+
+/* header and cards */
+.dash-header { background: #fff; border-bottom: 1px solid var(--c-line); }
+.dash-header h1 { font-weight: 600; letter-spacing: -.01em; }
+.role-badge { background: var(--c-accent-soft); color: var(--c-accent-ink); font-weight: 600; }
+.dash-card, .panel { background: var(--c-card); border: 1px solid var(--c-line); box-shadow: none; }
+.card-title h3 { font-weight: 600; color: var(--c-text); }
+.card-title span, .dashboard .muted-note, .dashboard .row-sub, .dashboard .field-hint { color: var(--c-sub); }
+
+/* forms: calm labels, plain values, a clear ring when you are typing */
+.dashboard .input-label, .modal .input-label { font-weight: 600; color: var(--c-label); }
+.dashboard input, .dashboard select, .dashboard textarea, .modal input, .modal select, .modal textarea { font-weight: 400; }
+.dashboard .input-label input, .dashboard .input-label select, .dashboard .input-label textarea,
+.modal .input-label input, .modal .input-label select, .modal .input-label textarea { border: 1px solid var(--c-line-strong); background: #fff; }
+.dashboard .input-label input:hover, .dashboard .input-label select:hover, .dashboard .input-label textarea:hover { border-color: #98a2b3; }
+.dashboard input:focus, .dashboard select:focus, .dashboard textarea:focus, .modal input:focus, .modal select:focus, .modal textarea:focus { outline: 0; border-color: var(--c-accent); box-shadow: 0 0 0 3px rgba(16, 104, 128, .16); }
+
+/* buttons: one filled button per area (the main thing to do); the rest are quiet */
+.dashboard .button--primary, .modal .button--primary { background: var(--c-accent); box-shadow: none; font-weight: 600; }
+.dashboard .button--primary:hover, .modal .button--primary:hover { background: var(--ocean-700); }
+.dashboard .button--secondary, .modal .button--secondary { background: #fff; color: var(--c-label); border-color: var(--c-line-strong); font-weight: 600; }
+.dashboard .button--secondary:hover, .modal .button--secondary:hover { background: #f9fafb; border-color: #98a2b3; }
+.dashboard .button--ghost, .modal .button--ghost { color: var(--c-sub); font-weight: 600; }
+.dashboard .button--ghost:hover, .modal .button--ghost:hover { background: #f2f4f7; color: var(--c-text); }
+.dashboard .button:disabled, .modal .button:disabled { background: #f2f4f7; color: #98a2b3; border-color: #e4e7ec; }
+
+/* tabs: a quiet underline shows where you are */
+.tabs, .section-tabs { border-bottom: 1px solid var(--c-line); }
+.tabs button { color: var(--c-sub); font-weight: 500; }
+.tabs button.active, .tabs button[aria-selected="true"] { color: var(--c-accent-ink); font-weight: 600; }
+
+/* the Save bar: a calm bar at the bottom, not a floating pill over the content */
+.save-bar { background: rgba(255, 255, 255, .96); border-top: 1px solid var(--c-line); padding: 12px 16px; margin-inline: -4px; backdrop-filter: blur(6px); }
+
+/* list cards in Services and Pricing */
+.svc-block { border-color: var(--c-line); box-shadow: none; }
+.svc-block.is-open { border-color: var(--c-accent); }
+.opt-head:hover, .opt-head:focus-visible { background: #f9fafb; }
+.svc-opt--card { border-color: var(--c-line); }
+.opt-head b { font-weight: 600; color: var(--c-text); }
+.opt-head small { color: var(--c-sub); }
+.opt-more { border-color: var(--c-line-strong); }
+.opt-more > summary { color: var(--c-label); font-weight: 600; }
+
+/* status chips: soft tints with dark text, so they inform without shouting */
+.dashboard .status { font-weight: 600; font-size: .7rem; letter-spacing: .01em; }
+.status--new { background: #fff4e5; color: #9a5b00; }
+.status--replied { background: #eaf3f6; color: #0b4f63; }
+.status--quoted { background: #e8f0fe; color: #1d4ea0; }
+.status--positive { background: #fff8db; color: #7a5a00; }
+.status--booked { background: #e6f5ec; color: #17653f; }
+.status--lost, .status--cancelled { background: #f2f4f7; color: #475467; }
+
+/* the main call to action in the menu stays filled */
+.sidebar > .nav-cta { background: var(--c-accent); color: #fff; border-top: 0; border-radius: 10px; margin: 0 2px 10px; min-height: 44px; }
+.sidebar > .nav-cta:hover { background: var(--ocean-700); color: #fff; }
+
+/* tables and filters: neutral, with the colour kept for the one thing that is selected */
+.dashboard .table-head { background: #f9fafb; color: var(--c-sub); font-weight: 600; border-block: 1px solid var(--c-line); }
+.dashboard .table-row { border-bottom: 1px solid var(--c-line); }
+.dashboard .table-row:hover { background: #f9fafb; }
+.dashboard .search-box { background: #fff; border-color: var(--c-line-strong); }
+.dashboard .chip-filters button { font-weight: 500; color: var(--c-label); border-color: var(--c-line-strong); }
+.dashboard .chip-filters button:hover { background: #f9fafb; }
+.dashboard .chip-filters button.active { background: var(--c-accent-soft); border-color: var(--c-accent); color: var(--c-accent-ink); font-weight: 600; }
+@media (prefers-reduced-motion: reduce) { .dashboard * { transition: none !important; } }
