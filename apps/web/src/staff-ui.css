@@ -685,18 +685,6 @@ html.staff-ui body { -webkit-text-size-adjust: 100%; }
 }
 .dashboard { background: var(--c-bg); color: var(--c-text); }
 
-/* menu: light, so the page and the menu feel like one surface */
-.sidebar { background: #fff; color: var(--c-label); border-right: 1px solid var(--c-line); }
-.sidebar-nav { scrollbar-color: var(--c-line-strong) transparent; }
-.nav-group { color: #98a2b3; font-weight: 600; font-size: .75rem; letter-spacing: .02em; }
-.sidebar-nav button, .sidebar > button { color: #475467; font-weight: 500; }
-.sidebar-nav button:hover, .sidebar > button:hover { background: #f2f4f7; color: var(--c-text); }
-.sidebar-nav button.active { background: var(--c-accent-soft); color: var(--c-accent-ink); font-weight: 600; box-shadow: none; }
-.sidebar > button { color: #667085; }
-.sidebar > button:first-of-type { border-top: 1px solid var(--c-line); }
-.nav-cta { box-shadow: none; }
-.nav-cta:hover { background: var(--ocean-700); }
-
 /* header and cards */
 .dash-header { background: #fff; border-bottom: 1px solid var(--c-line); }
 .dash-header h1 { font-weight: 600; letter-spacing: -.01em; }
@@ -722,11 +710,6 @@ html.staff-ui body { -webkit-text-size-adjust: 100%; }
 .dashboard .button--ghost:hover, .modal .button--ghost:hover { background: #f2f4f7; color: var(--c-text); }
 .dashboard .button:disabled, .modal .button:disabled { background: #f2f4f7; color: #98a2b3; border-color: #e4e7ec; }
 
-/* tabs: a quiet underline shows where you are */
-.tabs, .section-tabs { border-bottom: 1px solid var(--c-line); }
-.tabs button { color: var(--c-sub); font-weight: 500; }
-.tabs button.active, .tabs button[aria-selected="true"] { color: var(--c-accent-ink); font-weight: 600; }
-
 /* the Save bar: a calm bar at the bottom, not a floating pill over the content */
 .save-bar { background: rgba(255, 255, 255, .96); border-top: 1px solid var(--c-line); padding: 12px 16px; margin-inline: -4px; backdrop-filter: blur(6px); }
 
@@ -749,9 +732,7 @@ html.staff-ui body { -webkit-text-size-adjust: 100%; }
 .status--booked { background: #e6f5ec; color: #17653f; }
 .status--lost, .status--cancelled { background: #f2f4f7; color: #475467; }
 
-/* the main call to action in the menu stays filled */
-.sidebar > .nav-cta { background: var(--c-accent); color: #fff; border-top: 0; border-radius: 10px; margin: 0 2px 10px; min-height: 44px; }
-.sidebar > .nav-cta:hover { background: var(--ocean-700); color: #fff; }
+
 
 /* tables and filters: neutral, with the colour kept for the one thing that is selected */
 .dashboard .table-head { background: #f9fafb; color: var(--c-sub); font-weight: 600; border-block: 1px solid var(--c-line); }
@@ -779,3 +760,38 @@ html.staff-ui body { -webkit-text-size-adjust: 100%; }
 .fold-body { padding: 16px 20px 20px; }
 .fold-body > .card-title { margin-bottom: 12px; }
 @media (prefers-reduced-motion: reduce) { .fold-head svg { transition: none; } }
+
+/* the menu's filled button sits under the other menu buttons' divider rule */
+.sidebar > .nav-cta { border-top: 0; margin: 6px 2px 10px; border-radius: 12px; }
+
+/* ======================================================================
+   Night mode (staff screens only; the switch is in the header). The whole staff page is inverted to dark
+   and turned back to the right hue, then the things that must look natural are turned back: photos, the
+   dark side menu, the colour keys on the planner and calendar.
+   ====================================================================== */
+.night-toggle { display: inline-grid; place-items: center; width: 40px; height: 40px; border-radius: 999px; border: 1px solid var(--line); background: transparent; color: var(--ink-600); cursor: pointer; }
+.night-toggle:hover { background: rgba(13, 19, 33, .06); }
+html.staff-dark.staff-ui { background: #fff; filter: invert(.92) hue-rotate(180deg); }
+html.staff-dark.staff-ui img, html.staff-dark.staff-ui video, html.staff-dark.staff-ui canvas, html.staff-dark.staff-ui iframe,
+html.staff-dark.staff-ui .sidebar, html.staff-dark.staff-ui .pl-bar-s, html.staff-dark.staff-ui .ph-img,
+html.staff-dark.staff-ui [style*="background-image"], html.staff-dark.staff-ui .cal-ev { filter: invert(1) hue-rotate(180deg); }
+html.staff-dark.staff-ui .sidebar img, html.staff-dark.staff-ui .pl-bar-s img { filter: none; }
+
+/* ---- Services: a tidier service card ---- */
+.svc-block { border-radius: 16px; overflow: hidden; transition: border-color .15s; }
+.svc-head { padding: 8px 14px 8px 8px; gap: 10px; }
+.svc-title { flex-direction: row; align-items: center; gap: 12px; padding: 6px 8px; border-radius: 12px; }
+.svc-title:hover { background: rgba(16, 104, 128, .05); }
+.svc-title__text { display: grid; gap: 2px; min-width: 0; flex: 1; }
+.svc-title__text b { font-size: 1.02rem; font-weight: 600; }
+.svc-title__text small { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.svc-thumb { flex: none; width: 48px; height: 48px; border-radius: 12px; overflow: hidden; display: grid; place-items: center; background: var(--ocean-50, #e8f2f5); color: var(--ocean-700, #0b4f63); }
+.svc-thumb img { width: 100%; height: 100%; object-fit: cover; border-radius: 0; }
+.svc-chev { flex: none; color: var(--ink-600); transition: transform .15s; }
+.svc-block.is-open .svc-chev { transform: rotate(180deg); }
+.svc-body { padding: 4px 18px 18px; background: rgba(13, 19, 33, .015); }
+.svc-body .svc-sub { margin: 18px 0 2px; font-size: .86rem; font-weight: 700; color: var(--ink-600); text-transform: none; letter-spacing: 0; }
+.svc-ask-details { background: var(--white); }
+@media (max-width: 780px) { .svc-head { flex-wrap: wrap; } .svc-title { flex-basis: 100%; } .svc-thumb { width: 42px; height: 42px; } }
+@media (prefers-reduced-motion: reduce) { .svc-chev { transition: none; } }
+.svc-body .svc-sub + .svc-grid { margin-top: 6px; }

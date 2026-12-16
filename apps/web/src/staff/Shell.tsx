@@ -1,8 +1,9 @@
 import { needRoom, refreshNeedRoom } from './needRoom'
 import { Fragment, useEffect, useState } from 'react'
-import { GanttChart, LayoutDashboard, CalendarDays, ArrowLeft, BarChart3, BedDouble, ConciergeBell, Package, Receipt, Sparkles, Boxes, Ellipsis, FileText, Search, FilePen, MessageCircle, ShieldCheck, KeyRound, UserRound, Users, Wrench, X } from 'lucide-react'
+import { Moon, Sun, GanttChart, LayoutDashboard, CalendarDays, ArrowLeft, BarChart3, BedDouble, ConciergeBell, Package, Receipt, Sparkles, Boxes, Ellipsis, FileText, Search, FilePen, MessageCircle, ShieldCheck, KeyRound, UserRound, Users, Wrench, X } from 'lucide-react'
 import { can, JOB_NAME } from '@atelevi/domain/roles'
 import { Brand, go, usePath } from '../ui'
+import { useNight, setNight } from './theme'
 import { StaffRoles } from './Roles'
 import { refreshStaff, signOutStaff, staffSession } from './session'
 import { StaffLogin } from './Login'
@@ -58,7 +59,7 @@ export function StaffArea() {
   useEffect(() => { if (ss.phase === 'loading') void refreshStaff() }, [ss.phase])
 
   const need = needRoom.use(), [more, setMore] = useState(false)
-  const path0 = usePath()
+  const path0 = usePath(), night = useNight()
   useEffect(() => setMore(false), [path0])
   useEffect(() => { if (!more) return; const k = (e: KeyboardEvent) => { if (e.key === 'Escape') setMore(false) }; window.addEventListener('keydown', k); return () => window.removeEventListener('keydown', k) }, [more])
   const signedIn = ss.phase === 'in'
@@ -94,7 +95,7 @@ export function StaffArea() {
         {st.maintenance.on && <div className="maint-banner">Maintenance mode is ON. Guests only see a notice.</div>}
         <header className="dash-header">
           <div><span className="eyebrow">{user.role === 'super' ? 'Owners workspace' : 'Staff workspace'}</span><h1>{cur.label}</h1></div>
-          <div className="dash-actions"><span className="role-badge">{user.role === 'super' ? 'Owner' : JOB_NAME[user.job ?? 'front']}</span><div className="avatar" title={user.name}>{initials}</div></div>
+          <div className="dash-actions"><button type="button" className="night-toggle" aria-pressed={night} aria-label={night ? 'Switch to day mode' : 'Switch to night mode'} title={night ? 'Day mode' : 'Night mode'} onClick={() => setNight(!night)}>{night ? <Sun size={18} /> : <Moon size={18} />}</button><span className="role-badge">{user.role === 'super' ? 'Owner' : JOB_NAME[user.job ?? 'front']}</span><div className="avatar" title={user.name}>{initials}</div></div>
         </header>
         <div className="dash-content">
           <ErrorBoundary key={cur.id}>

@@ -1,3 +1,4 @@
+import { applyNight } from './staff/theme'
 import { useEffect } from 'react'
 import { app, LIVE, patchSearch, search, signIn } from './state'
 import { liveStatus, loadLive } from './live'
@@ -33,7 +34,7 @@ export default function App() {
   const guestSide = !(staff || path === '/login' || path.startsWith('/staff'))
   setActive(guestSide ? lang : 'en')
   // the staff screens use a larger, steadier type size than the guest site
-  useEffect(() => { document.documentElement.classList.toggle('staff-ui', !guestSide) }, [guestSide])
+  useEffect(() => { document.documentElement.classList.toggle('staff-ui', !guestSide); applyNight(!guestSide) }, [guestSide])
 
   useEffect(() => { void loadLive() }, [])
   // the room pages are for a stay: leaving a services-only request for them starts a normal booking

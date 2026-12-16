@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState } from 'react'
-import { ArrowDown, ArrowUp, ChevronDown, ImagePlus, Move, Plus, Trash2 } from 'lucide-react'
+import { ArrowDown, ArrowUp, Bus, ChevronDown, Compass, Sparkles, ImagePlus, Move, Plus, Trash2 } from 'lucide-react'
 import { DEFAULT_CATALOG, OPTION_FIELDS, SERVICE_FIELDS, onlyFields, DEFAULT_TRANSFER_FEES, SERVICE_LIMITS as L, transferVariants, sizeText, capText, defaultAgeBands, isPackage, type AgeBand, type HeadRate, type GroupCap, type SizeTier, type Catalog, type Service, type ServiceKind, type ServiceOption } from '@atelevi/domain/services'
 import { ApiError } from '../lib/staffApi'
 import { staffApi } from '../lib/staffApi'
@@ -129,7 +129,11 @@ function ServiceBlock({ mode, s, open, onToggle, onChange, onMove, first, last, 
   return (
     <div className={`svc-block ${open ? 'is-open' : ''}`}>
       <div className="svc-head">
-        <button type="button" className="svc-title" aria-expanded={open} onClick={onToggle}><b>{s.name || 'Untitled service'}</b><small>{KIND[s.kind]} · {s.options.length} option{s.options.length === 1 ? '' : 's'}</small></button>
+        <button type="button" className="svc-title" aria-expanded={open} onClick={onToggle}>
+          <span className="svc-thumb" aria-hidden>{s.photo ? <Photo src={s.photo} alt="" focus={s.photoFocus} /> : s.kind === 'transfer' ? <Bus size={20} /> : s.kind === 'activity' ? <Compass size={20} /> : <Sparkles size={20} />}</span>
+          <span className="svc-title__text"><b>{s.name || 'Untitled service'}</b><small>{KIND[s.kind]} · {s.options.length} option{s.options.length === 1 ? '' : 's'}{s.tagline ? ` · ${s.tagline}` : ''}</small></span>
+          <ChevronDown size={18} className="svc-chev" aria-hidden />
+        </button>
         {prices ? <small className="svc-state">{s.visible ? 'Shown to guests' : 'Hidden from guests'}</small> : <>
           <Switch checked={s.visible} onChange={(v) => onChange({ visible: v })} label={s.visible ? 'Shown' : 'Hidden'} />
           <button type="button" className="icon-btn" aria-label={`Move ${s.name || 'service'} up`} disabled={first} onClick={() => onMove(-1)}><ArrowUp size={16} /></button>
@@ -139,6 +143,7 @@ function ServiceBlock({ mode, s, open, onToggle, onChange, onMove, first, last, 
       {open && (
         <div className="svc-body">
           {!prices && <>
+          <h4 className="svc-sub">About this service</h4>
           <div className="svc-grid">
             <Field label="Name"><input value={s.name} maxLength={L.name} onChange={(e) => onChange({ name: e.target.value })} placeholder="Airport transfer" /></Field>
             <Field label="Short line under the name"><input value={s.tagline} maxLength={L.tagline} onChange={(e) => onChange({ tagline: e.target.value })} placeholder="Caticlan airport and jetty pickups" /></Field>
