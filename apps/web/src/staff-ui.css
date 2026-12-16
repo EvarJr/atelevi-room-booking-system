@@ -645,3 +645,5 @@ html.staff-ui body { -webkit-text-size-adjust: 100%; }
 .nav-cta { display: flex; align-items: center; gap: 8px; margin: 0 0 10px; padding: 10px 12px; border: 0; border-radius: 12px; background: var(--ocean-700, #0b4f63); color: #fff; font: inherit; font-weight: 700; cursor: pointer; }
 .nav-cta svg { width: 18px; height: 18px; flex: none; }
 .more-sheet__grid .nav-cta { grid-column: 1 / -1; justify-content: center; margin: 0; }
+
+.preview-bar--staff { position: sticky; top: 0; z-index: 40; }

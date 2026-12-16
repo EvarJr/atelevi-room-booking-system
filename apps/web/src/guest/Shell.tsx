@@ -5,9 +5,10 @@ import { Brand, Button, go, usePath } from '../ui'
 import { messengerLink } from './message'
 import { t } from '../i18n'
 import { LangSwitch } from '../i18n/LangSwitch'
+import { useStaffMode } from './useStaffMode'
 
 export function GuestShell({ children, showOffer = false }: { children: ReactNode; showOffer?: boolean }) {
-  const st = app.use(), cat = services.use()
+  const st = app.use(), cat = services.use(), staff = useStaffMode()
   // these pages only appear in the menu once there is something to show on them
   const hasServices = cat.services.length > 0, hasPackages = (cat.bundles ?? []).length > 0
   const path = usePath()
@@ -18,6 +19,13 @@ export function GuestShell({ children, showOffer = false }: { children: ReactNod
   return (
     <>
       <a className="skip-link" href="#main-content">{t('Skip to main content')}</a>
+      {staff && !st.session && (
+        <div className="preview-bar preview-bar--staff" role="status">
+          <ShieldCheck size={16} />
+          <span>Staff: you are checking rooms for a guest. Nothing is sent until you save the inquiry.</span>
+          <button onClick={() => go('/staff/inquiries')}>Exit guest page</button>
+        </div>
+      )}
       {st.session && (
         <div className="preview-bar" role="status">
           <ShieldCheck size={16} />
