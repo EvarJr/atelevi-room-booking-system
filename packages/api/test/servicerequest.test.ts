@@ -67,3 +67,21 @@ describe('per-way options', () => {
     expect(two.status).toBe(201)
   })
 })
+
+describe('a rate per head by group size', () => {
+  const ages = [{ id: 'adult', label: 'Adults', from: 13, to: null, price: 0 }, { id: 'tot', label: 'Under 4', from: 0, to: 3, price: 0, rule: 'free' }]
+  const mk = (headRates: unknown[]) => ({ services: [{ id: 'tour', kind: 'activity', name: 'Island hopping', tagline: '', description: '', photo: '', visible: true, askDate: true, askTime: false, detailLabel: '', airports: [], options: [{ id: 'o', name: 'Private', note: '', price: 0, basis: 'age', leg: 'arrival', unitLabel: '', maxQty: 1, includes: [], ages, headRates, maxPax: 6 }] }] })
+  it('saves the rates and the age that does not pay, and prices a request with them', async () => {
+    const rates = [{ from: 1, to: 4, price: 1400 }, { from: 5, to: 6, price: 1200 }]
+    expect((await call('PUT', '/api/admin/services', mk(rates))).status).toBe(200)
+    const o = (await (await call('GET', '/api/admin/services')).json()).services[0].options[0]
+    expect(o.headRates).toEqual(rates); expect(o.ages[1].rule).toBe('free')
+    const guest = (await (await call('GET', '/api/services', undefined, '')).json()).services.find((x: { id: string }) => x.id === 'tour')
+    expect(guest.options[0].headRates).toEqual(rates)
+  })
+  it('refuses overlapping group sizes and a made-up age rule', async () => {
+    expect((await call('PUT', '/api/admin/services', mk([{ from: 1, to: 4, price: 1 }, { from: 3, to: null, price: 2 }]))).status).toBe(400)
+    const bad = mk([{ from: 1, to: null, price: 1 }]); (bad.services[0].options[0].ages[0] as { rule?: string }).rule = 'half'
+    expect((await call('PUT', '/api/admin/services', bad)).status).toBe(400)
+  })
+})

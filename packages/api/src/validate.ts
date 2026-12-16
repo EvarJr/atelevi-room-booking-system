@@ -111,9 +111,9 @@ export function servicesBody(b: unknown): Catalog {
       if (!['person', 'age', 'unit', 'flat'].includes(p.basis as string)) throw new BadRequest(`${g}.basis`, 'unknown price type')
       if (!['arrival', 'departure', 'both'].includes((p.leg ?? 'arrival') as string)) throw new BadRequest(`${g}.leg`, 'unknown trip')
       const ages = arr(p.ages ?? [], `${g}.ages`, SL.ages).map((z, k) => {
-        const a = obj(z, `${g}.ages[${k}]`); only(a, ['id', 'label', 'from', 'to', 'price'])
+        const a = obj(z, `${g}.ages[${k}]`); only(a, ['id', 'label', 'from', 'to', 'price', 'rule'])
         const from = int(a.from, `${g}.ages[${k}].from`, 0, SL.age), to = a.to == null || a.to === '' ? null : int(a.to, `${g}.ages[${k}].to`, from, SL.age)
-        return { id: slug(a.id, `${g}.ages[${k}].id`), label: text(a.label, `${g}.ages[${k}].label`, SL.ageLabel)!, from, to, price: int(a.price, `${g}.ages[${k}].price`, 0, SL.price) }
+        return { id: slug(a.id, `${g}.ages[${k}].id`), label: text(a.label, `${g}.ages[${k}].label`, SL.ageLabel)!, from, to, price: int(a.price, `${g}.ages[${k}].price`, 0, SL.price), ...(a.rule === 'free' || a.rule === 'ignored' ? { rule: a.rule as 'free' | 'ignored' } : a.rule == null || a.rule === '' ? {} : (() => { throw new BadRequest(`${g}.ages[${k}].rule`, 'expected free or ignored') })()) }
       })
       if (p.basis === 'age') {
         if (!ages.length) throw new BadRequest(`${g}.ages`, 'add at least one age group')
@@ -133,10 +133,18 @@ export function servicesBody(b: unknown): Catalog {
       // a whole-group price saved before caps existed covers any group: it becomes one cap as big as allowed, so old catalogs still save
       if (p.basis === 'flat' && !caps.length) caps.push({ upTo: SL.capacity, price: int(p.price, `${g}.price`, 0, SL.price) })
       caps.forEach((c, k) => { if (k && caps[k - 1].upTo === c.upTo) throw new BadRequest(`${g}.caps`, 'two prices cover the same group size') })
+      const headRates = p.basis === 'age' ? arr(p.headRates ?? [], `${g}.headRates`, SL.tiers).map((z, k) => {
+        const t = obj(z, `${g}.headRates[${k}]`); only(t, ['from', 'to', 'price'])
+        const from = int(t.from, `${g}.headRates[${k}].from`, 1, SL.count)
+        return { from, to: t.to == null || t.to === '' ? null : int(t.to, `${g}.headRates[${k}].to`, from, SL.count), price: int(t.price, `${g}.headRates[${k}].price`, 0, SL.price) }
+      }) : []
+      const byRate = [...headRates].sort((x, y) => x.from - y.from)
+      byRate.forEach((x, k) => { if (k && (byRate[k - 1].to == null || byRate[k - 1].to! >= x.from)) throw new BadRequest(`${g}.headRates`, 'group sizes must not overlap') })
+      if (headRates.length && sizes.length) throw new BadRequest(`${g}.headRates`, 'use either a rate per head or prices by age for each group size, not both')
       const bySize = [...sizes].sort((x, y) => x.from - y.from)
       bySize.forEach((x, k) => { if (k && (bySize[k - 1].to == null || bySize[k - 1].to! >= x.from)) throw new BadRequest(`${g}.sizes`, 'group sizes must not overlap') })
       if (p.overflow != null && p.overflow !== 'split' && p.overflow !== 'last') throw new BadRequest(`${g}.overflow`, 'expected split or last')
-      return { id: oid, ...(caps.length ? { caps } : {}), ...(p.basis === 'flat' && p.overflow === 'last' ? { overflow: 'last' as const } : {}), ages: p.basis === 'age' ? ages : [], ...(sizes.length ? { sizes } : {}), ...(p.capacity ? { capacity: int(p.capacity, `${g}.capacity`, 0, SL.capacity) } : {}), ...(text(p.category, `${g}.category`, SL.category, true)?.trim() ? { category: text(p.category, `${g}.category`, SL.category, true)!.trim() } : {}), ...limits(p, g), ...(p.upgrade ? { upgrade: bool(p.upgrade, `${g}.upgrade`) } : {}), ...(p.perWay ? { perWay: bool(p.perWay, `${g}.perWay`), ...(p.wayDefault === 1 ? { wayDefault: 1 as const } : {}) } : {}), leg: (p.leg ?? 'arrival') as TransferLeg, name: text(p.name, `${g}.name`, SL.name)!, note: text(p.note, `${g}.note`, SL.note, true) ?? '', price: caps.length ? caps[0].price : int(p.price ?? 0, `${g}.price`, 0, SL.price), basis: p.basis as PriceBasis,
+      return { id: oid, ...(caps.length ? { caps } : {}), ...(p.basis === 'flat' && p.overflow === 'last' ? { overflow: 'last' as const } : {}), ages: p.basis === 'age' ? ages : [], ...(sizes.length ? { sizes } : {}), ...(headRates.length ? { headRates: byRate } : {}), ...(p.capacity ? { capacity: int(p.capacity, `${g}.capacity`, 0, SL.capacity) } : {}), ...(text(p.category, `${g}.category`, SL.category, true)?.trim() ? { category: text(p.category, `${g}.category`, SL.category, true)!.trim() } : {}), ...limits(p, g), ...(p.upgrade ? { upgrade: bool(p.upgrade, `${g}.upgrade`) } : {}), ...(p.perWay ? { perWay: bool(p.perWay, `${g}.perWay`), ...(p.wayDefault === 1 ? { wayDefault: 1 as const } : {}) } : {}), leg: (p.leg ?? 'arrival') as TransferLeg, name: text(p.name, `${g}.name`, SL.name)!, note: text(p.note, `${g}.note`, SL.note, true) ?? '', price: caps.length ? caps[0].price : int(p.price ?? 0, `${g}.price`, 0, SL.price), basis: p.basis as PriceBasis,
         unitLabel: text(p.unitLabel, `${g}.unitLabel`, SL.unitLabel, true) ?? '', maxQty: int(p.maxQty ?? 1, `${g}.maxQty`, 1, SL.maxQty),
         includes: arr(p.includes ?? [], `${g}.includes`, SL.includes).map((z, k) => text(z, `${g}.includes[${k}]`, SL.include)!) }
     })

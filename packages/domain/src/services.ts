@@ -9,7 +9,10 @@ export * from './pricebasis'
 /** person: price x number of guests. unit: price x a number the guest picks (vans, boats, trips). flat: one price for the whole group. */
 export type PriceBasis = 'person' | 'age' | 'unit' | 'flat'
 /** One age group with its own price, for an option priced "by age". `to` empty means no upper limit. Ages are in whole years. */
-export interface AgeBand { id: string; label: string; from: number; to: number | null; price: number }
+/** `rule` is for options charged a per-head rate by group size: no rule = pays the rate; 'free' = joins free but still counts in the group's size; 'ignored' = joins free and is not counted in the group's size. */
+export interface AgeBand { id: string; label: string; from: number; to: number | null; price: number; rule?: 'free' | 'ignored' }
+/** The price for each person who pays, when the group is this size (the size counts every person except those 'ignored'). */
+export interface HeadRate { from: number; to: number | null; price: number }
 /** A different per-head price for bigger or smaller groups, for an option priced by age: `prices` has one price for each age group id. */
 /** One price for the whole group, for groups up to this many people. A flat option has several: the group pays the smallest cap that fits it. */
 export interface GroupCap { upTo: number; price: number }
@@ -46,6 +49,8 @@ export interface ServiceOption {
   capacity?: number
   /** Transfers: listed under "Upgrade service" instead of the normal choices. */
   upgrade?: boolean
+  /** Priced per head by group size, not by age: each person who pays is charged the rate for the group's size. Ages with a `rule` do not pay. Used with basis 'age'. */
+  headRates?: HeadRate[]
   /** The fewest and the most people this option takes (0 or missing = no limit). For options priced per person, by age or for the whole group. */
   minPax?: number
   maxPax?: number
@@ -122,7 +127,7 @@ export const guestCatalog = (c: Catalog): Catalog => ({ services: c.services.fil
 /** The default qty for a unit-priced option: one unit per `per` guests, never less than one. */
 export const suggestedQty = (o: ServiceOption, pax: number, per = o.capacity || 4) => (o.basis === 'unit' ? Math.max(1, Math.min(o.maxQty, Math.ceil(pax / per))) : 1)
 
-export const sizeText = (t: SizeTier) => (t.to == null ? `${t.from} or more people` : t.from === t.to ? `${t.from} ${t.from === 1 ? 'person' : 'people'}` : `${t.from} to ${t.to} people`)
+export const sizeText = (t: Pick<SizeTier, 'from' | 'to'>) => (t.to == null ? `${t.from} or more people` : t.from === t.to ? `${t.from} ${t.from === 1 ? 'person' : 'people'}` : `${t.from} to ${t.to} people`)
 const clock12 = (hhmm: string) => { const [h, m] = hhmm.split(':').map(Number); return `${h % 12 || 12}${m ? `:${String(m).padStart(2, '0')}` : ''} ${h < 12 ? 'AM' : 'PM'}` }
 /** The extra charges on a line, as its kind works them out (transfers: late arrival, foreign ID). */
 export function transferFees(s: Pick<Service, 'kind' | 'fees'>, o: Pick<ServiceOption, 'leg'>, a: { time?: string; foreignIds?: number }): FeeLine[] {
@@ -165,7 +170,7 @@ export function priceExtras(catalog: Catalog, picks: ExtraPick[], ctx: { pax: nu
     if (o.basis === 'age') {
       const counts = p.counts ?? {}
       for (const [k, n] of Object.entries(counts)) if (!o.ages.some((b) => b.id === k) || !Number.isInteger(n) || n < 0 || n > SERVICE_LIMITS.count) return { ok: false, reason: 'qty', detail: `${s.name}: ${o.name}` }
-      const people = o.ages.reduce((n, b) => n + (counts[b.id] ?? 0), 0), bands = pricedBands(o, people)
+      const people = o.ages.reduce((n, b) => n + (counts[b.id] ?? 0), 0), bands = pricedBands(o, people, counts)
       const groups = bands.map((b) => ({ id: b.id, label: b.label, price: b.price, n: counts[b.id] ?? 0 })).filter((g) => g.n > 0)
       if (groups.some((g) => !Number.isInteger(g.n) || g.n > SERVICE_LIMITS.count)) return { ok: false, reason: 'qty', detail: `${s.name}: ${o.name}` }
       agePeople = groups.reduce((n, g) => n + g.n, 0)
@@ -268,14 +273,14 @@ export const howWithFees = (l: ExtraLine, fmt: (n: number) => string = (n) => n.
 
 /** The lowest price a guest could pay for any choice of a service, for "From ₱X". Zero when nothing is priced. */
 export const fromPrice = (sv: Pick<Service, 'options'>): number => {
-  const all = sv.options.flatMap((o) => o.basis === 'age' ? o.ages.map((a) => a.price) : o.basis === 'flat' && o.caps?.length ? o.caps.map((c) => c.price) : [o.price]).filter((n) => n > 0)
+  const all = sv.options.flatMap((o) => o.basis === 'age' ? (o.headRates?.length ? o.headRates.map((r) => r.price) : o.ages.map((a) => a.price)) : o.basis === 'flat' && o.caps?.length ? o.caps.map((c) => c.price) : [o.price]).filter((n) => n > 0)
   return all.length ? Math.min(...all) : 0
 }
 
 /** The fields a service and an option may have. The server rejects any other, and the editor drops any other before saving
  *  (an old unsaved draft in someone's browser can still hold a field from an earlier version). */
 export const SERVICE_FIELDS = ['id', 'kind', 'name', 'tagline', 'description', 'photo', 'photoFocus', 'photoRatio', 'visible', 'askDate', 'askTime', 'detailLabel', 'airports', 'fees', 'options'] as const
-export const OPTION_FIELDS = ['id', 'name', 'note', 'price', 'basis', 'leg', 'ages', 'unitLabel', 'maxQty', 'includes', 'sizes', 'capacity', 'upgrade', 'minPax', 'maxPax', 'perWay', 'wayDefault', 'category', 'caps', 'overflow'] as const
+export const OPTION_FIELDS = ['id', 'name', 'note', 'price', 'basis', 'leg', 'ages', 'unitLabel', 'maxQty', 'includes', 'sizes', 'headRates', 'capacity', 'upgrade', 'minPax', 'maxPax', 'perWay', 'wayDefault', 'category', 'caps', 'overflow'] as const
 /** The object with only the allowed fields (and no empty ones). */
 export const onlyFields = <T extends object>(o: T, allowed: readonly string[]): T =>
   Object.fromEntries(Object.entries(o).filter(([k, v]) => allowed.includes(k) && v !== undefined)) as T

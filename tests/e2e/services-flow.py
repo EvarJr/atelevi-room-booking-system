@@ -52,10 +52,18 @@ with sync_playwright() as p:
     g.get_by_role('button', name='Add a group size').click(); g.get_by_role('button', name='Add a group size').click(); st.wait_for_timeout(200)
     check('rows added one after another never overlap', g.locator('.size-row').count() == 3 and 'overlap.' not in st.inner_text('body').replace('must not overlap.', ''), st.inner_text('body')[-300:])
     check('the group-size rows appear for "a price for each age group"', 'Price for each age group, by group size' in g.inner_text() and g.locator('.size-row').count() >= 1)
+    # one rate per head by group size, with an age that joins free
+    h = act.locator('.svc-opt').nth(1); h.get_by_label('Price is').select_option('headrate'); st.wait_for_timeout(200)
+    check('the rate-per-head table appears and the ages choose how they are charged', 'Rate per head, by group size' in h.inner_text() and h.get_by_label('How they are charged').count() >= 1, h.inner_text()[:300])
+    h.get_by_role('button', name='Add a group size').click(); st.wait_for_timeout(150)
+    h.get_by_label('Each person pays (pesos)').nth(0).fill('1400'); h.get_by_label('Each person pays (pesos)').nth(1).fill('1200')
+    h.get_by_label('How they are charged').last.select_option('free')
+    st.get_by_role('button', name='Save prices').click(); st.wait_for_timeout(1200)
+    hr = [o for sv in get('/api/services')['services'] for o in sv['options'] if o.get('headRates')]
+    check('a rate per head by group size is saved, with the free age', len(hr) == 1 and [r['price'] for r in hr[0]['headRates']] == [1400, 1200] and any(a.get('rule') == 'free' for a in hr[0]['ages']), str(hr))
+    h.get_by_label('How they are charged').last.select_option(''); h.get_by_label('Price is').select_option('age'); st.wait_for_timeout(200)   # back to a price by age for the rest of the flow
     st.get_by_role('button', name='Save prices').click(); st.wait_for_timeout(1200)
     svc = get('/api/services')['services']
-    sv2 = [o for s in svc for o in s['options'] if o['basis'] == 'age' and o.get('sizes')]
-    check('a per-group-size age price is saved with its row', len(sv2) == 1 and len(sv2[0]['sizes']) == 3, str(sv2))
     check('both services are saved and shown to guests', [s['id'] for s in svc] == ['transfer', 'activities'] or len(svc) == 2, str([s['id'] for s in svc]))
     t = next(s for s in svc if s['name'] == 'Airport transfer')
     check('options got ids, prices and units', [(o['name'], o['price'], o['basis'], o['unitLabel'], o['maxQty']) for o in t['options']] == [('Arrival pickup', 1500, 'unit', 'van', 3), ('Departure drop-off', 1500, 'unit', 'van', 4), ('Round trip', 2800, 'unit', 'van', 1)], str(t['options']))

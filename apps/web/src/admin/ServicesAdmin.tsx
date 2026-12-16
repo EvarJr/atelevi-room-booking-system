@@ -1,6 +1,6 @@
 import { useEffect, useRef, useState } from 'react'
 import { ArrowDown, ArrowUp, ImagePlus, Move, Plus, Trash2 } from 'lucide-react'
-import { DEFAULT_CATALOG, OPTION_FIELDS, SERVICE_FIELDS, onlyFields, DEFAULT_TRANSFER_FEES, SERVICE_LIMITS as L, transferVariants, sizeText, capText, defaultAgeBands, isPackage, type AgeBand, type GroupCap, type SizeTier, type Catalog, type Service, type ServiceKind, type ServiceOption } from '@atelevi/domain/services'
+import { DEFAULT_CATALOG, OPTION_FIELDS, SERVICE_FIELDS, onlyFields, DEFAULT_TRANSFER_FEES, SERVICE_LIMITS as L, transferVariants, sizeText, capText, defaultAgeBands, isPackage, type AgeBand, type HeadRate, type GroupCap, type SizeTier, type Catalog, type Service, type ServiceKind, type ServiceOption } from '@atelevi/domain/services'
 import { ApiError } from '../lib/staffApi'
 import { staffApi } from '../lib/staffApi'
 import { useDraft, dropDraft } from '../lib/drafts'
@@ -15,7 +15,9 @@ type Mode = 'services' | 'pricing'
 const BASIS = { person: 'Per person (one price for every age)', age: 'Per person, a price for each age group', unit: 'Per trip, van or boat', flat: 'One price for the whole group' } as const
 /** A price type that is a way of using the age price: rows by group size, each with a price for every age group. */
 const GROUPED = 'agegroup', GROUPED_LABEL = 'Per group size, a price for each age group'
-const isGrouped = (o: ServiceOption) => o.basis === 'age' && (o.sizes ?? []).length > 0
+const HEAD = 'headrate', HEAD_LABEL = 'Per head, one rate by group size (some ages free)'
+const isHeadRate = (o: ServiceOption) => o.basis === 'age' && (o.headRates ?? []).length > 0
+const isGrouped = (o: ServiceOption) => o.basis === 'age' && !isHeadRate(o) && (o.sizes ?? []).length > 0
 const slug = (s: string) => s.toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/^-+|-+$/g, '').slice(0, 30) || 'item'
 const unique = (base: string, taken: string[]) => { let id = base, n = 2; while (taken.includes(id)) id = `${base}-${n++}`; return id }
 const blankOption = (taken: string[], kind?: ServiceKind): ServiceOption => ({ id: unique('option', taken), name: '', note: '', price: 0, basis: kind === 'transfer' ? 'age' : 'person', leg: 'arrival', ages: kind === 'transfer' ? defaultAgeBands() : [], unitLabel: '', maxQty: 1, includes: [] })
@@ -30,11 +32,11 @@ const clean = (c: Catalog): Catalog => ({ services: c.services.map((s) => {
 /** Trim labels and give a new group an id from its label. */
 const uniqueAges = (ages: AgeBand[]): AgeBand[] => { const taken: string[] = []; return ages.map((a) => { const id = a.id.startsWith('group') && a.label.trim() ? unique(slug(a.label), taken) : a.id; taken.push(id); return { ...a, id, label: a.label.trim() } }) }
 /** Age groups with their final ids, and the group-size prices following any id that changed. */
-const ageFields = (o: ServiceOption): Pick<ServiceOption, 'ages' | 'sizes'> => {  // (group-size rows are saved smallest group first)
-  if (o.basis !== 'age') return { ages: [], sizes: [] }
+const ageFields = (o: ServiceOption): Pick<ServiceOption, 'ages' | 'sizes' | 'headRates'> => {  // (group-size rows are saved smallest group first)
+  if (o.basis !== 'age') return { ages: [], sizes: [], headRates: undefined }
   const ages = uniqueAges(o.ages), id = new Map(o.ages.map((a, i) => [a.id, ages[i].id]))
   const sizes = [...(o.sizes ?? [])].sort((a, b) => a.from - b.from).map((z) => ({ ...z, prices: Object.fromEntries(Object.entries(z.prices).filter(([k]) => id.has(k)).map(([k, v]) => [id.get(k)!, v])) }))
-  return { ages, sizes }
+  return { ages, sizes, headRates: o.headRates?.length ? [...o.headRates].sort((a, b) => a.from - b.from) : undefined }
 }
 const sizeProblems = (name: string, sizes: SizeTier[]): string[] => {
   const sorted = [...sizes].sort((x, y) => x.from - y.from), out: string[] = []
@@ -52,7 +54,7 @@ const ageProblems = (name: string, ages: AgeBand[]): string[] => {
 }
 const problems = (c: Catalog): string[] => c.services.flatMap((s) => [
   ...s.options.filter((o) => o.minPax && o.maxPax && o.minPax > o.maxPax).map((o) => `${s.name || 'A service'} / ${o.name || 'an option'}: the fewest people is more than the most.`),
-  ...s.options.filter((o) => o.basis === 'age').flatMap((o) => [...ageProblems(`${s.name || 'A service'} / ${o.name || 'an option'}`, o.ages), ...sizeProblems(`${s.name || 'A service'} / ${o.name || 'an option'}`, o.sizes ?? [])]),
+  ...s.options.filter((o) => o.basis === 'age').flatMap((o) => [...ageProblems(`${s.name || 'A service'} / ${o.name || 'an option'}`, o.ages), ...sizeProblems(`${s.name || 'A service'} / ${o.name || 'an option'}`, o.sizes ?? []), ...sizeProblems(`${s.name || 'A service'} / ${o.name || 'an option'}`, (o.headRates ?? []).map((r) => ({ ...r, prices: {} })))]),
   ...(!s.name.trim() ? ['A service has no name.'] : []),
   ...s.options.flatMap((o) => [...(!o.name.trim() ? [`${s.name || 'A service'} has an option with no name.`] : []), ...(o.price < 0 || !Number.isInteger(o.price) ? [`${o.name || 'An option'} needs a whole-number price.`] : [])]),
 ])
@@ -169,10 +171,14 @@ function ServiceBlock({ mode, s, open, onToggle, onChange, onMove, first, last, 
                 {!prices && <Field label="Option name"><input value={o.name} maxLength={L.name} onChange={(e) => setOpt(o.id, { name: e.target.value })} placeholder={isPackage(o) ? 'Island fun package' : 'Arrival pickup'} /></Field>}
                 {!prices && <Field label="Note (optional)"><input value={o.note} maxLength={L.note} onChange={(e) => setOpt(o.id, { note: e.target.value })} placeholder="Up to 6 guests per van" /></Field>}
                 {prices && o.basis !== 'age' && o.basis !== 'flat' && <Field label="Price in pesos"><input type="number" inputMode="numeric" min={0} step={50} value={o.price} onChange={(e) => setOpt(o.id, { price: Math.max(0, Math.round(Number(e.target.value) || 0)) })} /></Field>}
-                {prices && <Field label="Price is"><select value={isGrouped(o) ? GROUPED : o.basis} onChange={(e) => {
-                  const v = e.target.value, basis = (v === GROUPED ? 'age' : v) as ServiceOption['basis'], ages = basis === 'age' && !o.ages.length ? defaultAgeBands(o.price) : o.ages
-                  setOpt(o.id, { basis, ages, sizes: v === GROUPED ? (o.sizes?.length ? o.sizes : [{ from: 1, to: 1, prices: Object.fromEntries(ages.map((a) => [a.id, a.price])) }]) : [], ...(basis === 'flat' && !o.caps?.length ? { caps: [{ upTo: 4, price: o.price }] } : {}) })
-                }}>{Object.entries(BASIS).map(([k, v]) => <option key={k} value={k}>{v}</option>)}<option value={GROUPED}>{GROUPED_LABEL}</option></select></Field>}
+                {prices && <Field label="Price is"><select value={isHeadRate(o) ? HEAD : isGrouped(o) ? GROUPED : o.basis} onChange={(e) => {
+                  const v = e.target.value, basis = (v === GROUPED || v === HEAD ? 'age' : v) as ServiceOption['basis'], ages = basis === 'age' && !o.ages.length ? defaultAgeBands(o.price) : o.ages
+                  setOpt(o.id, {
+                    basis, ages, sizes: v === GROUPED ? (o.sizes?.length ? o.sizes : [{ from: 1, to: 1, prices: Object.fromEntries(ages.map((a) => [a.id, a.price])) }]) : [],
+                    headRates: v === HEAD ? (o.headRates?.length ? o.headRates : [{ from: 1, to: null, price: o.price || 0 }]) : undefined,
+                    ...(basis === 'flat' && !o.caps?.length ? { caps: [{ upTo: 4, price: o.price }] } : {}),
+                  })
+                }}>{Object.entries(BASIS).map(([k, v]) => <option key={k} value={k}>{v}</option>)}<option value={GROUPED}>{GROUPED_LABEL}</option><option value={HEAD}>{HEAD_LABEL}</option></select></Field>}
                 {!prices && <Field label="Category (the heading guests see it under)"><input list={`cats-${s.id}`} value={o.category ?? ''} maxLength={L.category} onChange={(e) => setOpt(o.id, { category: e.target.value })} placeholder={s.kind === 'transfer' ? 'Caticlan' : 'Island tours'} /></Field>}
                 {!prices && s.kind === 'transfer' && <Field label="Trip"><select value={o.leg} onChange={(e) => setOpt(o.id, { leg: e.target.value as ServiceOption['leg'] })}><option value="arrival">Arrival (airport to hotel)</option><option value="departure">Departure (hotel to airport)</option><option value="both">Round trip (arrival and return flight)</option></select></Field>}
                 {prices && <div className="svc-wide"><Switch checked={Boolean(o.perWay)} onChange={(v) => setOpt(o.id, { perWay: v || undefined, wayDefault: undefined })} label="Priced per way (guest chooses one way or both ways)" /></div>}
@@ -184,12 +190,13 @@ function ServiceBlock({ mode, s, open, onToggle, onChange, onMove, first, last, 
                 {prices && o.basis === 'unit' && <Field label="Fits how many people (0 if not stated)"><input type="number" min={0} max={L.capacity} value={o.capacity ?? 0} onChange={(e) => setOpt(o.id, { capacity: Math.min(L.capacity, Math.max(0, Math.round(Number(e.target.value) || 0))) })} /></Field>}
                 {!prices && s.kind === 'transfer' && <div className="svc-wide"><Switch checked={Boolean(o.upgrade)} onChange={(v) => setOpt(o.id, { upgrade: v })} label="List under “Upgrade service”" />{o.upgrade && <small className="field-hint">Upgrades with the same category (for example Boat) are choices of each other: guests take one. An upgrade with no category stands alone and can be added with any other.</small>}</div>}
                 {prices && o.basis === 'flat' && <CapTable caps={o.caps ?? []} overflow={o.overflow ?? 'split'} onOverflow={(overflow) => setOpt(o.id, { overflow })} onChange={(caps) => setOpt(o.id, { caps, price: caps[0]?.price ?? 0 })} />}
-                {prices && o.basis === 'age' && <AgeTable ages={o.ages} onChange={(ages) => setOpt(o.id, { ages })} />}
-                {prices && o.basis === 'age' && <SizeTable grouped={isGrouped(o)} ages={o.ages} sizes={o.sizes ?? []} onChange={(sizes) => setOpt(o.id, { sizes })} />}
+                {prices && o.basis === 'age' && <AgeTable headRate={isHeadRate(o)} ages={o.ages} onChange={(ages) => setOpt(o.id, { ages })} />}
+                {prices && isHeadRate(o) && <HeadRateTable rates={o.headRates ?? []} onChange={(headRates) => setOpt(o.id, { headRates })} />}
+                {prices && o.basis === 'age' && !isHeadRate(o) && <SizeTable grouped={isGrouped(o)} ages={o.ages} sizes={o.sizes ?? []} onChange={(sizes) => setOpt(o.id, { sizes })} />}
                 {!prices && <Field label="Package contents (one per line, empty for a single option)"><textarea rows={Math.max(2, o.includes.length)} value={o.includes.join('\n')} onChange={(e) => setOpt(o.id, { includes: e.target.value.split('\n').slice(0, L.includes) })} placeholder={'Island hopping\nParasailing'} /></Field>}
               </div>
               <div className="svc-opt__foot">
-                <small>{o.name ? <>{o.name}: {o.basis === 'age' ? o.ages.map((a) => `${a.label} ${a.price ? peso(a.price) : 'free'}`).join(', ') : o.basis === 'flat' && o.caps?.length ? [...o.caps].sort((a, b) => a.upTo - b.upTo).map((c) => `${peso(c.price)} for ${capText(c)}`).join(', ') : <>{peso(o.price)} {o.basis === 'person' ? 'per person' : o.basis === 'unit' ? `per ${o.unitLabel || 'trip'}` : 'for the group'}</>}</> : 'Give the option a name.'}</small>
+                <small>{o.name ? <>{o.name}: {o.basis === 'age' ? (isHeadRate(o) ? [...(o.headRates ?? [])].sort((a, b) => a.from - b.from).map((r) => `${sizeText(r)} ${peso(r.price)} each`).join(', ') : o.ages.map((a) => `${a.label} ${a.price ? peso(a.price) : 'free'}`).join(', ')) : o.basis === 'flat' && o.caps?.length ? [...o.caps].sort((a, b) => a.upTo - b.upTo).map((c) => `${peso(c.price)} for ${capText(c)}`).join(', ') : <>{peso(o.price)} {o.basis === 'person' ? 'per person' : o.basis === 'unit' ? `per ${o.unitLabel || 'trip'}` : 'for the group'}</>}</> : 'Give the option a name.'}</small>
                 {!prices && <span>
                   <button type="button" className="icon-btn" aria-label="Move option up" disabled={i === 0} onClick={() => onChange({ options: move(s.options, i, -1) })}><ArrowUp size={16} /></button>
                   <button type="button" className="icon-btn" aria-label="Move option down" disabled={i === s.options.length - 1} onClick={() => onChange({ options: move(s.options, i, 1) })}><ArrowDown size={16} /></button>
@@ -207,23 +214,50 @@ function ServiceBlock({ mode, s, open, onToggle, onChange, onMove, first, last, 
 }
 
 /** The price for each age group of one option: add, edit and delete rows. Leave "to" empty for "and up". */
-function AgeTable({ ages, onChange }: { ages: AgeBand[]; onChange: (a: AgeBand[]) => void }) {
+function AgeTable({ headRate, ages, onChange }: { headRate: boolean; ages: AgeBand[]; onChange: (a: AgeBand[]) => void }) {
   const set = (id: string, patch: Partial<AgeBand>) => onChange(ages.map((a) => (a.id === id ? { ...a, ...patch } : a)))
   const num = (v: string) => Math.max(0, Math.min(L.age, Math.round(Number(v) || 0)))
   return (
     <div className="age-table svc-wide">
-      <h5>Prices by age</h5>
-      <p className="muted-note">One row for each age group. Leave “to” empty for “and up”. Use a price of 0 for free. Ages are in years and groups must not overlap.</p>
+      <h5>{headRate ? 'Ages' : 'Prices by age'}</h5>
+      <p className="muted-note">{headRate ? 'One row for each age group. Leave “to” empty for “and up”. Choose whether each age pays the group rate, joins free, or is not counted at all. Ages are in years and groups must not overlap.' : 'One row for each age group. Leave “to” empty for “and up”. Use a price of 0 for free. Ages are in years and groups must not overlap.'}</p>
       {ages.map((a) => (
         <div className="age-row" key={a.id}>
           <label className="input-label">Group name<input value={a.label} maxLength={L.ageLabel} onChange={(e) => set(a.id, { label: e.target.value })} placeholder="Kids (4-5 years old)" /></label>
           <label className="input-label">From age<input type="number" inputMode="numeric" min={0} max={L.age} value={a.from} onChange={(e) => set(a.id, { from: num(e.target.value) })} /></label>
           <label className="input-label">To age<input type="number" inputMode="numeric" min={0} max={L.age} value={a.to ?? ''} placeholder="and up" onChange={(e) => set(a.id, { to: e.target.value === '' ? null : num(e.target.value) })} /></label>
-          <label className="input-label">Price in pesos<input type="number" inputMode="numeric" min={0} step={50} value={a.price} onChange={(e) => set(a.id, { price: Math.max(0, Math.round(Number(e.target.value) || 0)) })} /></label>
+          {headRate
+            ? <label className="input-label">How they are charged<select value={a.rule ?? ''} onChange={(e) => set(a.id, { rule: e.target.value === 'free' || e.target.value === 'ignored' ? e.target.value : undefined })}><option value="">Pays the group rate</option><option value="free">Free, still counts in the group</option><option value="ignored">Free, not counted in the group</option></select></label>
+            : <label className="input-label">Price in pesos<input type="number" inputMode="numeric" min={0} step={50} value={a.price} onChange={(e) => set(a.id, { price: Math.max(0, Math.round(Number(e.target.value) || 0)) })} /></label>}
           <button type="button" className="icon-btn" aria-label={`Delete ${a.label || 'age group'}`} onClick={() => onChange(ages.filter((x) => x.id !== a.id))}><Trash2 size={16} /></button>
         </div>
       ))}
       <Button variant="secondary" disabled={ages.length >= L.ages} onClick={() => onChange([...ages, { id: unique('group', ages.map((x) => x.id)), label: '', from: (ages.map((x) => x.to ?? x.from).reduce((m, n) => Math.max(m, n), -1)) + 1, to: null, price: 0 }])}><Plus size={16} /> Add age group</Button>
+    </div>
+  )
+}
+
+/** One rate per head for each group size, e.g. 5 to 6 people: 1,200 each; 4 people: 1,400 each. */
+function HeadRateTable({ rates, onChange }: { rates: HeadRate[]; onChange: (r: HeadRate[]) => void }) {
+  const set = (k: number, patch: Partial<HeadRate>) => onChange(rates.map((r, i) => (i === k ? { ...r, ...patch } : r)))
+  const whole = (v: string, min: number) => Math.max(min, Math.min(L.count, Math.round(Number(v) || 0)))
+  const add = () => {
+    const sorted = [...rates].sort((a, b) => a.from - b.from), last = sorted[sorted.length - 1]
+    onChange([...sorted.map((r) => (r === last && r.to == null ? { ...r, to: r.from } : r)), { from: last ? (last.to ?? last.from) + 1 : 1, to: null, price: last?.price ?? 0 }])
+  }
+  return (
+    <div className="age-table size-table svc-wide">
+      <h5>Rate per head, by group size</h5>
+      <p className="muted-note">Each row is a size of group and what each person who pays is charged. For example 1 person: 4,500; 2 people: 2,250; 5 to 6 people: 1,200. Ages set to free above do not pay. Set the fewest and most people below.</p>
+      {rates.map((r, k) => (
+        <div className="age-row size-row" key={k}>
+          <label className="input-label">From people<input type="number" inputMode="numeric" min={1} max={L.count} value={r.from} onChange={(e) => set(k, { from: whole(e.target.value, 1) })} /></label>
+          <label className="input-label">To people<input type="number" inputMode="numeric" min={1} max={L.count} value={r.to ?? ''} placeholder="or more" onChange={(e) => set(k, { to: e.target.value === '' ? null : whole(e.target.value, 1) })} /></label>
+          <label className="input-label">Each person pays (pesos)<input type="number" inputMode="numeric" min={0} step={50} value={r.price} onChange={(e) => set(k, { price: Math.max(0, Math.round(Number(e.target.value) || 0)) })} /></label>
+          <button type="button" className="icon-btn" aria-label={`Delete the rate for ${sizeText(r)}`} onClick={() => onChange(rates.filter((_, i) => i !== k))}><Trash2 size={16} /></button>
+        </div>
+      ))}
+      <Button variant="secondary" disabled={rates.length >= L.tiers} onClick={add}><Plus size={16} /> Add a group size</Button>
     </div>
   )
 }

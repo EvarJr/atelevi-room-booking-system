@@ -1,6 +1,6 @@
 /** How a price basis works: person, age, unit or whole group. Each basis is one class. To add a new way of pricing a service:
  *  write a class that extends BasisPricing, add it to BASES below, and add its name to PriceBasis in services.ts. Nothing else changes. */
-import type { AgeBand, ExtraLine, GroupCap, PriceBasis, ServiceOption } from './services'
+import type { AgeBand, HeadRate, ExtraLine, GroupCap, PriceBasis, ServiceOption } from './services'
 
 /** The age an adult counts as when working out which group they belong to. */
 export const ADULT_AGE = 18
@@ -19,8 +19,16 @@ export function suggestedCounts(bands: AgeBand[], adults: number, kidAges: numbe
   add(ADULT_AGE, adults); for (const a of kidAges) add(a, 1)
   return out
 }
-/** The age groups with the prices that apply to a group of this many people. */
-export function pricedBands(o: Pick<ServiceOption, 'ages' | 'sizes'>, people: number): AgeBand[] {
+/** The per-head rate that covers a group of this size. */
+export const headRateFor = (o: Pick<ServiceOption, 'headRates'>, size: number): HeadRate | undefined => (o.headRates ?? []).find((r) => size >= r.from && (r.to == null || size <= r.to))
+/** The age groups with the prices that apply to a group of this many people. `counts` (people in each age group) lets ages
+ *  that are 'ignored' stay out of the group's size when the option is charged a per-head rate by group size. */
+export function pricedBands(o: Pick<ServiceOption, 'ages' | 'sizes' | 'headRates'>, people: number, counts?: Record<string, number>): AgeBand[] {
+  if (o.headRates?.length) {
+    const size = people - (counts ? o.ages.filter((b) => b.rule === 'ignored').reduce((n, b) => n + (counts[b.id] ?? 0), 0) : 0)
+    const rate = headRateFor(o, size)
+    return o.ages.map((b) => ({ ...b, price: b.rule ? 0 : (rate?.price ?? b.price) }))
+  }
   const tier = (o.sizes ?? []).find((t) => people >= t.from && (t.to == null || people <= t.to))
   return tier ? o.ages.map((b) => ({ ...b, price: tier.prices[b.id] ?? b.price })) : o.ages
 }

@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { DEFAULT_CATALOG, OPTION_FIELDS, SERVICE_FIELDS, onlyFields, capFor, capParts, capText, flatPrice, bandFor, defaultAgeBands, suggestedCounts, guestCatalog, priceExtras, extraLineText, suggestedQty, type Catalog, type ServiceOption } from '../src/services'
+import { DEFAULT_CATALOG, fromPrice, OPTION_FIELDS, SERVICE_FIELDS, onlyFields, capFor, capParts, capText, flatPrice, bandFor, defaultAgeBands, suggestedCounts, guestCatalog, priceExtras, extraLineText, suggestedQty, type Catalog, type ServiceOption } from '../src/services'
 
 const cat: Catalog = { services: [
   { ...DEFAULT_CATALOG.services[0], visible: true, airports: ['Caticlan Airport', 'Kalibo Airport'] },
@@ -231,4 +231,23 @@ describe('what an old unsaved draft may carry', () => {
     expect(o).toEqual({ id: 'a', name: 'A', perWay: true, minPax: 2 })
     expect(Object.keys(onlyFields({ id: 's', stale: 1, options: [] }, SERVICE_FIELDS)).sort()).toEqual(['id', 'options'])
   })
+})
+
+describe('one rate per head by group size, with free and not-counted ages', () => {
+  const adult = { id: 'adult', label: 'Adults', from: 13, to: null, price: 0 }
+  const kid = { id: 'kid', label: 'Kids 4 to 12', from: 4, to: 12, price: 0 }
+  const tot = { id: 'tot', label: 'Under 4', from: 0, to: 3, price: 0, rule: 'free' as const }
+  const crew = { id: 'crew', label: 'Guide', from: 99, to: null, price: 0, rule: 'ignored' as const }
+  const rates = [{ from: 1, to: 1, price: 4500 }, { from: 2, to: 2, price: 2250 }, { from: 3, to: 3, price: 1750 }, { from: 4, to: 4, price: 1400 }, { from: 5, to: 6, price: 1200 }]
+  const c: Catalog = { services: [{ ...cat.services[1], options: [{ id: 'tour', name: 'Island hopping', note: '', price: 0, leg: 'arrival' as const, ages: [adult, kid, tot, { ...crew, from: 100 }], basis: 'age' as const, unitLabel: '', maxQty: 1, includes: [], headRates: rates, maxPax: 7 }] }] }
+  const go = (counts: Record<string, number>) => { const n = Object.values(counts).reduce((a, b) => a + b, 0); return priceExtras(c, [{ serviceId: 'act', optionId: 'tour', date: '2027-01-11', counts }], { ...ctx, pax: n }) }
+  const total = (counts: Record<string, number>) => { const r = go(counts); return r.ok ? r.extras.total : -1 }
+  it('charges every person the rate for the size of the group', () => {
+    expect(total({ adult: 6 })).toBe(7200); expect(total({ adult: 4 })).toBe(5600); expect(total({ adult: 1 })).toBe(4500); expect(total({ adult: 2 })).toBe(4500)
+  })
+  it('charges kids the same rate as adults when they pay (no price by age)', () => { expect(total({ adult: 2, kid: 2 })).toBe(5600) })
+  it('lets a free age join without paying, but they still count in the size of the group', () => { expect(total({ adult: 3, tot: 1 })).toBe(4200) })
+  it('keeps an age that is not counted out of the size of the group', () => { expect(total({ adult: 4, crew: 1 })).toBe(5600); expect(total({ adult: 5 })).toBe(6000) })
+  it('refuses a group bigger than the most people', () => { expect(go({ adult: 8 })).toMatchObject({ ok: false }) })
+  it('shows the lowest rate as the "from" price', () => { expect(fromPrice(c.services[0])).toBe(1200) })
 })
