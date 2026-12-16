@@ -63,7 +63,7 @@ with sync_playwright() as p:
     rooms_part = peso(pg.locator('.price-panel .price-sub').first.locator('strong').inner_text())
     check('total = rooms + transfer - saving', total == rooms_part + 1500 - 140, f'{total} {rooms_part}')
     # ---- send: the server must agree with the price shown, and keep the saving
-    pg.get_by_role('button', name='Send inquiry on Messenger').click(); pg.wait_for_url('**/sent', timeout=8000); pg.wait_for_timeout(500)
+    pg.get_by_role('button', name=re.compile(r'Send inquiry on Messenger|Guest confirmed')).click(); pg.wait_for_url('**/sent', timeout=8000); pg.wait_for_timeout(500)
     check('the inquiry is accepted (the server agrees with the price)', pg.url.endswith('/sent'))
     ex = get('/__test/inquiries')[-1]['quote']['extras']
     check('the server stored the saving and the total includes it', ex['adjustments'] == [{'id': 'bundle:island-escape', 'label': 'Package saving: Island escape', 'amount': -140}] and ex['total'] == 1500 - 140, str(ex))

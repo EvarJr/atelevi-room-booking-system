@@ -30,7 +30,7 @@ with sync_playwright() as p:
     pg.get_by_label('CP# (mobile number)').fill('call me'); check('a bad phone is flagged', pg.get_by_text('Use numbers only').count() == 1)
     pg.get_by_label('CP# (mobile number)').fill('0917 123 4567'); pg.get_by_label('Email').fill('Maria@Example.com')
     check('the first-name box is gone (the form replaces it)', pg.get_by_label('First name (optional)').count() == 0)
-    pg.get_by_role('button', name='Send inquiry on Messenger').click(); pg.wait_for_url('**/sent', timeout=8000); pg.wait_for_timeout(500)
+    pg.get_by_role('button', name=re.compile(r'Send inquiry on Messenger|Guest confirmed')).click(); pg.wait_for_url('**/sent', timeout=8000); pg.wait_for_timeout(500)
     stored = json.loads(urllib.request.urlopen(B + '/__test/inquiries').read())[-1]
     check('the server kept the form, tidied', stored.get('contact') == {'name': 'Maria Santos', 'phone': '0917 123 4567', 'email': 'maria@example.com'}, str(stored.get('contact')))
     check('the guest message includes the form details', 'Lead guest: Maria Santos' in pg.inner_text('body') and 'CP#: 0917 123 4567' in pg.inner_text('body'))

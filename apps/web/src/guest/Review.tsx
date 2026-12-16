@@ -1,17 +1,21 @@
-import { useEffect, useState } from 'react'
+import { lazy, Suspense, useEffect, useState } from 'react'
 import { ArrowLeft, ArrowRight, Check, Clock3, MessageCircle, ShieldCheck, Sparkles } from 'lucide-react'
 import { app, packageView, grandTotal, checkSelection, contactOf, contactProblem, guestRoomName, leadRoom, nightsOf, patchSearch, pricing, search, sendInquiry, type Check as CheckResult } from '../state'
 import { fmtRange, fmtWeekday, toDay } from '@atelevi/domain/dates'
 import { describeExtra, howWithFees } from '@atelevi/domain/services'
 import { Button, Modal, Notice, Photo, go, peso, toast } from '../ui'
 import { useSend } from './useSend'
+import { useStaffMode } from './useStaffMode'
 import { buildMessage, messengerLink, whatsappLink, isPlaceholderPage } from './message'
 import { copyText } from './Sent'
 import { adultsText, extraText, guestsText, kidsText, nightsText, roomsText, t } from '../i18n'
 import { groupRoom } from '../lib/quotation'
 import { ExtrasPanel, clock } from './Extras'
 
+const StaffQuote = lazy(() => import('../staff/StaffQuote'))
+
 export function ReviewPage() {
+  const staff = useStaffMode()
   const st = app.use(), s = search.use()
   const check = checkSelection(st, s)
   const nights = nightsOf(s)
@@ -146,8 +150,9 @@ export function ReviewPage() {
                 <Button variant="secondary" onClick={sendByHand}>{t('Copy details and open chat')}</Button>
               </Notice>
             )}
-            <Button className="cta-twitch" disabled={busy || waiting != null} onClick={() => send(grand)}><MessageCircle size={19} /> {busy || waiting != null ? t('Sending…') : t('Send inquiry on Messenger')}</Button>
-            <small className="center-note">{t('Nothing is charged. Your message will be ready to send.')}</small>
+            {staff && <Suspense fallback={null}><StaffQuote source={{ ref: '', checkIn: s.checkIn, checkOut: s.checkOut, adults: s.adults, kids: s.kids, selection: check.selection, quote: q, contact: contactOf(s), request: s.note.trim() || null }} /></Suspense>}
+            <Button className="cta-twitch" disabled={busy || waiting != null} onClick={() => send(grand)}><MessageCircle size={19} /> {busy || waiting != null ? t('Sending…') : staff ? 'Guest confirmed: save the inquiry' : t('Send inquiry on Messenger')}</Button>
+            <small className="center-note">{staff ? 'Only do this once the guest has confirmed. It saves the inquiry so you can mark it Booked.' : t('Nothing is charged. Your message will be ready to send.')}</small>
           </aside>
         </div>
       </div>

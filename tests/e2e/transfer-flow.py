@@ -119,7 +119,7 @@ with sync_playwright() as p:
     check('the added transfer is in its own breakdown group with a subtotal', 'Extra services total' in pp and pg.locator('.price-panel .price-group').count() == 1, pp)
     check('the price panel shows the charges and total', 'Late arrival' in pp and 'Foreign ID x 1' in pp and '+₱1,850' in pp, pp)
     check('the total includes it', int(re.sub(r'\D', '', pg.locator('.price-panel .total-line strong').inner_text())) == base + 1850)
-    pg.get_by_role('button', name='Send inquiry on Messenger').click(); pg.wait_for_url('**/sent', timeout=8000); pg.wait_for_timeout(500)
+    pg.get_by_role('button', name='Guest confirmed: save the inquiry').click(); pg.wait_for_url('**/sent', timeout=8000); pg.wait_for_timeout(500)
     line = get('/__test/inquiries')[-1]['quote']['extras']['lines'][0]
     check('the server stored the fees', line['amount'] == 1850 and [(f['amount']) for f in line['fees']] == [300, 150] and line['groups'][0]['price'] == 700, str(line))
     check('the message shows the charges', 'Late arrival' in pg.inner_text('body'))

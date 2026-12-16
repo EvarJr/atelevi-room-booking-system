@@ -62,7 +62,7 @@ with sync_playwright() as p:
     open('/tmp/pp.txt','w').write(pp)
     check('the price panel shows each group', '1 Adults x ₱800' in pp and '1 Kids (4-5 years old) x ₱400' in pp and '+₱1,200' in pp, pp)
     check('the total includes it', num(pg.locator('.price-panel .total-line strong').inner_text()) == base + 1200)
-    pg.get_by_role('button', name='Send inquiry on Messenger').click(); pg.wait_for_url('**/sent', timeout=8000); pg.wait_for_timeout(500)
+    pg.get_by_role('button', name=re.compile(r'Send inquiry on Messenger|Guest confirmed')).click(); pg.wait_for_url('**/sent', timeout=8000); pg.wait_for_timeout(500)
     line = get('/__test/inquiries')[-1]['quote']['extras']['lines'][0]
     check('the server stored the groups as sold', line['amount'] == 1200 and line['qty'] == 2 and [(g['label'], g['n'], g['price']) for g in line['groups']] == [('Adults', 1, 800), ('Kids (4-5 years old)', 1, 400)], str(line))
     check('the chat message names the groups', 'Adults' in pg.inner_text('body') and '₱1,200' in pg.inner_text('body'))

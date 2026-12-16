@@ -1,15 +1,14 @@
 import { useEffect, useState } from 'react'
-import { LIVE, app } from '../state'
 import { ApiError, staffApi, type InquiryRow } from '../lib/staffApi'
 import { refreshStaff, staffSession } from './session'
-import { OPEN_ONCE, Quotation } from './Inquiries'
-import { Button, Notice, go, statusClass, toast } from '../ui'
+import { OPEN_ONCE } from './Inquiries'
+import { Button, Notice, go, statusClass } from '../ui'
 
-/** Shown on the "Inquiry ready" page to a signed-in staff member who made the inquiry for a guest: copy the quotation, mark it Quoted,
- *  and, once the guest confirms, go straight to the inquiry to mark it Booked (that page runs the "Before you book" checks). */
+/** Shown on the "Inquiry ready" page to a signed-in staff member who saved the inquiry after the guest confirmed: go straight to it to mark it Booked
+ *  (that page runs the "Before you book" checks). */
 export default function SentStaff({ code }: { code: string }) {
-  const ss = staffSession.use(), st = app.use()
-  const [row, setRow] = useState<InquiryRow | null>(null), [busy, setBusy] = useState(false), [error, setError] = useState('')
+  const ss = staffSession.use()
+  const [row, setRow] = useState<InquiryRow | null>(null), [error, setError] = useState('')
   useEffect(() => { if (ss.phase === 'loading') void refreshStaff() }, [ss.phase])
   useEffect(() => {
     if (ss.phase !== 'in') return
@@ -24,13 +23,6 @@ export default function SentStaff({ code }: { code: string }) {
     return () => { dead = true }
   }, [ss.phase, code])
   if (ss.phase !== 'in' || (!row && !error)) return null
-  const roomName = (id: string) => st.rooms.find((r) => r.id === id)?.name ?? id
-  const markQuoted = async () => {
-    if (!row || busy) return
-    setBusy(true); setError('')
-    try { await staffApi.setStatus(row.id, 'Quoted'); setRow({ ...row, status: 'Quoted' }); toast('Marked Quoted. Waiting for the guest.') }
-    catch (e) { setError(e instanceof ApiError ? e.text : 'Could not change the status.') } finally { setBusy(false) }
-  }
   const book = () => { if (!row) return; try { sessionStorage.setItem(OPEN_ONCE, row.id) } catch { /* it only saves a tap */ } go('/staff/inquiries') }
   const editable = row?.canEdit !== false
   return (
@@ -43,16 +35,8 @@ export default function SentStaff({ code }: { code: string }) {
           {row.status === 'Booked'
             ? <p className="row-sub">This inquiry is already booked.</p>
             : <>
-                <Quotation inquiry={row} roomName={roomName} />
-                <ol className="sent-staff__steps">
-                  <li><b>Copy the quotation</b> and paste it in the guest's chat.</li>
-                  <li><b>Quote sent?</b> Mark it so the team knows it is waiting for the guest.</li>
-                  <li><b>Guest confirmed?</b> Open the inquiry to mark it Booked. The system rechecks the details first.</li>
-                </ol>
-                <div className="sent-staff__actions">
-                  <Button variant="secondary" onClick={() => void markQuoted()} disabled={!editable || busy || row.status === 'Quoted'}>{row.status === 'Quoted' ? 'Quote sent' : busy ? 'Saving…' : 'Mark quote sent'}</Button>
-                  <Button onClick={book} disabled={!editable}>Guest confirmed: book it</Button>
-                </div>
+                <p className="row-sub">The inquiry is saved. Open it in the Inquiries tab to mark it Booked. The system rechecks the details first, then closes the nights.</p>
+                <div className="sent-staff__actions"><Button onClick={book} disabled={!editable}>Open inquiry to mark Booked</Button></div>
                 {!editable && <p className="row-sub">This inquiry is tagged to another admin. Only they or a super admin can change it.</p>}
               </>}
         </>

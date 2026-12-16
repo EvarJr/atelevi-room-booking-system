@@ -1,5 +1,6 @@
 # Live guest flow against the real API handler (see live-server.ts). Needs: python3 playwright, server on :4180.
 import json, urllib.request
+import re
 import _en  # noqa: F401
 from playwright.sync_api import sync_playwright
 B = 'http://localhost:4180'
@@ -64,7 +65,7 @@ with sync_playwright() as p:
     check('focused text box is brought toward the middle', 80 < tb['y'] + tb['height'] / 2 < 640, str(tb))
     pg.get_by_label('Lead guest name').fill('Ana Cruz')
     pg.get_by_label('Special requests (optional)').fill('Late arrival')
-    pg.get_by_role('button', name='Send inquiry on Messenger').click(); pg.wait_for_timeout(800)
+    pg.get_by_role('button', name=re.compile(r'Send inquiry on Messenger|Guest confirmed')).click(); pg.wait_for_timeout(800)
     check('goes to sent page', pg.url.endswith('#/sent'), pg.url)
     saved = get('/__test/inquiries')
     check('one inquiry stored', len(saved) == 1, str(len(saved)))
@@ -92,7 +93,7 @@ with sync_playwright() as p:
     pg.get_by_role('button', name='Select room').nth(2).click(); pg.wait_for_timeout(300)
     pg.get_by_role('button', name='Review and send').click(); pg.wait_for_timeout(500)
     pg.evaluate("document.querySelector('input.hp').focus()"); pg.fill('input.hp', 'spam')
-    pg.get_by_role('button', name='Send inquiry on Messenger').click(); pg.wait_for_timeout(600)
+    pg.get_by_role('button', name=re.compile(r'Send inquiry on Messenger|Guest confirmed')).click(); pg.wait_for_timeout(600)
     check('honeypot stores nothing', len(get('/__test/inquiries')) == before)
     check('no page errors', not errs, str(errs))
     # maintenance

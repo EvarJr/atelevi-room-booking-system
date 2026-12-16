@@ -127,7 +127,7 @@ with sync_playwright() as p:
     # removing one takes it off the total
     pg.locator('.extra-added li', has_text='Fun package').get_by_role('button', name=re.compile('^Remove')).click(); pg.wait_for_timeout(300)
     check('removing an extra lowers the total', int(re.sub(r'\D', '', pg.locator('.price-panel .total-line strong').inner_text())) == room_total + 2950)
-    pg.get_by_role('button', name='Send inquiry on Messenger').click(); pg.wait_for_url('**/sent', timeout=8000); pg.wait_for_timeout(500)
+    pg.get_by_role('button', name=re.compile(r'Send inquiry on Messenger|Guest confirmed')).click(); pg.wait_for_url('**/sent', timeout=8000); pg.wait_for_timeout(500)
     stored = get('/__test/inquiries')[-1]
     ex = stored['quote']['extras']
     check('the server priced and stored the extras', ex['total'] == 2950 and ex['lines'][0]['leg'] == 'both' and ex['lines'][0]['flight2'] == 'Z2 101' and ex['lines'][0]['foreignIds'] == 1 and ex['lines'][0]['time2'] == '18:45', str(ex))

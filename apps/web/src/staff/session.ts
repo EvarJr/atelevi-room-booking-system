@@ -10,13 +10,19 @@ export type StaffSession =
   | { phase: 'in'; user: StaffUser }
 export const staffSession = createStore<StaffSession>({ phase: 'loading' })
 
+/** A hint, not a permission: it only tells the guest pages that a staff check is worth making. The server still decides. */
+const HINT = 'atelevi.staffHint'
+const hint = (on: boolean) => { try { on ? localStorage.setItem(HINT, '1') : localStorage.removeItem(HINT) } catch { /* private mode */ } }
+export const maybeStaff = () => { try { return localStorage.getItem(HINT) === '1' } catch { return false } }
+
 export async function refreshStaff() {
-  try { staffSession.set({ phase: 'in', user: (await staffApi.me()).user }) } catch (e) {
+  try { staffSession.set({ phase: 'in', user: (await staffApi.me()).user }); hint(true) } catch (e) {
+    hint(false)
     staffSession.set(e instanceof ApiError && e.code === 'staff-sign-in-off' ? { phase: 'off' } : { phase: 'out' })
   }
 }
-export const setStaff = (user: StaffUser) => staffSession.set({ phase: 'in', user })
-export async function signOutStaff() { dropAllDrafts(); try { await staffApi.logout() } catch { /* the cookie may already be gone */ } staffSession.set({ phase: 'out' }); go('/login') }
+export const setStaff = (user: StaffUser) => { hint(true); staffSession.set({ phase: 'in', user }) }
+export async function signOutStaff() { hint(false); dropAllDrafts(); try { await staffApi.logout() } catch { /* the cookie may already be gone */ } staffSession.set({ phase: 'out' }); go('/login') }
 
 /** Google sends the person back to /auth/callback with a short-lived token in the address. Use it once, then clear the address. */
 export async function finishGoogleSignIn() {
