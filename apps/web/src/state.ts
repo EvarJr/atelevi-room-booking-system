@@ -294,6 +294,24 @@ export function packageView(s: Stay, sel: RoomSelection[], cat: Catalog = servic
   if (!r.ok) return { extras, bundle, saving: 0, full: 0, percent: 0, fullPercent: 0, missing: 'missing' in r ? r.missing : ['This package is no longer offered'] }
   return { extras: r.extras.lines.length || r.extras.adjustments?.length ? r.extras : undefined, bundle, saving: r.discount, full: r.full, percent: r.percent, fullPercent: percentOf(r.full, r.worth), missing: [] }
 }
+/** A package, said per person: what the adults pay each, and what each child adds (often nothing). The lines add up to the total, so nothing is hidden in the rounding. */
+export interface PackageShare { adults: { count: number; amount: number; each: number }; kids: { age: number; amount: number }[]; total: number }
+export function packageShare(s: Stay & { promo?: string }, sel: RoomSelection[], st: AppState = app.get()): PackageShare | null {
+  const bundle = bundleOf(s); if (!bundle) return null
+  /** what the whole booking costs for a party: the rooms, the services and the package saving */
+  const cost = (rooms: RoomSelection[]): number | null => {
+    const q = pricing(st).quote({ checkIn: s.checkIn, checkOut: s.checkOut, rooms, promoCode: s.promo || undefined }); if (!q.ok) return null
+    const v = packageView({ ...s, bundleId: bundle.id }, rooms, services.get(), { total: q.total, discount: q.discount })
+    return v.missing.length ? null : q.total + (v.extras?.total ?? 0)
+  }
+  const total = cost(sel), bare = cost(sel.map((r) => ({ ...r, kids: [] }))); if (total == null || bare == null) return null
+  const kids = sel.flatMap((r, i) => (r.kids ?? []).map((age, j) => ({ age, i, j })))
+  const adds = kids.map((k) => { const only = cost(sel.map((r, i) => ({ ...r, kids: i === k.i ? [r.kids![k.j]] : [] }))); return Math.max(0, (only ?? bare) - bare) })
+  const kidsTotal = total - bare, first = adds.findIndex((a) => a > 0), left = kidsTotal - adds.reduce((n, a) => n + a, 0)
+  if (left !== 0 && first >= 0) adds[first] += left // keep the lines adding up to the total
+  const adultsAmount = total - adds.reduce((n, a) => n + a, 0), g = guestsOf(sel), count = g.adults + g.extra
+  return { adults: { count, amount: adultsAmount, each: count ? Math.round(adultsAmount / count) : 0 }, kids: kids.map((k, n) => ({ age: k.age, amount: adds[n] })), total }
+}
 export const extrasOf = (s: Stay, sel: RoomSelection[], cat: Catalog = services.get(), room?: { total: number; discount: number }): ExtrasQuote | undefined => packageView(s, sel, cat, room).extras
 /** What the guest pays in all: rooms plus extra services. */
 export const grandTotal = (q: { total: number; extras?: ExtrasQuote }) => q.total + (q.extras?.total ?? 0)

@@ -56,6 +56,8 @@ with sync_playwright() as p:
     check('Book this package opens the package\'s own page', pg.url.endswith('/package') and 'Island escape' in pg.locator('.package-hero').inner_text())
     pr = pg.locator('.package-room'); check('the page lists the rooms with their open dates', pr.count() >= 2 and all('Open dates' in pr.nth(i).inner_text() for i in range(pr.count())), pr.first.inner_text())
     check('open dates are offered as chips', pr.first.locator('.free-runs .chip-link').count() >= 1)
+    pg.locator('.package-dates button.field', has_text='Guests').click(); pg.get_by_role('button', name='Increase Kids').click(); pg.wait_for_timeout(200)
+    pg.locator('.package-dates button.field', has_text='Guests').click(); pg.wait_for_timeout(300)
     tw = pg.locator('.package-room', has_text='Twin Room').first
     tw.locator('.free-runs .chip-link').first.click(); pg.wait_for_timeout(500)
     tt = pg.locator('.package-room', has_text='Twin Room').first.inner_text()
@@ -70,17 +72,19 @@ with sync_playwright() as p:
     check('the room is selected and a Proceed bar shows the total and saving', pg.locator('.package-proceed').count() == 1 and 'You save' in pg.locator('.package-proceed').inner_text() and '3D2N' in pg.locator('.package-proceed').inner_text(), pg.locator('.package-proceed').inner_text() if pg.locator('.package-proceed').count() else 'none')
     pg.locator('.package-proceed').get_by_role('button', name='Proceed').click(); pg.wait_for_selector('.price-panel'); pg.wait_for_timeout(400)
     chip = pg.locator('.package-chip').inner_text()
-    check('the review shows the package and its saving', 'Island escape' in chip and 'Saves ₱500 (11%) in all' in chip, repr(chip))
+    check('the review shows the package and its saving', 'Island escape' in chip and re.search(r'Saves ₱500 \(\d+%\) in all', chip) is not None, repr(chip))
     pl = pg.locator('.price-panel').inner_text()
-    check('the transfer is added and the saving is a line in the price', 'Transfer: Arrival pickup' in pl and 'Package saving: Island escape' in pl and '−₱140' in pl, repr(pl))
+    check('a package shows the price per person, not the room and the services', 'Package price per person' in pl and 'per adult' in pl and 'Transfer: Arrival pickup' not in pl and 'Rooms and stay' not in pl and 'Twin Room' not in pl and 'Extra services' not in pl, repr(pl))
+    check('children are listed on their own, with what they add', '1 child' in pl and 'Age 8' in pl, repr(pl))
+    check('the saving is still shown', 'Package saving included' in pl and 'You save' in pl, repr(pl))
     total = peso(pg.locator('.price-panel .total-line strong').inner_text())
-    rooms_part = peso(pg.locator('.price-panel .price-sub').first.locator('strong').inner_text())
-    check('total = rooms + transfer - saving', total == rooms_part + 1500 - 140, f'{total} {rooms_part}')
+    lines = [peso(x) for x in pg.locator('.price-panel .price-line strong').all_inner_texts() if '₱' in x and '−' not in x]
+    check('the per-person lines add up to the total', sum(lines) == total, f'{total} {lines}')
     # ---- send: the server must agree with the price shown, and keep the saving
     pg.get_by_role('button', name=re.compile(r'Send inquiry on Messenger|Guest confirmed')).click(); pg.wait_for_url('**/sent', timeout=8000); pg.wait_for_timeout(500)
     check('the inquiry is accepted (the server agrees with the price)', pg.url.endswith('/sent'))
     ex = get('/__test/inquiries')[-1]['quote']['extras']
-    check('the server stored the saving and the total includes it', ex['adjustments'] == [{'id': 'bundle:island-escape', 'label': 'Package saving: Island escape', 'amount': -140}] and ex['total'] == 1500 - 140, str(ex))
+    check('the server stored the saving and the total includes it', len(ex['adjustments']) == 1 and ex['adjustments'][0]['id'] == 'bundle:island-escape' and ex['adjustments'][0]['amount'] < 0 and ex['total'] == 1500 + ex['adjustments'][0]['amount'], str(ex))
     # ---- the package leaves the search once sent, and a package that does not fit says why
     pg.goto(B + '/#/packages'); pg.wait_for_selector('.offer-card--package')
     pg.get_by_role('button', name='Book this package').click(); pg.wait_for_selector('.package-page')

@@ -1,6 +1,6 @@
 import { lazy, Suspense, useEffect, useState } from 'react'
 import { ArrowLeft, ArrowRight, Check, Clock3, MessageCircle, ShieldCheck, Sparkles } from 'lucide-react'
-import { app, packageView, grandTotal, checkSelection, contactOf, contactProblem, guestRoomName, leadRoom, nightsOf, patchSearch, pricing, search, sendInquiry, type Check as CheckResult } from '../state'
+import { app, packageShare, type PackageShare, packageView, grandTotal, checkSelection, contactOf, contactProblem, guestRoomName, leadRoom, nightsOf, patchSearch, pricing, search, sendInquiry, type Check as CheckResult } from '../state'
 import { fmtRange, fmtWeekday, toDay } from '@atelevi/domain/dates'
 import { describeExtra, howWithFees } from '@atelevi/domain/services'
 import { Button, Modal, Notice, Photo, go, peso, toast } from '../ui'
@@ -34,6 +34,7 @@ export function ReviewPage() {
   }
   const view = packageView(s, check.selection, undefined, { total: check.quote.total, discount: check.quote.discount }), extras = view.extras
   const q = extras ? { ...check.quote, extras } : check.quote
+  const share = view.bundle && !view.missing.length ? packageShare(s, check.selection) : null
   const grand = grandTotal(q)
   const seasonDays = [...new Set(q.lines.filter((l) => l.seasonName).map((l) => l.seasonName))]
   const seasons = st.published.seasons.filter((x) => seasonDays.includes(x.name))
@@ -121,6 +122,12 @@ export function ReviewPage() {
               </div>
             )}
             <span className="eyebrow">{t('Price breakdown')}</span><h2>{t('Your total')}</h2>
+            {share ? <>
+              <div className="price-line"><span>{view.bundle?.name}<small>{t('Package price per person')}</small></span><strong /></div>
+              <div className="price-line"><span>{share.adults.count === 1 ? t('1 adult') : t('{n} adults', { n: share.adults.count })}<small>{peso(share.adults.each)} {t('per adult')}</small></span><strong>{peso(share.adults.amount)}</strong></div>
+              {kidGroups(share).map((k) => <div className="price-line" key={`${k.amount}-${k.ages.join()}`}><span>{k.ages.length === 1 ? t('1 child') : t('{n} children', { n: k.ages.length })}<small>{t('Age')} {k.ages.join(', ')}{k.amount === 0 ? `: ${t('included in the package')}` : k.ages.length > 1 ? `: ${peso(k.amount / k.ages.length)} ${t('per child')}` : ''}</small></span><strong>{k.amount ? peso(k.amount) : t('Free')}</strong></div>)}
+              {view.saving > 0 && <div className="price-line discount"><span>{t('Package saving included')}<small>{t('You save {amount} ({percent}%)', { amount: peso(view.saving), percent: view.percent })}</small></span><strong>−{peso(view.saving)}</strong></div>}
+            </> : <>
             {check.selection.map((r, i) => {
               const g = groupRoom(q, r.roomId, r.slot != null ? i : undefined)
               return (
@@ -138,6 +145,7 @@ export function ReviewPage() {
               {extras.lines.map((l) => <div className="price-line" key={`${l.serviceId}/${l.optionId}/${l.date ?? ''}`}><span>{l.service}: {l.option}<small>{[...describeExtra(l, fmtWeekday, clock, false), ...howWithFees(l, peso)].filter(Boolean).join(' · ')}</small></span><strong>+{peso(l.amount)}</strong></div>)}
               {extras.lines.length > 0 && <div className="price-sub"><span>{t('Extra services total')}</span><strong>+{peso(extras.lines.reduce((n, l) => n + l.amount, 0))}</strong></div>}
               {extras.adjustments?.map((a) => <div className="price-line discount" key={a.id}><span>{a.label}</span><strong>−{peso(-a.amount)}</strong></div>)}
+            </>}
             </>}
             <div className="total-line"><span>{t('Total')}</span><strong>{peso(grand)}</strong></div>
             {seasons.map((x) => <p className="season-note" key={x.id}><Sparkles size={14} /> {t('{name} (+{percent}%) applies to {dates}.', { name: x.name, percent: x.percent ?? 0, dates: fmtRange(x.start, x.end) })}</p>)}
@@ -170,5 +178,11 @@ export function ReviewPage() {
       )}
     </main>
   )
+}
+/** Children with the same charge are listed together. */
+function kidGroups(share: PackageShare): { amount: number; ages: number[] }[] {
+  const by = new Map<number, number[]>()
+  for (const k of share.kids) by.set(k.amount, [...(by.get(k.amount) ?? []), k.age])
+  return [...by].map(([amount, ages]) => ({ amount, ages })).sort((a, b) => a.amount - b.amount)
 }
 export type { CheckResult }
