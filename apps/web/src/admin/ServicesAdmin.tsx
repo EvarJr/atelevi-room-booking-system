@@ -30,10 +30,10 @@ const clean = (c: Catalog): Catalog => ({ services: c.services.map((s) => {
 /** Trim labels and give a new group an id from its label. */
 const uniqueAges = (ages: AgeBand[]): AgeBand[] => { const taken: string[] = []; return ages.map((a) => { const id = a.id.startsWith('group') && a.label.trim() ? unique(slug(a.label), taken) : a.id; taken.push(id); return { ...a, id, label: a.label.trim() } }) }
 /** Age groups with their final ids, and the group-size prices following any id that changed. */
-const ageFields = (o: ServiceOption): Pick<ServiceOption, 'ages' | 'sizes'> => {
+const ageFields = (o: ServiceOption): Pick<ServiceOption, 'ages' | 'sizes'> => {  // (group-size rows are saved smallest group first)
   if (o.basis !== 'age') return { ages: [], sizes: [] }
   const ages = uniqueAges(o.ages), id = new Map(o.ages.map((a, i) => [a.id, ages[i].id]))
-  const sizes = (o.sizes ?? []).map((z) => ({ ...z, prices: Object.fromEntries(Object.entries(z.prices).filter(([k]) => id.has(k)).map(([k, v]) => [id.get(k)!, v])) }))
+  const sizes = [...(o.sizes ?? [])].sort((a, b) => a.from - b.from).map((z) => ({ ...z, prices: Object.fromEntries(Object.entries(z.prices).filter(([k]) => id.has(k)).map(([k, v]) => [id.get(k)!, v])) }))
   return { ages, sizes }
 }
 const sizeProblems = (name: string, sizes: SizeTier[]): string[] => {
@@ -171,7 +171,7 @@ function ServiceBlock({ mode, s, open, onToggle, onChange, onMove, first, last, 
                 {prices && o.basis !== 'age' && o.basis !== 'flat' && <Field label="Price in pesos"><input type="number" inputMode="numeric" min={0} step={50} value={o.price} onChange={(e) => setOpt(o.id, { price: Math.max(0, Math.round(Number(e.target.value) || 0)) })} /></Field>}
                 {prices && <Field label="Price is"><select value={isGrouped(o) ? GROUPED : o.basis} onChange={(e) => {
                   const v = e.target.value, basis = (v === GROUPED ? 'age' : v) as ServiceOption['basis'], ages = basis === 'age' && !o.ages.length ? defaultAgeBands(o.price) : o.ages
-                  setOpt(o.id, { basis, ages, sizes: v === GROUPED ? (o.sizes?.length ? o.sizes : [{ from: 1, to: null, prices: Object.fromEntries(ages.map((a) => [a.id, a.price])) }]) : [], ...(basis === 'flat' && !o.caps?.length ? { caps: [{ upTo: 4, price: o.price }] } : {}) })
+                  setOpt(o.id, { basis, ages, sizes: v === GROUPED ? (o.sizes?.length ? o.sizes : [{ from: 1, to: 1, prices: Object.fromEntries(ages.map((a) => [a.id, a.price])) }]) : [], ...(basis === 'flat' && !o.caps?.length ? { caps: [{ upTo: 4, price: o.price }] } : {}) })
                 }}>{Object.entries(BASIS).map(([k, v]) => <option key={k} value={k}>{v}</option>)}<option value={GROUPED}>{GROUPED_LABEL}</option></select></Field>}
                 {!prices && <Field label="Category (the heading guests see it under)"><input list={`cats-${s.id}`} value={o.category ?? ''} maxLength={L.category} onChange={(e) => setOpt(o.id, { category: e.target.value })} placeholder={s.kind === 'transfer' ? 'Caticlan' : 'Island tours'} /></Field>}
                 {!prices && s.kind === 'transfer' && <Field label="Trip"><select value={o.leg} onChange={(e) => setOpt(o.id, { leg: e.target.value as ServiceOption['leg'] })}><option value="arrival">Arrival (airport to hotel)</option><option value="departure">Departure (hotel to airport)</option><option value="both">Round trip (arrival and return flight)</option></select></Field>}
@@ -260,6 +260,13 @@ function CapTable({ caps, overflow, onOverflow, onChange }: { caps: GroupCap[]; 
 function SizeTable({ grouped, ages, sizes, onChange }: { grouped: boolean; ages: AgeBand[]; sizes: SizeTier[]; onChange: (z: SizeTier[]) => void }) {
   const set = (k: number, patch: Partial<SizeTier>) => onChange(sizes.map((z, i) => (i === k ? { ...z, ...patch } : z)))
   const whole = (v: string, min: number) => Math.max(min, Math.min(L.count, Math.round(Number(v) || 0)))
+  // the next row starts after the last one; a last row that went on "or more" ends where it started, so the rows never overlap
+  const addRow = () => {
+    const sorted = [...sizes].sort((a, b) => a.from - b.from), last = sorted[sorted.length - 1]
+    const closed = sorted.map((z) => (z === last && z.to == null ? { ...z, to: z.from } : z))
+    const from = last ? (last.to ?? last.from) + 1 : 1
+    onChange([...closed, { from, to: null, prices: Object.fromEntries(ages.map((a) => [a.id, (last?.prices[a.id] ?? a.price)])) }])
+  }
   return (
     <div className="age-table size-table svc-wide">
       <h5>{grouped ? 'Price for each age group, by group size' : 'Price per head by group size (optional)'}</h5>
@@ -272,7 +279,7 @@ function SizeTable({ grouped, ages, sizes, onChange }: { grouped: boolean; ages:
           <button type="button" className="icon-btn" aria-label={`Delete the price for ${sizeText(z)}`} onClick={() => onChange(sizes.filter((_, i) => i !== k))}><Trash2 size={16} /></button>
         </div>
       ))}
-      <Button variant="secondary" disabled={sizes.length >= L.tiers} onClick={() => onChange([...sizes, { from: (sizes.map((z) => z.to ?? z.from).reduce((m, n) => Math.max(m, n), 0)) + 1, to: null, prices: Object.fromEntries(ages.map((a) => [a.id, a.price])) }])}><Plus size={16} /> Add a group size</Button>
+      <Button variant="secondary" disabled={sizes.length >= L.tiers} onClick={addRow}><Plus size={16} /> Add a group size</Button>
     </div>
   )
 }
