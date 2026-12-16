@@ -664,3 +664,6 @@ html.staff-ui body { -webkit-text-size-adjust: 100%; }
 .opt-more > summary { cursor: pointer; font-weight: 600; color: var(--ocean-700, #0b4f63); }
 .opt-more[open] > summary { margin-bottom: 10px; }
 @media (prefers-reduced-motion: reduce) { .opt-head svg { transition: none; } }
+.svc-ask-details { margin: 16px 0 8px; }
+.svc-opt--card .svc-opt__foot { padding: 0 14px 12px; }
+.svc-opt--card .svc-opt__foot .icon-btn { margin-left: 4px; }

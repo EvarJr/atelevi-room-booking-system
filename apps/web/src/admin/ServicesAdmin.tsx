@@ -65,6 +65,12 @@ const problems = (c: Catalog): string[] => c.services.flatMap((s) => [
 ])
 
 
+/** One plain line for the closed option card in Services: where it is listed, and what is special about it. */
+function optionLine(s: Service, o: ServiceOption): string {
+  const bits = [o.category?.trim(), s.kind === 'transfer' ? ({ arrival: 'Arrival', departure: 'Departure', both: 'Round trip' } as Record<string, string>)[o.leg] : '', isPackage(o) ? `Package of ${o.includes.length}` : '', o.upgrade ? 'Upgrade' : '', o.note.trim()].filter(Boolean) as string[]
+  return o.name.trim() ? bits.join(' · ') || 'Tap to edit' : 'Give the option a name.'
+}
+
 /** One plain line saying what the guest pays for an option, for the closed card in Pricing. */
 function priceSummary(o: ServiceOption): string {
   if (o.basis === 'age') return isHeadRate(o) ? [...(o.headRates ?? [])].sort((a, b) => a.from - b.from).map((r) => `${sizeText(r)} ${peso(r.price)} each`).join(', ') : o.ages.map((a) => `${a.label} ${a.price ? peso(a.price) : 'free'}`).join(', ')
@@ -146,7 +152,7 @@ function ServiceBlock({ mode, s, open, onToggle, onChange, onMove, first, last, 
             </div>
             {place && s.photo && <PhotoPlacement src={s.photo} name={s.name || 'service'} value={s.photoFocus} previews={[['16 / 7', 'Details screen'], ['5 / 3', 'Bubble card', 190]]} shapes={{ value: s.photoRatio ?? '', names: SHAPES }} onSave={(v, shape) => onChange({ photoFocus: v ?? undefined, photoRatio: (shape || undefined) as Service['photoRatio'] })} onClose={() => setPlace(false)} />}
           </div>
-          <h4 className="svc-sub">What the guest fills in</h4>
+          <details className="opt-more svc-ask-details"><summary>What the guest fills in</summary>
           {s.kind === 'transfer' ? (
             <div className="svc-asks">
               <p className="muted-note">Transfers ask for the airport, flight number, date and time of each trip, and who is travelling (adults, kids 4 to 5, kids below 3 and foreign ID holders). Their name, phone and email come from the booking form. Staff get your transfer form filled in.</p>
@@ -164,6 +170,7 @@ function ServiceBlock({ mode, s, open, onToggle, onChange, onMove, first, last, 
               <Field label="Extra question (leave empty for none)"><input value={s.detailLabel} maxLength={40} onChange={(e) => onChange({ detailLabel: e.target.value })} placeholder="Flight or boat number" /></Field>
             </div>
           )}
+          </details>
           </>}
           {prices && s.kind === 'transfer' && <>
             <h4 className="svc-sub">Extra charges</h4>
@@ -178,12 +185,12 @@ function ServiceBlock({ mode, s, open, onToggle, onChange, onMove, first, last, 
           <p className="muted-note">{prices ? 'Set how each option is priced. Add, rename or remove options in Services.' : 'To sell several things for one price, write what it includes (one per line) and it shows to guests as a package. Set the prices in Pricing.'}</p>
           {prices && s.options.length === 0 && <p className="muted-note">No options yet. Add them in Services.</p>}
           {s.options.map((o, i) => (
-            <div className={`svc-opt ${prices ? 'svc-opt--card' : ''} ${prices && openOpts.includes(o.id) ? 'is-open' : ''}`} key={o.id}>
-              {prices && <button type="button" className="opt-head" aria-expanded={openOpts.includes(o.id)} onClick={() => setOpenOpts((cur) => (cur.includes(o.id) ? cur.filter((x) => x !== o.id) : [...cur, o.id]))}>
-                <span className="opt-text"><span className="opt-title"><b>{o.name || 'Unnamed option'}</b>{o.upgrade && <em className="chip">Upgrade</em>}</span><small>{o.name ? priceSummary(o) : 'Give the option a name in Services.'}</small></span>
+            <div className={`svc-opt svc-opt--card ${openOpts.includes(o.id) ? 'is-open' : ''}`} key={o.id}>
+              <button type="button" className="opt-head" aria-expanded={openOpts.includes(o.id)} onClick={() => setOpenOpts((cur) => (cur.includes(o.id) ? cur.filter((x) => x !== o.id) : [...cur, o.id]))}>
+                <span className="opt-text"><span className="opt-title"><b>{o.name || 'Unnamed option'}</b>{o.upgrade && <em className="chip">Upgrade</em>}</span><small>{prices ? (o.name ? priceSummary(o) : 'Give the option a name in Services.') : optionLine(s, o)}</small></span>
                 <ChevronDown size={18} aria-hidden="true" />
-              </button>}
-              {(!prices || openOpts.includes(o.id)) && <div className="svc-grid">
+              </button>
+              {openOpts.includes(o.id) && <div className="svc-grid">
                 {!prices && <Field label="Option name"><input value={o.name} maxLength={L.name} onChange={(e) => setOpt(o.id, { name: e.target.value })} placeholder={isPackage(o) ? 'Island fun package' : 'Arrival pickup'} /></Field>}
                 {!prices && <Field label="Note (optional)"><input value={o.note} maxLength={L.note} onChange={(e) => setOpt(o.id, { note: e.target.value })} placeholder="Up to 6 guests per van" /></Field>}
                 {prices && o.basis !== 'age' && o.basis !== 'flat' && <Field label="Price in pesos"><input type="number" inputMode="numeric" min={0} step={50} value={o.price} onChange={(e) => setOpt(o.id, { price: Math.max(0, Math.round(Number(e.target.value) || 0)) })} /></Field>}
@@ -213,9 +220,7 @@ function ServiceBlock({ mode, s, open, onToggle, onChange, onMove, first, last, 
                 </div></details>}
                 {!prices && <Field label="Package contents (one per line, empty for a single option)"><textarea rows={Math.max(2, o.includes.length)} value={o.includes.join('\n')} onChange={(e) => setOpt(o.id, { includes: e.target.value.split('\n').slice(0, L.includes) })} placeholder={'Island hopping\nParasailing'} /></Field>}
               </div>}
-              {!prices && <div className="svc-opt__foot">
-                <small>{o.name ? <>{o.name}: {o.basis === 'age' ? (isHeadRate(o) ? [...(o.headRates ?? [])].sort((a, b) => a.from - b.from).map((r) => `${sizeText(r)} ${peso(r.price)} each`).join(', ') : o.ages.map((a) => `${a.label} ${a.price ? peso(a.price) : 'free'}`).join(', ')) : o.basis === 'flat' && o.caps?.length ? [...o.caps].sort((a, b) => a.upTo - b.upTo).map((c) => `${peso(c.price)} for ${capText(c)}`).join(', ') : <>{peso(o.price)} {o.basis === 'person' ? 'per person' : o.basis === 'unit' ? `per ${o.unitLabel || 'trip'}` : 'for the group'}</>}</> : 'Give the option a name.'}</small>
-                {!prices && <span>
+              {!prices && openOpts.includes(o.id) && <div className="svc-opt__foot"><span />{!prices && <span>
                   <button type="button" className="icon-btn" aria-label="Move option up" disabled={i === 0} onClick={() => onChange({ options: move(s.options, i, -1) })}><ArrowUp size={16} /></button>
                   <button type="button" className="icon-btn" aria-label="Move option down" disabled={i === s.options.length - 1} onClick={() => onChange({ options: move(s.options, i, 1) })}><ArrowDown size={16} /></button>
                   <button type="button" className="icon-btn" aria-label={`Remove ${o.name || 'option'}`} onClick={() => onChange({ options: s.options.filter((x) => x.id !== o.id) })}><Trash2 size={16} /></button>
@@ -224,7 +229,7 @@ function ServiceBlock({ mode, s, open, onToggle, onChange, onMove, first, last, 
             </div>
           ))}
           {!prices && <datalist id={`cats-${s.id}`}>{[...new Set(s.options.map((o) => (o.category ?? '').trim()).filter(Boolean))].map((c) => <option key={c} value={c} />)}</datalist>}
-          {!prices && <div className="svc-foot"><Button variant="secondary" disabled={s.options.length >= L.options} onClick={() => onChange({ options: [...s.options, blankOption(s.options.map((o) => o.id), s.kind)] })}><Plus size={16} /> Add option</Button>{s.kind === 'transfer' && <Button variant="secondary" disabled={s.options.length + transferVariants().length > L.options} onClick={() => onChange({ options: [...s.options, ...transferVariants().filter((v) => !s.options.some((o) => o.id === v.id))] })}>Add the standard variants and upgrades</Button>}<Button variant="ghost" onClick={onDelete}><Trash2 size={16} /> Delete this service</Button></div>}
+          {!prices && <div className="svc-foot"><Button variant="secondary" disabled={s.options.length >= L.options} onClick={() => { const b = blankOption(s.options.map((o) => o.id), s.kind); onChange({ options: [...s.options, b] }); setOpenOpts((cur) => [...cur, b.id]) }}><Plus size={16} /> Add option</Button>{s.kind === 'transfer' && <Button variant="secondary" disabled={s.options.length + transferVariants().length > L.options} onClick={() => onChange({ options: [...s.options, ...transferVariants().filter((v) => !s.options.some((o) => o.id === v.id))] })}>Add the standard variants and upgrades</Button>}<Button variant="ghost" onClick={onDelete}><Trash2 size={16} /> Delete this service</Button></div>}
         </div>
       )}
     </div>
