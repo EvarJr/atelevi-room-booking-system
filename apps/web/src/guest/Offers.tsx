@@ -1,8 +1,9 @@
 import { Check, MessageCircle, PackageOpen, Tag, Wallet } from 'lucide-react'
-import { addDays } from '@atelevi/domain/dates'
-import { BundleOffering, type Bundle } from '@atelevi/domain/bundles'
+import { addDays, todayIso } from '@atelevi/domain/dates'
+import { lowestKey } from '@atelevi/domain/pricing'
+import { BundleOffering, packageGrid, type Bundle } from '@atelevi/domain/bundles'
 import { fromPrice, KIND_ICON, priceText } from './Extras'
-import { patchSearch, search, services } from '../state'
+import { app, patchSearch, pricing, search, services } from '../state'
 import { startRequest } from './Request'
 import { Button, Photo, go, peso } from '../ui'
 import { t } from '../i18n'
@@ -123,6 +124,33 @@ export function ServicesPage() {
   )
 }
 
+/** What a package is worth, room by room and night by night, at each room's fewest guests. Prices follow the guest's dates when they have picked some. */
+function PackageValue({ b }: { b: Bundle }) {
+  const st = app.use(), cat = services.use(), s = search.use()
+  const start = s.checkIn && s.checkIn >= todayIso() ? s.checkIn : addDays(todayIso(), 30)
+  const names = new Map(st.rooms.map((r) => [r.id, r.name])), pr = pricing(st)
+  const info = st.published.rooms.filter((r) => st.rooms.some((x) => x.id === r.id && x.visible)).map((r) => ({ id: r.id, guests: lowestKey(r.rates) }))
+  const grid = packageGrid(b, cat, info, start, (roomId, checkIn, checkOut, guests) => { const q = pr.quote({ checkIn, checkOut, rooms: [{ roomId, adults: guests }] }); return q.ok ? q.total : null })
+  const cell = (nights: number, roomId: string) => grid.cells.find((c) => c.nights === nights && c.roomId === roomId)
+  if (!grid.cells.length) return null
+  return (
+    <div className="pkg-value">
+      <div className="pkg-value__scroll"><table>
+        <caption>{t('Package value: the room, plus the services in it')}</caption>
+        <thead><tr><th scope="col">{t('Stay')}</th>{grid.rooms.filter((r) => grid.cells.some((c) => c.roomId === r.id)).map((r) => <th scope="col" key={r.id}>{names.get(r.id) ?? r.id}<small>{r.guests === 1 ? t('1 guest') : t('{n} guests', { n: r.guests })}</small></th>)}</tr></thead>
+        <tbody>{grid.nights.map((n) => (
+          <tr key={n}><th scope="row">{n === 1 ? t('1 night') : t('{n} nights', { n })}</th>
+            {grid.rooms.filter((r) => grid.cells.some((c) => c.roomId === r.id)).map((r) => { const c = cell(n, r.id); return (
+              <td key={r.id}>{c ? <><b>{peso(c.total)}</b>{c.saving > 0 && <><s>{peso(c.worth)}</s><em>{t('Save {amount} ({percent}%)', { amount: peso(c.saving), percent: c.percent })}</em></>}{c.guests > 1 && <small>{t('{amount} per person', { amount: peso(c.perPerson) })}</small>}</> : <span aria-label={t('Not available')}>–</span>}</td>
+            ) })}
+          </tr>
+        ))}</tbody>
+      </table></div>
+      <small className="muted-note">{t('Prices for a stay from {date}. They change with your dates, season and number of guests.', { date: new Date(start + 'T00:00:00').toLocaleDateString('en-PH', { month: 'short', day: 'numeric', year: 'numeric' }) })}</small>
+    </div>
+  )
+}
+
 /** Packages: a stay with services at a saving, ready to book. */
 export function PackagesPage() {
   const cat = services.use(), list = cat.bundles ?? []
@@ -140,6 +168,7 @@ export function PackagesPage() {
               {b.tagline && <p className="offer-card__tag">{t(b.tagline)}</p>}
               {b.description && <p className="offer-card__desc">{t(b.description)}</p>}
               <ul className="offer-card__checks">{new BundleOffering(b).describe(cat).map((x) => <li key={x}><Check size={15} aria-hidden /> {t(x)}</li>)}</ul>
+              <PackageValue b={b} />
               {b.items.some((i) => i.type === 'room')
                 ? <Button onClick={() => choosePackage(b)}>{t('Book this package')}</Button>
                 : <Button onClick={() => startRequest(b.id)}>{t('Request this package')}</Button>}

@@ -8,7 +8,7 @@ const bps = (percent: number) => Math.round(percent * 100)
 const divRound = (n: number, d: number) => Math.floor((n + d / 2) / d)
 
 /** The smallest guest count a rate table has a price for (the room's starting price). */
-const lowestKey = (t: Record<number, number>): number => { const k = Object.keys(t).map(Number).filter((n) => n >= 1); return k.length ? Math.min(...k) : 1 }
+export const lowestKey = (t: Record<number, number>): number => { const k = Object.keys(t).map(Number).filter((n) => n >= 1); return k.length ? Math.min(...k) : 1 }
 
 export class PricingService {
   private s: Settings

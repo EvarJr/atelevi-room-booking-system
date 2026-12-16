@@ -1901,3 +1901,18 @@ body:has(.gt-row--drag) { cursor: grabbing; user-select: none; }
 .offer-pop__actions { display: flex; justify-content: flex-end; margin-top: 12px; }
 @media (prefers-reduced-motion: no-preference) { .modal-backdrop { animation: pop-fade .2s ease-out; } .modal-backdrop .modal { animation: pop-rise .25s ease-out; } }
 @keyframes pop-fade { from { opacity: 0; } } @keyframes pop-rise { from { transform: translateY(14px); opacity: 0; } }
+
+/* the value table on a package card: rooms across, nights down */
+.pkg-value { margin: 6px 0 10px; display: grid; gap: 6px; }
+.pkg-value__scroll { overflow-x: auto; border: 1px solid var(--line); border-radius: 12px; }
+.pkg-value table { width: 100%; border-collapse: collapse; font-size: .9rem; min-width: 280px; }
+.pkg-value caption { text-align: left; font-weight: 700; padding: 0 0 6px; font-size: .92rem; }
+.pkg-value th, .pkg-value td { padding: 8px 10px; text-align: center; border-bottom: 1px solid var(--line); vertical-align: top; }
+.pkg-value thead th { background: var(--ocean-600); color: #fff; font-weight: 700; }
+.pkg-value thead th small { display: block; font-weight: 500; opacity: .85; }
+.pkg-value tbody th { text-align: left; font-weight: 700; white-space: nowrap; background: var(--sand-100); }
+.pkg-value tbody tr:last-child > * { border-bottom: 0; }
+.pkg-value td b { display: block; font-size: 1.02rem; }
+.pkg-value td s { display: block; color: var(--ink-600); font-size: .8rem; }
+.pkg-value td em { display: block; font-style: normal; color: var(--success); font-weight: 600; font-size: .8rem; }
+.pkg-value td small { display: block; color: var(--ink-600); font-size: .78rem; }

@@ -2,9 +2,9 @@
  *  A package is a list of items and an offer. Each kind of item is one class. To add a new kind of item (a meal plan, a spa, a late checkout):
  *  write a class that extends BundleItem, add it to ITEM_TYPES below, and give the admin editor a form for its fields. Pricing needs no change.
  *  Everything here is pure: the page and the server both call it, so the price a guest sees is the price the server charges. */
-import { toDay } from './dates'
+import { addDays, toDay } from './dates'
 import { suggestedCounts } from './pricebasis'
-import { suggestedQty, type Catalog, type ExtraAdjustment, type ExtraLine, type ExtraPick, type ExtrasQuote } from './services'
+import { priceExtras, suggestedQty, type Catalog, type ExtraAdjustment, type ExtraLine, type ExtraPick, type ExtrasQuote } from './services'
 
 export const BUNDLE_LIMITS = { bundles: 20, items: 12, name: 60, tagline: 100, description: 500, nights: 60, value: 1_000_000, id: 60 } as const
 
@@ -146,3 +146,33 @@ export function applyBundle(bundles: Bundle[], bundleId: string, c: BundleCheck,
   return { ok: true, discount: r.discount, full: r.full, worth: r.worth, percent: r.percent, extras: { lines, ...(adjustments.length ? { adjustments } : {}), total: lines.reduce((n, l) => n + l.amount, 0) + adjustments.reduce((n, a) => n + a.amount, 0) } }
 }
 export const nightsOf = (checkIn: string, checkOut: string) => toDay(checkOut) - toDay(checkIn)
+
+// ---------- the package value table ----------
+/** One cell of a package's value table: a room for a number of nights, at the room's fewest guests, with the package's services. */
+export interface PackageCell { roomId: string; nights: number; guests: number; worth: number; saving: number; percent: number; total: number; perPerson: number }
+export interface PackageRoomInfo { id: string; /** the fewest guests the room is priced for */ guests: number }
+/** How many rows the table lists: the package's own range of nights, at most this many. */
+export const GRID_ROWS = 5
+
+/** The nights a package covers, for the rows of its table (a package with no upper limit lists its shortest stay and the next few). */
+export function packageNights(b: Bundle): number[] {
+  const room = b.items.find((i): i is RoomItemSpec => i.type === 'room'); if (!room) return []
+  const hi = room.maxNights > 0 ? room.maxNights : room.minNights + GRID_ROWS - 1
+  return Array.from({ length: Math.min(GRID_ROWS, hi - room.minNights + 1) }, (_, k) => room.minNights + k)
+}
+
+/** The value of a package, room by room and night by night: the room at its fewest guests plus the package's services for those guests, less the saving.
+ *  `roomPrice` prices one room for a stay (null when it cannot be booked: a minimum stay, no rate). A cell is left out when anything in the package does not fit. */
+export function packageGrid(b: Bundle, cat: Catalog, rooms: PackageRoomInfo[], checkIn: string, roomPrice: (roomId: string, checkIn: string, checkOut: string, guests: number) => number | null): { nights: number[]; rooms: PackageRoomInfo[]; cells: PackageCell[] } {
+  const off = new BundleOffering(b), stay = b.items.find((i): i is RoomItemSpec => i.type === 'room')
+  const eligible = stay ? rooms.filter((r) => !stay.roomIds.length || stay.roomIds.includes(r.id)) : []
+  const cells: PackageCell[] = []
+  for (const nights of packageNights(b)) for (const r of eligible) {
+    const checkOut = addDays(checkIn, nights), roomTotal = roomPrice(r.id, checkIn, checkOut, r.guests); if (roomTotal == null) continue
+    const base = { checkIn, checkOut, nights, rooms: [{ roomId: r.id }], roomTotal, promoDiscount: 0, lines: [] as ExtraLine[], adults: r.guests, kidAges: [] as number[], pax: r.guests, catalog: cat }
+    const priced = priceExtras(cat, off.picks(base), { pax: r.guests, checkIn, checkOut }); if (!priced.ok) continue
+    const res = off.evaluate({ ...base, lines: priced.extras.lines }); if (!res.ok) continue
+    cells.push({ roomId: r.id, nights, guests: r.guests, worth: res.worth, saving: res.discount, percent: res.percent, total: res.worth - res.discount, perPerson: Math.round((res.worth - res.discount) / r.guests) })
+  }
+  return { nights: packageNights(b), rooms: eligible, cells }
+}

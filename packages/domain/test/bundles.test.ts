@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { applyBundle, BundleOffering, guestBundles, offerText, percentOf, type Bundle, type BundleCheck } from '../src/bundles'
+import { applyBundle, BundleOffering, guestBundles, offerText, packageGrid, percentOf, type Bundle, type BundleCheck } from '../src/bundles'
 import { DEFAULT_CATALOG, priceExtras, repriceExtras, type Catalog, type ExtrasQuote } from '../src/services'
 
 const cat: Catalog = { services: [{
@@ -80,5 +80,25 @@ describe('packages', () => {
     const hidden: Catalog = { services: cat.services.map((s) => (s.id === 'tour' ? { ...s, visible: false } : s)) }
     expect(guestBundles([base], cat)).toHaveLength(1); expect(guestBundles([base], hidden)).toHaveLength(0)
     expect(applyBundle([base], 'nope', ctx(), undefined)).toEqual({ ok: false, reason: 'unknown-bundle' })
+  })
+})
+
+describe('the package value table', () => {
+  const rooms = [{ id: 'twin', guests: 2 }, { id: 'solo', guests: 1 }, { id: 'big', guests: 2 }]
+  const price = (id: string, a: string, b: string, g: number) => (id === 'big' ? null : (Date.parse(b) - Date.parse(a)) / 86_400_000 * 1000 * g)
+  it('lists each room for each night count, at the room\'s fewest guests, with the services and the saving', () => {
+    const b: Bundle = { ...base, offer: { kind: 'none', value: 0 }, items: base.items.map((i) => (i.type === 'service' && i.serviceId === 'tour' ? { ...i, perHead: 100 } : i)) }
+    const g = packageGrid(b, cat, rooms, '2027-02-10', price)
+    expect(g.nights).toEqual([3, 4, 5]); expect(g.rooms.map((r) => r.id)).toEqual(['twin', 'solo', 'big'])
+    const solo3 = g.cells.find((c) => c.roomId === 'solo' && c.nights === 3)!, twin3 = g.cells.find((c) => c.roomId === 'twin' && c.nights === 3)!
+    expect(solo3.guests).toBe(1); expect(twin3.guests).toBe(2)
+    expect(solo3.saving).toBe(100); expect(twin3.saving).toBe(200)
+    expect(twin3.total).toBe(twin3.worth - 200); expect(twin3.perPerson).toBe(Math.round(twin3.total / 2)); expect(twin3.percent).toBe(percentOf(200, twin3.worth))
+    expect(g.cells.some((c) => c.roomId === 'big')).toBe(false) // cannot be booked: left out
+  })
+  it('only lists the rooms the package allows, and nothing for a package without a stay', () => {
+    const only: Bundle = { ...base, items: base.items.map((i) => (i.type === 'room' ? { ...i, roomIds: ['solo'] } : i)) }
+    expect(new Set(packageGrid(only, cat, rooms, '2027-02-10', price).cells.map((c) => c.roomId))).toEqual(new Set(['solo']))
+    expect(packageGrid({ ...base, items: base.items.filter((i) => i.type !== 'room') }, cat, rooms, '2027-02-10', price).cells).toEqual([])
   })
 })
