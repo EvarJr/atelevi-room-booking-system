@@ -1,11 +1,12 @@
-import { useEffect, useMemo } from 'react'
-import { ArrowLeft, Check, CalendarDays, Clock3, PackageOpen, Users } from 'lucide-react'
+import { useEffect, useMemo, useState } from 'react'
+import { ArrowLeft, ArrowRight, Check, CalendarDays, Clock3, PackageOpen, Users } from 'lucide-react'
 import { addDays, fmtRange, fromDay, todayIso, toDay } from '@atelevi/domain/dates'
-import { BundleOffering } from '@atelevi/domain/bundles'
+import { BundleOffering, dn, packageNights } from '@atelevi/domain/bundles'
 import type { RoomSelection } from '@atelevi/domain/types'
 import { app, availability, bundleOf, leadRoom, packageView, patchSearch, pricing, search, services, suggestSplit, visibleRooms } from '../state'
 import { Button, Notice, Photo, go, peso } from '../ui'
 import { SearchPanel } from './SearchPanel'
+import { RoomDetail } from './RoomDetail'
 import { badge } from './Offers'
 import { t } from '../i18n'
 
@@ -14,26 +15,43 @@ const LOOKAHEAD_DAYS = 150
 /** At most this many open windows are listed for one room. */
 const MAX_WINDOWS = 6
 
-/** One package on its own page: what is in it, the guest's dates and guests, and every room that can have it with the open dates and the package price. */
+/** One package on its own page: what is in it, the guest's dates and guests, and the rooms that can have it, with open dates and the package price.
+ *  Choosing a room only selects it; the guest can read every detail, then presses Proceed to go to the review page. */
 export function PackagePage() {
   const st = app.use(), s = search.use(), cat = services.use(), b = bundleOf(s, cat)
   const av = useMemo(() => availability(st), [st]), pr = useMemo(() => pricing(st), [st])
+  const [sort, setSort] = useState<'recommended' | 'price'>('recommended'), [onlyFree, setOnlyFree] = useState(true), [detail, setDetail] = useState<string | null>(null)
   const stay = b?.items.find((i) => i.type === 'room')
   // a package that does not exist (any more), or one with no stay, has no page of its own
   useEffect(() => { if (!b || !stay) go('/packages') }, [b, stay])
   if (!b || !stay || stay.type !== 'room') return null
 
   const off = new BundleOffering(b), today = todayIso(), nights = s.checkIn && s.checkOut ? toDay(s.checkOut) - toDay(s.checkIn) : 0
-  const hasDates = nights >= 1
-  const needs = stay.maxNights === stay.minNights ? t('{n} nights', { n: stay.minNights }) : stay.maxNights > 0 ? t('{a} to {b} nights', { a: stay.minNights, b: stay.maxNights }) : t('{n} nights or more', { n: stay.minNights })
+  const hasDates = nights >= 1, lengths = packageNights(b)
+  const needs = stay.maxNights === stay.minNights ? dn(stay.minNights) : stay.maxNights > 0 ? `${dn(stay.minNights)} – ${dn(stay.maxNights)}` : t('{n} or longer', { n: dn(stay.minNights) })
   const nightsFit = hasDates && nights >= stay.minNights && (!stay.maxNights || nights <= stay.maxNights)
-  const rooms = visibleRooms(st).filter((r) => !stay.roomIds.length || stay.roomIds.includes(r.id))
+  const chosen = s.selected[0], selectedId = chosen ? av.leadOf(chosen) : ''
 
-  /** Pick an open window: the package's shortest stay from its first night. */
-  const useWindow = (from: number) => patchSearch({ checkIn: fromDay(from), checkOut: fromDay(from + Math.max(stay.minNights, 1)) })
-  const book = (roomId: string) => {
-    patchSearch({ selected: [roomId], split: suggestSplit(st, s.adults, [roomId]), bundleId: b.id, noRoom: false }); go('/review')
-  }
+  const useWindow = (from: number) => patchSearch({ checkIn: fromDay(from), checkOut: fromDay(from + Math.max(stay.minNights, 1)), selected: [], split: {} })
+  const choose = (roomId: string) => patchSearch(selectedId === av.leadOf(roomId) ? { selected: [], split: {}, bundleId: b.id } : { selected: [roomId], split: suggestSplit(st, s.adults, [roomId]), bundleId: b.id, noRoom: false })
+
+  const cards = visibleRooms(st).filter((r) => !stay.roomIds.length || stay.roomIds.includes(r.id)).flatMap((info) => {
+    const room = leadRoom(st, info.id); if (!room) return []
+    const maxHere = room.capacity + room.maxExtra, kidsFit = s.kids.length <= (room.maxKids ?? Infinity), holds = s.adults <= maxHere && kidsFit
+    const free = av.roomStatus(info.id, toDay(today), toDay(addDays(today, LOOKAHEAD_DAYS))).free.filter(([a, z]) => z - a >= stay.minNights).slice(0, MAX_WINDOWS)
+    const status = hasDates ? av.roomStatus(info.id, toDay(s.checkIn), toDay(s.checkOut)).status : null
+    const here = Math.min(s.adults, maxHere), sel: RoomSelection = { roomId: info.id, adults: Math.min(here, room.capacity), extra: Math.max(0, here - room.capacity), kids: kidsFit ? s.kids : [] }
+    const q = hasDates && nightsFit && status === 'available' && holds ? pr.quote({ checkIn: s.checkIn, checkOut: s.checkOut, rooms: [sel], promoCode: s.promo || undefined }) : null
+    const view = q?.ok ? packageView({ ...s, bundleId: b.id, noRoom: false }, [sel], cat, { total: q.total, discount: q.discount }) : null
+    const priced = q?.ok && view && !view.missing.length ? { total: q.total + (view.extras?.total ?? 0), view } : null
+    const why = !hasDates || !nightsFit ? '' : status !== 'available' ? t('Not free on your dates') : !holds ? t('Sleeps up to {n}', { n: maxHere }) : q && !q.ok && q.reason === 'min-stay' ? t('Needs at least {n} nights for these dates', { n: Number(q.detail) }) : ''
+    return [{ info, room, free, priced, why, blocked: hasDates && nightsFit && !priced, from: free.length ? free[0][0] : Infinity }]
+  })
+  // sorted like the rooms page: what the guest can book comes first; then by price, or (recommended) by the room that fits the party best
+  const fit = (c: (typeof cards)[number]) => (c.room.capacity >= s.adults ? 0 : 1)
+  const shown = cards.filter((c) => !(onlyFree && hasDates && nightsFit && c.blocked)).sort((a, z) => Number(!!z.priced) - Number(!!a.priced)
+    || (sort === 'price' ? (a.priced?.total ?? 1e9) - (z.priced?.total ?? 1e9) || a.from - z.from : fit(a) - fit(z) || a.room.capacity - z.room.capacity || a.from - z.from))
+  const picked = cards.find((c) => av.leadOf(c.info.id) === selectedId && c.priced)
 
   return (
     <main className="package-page">
@@ -52,31 +70,34 @@ export function PackagePage() {
 
         <section className="package-dates panel" aria-labelledby="pkg-dates">
           <h2 id="pkg-dates"><CalendarDays size={18} aria-hidden /> {t('Your dates and guests')}</h2>
-          <p className="muted-note">{t('This package needs {nights}. Pick your dates, or choose one of the open dates under a room.', { nights: needs })}</p>
+          <p className="muted-note">{t('This package is {nights}. Pick your dates, or choose one of the open dates under a room.', { nights: needs })}</p>
           <SearchPanel compact hideSubmit />
-          {hasDates && !nightsFit && <Notice tone="warning" title={t('Your dates are {n} nights', { n: nights })}>{t('This package needs {nights}.', { nights: needs })}</Notice>}
+          {s.checkIn && lengths.length > 1 && (
+            <div className="package-lengths" role="group" aria-label={t('How long you stay')}>
+              <strong>{t('How long you stay')}</strong>
+              <span>{lengths.map((n) => <button key={n} type="button" className={`chip-link${nights === n ? ' is-on' : ''}`} aria-pressed={nights === n} onClick={() => patchSearch({ checkOut: addDays(s.checkIn, n), selected: [], split: {} })}>{dn(n)}</button>)}</span>
+            </div>
+          )}
+          {hasDates && !nightsFit && <Notice tone="warning" title={t('Your dates are {n}', { n: dn(nights) })}>{t('This package is {nights}.', { nights: needs })}</Notice>}
         </section>
 
-        <h2 className="package-rooms__title">{t('Rooms with this package')}</h2>
-        {rooms.length === 0 && <p className="muted-note">{t('No rooms are open for this package right now. Message us and we will help.')}</p>}
+        <div className="package-rooms__head">
+          <h2 className="package-rooms__title">{t('Rooms with this package')}</h2>
+          <div className="package-tools">
+            <label className="package-sort">{t('Sort')}<select value={sort} onChange={(e) => setSort(e.target.value as 'recommended' | 'price')}><option value="recommended">{t('Recommended')}</option><option value="price">{t('Lowest price')}</option></select></label>
+            <label className="package-only"><input type="checkbox" checked={onlyFree} onChange={(e) => setOnlyFree(e.target.checked)} /> {t('Available only')}</label>
+          </div>
+        </div>
+        {shown.length === 0 && <p className="muted-note">{cards.length ? t('No rooms match. Try other dates, or switch off “Available only”.') : t('No rooms are open for this package right now. Message us and we will help.')}</p>}
         <div className="package-rooms">
-          {rooms.map((info) => {
-            const room = leadRoom(st, info.id); if (!room) return null
-            const maxHere = room.capacity + room.maxExtra, kidsFit = s.kids.length <= (room.maxKids ?? Infinity), holds = s.adults <= maxHere && kidsFit
-            // the dates that are open for this room and long enough for the package
-            const free = av.roomStatus(info.id, toDay(today), toDay(addDays(today, LOOKAHEAD_DAYS))).free.filter(([a, z]) => z - a >= stay.minNights).slice(0, MAX_WINDOWS)
-            const status = hasDates ? av.roomStatus(info.id, toDay(s.checkIn), toDay(s.checkOut)).status : null
-            const here = Math.min(s.adults, maxHere), sel: RoomSelection = { roomId: info.id, adults: Math.min(here, room.capacity), extra: Math.max(0, here - room.capacity), kids: kidsFit ? s.kids : [] }
-            const q = hasDates && nightsFit && status === 'available' && holds ? pr.quote({ checkIn: s.checkIn, checkOut: s.checkOut, rooms: [sel], promoCode: s.promo || undefined }) : null
-            const view = q?.ok ? packageView({ ...s, bundleId: b.id, noRoom: false }, [sel], cat, { total: q.total, discount: q.discount }) : null
-            const priced = q?.ok && view && !view.missing.length ? { total: q.total + (view.extras?.total ?? 0), view } : null
-            const why = !hasDates || !nightsFit ? '' : status !== 'available' ? t('Not free on your dates') : !holds ? t('Sleeps up to {n}', { n: maxHere }) : q && !q.ok && q.reason === 'min-stay' ? t('Needs at least {n} nights for these dates', { n: Number(q.detail) }) : ''
+          {shown.map(({ info, room, free, priced, why }) => {
+            const isSel = av.leadOf(info.id) === selectedId
             return (
-              <article className="room-card package-room" key={info.id}>
-                <div className="room-photo"><Photo src={info.photos[0]} focus={info.focus?.[0]} alt={t('{name} room', { name: info.name })} /></div>
+              <article className={`room-card package-room${isSel ? ' room-card--selected' : ''}`} key={info.id}>
+                <div className="room-photo room-photo--click" onClick={() => setDetail(info.id)}><Photo src={info.photos[0]} focus={info.focus?.[0]} alt={t('{name} room', { name: info.name })} /></div>
                 <div className="room-info">
                   <div>
-                    <h3>{info.name}</h3>
+                    <button className="room-title room-title--click" onClick={() => setDetail(info.id)} aria-label={t('See details of {name}', { name: info.name })}><h3>{info.name}</h3></button>
                     {info.tagline && <p>{info.tagline}</p>}
                     <div className="room-meta"><span><Users size={16} aria-hidden /> {t('Sleeps {n}', { n: room.capacity })}</span></div>
                   </div>
@@ -87,10 +108,13 @@ export function PackagePage() {
                   </div>
                   {why && <Notice tone="warning" title={why} icon={<Clock3 />} />}
                   <div className="room-price">
-                    {priced ? <>
-                      <div><small>{t('Package total')}</small><b>{peso(priced.total)}</b>{priced.view.saving > 0 && <em className="package-save">{t('You save {amount} ({percent}%)', { amount: peso(priced.view.saving), percent: priced.view.percent })}</em>}</div>
-                      <Button onClick={() => book(info.id)}>{t('Book this room')}</Button>
-                    </> : <><div><small>{hasDates ? t('Pick dates that suit this package') : t('Pick your dates to see the price')}</small></div><Button variant="secondary" disabled>{t('Book this room')}</Button></>}
+                    {priced
+                      ? <div><small>{t('Package total')} · {dn(nights)}</small><b>{peso(priced.total)}</b>{priced.view.saving > 0 && <em className="package-save">{t('You save {amount} ({percent}%)', { amount: peso(priced.view.saving), percent: priced.view.percent })}</em>}</div>
+                      : <div><small>{hasDates ? t('Pick dates that suit this package') : t('Pick your dates to see the price')}</small></div>}
+                    <span className="package-room__actions">
+                      <button type="button" className="link-btn" onClick={() => setDetail(info.id)}>{t('Details')}</button>
+                      <Button variant={isSel ? 'secondary' : 'primary'} disabled={!priced} onClick={() => choose(info.id)}>{isSel ? <><Check size={18} /> {t('Selected')}</> : t('Select room')}</Button>
+                    </span>
                   </div>
                 </div>
               </article>
@@ -98,6 +122,14 @@ export function PackagePage() {
           })}
         </div>
       </div>
+
+      {picked?.priced && (
+        <div className="package-proceed" role="region" aria-label={t('Your selection')}>
+          <div><small>{picked.info.name} · {dn(nights)}</small><b>{peso(picked.priced.total)}</b>{picked.priced.view.saving > 0 && <em>{t('You save {amount} ({percent}%)', { amount: peso(picked.priced.view.saving), percent: picked.priced.view.percent })}</em>}</div>
+          <Button className="cta-twitch" onClick={() => go('/review')}>{t('Proceed')} <ArrowRight size={18} /></Button>
+        </div>
+      )}
+      {detail && <RoomDetail roomId={detail} selected={av.leadOf(detail) === selectedId} onSelect={() => choose(detail)} onClose={() => setDetail(null)} />}
     </main>
   )
 }

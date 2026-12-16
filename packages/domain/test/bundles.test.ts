@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { applyBundle, BundleOffering, guestBundles, offerText, packageGrid, percentOf, type Bundle, type BundleCheck } from '../src/bundles'
+import { applyBundle, BundleOffering, dn, guestBundles, offerText, packageGrid, packageNights, percentOf, type Bundle, type BundleCheck } from '../src/bundles'
 import { DEFAULT_CATALOG, priceExtras, repriceExtras, type Catalog, type ExtrasQuote } from '../src/services'
 
 const cat: Catalog = { services: [{
@@ -100,5 +100,15 @@ describe('the package value table', () => {
     const only: Bundle = { ...base, items: base.items.map((i) => (i.type === 'room' ? { ...i, roomIds: ['solo'] } : i)) }
     expect(new Set(packageGrid(only, cat, rooms, '2027-02-10', price).cells.map((c) => c.roomId))).toEqual(new Set(['solo']))
     expect(packageGrid({ ...base, items: base.items.filter((i) => i.type !== 'room') }, cat, rooms, '2027-02-10', price).cells).toEqual([])
+  })
+})
+
+describe('stay lengths in days and nights', () => {
+  it('writes a stay as 3D2N, and lists every length from the shortest to the longest', () => {
+    expect(dn(1)).toBe('2D1N'); expect(dn(2)).toBe('3D2N'); expect(dn(7)).toBe('8D7N')
+    const b: Bundle = { ...base, items: base.items.map((i) => (i.type === 'room' ? { ...i, minNights: 1, maxNights: 7 } : i)) }
+    expect(packageNights(b).map(dn)).toEqual(['2D1N', '3D2N', '4D3N', '5D4N', '6D5N', '7D6N', '8D7N'])
+    expect(new BundleOffering(b).describe(cat)[0]).toBe('2D1N to 8D7N stay in a room')
+    expect(new BundleOffering({ ...b, items: b.items.map((i) => (i.type === 'room' ? { ...i, maxNights: 0, minNights: 2 } : i)) }).describe(cat)[0]).toBe('3D2N or longer stay in a room')
   })
 })

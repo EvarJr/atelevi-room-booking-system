@@ -1,6 +1,6 @@
 import { useEffect, useRef, useState } from 'react'
 import { ImagePlus, Plus, Trash2 } from 'lucide-react'
-import { BUNDLE_LIMITS as L, BundleOffering, type Bundle, type BundleItemSpec, type OfferKind } from '@atelevi/domain/bundles'
+import { BUNDLE_LIMITS as L, BundleOffering, dn, type Bundle, type BundleItemSpec, type OfferKind } from '@atelevi/domain/bundles'
 import type { Catalog } from '@atelevi/domain/services'
 import { ApiError, staffApi } from '../lib/staffApi'
 import { dropDraft, useDraft } from '../lib/drafts'
@@ -97,8 +97,8 @@ function Block({ b, cat, rooms, open, onToggle, onChange, onDelete }: { b: Bundl
           <Switch checked={!!stay} onChange={(on) => onChange({ items: on ? [{ type: 'room', minNights: 1, maxNights: 0, roomIds: [] }, ...b.items] : b.items.filter((i) => i.type !== 'room') })} label={stay ? 'Includes a stay in a room' : 'No room: guests ask for the services only, without choosing a room'} />
           <div className="svc-grid">
             {stay && <>
-              <Field label="Fewest nights"><input type="number" min={1} max={L.nights} value={stay.minNights} onChange={(e) => setItem(b.items.indexOf(stay), { ...stay, minNights: Math.max(1, Math.min(L.nights, Number(e.target.value) || 1)) })} /></Field>
-              <Field label="Most nights" hint="0 = no limit"><input type="number" min={0} max={L.nights} value={stay.maxNights} onChange={(e) => setItem(b.items.indexOf(stay), { ...stay, maxNights: Math.max(0, Math.min(L.nights, Number(e.target.value) || 0)) })} /></Field>
+              <Field label="Fewest days" hint={`${stay.minNights + 1} days = ${dn(stay.minNights)}`}><input type="number" min={2} max={L.nights + 1} value={stay.minNights + 1} onChange={(e) => setItem(b.items.indexOf(stay), { ...stay, minNights: Math.max(1, Math.min(L.nights, (Number(e.target.value) || 2) - 1)), maxNights: stay.maxNights && stay.maxNights < Math.max(1, (Number(e.target.value) || 2) - 1) ? Math.max(1, (Number(e.target.value) || 2) - 1) : stay.maxNights })} /></Field>
+              <Field label="Most days" hint={stay.maxNights ? `${stay.maxNights + 1} days = ${dn(stay.maxNights)}. Guests can pick every length from ${dn(stay.minNights)} to ${dn(stay.maxNights)}.` : '0 = no limit'}><input type="number" min={0} max={L.nights + 1} value={stay.maxNights ? stay.maxNights + 1 : 0} onChange={(e) => { const d = Number(e.target.value) || 0; setItem(b.items.indexOf(stay), { ...stay, maxNights: d <= 0 ? 0 : Math.max(stay.minNights, Math.min(L.nights, d - 1)) }) }} /></Field>
               <Field label="Take off per person (optional)" hint="Pesos off for each guest because the stay is in this package. 0 = none."><input type="number" inputMode="numeric" min={0} step={50} value={stay.perHead ?? 0} onChange={(e) => setItem(b.items.indexOf(stay), { ...stay, perHead: Math.max(0, Math.min(L.value, Math.round(Number(e.target.value) || 0))) })} /></Field>
               <Field label="Which rooms" hint="Tick none to allow any room.">
                 <div className="chip-row">{rooms.map((r) => <label key={r.id} className="chip-check"><input type="checkbox" checked={stay.roomIds.includes(r.id)} onChange={(e) => setItem(b.items.indexOf(stay), { ...stay, roomIds: e.target.checked ? [...stay.roomIds, r.id] : stay.roomIds.filter((x) => x !== r.id) })} /> {r.name}</label>)}</div>

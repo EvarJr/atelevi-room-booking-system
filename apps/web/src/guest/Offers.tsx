@@ -1,7 +1,7 @@
 import { Check, MessageCircle, PackageOpen, Tag, Wallet } from 'lucide-react'
 import { addDays, todayIso } from '@atelevi/domain/dates'
 import { lowestKey } from '@atelevi/domain/pricing'
-import { BundleOffering, offerParts, packageGrid, type Bundle } from '@atelevi/domain/bundles'
+import { BundleOffering, dn, offerParts, packageGrid, type Bundle } from '@atelevi/domain/bundles'
 import { fromPrice, KIND_ICON, priceText } from './Extras'
 import { app, patchSearch, pricing, search, services } from '../state'
 import { startRequest } from './Request'
@@ -132,7 +132,7 @@ function PackageValue({ b }: { b: Bundle }) {
         <caption>{t('Package value: the room, plus the services in it')}</caption>
         <thead><tr><th scope="col">{t('Stay')}</th>{grid.rooms.filter((r) => grid.cells.some((c) => c.roomId === r.id)).map((r) => <th scope="col" key={r.id}>{names.get(r.id) ?? r.id}<small>{r.guests === 1 ? t('1 guest') : t('{n} guests', { n: r.guests })}</small></th>)}</tr></thead>
         <tbody>{grid.nights.map((n) => (
-          <tr key={n}><th scope="row">{n === 1 ? t('1 night') : t('{n} nights', { n })}</th>
+          <tr key={n}><th scope="row">{dn(n)}</th>
             {grid.rooms.filter((r) => grid.cells.some((c) => c.roomId === r.id)).map((r) => { const c = cell(n, r.id); return (
               <td key={r.id}>{c ? <><b>{peso(c.total)}</b>{c.saving > 0 && <><s>{peso(c.worth)}</s><em>{t('Save {amount} ({percent}%)', { amount: peso(c.saving), percent: c.percent })}</em></>}{c.guests > 1 && <small>{t('{amount} per person', { amount: peso(c.perPerson) })}</small>}</> : <span aria-label={t('Not available')}>–</span>}</td>
             ) })}

@@ -24,6 +24,9 @@ export interface Bundle {
   stackable: boolean
 }
 
+/** A stay in the travel-trade way: 3 days and 2 nights is "3D2N". */
+export const dn = (nights: number): string => `${nights + 1}D${nights}N`
+
 /** What a package needs to know about the booking. */
 export interface BundleCheck {
   checkIn: string; checkOut: string; nights: number
@@ -56,7 +59,7 @@ export abstract class BundleItem<S extends BundleItemSpec = BundleItemSpec> {
 class RoomItem extends BundleItem<RoomItemSpec> {
   describe() {
     const { minNights: lo, maxNights: hi } = this.spec
-    return lo === hi && lo > 0 ? `${lo} night${lo === 1 ? '' : 's'} in a room` : hi > 0 ? `${lo} to ${hi} nights in a room` : lo > 1 ? `${lo} nights or more in a room` : 'Your stay'
+    return lo === hi && lo > 0 ? `${dn(lo)} stay in a room` : hi > 0 ? `${dn(lo)} to ${dn(hi)} stay in a room` : lo > 1 ? `${dn(lo)} or longer stay in a room` : 'Your stay'
   }
   problem(c: BundleCheck) {
     const { minNights: lo, maxNights: hi, roomIds } = this.spec
@@ -157,7 +160,7 @@ export const nightsOf = (checkIn: string, checkOut: string) => toDay(checkOut) -
 export interface PackageCell { roomId: string; nights: number; guests: number; worth: number; saving: number; percent: number; total: number; perPerson: number }
 export interface PackageRoomInfo { id: string; /** the fewest guests the room is priced for */ guests: number }
 /** How many rows the table lists: the package's own range of nights, at most this many. */
-export const GRID_ROWS = 5
+export const GRID_ROWS = 10
 
 /** The nights a package covers, for the rows of its table (a package with no upper limit lists its shortest stay and the next few). */
 export function packageNights(b: Bundle): number[] {
