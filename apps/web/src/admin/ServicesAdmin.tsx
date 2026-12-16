@@ -172,7 +172,7 @@ function ServiceBlock({ mode, s, open, onToggle, onChange, onMove, first, last, 
                 {!prices && <Field label="Note (optional)"><input value={o.note} maxLength={L.note} onChange={(e) => setOpt(o.id, { note: e.target.value })} placeholder="Up to 6 guests per van" /></Field>}
                 {prices && o.basis !== 'age' && o.basis !== 'flat' && <Field label="Price in pesos"><input type="number" inputMode="numeric" min={0} step={50} value={o.price} onChange={(e) => setOpt(o.id, { price: Math.max(0, Math.round(Number(e.target.value) || 0)) })} /></Field>}
                 {prices && <Field label="Price is"><select value={isHeadRate(o) ? HEAD : isGrouped(o) ? GROUPED : o.basis} onChange={(e) => {
-                  const v = e.target.value, basis = (v === GROUPED || v === HEAD ? 'age' : v) as ServiceOption['basis'], ages = basis === 'age' && !o.ages.length ? defaultAgeBands(o.price) : o.ages
+                  const v = e.target.value, basis = (v === GROUPED || v === HEAD ? 'age' : v) as ServiceOption['basis'], ages = basis === 'age' && !o.ages.length ? (v === HEAD ? [{ id: 'everyone', label: 'Everyone', from: 0, to: null, price: 0 }] : defaultAgeBands(o.price)) : o.ages
                   setOpt(o.id, {
                     basis, ages, sizes: v === GROUPED ? (o.sizes?.length ? o.sizes : [{ from: 1, to: 1, prices: Object.fromEntries(ages.map((a) => [a.id, a.price])) }]) : [],
                     headRates: v === HEAD ? (o.headRates?.length ? o.headRates : [{ from: 1, to: null, price: o.price || 0 }]) : undefined,
@@ -220,7 +220,7 @@ function AgeTable({ headRate, ages, onChange }: { headRate: boolean; ages: AgeBa
   return (
     <div className="age-table svc-wide">
       <h5>{headRate ? 'Ages' : 'Prices by age'}</h5>
-      <p className="muted-note">{headRate ? 'One row for each age group. Leave “to” empty for “and up”. Choose whether each age pays the group rate, joins free, or is not counted at all. Ages are in years and groups must not overlap.' : 'One row for each age group. Leave “to” empty for “and up”. Use a price of 0 for free. Ages are in years and groups must not overlap.'}</p>
+      <p className="muted-note">{headRate ? 'Most tours need just ONE row: “Everyone”, from age 0, with “to” empty, set to “Pays the group rate”. Add another row only for an age that joins free (for example “Under 4”, from 0 to 3, set to “Free, still counts in the group”). Ages are in years and rows must not overlap.' : 'One row for each age group. Leave “to” empty for “and up”. Use a price of 0 for free. Ages are in years and groups must not overlap.'}</p>
       {ages.map((a) => (
         <div className="age-row" key={a.id}>
           <label className="input-label">Group name<input value={a.label} maxLength={L.ageLabel} onChange={(e) => set(a.id, { label: e.target.value })} placeholder="Kids (4-5 years old)" /></label>
