@@ -1,26 +1,19 @@
 import { Check, MessageCircle, PackageOpen, Tag, Wallet } from 'lucide-react'
 import { addDays, todayIso } from '@atelevi/domain/dates'
 import { lowestKey } from '@atelevi/domain/pricing'
-import { BundleOffering, packageGrid, type Bundle } from '@atelevi/domain/bundles'
+import { BundleOffering, offerParts, packageGrid, type Bundle } from '@atelevi/domain/bundles'
 import { fromPrice, KIND_ICON, priceText } from './Extras'
 import { app, patchSearch, pricing, search, services } from '../state'
 import { startRequest } from './Request'
 import { Button, Photo, go, peso } from '../ui'
 import { t } from '../i18n'
 
-const badge = (b: Bundle) => {
-  const o = b.offer, per = b.items.reduce((n, i) => n + (i.perHead ?? 0), 0)
-  const main = o.kind === 'percent' ? t('Save {n}%', { n: o.value }) : o.kind === 'save' ? t('Save {amount}', { amount: peso(o.value) }) : o.kind === 'total' ? t('Package price {amount}', { amount: peso(o.value) }) : ''
-  return [main, per > 0 ? t('Save {amount} per person', { amount: peso(per) }) : ''].filter(Boolean).join(' + ')
-}
+export const badge = (b: Bundle) => offerParts(b).map((p) => (p.kind === 'percent' ? t('Save {n}%', { n: p.value }) : p.kind === 'save' ? t('Save {amount}', { amount: peso(p.value) }) : p.kind === 'total' ? t('Package price {amount}', { amount: peso(p.value) }) : t('Save {amount} per person', { amount: peso(p.value) }))).join(' + ')
 
-/** Pick a package: it is kept with the search, and the guest chooses dates and a room as usual. Dates are stretched to the package's shortest stay. */
+/** Pick a package: it is kept with the search and opens its own page, which lists its rooms, their open dates and the package price. */
 export function choosePackage(b: Bundle) {
-  const s = search.get(), room = b.items.find((i) => i.type === 'room')
-  const need = room?.type === 'room' ? room.minNights : 0
-  const nights = s.checkIn && s.checkOut ? (Date.parse(s.checkOut) - Date.parse(s.checkIn)) / 86_400_000 : 0
-  patchSearch({ bundleId: b.id, noRoom: false, ...(s.checkIn && need && (nights < need || (room?.type === 'room' && room.maxNights && nights > room.maxNights)) ? { checkOut: addDays(s.checkIn, need) } : {}) })
-  go('/rooms')
+  patchSearch({ bundleId: b.id, noRoom: false })
+  go('/package')
 }
 
 /** The package the guest chose, shown above the rooms so they know it is still on. */

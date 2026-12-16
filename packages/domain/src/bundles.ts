@@ -127,6 +127,11 @@ export class BundleOffering {
 export const percentOf = (saving: number, worth: number): number => (saving <= 0 || worth <= 0 ? 0 : Math.max(1, Math.round((saving * 100) / worth)))
 export const readBundles = (v: unknown): Bundle[] => (Array.isArray(v) ? (v as Bundle[]) : [])
 export const guestBundles = (bundles: Bundle[], cat: Catalog): Bundle[] => bundles.filter((b) => new BundleOffering(b).available(cat))
+/** The parts of a package's saving, for a card to word in the guest's language: the overall offer, then the per-person amount. */
+export function offerParts(b: Pick<Bundle, 'offer' | 'items'>): { kind: 'percent' | 'save' | 'total' | 'perHead'; value: number }[] {
+  const o = b.offer, per = b.items.reduce((n, i) => n + (i.perHead ?? 0), 0)
+  return [...(o.kind === 'none' ? [] : [{ kind: o.kind, value: o.value }]), ...(per > 0 ? [{ kind: 'perHead' as const, value: per }] : [])]
+}
 /** What a package card says it saves: the overall offer and the per-person amount ("Save 15%", "Save 1,200", "Save 300 per person", "Package price 4,999"). */
 export function offerText(b: Pick<Bundle, 'offer' | 'items'>, fmt: (n: number) => string = (n) => n.toLocaleString('en-US')): string {
   const o = b.offer, per = b.items.reduce((n, i) => n + (i.perHead ?? 0), 0)

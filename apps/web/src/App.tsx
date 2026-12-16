@@ -1,3 +1,4 @@
+import { PackagePage } from './guest/PackagePage'
 import { applyNight } from './staff/theme'
 import { useEffect } from 'react'
 import { app, LIVE, patchSearch, search, signIn } from './state'
@@ -97,6 +98,7 @@ export default function App() {
       path === '/request' ? <RequestPage /> :
       path === '/services' ? <ServicesPage /> :
       path === '/packages' ? <PackagesPage /> :
+      path === '/package' ? <PackagePage /> :
       path === '/privacy' ? <PrivacyPage /> : <NotFound />
     view = <GuestShell showOffer={path === '/'}><div key={path} className="page-enter">{page}</div></GuestShell>
   }

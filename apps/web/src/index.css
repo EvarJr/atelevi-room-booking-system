@@ -1916,3 +1916,23 @@ body:has(.gt-row--drag) { cursor: grabbing; user-select: none; }
 .pkg-value td s { display: block; color: var(--ink-600); font-size: .8rem; }
 .pkg-value td em { display: block; font-style: normal; color: var(--success); font-weight: 600; font-size: .8rem; }
 .pkg-value td small { display: block; color: var(--ink-600); font-size: .78rem; }
+
+/* a package's own page: what is in it, the dates, and the rooms that can have it */
+.package-page { padding: 18px 0 56px; }
+.package-back { display: inline-flex; align-items: center; gap: 6px; margin-bottom: 12px; }
+.package-hero { display: grid; grid-template-columns: minmax(0, 5fr) minmax(0, 7fr); gap: 20px; background: var(--white); border: 1px solid var(--line); border-radius: var(--radius); overflow: hidden; }
+.package-hero__photo { min-height: 220px; background: var(--ocean-50); display: grid; }
+.package-hero__photo img { width: 100%; height: 100%; object-fit: cover; }
+.package-hero__photo--none { place-items: center; color: var(--ocean-600); }
+.package-hero__photo--none svg { width: 48px; height: 48px; }
+.package-hero__body { padding: 20px 22px 20px 4px; display: grid; gap: 8px; align-content: center; }
+.package-hero__body h1 { margin: 0; font-size: 1.7rem; line-height: 1.15; }
+.package-dates { margin-top: 16px; display: grid; gap: 10px; }
+.package-dates h2 { display: flex; align-items: center; gap: 8px; margin: 0; font-size: 1.1rem; }
+.package-rooms__title { margin: 26px 0 10px; font-size: 1.3rem; }
+.package-rooms { display: grid; gap: 14px; }
+.package-room .package-open { display: grid; gap: 6px; margin-top: 8px; }
+.package-room .package-open > strong { font-size: .86rem; color: var(--ink-600); }
+.package-save { display: block; font-style: normal; font-weight: 600; font-size: .86rem; color: var(--success); }
+.package-room .room-price { align-items: end; }
+@media (max-width: 780px) { .package-hero { grid-template-columns: 1fr; } .package-hero__body { padding: 0 16px 18px; } .package-hero__photo { min-height: 170px; } }
