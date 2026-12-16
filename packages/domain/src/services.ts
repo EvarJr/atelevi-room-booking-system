@@ -122,7 +122,9 @@ export const emptyCatalog = (): Catalog => ({ services: [] })
 export const isPackage = (o: ServiceOption) => o.includes.length > 0
 
 /** What the catalog looks like to guests: hidden services are removed, and services with nothing to buy are left out. */
-export const guestCatalog = (c: Catalog): Catalog => ({ services: c.services.filter((s) => s.visible && s.options.length > 0) })
+/** An option charged a rate per head where no age pays: guests would pay nothing, so it is not offered until the owner fixes it. */
+const chargesNobody = (o: ServiceOption) => Boolean(o.headRates?.length) && o.ages.every((a) => a.rule)
+export const guestCatalog = (c: Catalog): Catalog => ({ services: c.services.map((s) => ({ ...s, options: s.options.filter((o) => !chargesNobody(o)) })).filter((s) => s.visible && s.options.length > 0) })
 
 /** The default qty for a unit-priced option: one unit per `per` guests, never less than one. */
 export const suggestedQty = (o: ServiceOption, pax: number, per = o.capacity || 4) => (o.basis === 'unit' ? Math.max(1, Math.min(o.maxQty, Math.ceil(pax / per))) : 1)

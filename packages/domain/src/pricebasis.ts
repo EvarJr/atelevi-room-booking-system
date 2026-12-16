@@ -6,11 +6,12 @@ import type { AgeBand, HeadRate, ExtraLine, GroupCap, PriceBasis, ServiceOption 
 export const ADULT_AGE = 18
 const fmtDefault = (n: number) => n.toLocaleString('en-US')
 
-/** Which age group a person of this age belongs to. A gap between groups goes to the nearest one, so nobody is left out. */
+/** Which age group a person of this age belongs to. An age no group covers goes to the nearest group that pays (any group when none pays), so nobody is left out. */
 export function bandFor(bands: AgeBand[], age: number): AgeBand | undefined {
   const inside = bands.find((b) => age >= b.from && (b.to == null || age <= b.to)); if (inside) return inside
   const dist = (b: AgeBand) => Math.min(Math.abs(age - b.from), Math.abs(age - (b.to ?? b.from)))
-  return [...bands].sort((a, b) => dist(a) - dist(b))[0]
+  const paying = bands.filter((b) => !b.rule)
+  return [...(paying.length ? paying : bands)].sort((a, b) => dist(a) - dist(b))[0]
 }
 /** How many people of the booking fall in each group: adults count as 18, kids by their age. */
 export function suggestedCounts(bands: AgeBand[], adults: number, kidAges: number[]): Record<string, number> {

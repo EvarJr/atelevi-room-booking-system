@@ -258,3 +258,21 @@ describe('age group names for guests', () => {
     expect(bandLabel({ id: 'k', label: 'Kids (4-5 years old)', from: 0, to: 4, price: 0 })).toBe('Kids (4-5 years old)')
   })
 })
+
+describe('knowing who is in the group from the search', () => {
+  const infant = { id: 'infant', label: 'Infant', from: 0, to: 1, price: 0, rule: 'free' as const }
+  const everyone = { id: 'everyone', label: 'Everyone', from: 2, to: null, price: 0 }
+  it('puts adults and kids in the age group their age belongs to', () => {
+    expect(suggestedCounts([infant, everyone], 2, [1, 7])).toEqual({ infant: 1, everyone: 3 })
+  })
+  it('sends an age no group covers to the nearest group that pays, never to a free one', () => {
+    const kids = { id: 'kids', label: 'Kids', from: 2, to: 12, price: 0 }
+    expect(suggestedCounts([infant, kids], 2, [])).toEqual({ infant: 0, kids: 2 })
+  })
+  it('does not offer a rate-per-head option that charges nobody', () => {
+    const c: Catalog = { services: [{ ...cat.services[1], options: [{ id: 'x', name: 'X', note: '', price: 0, leg: 'arrival' as const, ages: [infant], basis: 'age' as const, unitLabel: '', maxQty: 1, includes: [], headRates: [{ from: 1, to: null, price: 1200 }] }] }] }
+    expect(guestCatalog(c).services).toHaveLength(0)
+    const ok: Catalog = { services: [{ ...c.services[0], options: [{ ...c.services[0].options[0], ages: [infant, everyone] }] }] }
+    expect(guestCatalog(ok).services).toHaveLength(1)
+  })
+})
