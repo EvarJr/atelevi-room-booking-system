@@ -32,7 +32,7 @@ The card shows the reason under "did not finish":
 - *wrong secret*: the two secrets differ. Make `CALENDAR_SECRET` and `CALENDAR_SCRIPT_SECRET` the same.
 - *script error*: open **Executions** in Apps Script to see why.
 - *the calendar script did not accept it (302 / 401 / 403)*: the web app is not set to **Anyone**, or the URL is the old one after a new deployment.
-The calendars keep their last good state and the site tries again every minute.
+The calendars keep their last good state and the site tries again every hour (and straight away when you press "Sync now").
 
 
 ## What goes on the calendars
