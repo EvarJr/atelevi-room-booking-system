@@ -28,8 +28,8 @@ with sync_playwright() as p:
     st.get_by_role('button', name='Pricing', exact=True).first.click(); st.get_by_role('tab', name=re.compile('^Transfers')).click(); st.wait_for_selector('text=Transfer and activity prices')
     boat = st.locator('.svc-block', has_text='Boat rides'); boat.locator('.svc-title').first.click(); st.wait_for_timeout(200)
     o = boat.locator('.svc-opt').first
-    check('a price for the whole group has no single price box', o.get_by_label('Price is').count() == 1)
-    o.get_by_label('Price is').select_option('flat'); st.wait_for_timeout(200)
+    check('a price for the whole group has no single price box', o.get_by_label('How is it priced?').count() == 1)
+    o.get_by_label('How is it priced?').select_option('flat'); st.wait_for_timeout(200)
     check('it asks for caps instead of one price', o.get_by_label('Price in pesos').count() == 0 and o.get_by_label('Covers up to (people)').count() == 1)
     o.get_by_label('Covers up to (people)').first.fill('2'); o.get_by_label('Price for the group (pesos)').first.fill('1500')
     o.get_by_role('button', name='Add a size').click(); st.wait_for_timeout(150)

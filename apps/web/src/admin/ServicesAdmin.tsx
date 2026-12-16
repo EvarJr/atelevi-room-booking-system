@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState } from 'react'
-import { ArrowDown, ArrowUp, ImagePlus, Move, Plus, Trash2 } from 'lucide-react'
+import { ArrowDown, ArrowUp, ChevronDown, ImagePlus, Move, Plus, Trash2 } from 'lucide-react'
 import { DEFAULT_CATALOG, OPTION_FIELDS, SERVICE_FIELDS, onlyFields, DEFAULT_TRANSFER_FEES, SERVICE_LIMITS as L, transferVariants, sizeText, capText, defaultAgeBands, isPackage, type AgeBand, type HeadRate, type GroupCap, type SizeTier, type Catalog, type Service, type ServiceKind, type ServiceOption } from '@atelevi/domain/services'
 import { ApiError } from '../lib/staffApi'
 import { staffApi } from '../lib/staffApi'
@@ -64,6 +64,14 @@ const problems = (c: Catalog): string[] => c.services.flatMap((s) => [
   ...s.options.flatMap((o) => [...(!o.name.trim() ? [`${s.name || 'A service'} has an option with no name.`] : []), ...(o.price < 0 || !Number.isInteger(o.price) ? [`${o.name || 'An option'} needs a whole-number price.`] : [])]),
 ])
 
+
+/** One plain line saying what the guest pays for an option, for the closed card in Pricing. */
+function priceSummary(o: ServiceOption): string {
+  if (o.basis === 'age') return isHeadRate(o) ? [...(o.headRates ?? [])].sort((a, b) => a.from - b.from).map((r) => `${sizeText(r)} ${peso(r.price)} each`).join(', ') : o.ages.map((a) => `${a.label} ${a.price ? peso(a.price) : 'free'}`).join(', ')
+  if (o.basis === 'flat' && o.caps?.length) return [...o.caps].sort((a, b) => a.upTo - b.upTo).map((c) => `${peso(c.price)} for ${capText(c)}`).join(', ')
+  return `${peso(o.price)} ${o.basis === 'person' ? 'per person' : o.basis === 'unit' ? `per ${o.unitLabel || 'trip'}` : 'for the group'}${o.perWay ? ' each way' : ''}`
+}
+
 /** mode 'services': what each service is (words, picture, options, what guests fill in). mode 'pricing': every price and charge. Both edit the same saved catalog. */
 export function ServicesAdmin({ mode = 'services' }: { mode?: Mode }) {
   const [saved, setSaved] = useState<Catalog | null>(null), [failed, setFailed] = useState(false)
@@ -109,7 +117,7 @@ function Editor({ saved, onSaved, mode }: { saved: Catalog; onSaved: (c: Catalog
 }
 
 function ServiceBlock({ mode, s, open, onToggle, onChange, onMove, first, last, onDelete }: { mode: Mode; s: Service; open: boolean; onToggle: () => void; onChange: (p: Partial<Service>) => void; onMove: (d: number) => void; first: boolean; last: boolean; onDelete: () => void }) {
-  const file = useRef<HTMLInputElement>(null), prices = mode === 'pricing', [place, setPlace] = useState(false)
+  const file = useRef<HTMLInputElement>(null), prices = mode === 'pricing', [place, setPlace] = useState(false), [openOpts, setOpenOpts] = useState<string[]>(s.options.length === 1 ? [s.options[0].id] : [])
   const setOpt = (id: string, p: Partial<ServiceOption>) => onChange({ options: s.options.map((o) => (o.id === id ? { ...o, ...p } : o)) })
   const pick = async (f?: File) => { if (!f) return; try { onChange({ photo: await keep(await resizeImage(f, 900, false, 300_000)), photoFocus: undefined }); toast('Picture added. Press Save services.') } catch (e) { toast(whyPhotoFailed(e)) } }
   return (
@@ -170,13 +178,16 @@ function ServiceBlock({ mode, s, open, onToggle, onChange, onMove, first, last, 
           <p className="muted-note">{prices ? 'Set how each option is priced. Add, rename or remove options in Services.' : 'To sell several things for one price, write what it includes (one per line) and it shows to guests as a package. Set the prices in Pricing.'}</p>
           {prices && s.options.length === 0 && <p className="muted-note">No options yet. Add them in Services.</p>}
           {s.options.map((o, i) => (
-            <div className="svc-opt" key={o.id}>
-              <div className="svc-grid">
-                {prices && <h5 className="svc-wide svc-opt__name">{o.name || 'Unnamed option'}{o.upgrade ? ' · upgrade' : ''}</h5>}
+            <div className={`svc-opt ${prices ? 'svc-opt--card' : ''} ${prices && openOpts.includes(o.id) ? 'is-open' : ''}`} key={o.id}>
+              {prices && <button type="button" className="opt-head" aria-expanded={openOpts.includes(o.id)} onClick={() => setOpenOpts((cur) => (cur.includes(o.id) ? cur.filter((x) => x !== o.id) : [...cur, o.id]))}>
+                <span className="opt-text"><span className="opt-title"><b>{o.name || 'Unnamed option'}</b>{o.upgrade && <em className="chip">Upgrade</em>}</span><small>{o.name ? priceSummary(o) : 'Give the option a name in Services.'}</small></span>
+                <ChevronDown size={18} aria-hidden="true" />
+              </button>}
+              {(!prices || openOpts.includes(o.id)) && <div className="svc-grid">
                 {!prices && <Field label="Option name"><input value={o.name} maxLength={L.name} onChange={(e) => setOpt(o.id, { name: e.target.value })} placeholder={isPackage(o) ? 'Island fun package' : 'Arrival pickup'} /></Field>}
                 {!prices && <Field label="Note (optional)"><input value={o.note} maxLength={L.note} onChange={(e) => setOpt(o.id, { note: e.target.value })} placeholder="Up to 6 guests per van" /></Field>}
                 {prices && o.basis !== 'age' && o.basis !== 'flat' && <Field label="Price in pesos"><input type="number" inputMode="numeric" min={0} step={50} value={o.price} onChange={(e) => setOpt(o.id, { price: Math.max(0, Math.round(Number(e.target.value) || 0)) })} /></Field>}
-                {prices && <Field label="Price is"><select value={isHeadRate(o) ? HEAD : isGrouped(o) ? GROUPED : o.basis} onChange={(e) => {
+                {prices && <Field label="How is it priced?"><select value={isHeadRate(o) ? HEAD : isGrouped(o) ? GROUPED : o.basis} onChange={(e) => {
                   const v = e.target.value, basis = (v === GROUPED || v === HEAD ? 'age' : v) as ServiceOption['basis'], ages = basis === 'age' && !o.ages.length ? (v === HEAD ? [{ id: 'everyone', label: 'Everyone', from: 0, to: null, price: 0 }] : defaultAgeBands(o.price)) : o.ages
                   setOpt(o.id, {
                     basis, ages, sizes: v === GROUPED ? (o.sizes?.length ? o.sizes : [{ from: 1, to: 1, prices: Object.fromEntries(ages.map((a) => [a.id, a.price])) }]) : [],
@@ -186,28 +197,30 @@ function ServiceBlock({ mode, s, open, onToggle, onChange, onMove, first, last, 
                 }}>{Object.entries(BASIS).map(([k, v]) => <option key={k} value={k}>{v}</option>)}<option value={GROUPED}>{GROUPED_LABEL}</option><option value={HEAD}>{HEAD_LABEL}</option></select></Field>}
                 {!prices && <Field label="Category (the heading guests see it under)"><input list={`cats-${s.id}`} value={o.category ?? ''} maxLength={L.category} onChange={(e) => setOpt(o.id, { category: e.target.value })} placeholder={s.kind === 'transfer' ? 'Caticlan' : 'Island tours'} /></Field>}
                 {!prices && s.kind === 'transfer' && <Field label="Trip"><select value={o.leg} onChange={(e) => setOpt(o.id, { leg: e.target.value as ServiceOption['leg'] })}><option value="arrival">Arrival (airport to hotel)</option><option value="departure">Departure (hotel to airport)</option><option value="both">Round trip (arrival and return flight)</option></select></Field>}
-                {prices && <div className="svc-wide"><Switch checked={Boolean(o.perWay)} onChange={(v) => setOpt(o.id, { perWay: v || undefined, wayDefault: undefined })} label="Priced per way (guest chooses one way or both ways)" /></div>}
-                {prices && o.perWay && <Field label="Chosen to start with" hint="The price above is for one way. Both ways costs double."><select value={o.wayDefault === 1 ? '1' : '2'} onChange={(e) => setOpt(o.id, { wayDefault: e.target.value === '1' ? 1 : undefined })}><option value="2">Both ways</option><option value="1">One way</option></select></Field>}
-                {prices && o.basis === 'unit' && <Field label="One unit is called"><input value={o.unitLabel} maxLength={L.unitLabel} onChange={(e) => setOpt(o.id, { unitLabel: e.target.value })} placeholder="van" /></Field>}
-                {prices && o.basis === 'unit' && <Field label="Most the guest can book"><input type="number" min={1} max={L.maxQty} value={o.maxQty} onChange={(e) => setOpt(o.id, { maxQty: Math.min(L.maxQty, Math.max(1, Math.round(Number(e.target.value) || 1))) })} /></Field>}
-                {prices && o.basis !== 'unit' && <Field label="Fewest people (0 = no limit)"><input type="number" min={0} max={L.capacity} value={o.minPax ?? 0} onChange={(e) => setOpt(o.id, { minPax: Math.min(L.capacity, Math.max(0, Math.round(Number(e.target.value) || 0))) || undefined })} /></Field>}
-                {prices && o.basis !== 'unit' && <Field label="Most people (0 = no limit)"><input type="number" min={0} max={L.capacity} value={o.maxPax ?? 0} onChange={(e) => setOpt(o.id, { maxPax: Math.min(L.capacity, Math.max(0, Math.round(Number(e.target.value) || 0))) || undefined })} /></Field>}
-                {prices && o.basis === 'unit' && <Field label="Fits how many people (0 if not stated)"><input type="number" min={0} max={L.capacity} value={o.capacity ?? 0} onChange={(e) => setOpt(o.id, { capacity: Math.min(L.capacity, Math.max(0, Math.round(Number(e.target.value) || 0))) })} /></Field>}
                 {!prices && s.kind === 'transfer' && <div className="svc-wide"><Switch checked={Boolean(o.upgrade)} onChange={(v) => setOpt(o.id, { upgrade: v })} label="List under “Upgrade service”" />{o.upgrade && <small className="field-hint">Upgrades with the same category (for example Boat) are choices of each other: guests take one. An upgrade with no category stands alone and can be added with any other.</small>}</div>}
                 {prices && o.basis === 'flat' && <CapTable caps={o.caps ?? []} overflow={o.overflow ?? 'split'} onOverflow={(overflow) => setOpt(o.id, { overflow })} onChange={(caps) => setOpt(o.id, { caps, price: caps[0]?.price ?? 0 })} />}
                 {prices && o.basis === 'age' && <AgeTable headRate={isHeadRate(o)} ages={o.ages} onChange={(ages) => setOpt(o.id, { ages })} />}
                 {prices && isHeadRate(o) && <HeadRateTable rates={o.headRates ?? []} onChange={(headRates) => setOpt(o.id, { headRates })} />}
                 {prices && o.basis === 'age' && !isHeadRate(o) && <SizeTable grouped={isGrouped(o)} ages={o.ages} sizes={o.sizes ?? []} onChange={(sizes) => setOpt(o.id, { sizes })} />}
+                {prices && <details className="opt-more svc-wide"><summary>More settings</summary><div className="svc-grid">
+                  {prices && <div className="svc-wide"><Switch checked={Boolean(o.perWay)} onChange={(v) => setOpt(o.id, { perWay: v || undefined, wayDefault: undefined })} label="Priced per way (guest chooses one way or both ways)" /></div>}
+                  {prices && o.perWay && <Field label="Chosen to start with" hint="The price above is for one way. Both ways costs double."><select value={o.wayDefault === 1 ? '1' : '2'} onChange={(e) => setOpt(o.id, { wayDefault: e.target.value === '1' ? 1 : undefined })}><option value="2">Both ways</option><option value="1">One way</option></select></Field>}
+                  {prices && o.basis === 'unit' && <Field label="What one is called (van, boat, trip)"><input value={o.unitLabel} maxLength={L.unitLabel} onChange={(e) => setOpt(o.id, { unitLabel: e.target.value })} placeholder="van" /></Field>}
+                  {prices && o.basis === 'unit' && <Field label="Most a guest can book"><input type="number" min={1} max={L.maxQty} value={o.maxQty} onChange={(e) => setOpt(o.id, { maxQty: Math.min(L.maxQty, Math.max(1, Math.round(Number(e.target.value) || 1))) })} /></Field>}
+                  {prices && o.basis !== 'unit' && <Field label="Fewest people (0 = no limit)"><input type="number" min={0} max={L.capacity} value={o.minPax ?? 0} onChange={(e) => setOpt(o.id, { minPax: Math.min(L.capacity, Math.max(0, Math.round(Number(e.target.value) || 0))) || undefined })} /></Field>}
+                  {prices && o.basis !== 'unit' && <Field label="Most people (0 = no limit)"><input type="number" min={0} max={L.capacity} value={o.maxPax ?? 0} onChange={(e) => setOpt(o.id, { maxPax: Math.min(L.capacity, Math.max(0, Math.round(Number(e.target.value) || 0))) || undefined })} /></Field>}
+                  {prices && o.basis === 'unit' && <Field label="People one fits (0 = not stated)"><input type="number" min={0} max={L.capacity} value={o.capacity ?? 0} onChange={(e) => setOpt(o.id, { capacity: Math.min(L.capacity, Math.max(0, Math.round(Number(e.target.value) || 0))) })} /></Field>}
+                </div></details>}
                 {!prices && <Field label="Package contents (one per line, empty for a single option)"><textarea rows={Math.max(2, o.includes.length)} value={o.includes.join('\n')} onChange={(e) => setOpt(o.id, { includes: e.target.value.split('\n').slice(0, L.includes) })} placeholder={'Island hopping\nParasailing'} /></Field>}
-              </div>
-              <div className="svc-opt__foot">
+              </div>}
+              {!prices && <div className="svc-opt__foot">
                 <small>{o.name ? <>{o.name}: {o.basis === 'age' ? (isHeadRate(o) ? [...(o.headRates ?? [])].sort((a, b) => a.from - b.from).map((r) => `${sizeText(r)} ${peso(r.price)} each`).join(', ') : o.ages.map((a) => `${a.label} ${a.price ? peso(a.price) : 'free'}`).join(', ')) : o.basis === 'flat' && o.caps?.length ? [...o.caps].sort((a, b) => a.upTo - b.upTo).map((c) => `${peso(c.price)} for ${capText(c)}`).join(', ') : <>{peso(o.price)} {o.basis === 'person' ? 'per person' : o.basis === 'unit' ? `per ${o.unitLabel || 'trip'}` : 'for the group'}</>}</> : 'Give the option a name.'}</small>
                 {!prices && <span>
                   <button type="button" className="icon-btn" aria-label="Move option up" disabled={i === 0} onClick={() => onChange({ options: move(s.options, i, -1) })}><ArrowUp size={16} /></button>
                   <button type="button" className="icon-btn" aria-label="Move option down" disabled={i === s.options.length - 1} onClick={() => onChange({ options: move(s.options, i, 1) })}><ArrowDown size={16} /></button>
                   <button type="button" className="icon-btn" aria-label={`Remove ${o.name || 'option'}`} onClick={() => onChange({ options: s.options.filter((x) => x.id !== o.id) })}><Trash2 size={16} /></button>
                 </span>}
-              </div>
+              </div>}
             </div>
           ))}
           {!prices && <datalist id={`cats-${s.id}`}>{[...new Set(s.options.map((o) => (o.category ?? '').trim()).filter(Boolean))].map((c) => <option key={c} value={c} />)}</datalist>}

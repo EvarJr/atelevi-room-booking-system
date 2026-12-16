@@ -45,7 +45,7 @@ with sync_playwright() as p:
     check('overlapping group sizes block saving', st.get_by_role('button', name='Save prices').is_disabled() and 'overlap' in st.inner_text('.dashboard'))
     rows.nth(1).get_by_label('From people').fill('3'); rows.nth(1).get_by_label('Adults (pesos)').fill('300')
     check('fixing the overlap allows saving', st.get_by_role('button', name='Save prices').is_enabled())
-    check('an upgrade shows its capacity', opts.nth(3 + 9).get_by_label('Fits how many people (0 if not stated)').input_value() == '10')
+    check('an upgrade shows its capacity', opts.nth(3 + 9).get_by_label('People one fits (0 = not stated)').input_value() == '10')
     st.get_by_role('button', name='Save prices').click(); st.wait_for_timeout(1200)
     t = get('/api/services')['services'][0]
     o1 = next(o for o in t['options'] if o['id'] == 'caticlan-oneway-arrival')

@@ -39,21 +39,23 @@ with sync_playwright() as p:
     act.locator('.switch, [role=switch]').first.click()
     # ---- prices are set in Pricing
     st.get_by_role('button', name='Pricing', exact=True).first.click(); st.get_by_role('tab', name=re.compile('^Transfers')).click(); st.wait_for_selector('text=Transfer and activity prices')
+    check('each option is a closed card with a plain price line', st.locator('.opt-head small').first.inner_text().startswith('₱') or 'per' in st.locator('.opt-head small').first.inner_text())
+    check('More settings holds the less common fields', st.locator('details.opt-more').count() >= 1)
     check('Pricing holds the prices but not the words', st.get_by_label('Option name').count() == 0 and st.get_by_label('Name', exact=True).count() == 0)
     o = st.locator('.svc-opt').first
-    o.get_by_label('Price in pesos').fill('1500'); o.get_by_label('Price is').select_option('unit'); o.get_by_label('One unit is called').fill('van'); o.get_by_label('Most the guest can book').fill('3')
+    o.get_by_label('Price in pesos').fill('1500'); o.get_by_label('How is it priced?').select_option('unit'); o.get_by_label('What one is called (van, boat, trip)').fill('van'); o.get_by_label('Most a guest can book').fill('3')
     st.locator('.svc-opt').nth(1).get_by_label('Price in pesos').fill('1500')
-    st.locator('.svc-opt').nth(2).get_by_label('Most the guest can book').fill('1')
+    st.locator('.svc-opt').nth(2).get_by_label('Most a guest can book').fill('1')
     st.locator('.svc-title').nth(1).click(); st.wait_for_timeout(200)
     act = st.locator('.svc-block').nth(1)
     act.locator('.svc-opt').first.get_by_label('Price in pesos').fill('800'); act.locator('.svc-opt').nth(1).get_by_label('Price in pesos').fill('2500')
     # a price per age group for each group size
-    g = act.locator('.svc-opt').nth(1); g.get_by_label('Price is').select_option('agegroup'); st.wait_for_timeout(200)
+    g = act.locator('.svc-opt').nth(1); g.get_by_label('How is it priced?').select_option('agegroup'); st.wait_for_timeout(200)
     g.get_by_role('button', name='Add a group size').click(); g.get_by_role('button', name='Add a group size').click(); st.wait_for_timeout(200)
     check('rows added one after another never overlap', g.locator('.size-row').count() == 3 and 'overlap.' not in st.inner_text('body').replace('must not overlap.', ''), st.inner_text('body')[-300:])
     check('the group-size rows appear for "a price for each age group"', 'Price for each age group, by group size' in g.inner_text() and g.locator('.size-row').count() >= 1)
     # one rate per head by group size, with an age that joins free
-    h = act.locator('.svc-opt').nth(1); h.get_by_label('Price is').select_option('headrate'); st.wait_for_timeout(200)
+    h = act.locator('.svc-opt').nth(1); h.get_by_label('How is it priced?').select_option('headrate'); st.wait_for_timeout(200)
     check('the rate-per-head table appears and the ages choose how they are charged', 'Rate per head, by group size' in h.inner_text() and h.get_by_label('How they are charged').count() >= 1, h.inner_text()[:300])
     # with every age free, one tap adds the age that pays
     n_ages = h.get_by_label('Group name').count()
@@ -70,7 +72,7 @@ with sync_playwright() as p:
     st.get_by_role('button', name='Save prices').click(); st.wait_for_timeout(1200)
     hr = [o for sv in get('/api/services')['services'] for o in sv['options'] if o.get('headRates')]
     check('a rate per head by group size is saved, with the free age', len(hr) == 1 and [r['price'] for r in hr[0]['headRates']] == [1400, 1200] and any(a.get('rule') == 'free' for a in hr[0]['ages']), str(hr))
-    h.get_by_label('How they are charged').last.select_option(''); h.get_by_label('Price is').select_option('age'); st.wait_for_timeout(200)   # back to a price by age for the rest of the flow
+    h.get_by_label('How they are charged').last.select_option(''); h.get_by_label('How is it priced?').select_option('age'); st.wait_for_timeout(200)   # back to a price by age for the rest of the flow
     st.get_by_role('button', name='Save prices').click(); st.wait_for_timeout(1200)
     svc = get('/api/services')['services']
     check('both services are saved and shown to guests', [s['id'] for s in svc] == ['transfer', 'activities'] or len(svc) == 2, str([s['id'] for s in svc]))

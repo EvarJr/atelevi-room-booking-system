@@ -28,7 +28,7 @@ with sync_playwright() as p:
     act.locator('.switch, [role=switch]').first.click()
     st.get_by_role('button', name='Pricing', exact=True).first.click(); st.get_by_role('tab', name=re.compile('^Transfers')).click(); st.wait_for_selector('text=Transfer and activity prices')
     st.locator('.svc-title').nth(1).click(); st.wait_for_timeout(200); act = st.locator('.svc-block').nth(1)
-    o = act.locator('.svc-opt').first; o.get_by_label('Price is').select_option('age')
+    o = act.locator('.svc-opt').first; o.get_by_label('How is it priced?').select_option('age')
     rows = o.locator('.age-row')
     check('choosing "by age" starts with the three standard groups', rows.count() == 3 and rows.nth(0).get_by_label('Group name').input_value() == 'Adults')
     rows.nth(0).get_by_label('Price in pesos').fill('800'); rows.nth(1).get_by_label('Price in pesos').fill('400'); rows.nth(2).get_by_label('Price in pesos').fill('0')

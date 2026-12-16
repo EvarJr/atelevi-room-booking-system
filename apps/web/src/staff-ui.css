@@ -647,3 +647,20 @@ html.staff-ui body { -webkit-text-size-adjust: 100%; }
 .more-sheet__grid .nav-cta { grid-column: 1 / -1; justify-content: center; margin: 0; }
 
 .preview-bar--staff { position: sticky; top: 0; z-index: 40; }
+
+/* Pricing: one closed card per option, with a plain line saying what the guest pays */
+.svc-opt--card { padding: 0; border-style: solid; background: #fff; overflow: hidden; }
+.svc-opt--card > .svc-grid { padding: 4px 14px 14px; border-top: 1px solid var(--line); }
+.opt-head { display: flex; align-items: center; justify-content: space-between; gap: 12px; width: 100%; padding: 12px 14px; border: 0; background: transparent; font: inherit; text-align: left; cursor: pointer; }
+.opt-head:hover, .opt-head:focus-visible { background: #f4f9fa; }
+.opt-text { display: grid; gap: 2px; min-width: 0; }
+.opt-title { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; }
+.opt-head b { font-size: 1rem; }
+.opt-head small { color: var(--ink-600); overflow-wrap: anywhere; }
+.opt-head svg { flex: none; transition: transform .15s; color: var(--ink-600); }
+.svc-opt--card.is-open > .opt-head svg { transform: rotate(180deg); }
+.opt-head .chip { padding: 1px 8px; border-radius: 999px; background: #fff5d8; color: #805b00; font-size: .72rem; font-style: normal; font-weight: 600; }
+.opt-more { border: 1px dashed var(--line); border-radius: 10px; padding: 8px 12px; }
+.opt-more > summary { cursor: pointer; font-weight: 600; color: var(--ocean-700, #0b4f63); }
+.opt-more[open] > summary { margin-bottom: 10px; }
+@media (prefers-reduced-motion: reduce) { .opt-head svg { transition: none; } }
