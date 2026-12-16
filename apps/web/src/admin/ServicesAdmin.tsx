@@ -237,6 +237,14 @@ function AgeTable({ headRate, ages, onChange }: { headRate: boolean; ages: AgeBa
           <button type="button" className="icon-btn" aria-label={`Delete ${a.label || 'age group'}`} onClick={() => onChange(ages.filter((x) => x.id !== a.id))}><Trash2 size={16} /></button>
         </div>
       ))}
+      {headRate && ages.every((a) => a.rule) && (() => {
+        const open = ages.find((a) => a.to == null)   // an age group that already goes on "and up" can simply start paying
+        return (
+          <Notice tone="warning" title="Nobody pays yet">Every age group here is free, so guests would pay nothing. Choose the group that pays the rate.
+            <div><Button variant="secondary" onClick={() => onChange(open ? ages.map((a) => (a === open ? { ...a, rule: undefined } : a)) : [...ages, { id: unique('everyone', ages.map((x) => x.id)), label: 'Everyone', from: ages.reduce((m, x) => Math.max(m, (x.to ?? x.from) + 1), 0), to: null, price: 0 }])}><Plus size={16} /> {open ? `Make “${open.label || 'the last group'}” pay the group rate` : 'Add “Everyone” who pays the group rate'}</Button></div>
+          </Notice>
+        )
+      })()}
       <Button variant="secondary" disabled={ages.length >= L.ages} onClick={() => onChange([...ages, { id: unique('group', ages.map((x) => x.id)), label: '', from: (ages.map((x) => x.to ?? x.from).reduce((m, n) => Math.max(m, n), -1)) + 1, to: null, price: 0 }])}><Plus size={16} /> Add age group</Button>
     </div>
   )

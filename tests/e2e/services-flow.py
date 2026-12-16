@@ -55,6 +55,13 @@ with sync_playwright() as p:
     # one rate per head by group size, with an age that joins free
     h = act.locator('.svc-opt').nth(1); h.get_by_label('Price is').select_option('headrate'); st.wait_for_timeout(200)
     check('the rate-per-head table appears and the ages choose how they are charged', 'Rate per head, by group size' in h.inner_text() and h.get_by_label('How they are charged').count() >= 1, h.inner_text()[:300])
+    # with every age free, one tap adds the age that pays
+    n_ages = h.get_by_label('Group name').count()
+    for i in range(n_ages): h.get_by_label('How they are charged').nth(i).select_option('free')
+    check('with every age free, the editor offers a one-tap fix', h.get_by_role('button', name=re.compile('pay the group rate')).count() == 1)
+    h.get_by_role('button', name=re.compile('pay the group rate')).click(); st.wait_for_timeout(150)
+    check('the fix makes an age pay and the warning goes away', h.get_by_role('button', name=re.compile('pay the group rate')).count() == 0)
+    for i in range(n_ages): h.get_by_label('How they are charged').nth(i).select_option('')
     h.get_by_role('button', name='Add a group size').click(); st.wait_for_timeout(150)
     h.get_by_label('Each person pays (pesos)').nth(0).fill('0'); h.get_by_label('Each person pays (pesos)').nth(1).fill('0'); st.wait_for_timeout(150)
     check('a rate per head that charges nobody cannot be saved', 'rate of 0' in st.inner_text('body') and st.get_by_role('button', name='Save prices').is_disabled(), st.inner_text('body')[-250:])
