@@ -2109,8 +2109,10 @@ body:has(.gt-row--drag) { cursor: grabbing; user-select: none; }
 .desktop-nav button { white-space: nowrap; padding: 6px 2px; }
 .header-actions { flex: none; }
 .header-actions .button { white-space: nowrap; }
-@media (max-width: 1240px) { .msg-label { display: none; } .header-actions .desktop-only { padding-inline: 12px; } }
-@media (max-width: 1000px) { .header-inner .brand > span:not(.brand__mark) { display: none; } }
+@media (max-width: 1500px) { .msg-label { display: none; } .header-actions .desktop-only { padding-inline: 12px; } }
+@media (max-width: 1100px) { .header-inner .brand > span:not(.brand__mark) { display: none; } }
+.header-inner .brand > span:not(.brand__mark) { white-space: normal; max-width: 150px; line-height: 1.15; font-size: .88rem; }
+@media (min-width: 1280px) { .site-header .header-inner.container { max-width: 1360px; } }
 
 /* the package bubble: bigger on wide screens, with a ring that pulses and a small nudge now and then */
 @media (min-width: 900px) {
