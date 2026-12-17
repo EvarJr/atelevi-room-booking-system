@@ -43,6 +43,11 @@ describe('packages (room + services at a saving)', () => {
     await call('PUT', '/api/admin/services', { services: [svc({ visible: false })] })
     expect((await (await call('GET', '/api/services', undefined, '')).json()).bundles).toEqual([])
   })
+  it('a package room must be free for the whole stay: one taken night refuses it', async () => {
+    repo.blocks.push({ roomId: 'twin', checkIn: '2026-12-21', checkOut: '2026-12-22' }) // the second night of 20 to 22
+    const r = await call('POST', '/api/inquiries', inq({ extras: [pick], bundleId: 'welcome', shownTotal: 3600 + 1500 - 500 }), '')
+    expect(r.status).toBe(409); expect((await r.json()).rooms).toEqual(['twin']); expect(repo.inquiries).toHaveLength(0)
+  })
   it('the server takes the saving off and stores it with the inquiry', async () => {
     const r = await call('POST', '/api/inquiries', inq({ extras: [pick], bundleId: 'welcome', shownTotal: 3600 + 1500 - 500 }), '')
     expect(r.status).toBe(201); const b = await r.json()
