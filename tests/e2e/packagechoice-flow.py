@@ -82,7 +82,7 @@ with sync_playwright() as p:
     g.locator('.package-proceed').get_by_role('button', name='Proceed').click(); g.wait_for_selector('.price-panel'); g.wait_for_timeout(500)
     check('the review has both rooms and the group priced per person', g.locator('.chosen-room').count() >= 2 and '6 adults' in g.locator('.price-panel').inner_text() and 'per adult' in g.locator('.price-panel').inner_text(), g.locator('.price-panel').inner_text())
     qt = g.get_by_label('Quotation text').input_value() if g.get_by_label('Quotation text').count() else ''
-    check('the staff quotation on the review page is per person too', 'pax adult' in qt and 'PACKAGE INCLUSIONS:' in qt and 'CHOOSE 1' in qt and 'Package saving:' not in qt, qt)
+    check('the staff quotation on the review page is per person too', 'pax adult' in qt and '3D2N - January 13-15, 2027' in qt and 'PACKAGE INCLUSIONS:' in qt and 'CHOOSE 1' in qt and 'Package saving:' not in qt, qt)
     g.get_by_role('button', name=re.compile(r'Send inquiry on Messenger|Guest confirmed')).click(); g.wait_for_url('**/sent', timeout=8000); g.wait_for_timeout(500)
     last = get('/__test/inquiries')[-1]
     pk = last['quote']['extras'].get('package')

@@ -1,5 +1,6 @@
 // The two pieces of text staff paste into Messenger: the quotation, and the Room booking form.
 // Plain text only, so it looks the same in any chat.
+import { dn } from '@atelevi/domain/bundles'
 import { fmtLong, fmtShort, fmtWeekday } from '@atelevi/domain/dates'
 import { describeExtra, type ExtraLine, type PackageQuote } from '@atelevi/domain/services'
 import { DEFAULT_FORMATS, fillTemplate, type Formats } from '@atelevi/domain/formats'
@@ -57,12 +58,21 @@ const extraText = (l: ExtraLine) => {
 }
 const clockText = (hhmm: string) => { const [h, m] = hhmm.split(':').map(Number); return `${h % 12 || 12}:${String(m).padStart(2, '0')} ${h < 12 ? 'AM' : 'PM'}` }
 
+/** "4D3N - December 25-28, 2027": the stay in the travel-trade way. */
+function stayText(i: QuoteSource): string {
+  const month = (d: string) => new Date(d + 'T00:00:00Z').toLocaleString('en-US', { month: 'long', timeZone: 'UTC' })
+  const [y1, m1, d1] = i.checkIn.split('-').map(Number), [y2, m2, d2] = i.checkOut.split('-').map(Number)
+  const nights = Math.round((Date.UTC(y2, m2 - 1, d2) - Date.UTC(y1, m1 - 1, d1)) / 864e5)
+  const range = y1 === y2 && m1 === m2 ? `${month(i.checkIn)} ${d1}-${d2}, ${y2}` : y1 === y2 ? `${month(i.checkIn)} ${d1} - ${month(i.checkOut)} ${d2}, ${y2}` : `${month(i.checkIn)} ${d1}, ${y1} - ${month(i.checkOut)} ${d2}, ${y2}`
+  return `${dn(nights)} - ${range}`
+}
+
 /** The package in the short style the team uses: its name and what it is about, then the price per person (each adult, each child). */
 function packageText(p: PackageQuote, i: QuoteSource, roomName: (id: string) => string): string {
   const kids = new Map<number, number[]>()
   for (const k of p.kids) kids.set(k.amount, [...(kids.get(k.amount) ?? []), k.age])
   return [
-    [p.name.toUpperCase(), ...(p.about ?? []), ...(i.selection.length > 1 ? i.selection.map((r) => `${roomName(r.roomId)}  ${r.adults + (r.extra ?? 0)} pax${r.kids?.length ? ` + ${r.kids.map((a) => `${a}yo`).join(' + ')}` : ''}`) : [])].join('\n'),
+    [p.name.toUpperCase(), ...(i.checkOut > i.checkIn ? [stayText(i)] : []), ...(p.about ?? []), ...(i.selection.length > 1 ? i.selection.map((r) => `${roomName(r.roomId)}  ${r.adults + (r.extra ?? 0)} pax${r.kids?.length ? ` + ${r.kids.map((a) => `${a}yo`).join(' + ')}` : ''}`) : [])].join('\n'),
     [`${num(p.adults.each)} x ${p.adults.count} pax adult`, ...[...kids].map(([amount, ages]) => `${amount ? num(amount) : 'Free'} x ${ages.length} pax ${ages.map((a) => `${a}yo`).join(' + ')}`)].join('\n'),
   ].join('\n\n')
 }
