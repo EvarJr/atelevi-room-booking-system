@@ -2101,3 +2101,25 @@ body:has(.gt-row--drag) { cursor: grabbing; user-select: none; }
 .package-perhead { flex-basis: 100%; display: block; font-size: .84rem; color: var(--ink-600); font-style: normal; }
 .package-perhead b { color: var(--ink-900); font-size: .95rem; }
 .package-proceed .package-perhead { font-size: .8rem; }
+
+/* header: the longer Tagalog words never crowd each other */
+.header-inner { gap: 16px; }
+.header-inner .brand { flex: none; min-width: 0; white-space: nowrap; }
+.desktop-nav { gap: clamp(12px, 1.7vw, 28px); flex: 1; justify-content: center; min-width: 0; }
+.desktop-nav button { white-space: nowrap; padding: 6px 2px; }
+.header-actions { flex: none; }
+.header-actions .button { white-space: nowrap; }
+@media (max-width: 1240px) { .msg-label { display: none; } .header-actions .desktop-only { padding-inline: 12px; } }
+@media (max-width: 1000px) { .header-inner .brand > span:not(.brand__mark) { display: none; } }
+
+/* the package bubble: bigger on wide screens, with a ring that pulses and a small nudge now and then */
+@media (min-width: 900px) {
+  .pkg-bubble { right: 32px; bottom: 32px; animation: pkg-pop .5s cubic-bezier(.2, 1.3, .3, 1) both, pkg-nudge 6s 4s ease-in-out infinite; }
+  .pkg-bubble__main { padding: 10px 24px 10px 10px; gap: 16px; background: linear-gradient(135deg, var(--ocean-700, #0f6a80), #0b8a8f); border: 2px solid #f6b81a; animation: pkg-ring 2.6s ease-out infinite; }
+  .pkg-bubble__pic { width: 64px; height: 64px; }
+  .pkg-bubble__text strong { font-size: 1.2rem; }
+  .pkg-bubble__text small { font-size: .88rem; }
+}
+@keyframes pkg-ring { 0% { box-shadow: 0 14px 34px rgba(13,19,33,.32), 0 0 0 0 rgba(246,184,26,.65); } 70%, 100% { box-shadow: 0 14px 34px rgba(13,19,33,.32), 0 0 0 18px rgba(246,184,26,0); } }
+@keyframes pkg-nudge { 0%, 88%, 100% { transform: none; } 91% { transform: translateY(-10px); } 94% { transform: none; } 97% { transform: translateY(-5px); } }
+@media (prefers-reduced-motion: reduce) { .pkg-bubble, .pkg-bubble__main { animation: none !important; } }

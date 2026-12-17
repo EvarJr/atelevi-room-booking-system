@@ -46,7 +46,7 @@ export function GuestShell({ children, showOffer = false }: { children: ReactNod
           </nav>
           <div className="header-actions">
             <LangSwitch />
-            <a className="button button--ghost desktop-only" href={link} target="_blank" rel="noreferrer"><MessageCircle size={18} /> {t('Contact on Messenger')}</a>
+            <a className="button button--ghost desktop-only" aria-label={t('Contact on Messenger')} href={link} target="_blank" rel="noreferrer"><MessageCircle size={18} /> <span className="msg-label">{t('Contact on Messenger')}</span></a>
             <Button variant="ghost" className="menu-button" onClick={() => setOpen(true)}><Menu size={22} /></Button>
           </div>
         </div>
