@@ -77,6 +77,7 @@ with sync_playwright() as p:
     g.locator('.package-combo__room').first.click(); g.wait_for_selector('.modal, [role=dialog]'); g.keyboard.press('Escape'); g.wait_for_timeout(300)
     g.locator('.package-combo').first.get_by_role('button', name='Select these rooms').click(); g.wait_for_timeout(500)
     bar = g.locator('.package-proceed').inner_text()
+    check('every room card and the bar also say what each person pays', 'per adult' in g.locator('.package-room:not(.package-combo)').first.inner_text() and 'per adult' in g.locator('.package-combo').first.inner_text() and 'per adult' in g.locator('.package-proceed').inner_text(), g.locator('.package-proceed').inner_text())
     check('the combination shows one package total', 'rooms' in bar and '₱' in bar and not g.locator('.package-proceed .cta-twitch').is_disabled(), bar)
     g.locator('.package-proceed').get_by_role('button', name='Proceed').click(); g.wait_for_selector('.price-panel'); g.wait_for_timeout(500)
     check('the review has both rooms and the group priced per person', g.locator('.chosen-room').count() >= 2 and '6 adults' in g.locator('.price-panel').inner_text() and 'per adult' in g.locator('.price-panel').inner_text(), g.locator('.price-panel').inner_text())

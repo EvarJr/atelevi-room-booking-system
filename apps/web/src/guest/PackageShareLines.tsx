@@ -9,6 +9,17 @@ function kidGroups(share: PackageShare): { amount: number; ages: number[] }[] {
   return [...by].map(([amount, ages]) => ({ amount, ages })).sort((a, b) => a.amount - b.amount)
 }
 
+/** The per-person rate on one line: what each adult pays, and what children pay (or that they are free). */
+export function PerHead({ share }: { share: PackageShare }) {
+  const kids = kidGroups(share)
+  return (
+    <span className="package-perhead">
+      <b>{peso(share.adults.each)}</b> {share.adults.count > 1 ? t('per adult') : t('for 1 adult')}
+      {kids.map((k) => <span key={`${k.amount}-${k.ages.join()}`}> · {k.ages.length === 1 ? t('child') : t('children')} {k.amount ? peso(k.amount) : t('free')}</span>)}
+    </span>
+  )
+}
+
 /** A package in the price breakdown: the price per adult and per child, and the saving. The rooms and services inside it are not priced one by one. */
 export function PackageShareLines({ name, share, saving, percent }: { name?: string; share: PackageShare; saving: number; percent: number }) {
   return (

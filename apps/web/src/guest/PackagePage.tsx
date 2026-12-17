@@ -3,12 +3,13 @@ import { ArrowLeft, ArrowRight, Check, CalendarDays, Clock3, PackageOpen, Users 
 import { addDays, fmtRange, fromDay, todayIso, toDay } from '@atelevi/domain/dates'
 import { BundleOffering, cheapestChoices, choicesOf, dn, packageNights } from '@atelevi/domain/bundles'
 import type { RoomSelection } from '@atelevi/domain/types'
-import { app, availability, bundleOf, checkSelection, chooseRooms, leadRoom, packageView, patchSearch, pricing, search, services, suggestSplit, visibleRooms } from '../state'
+import { app, availability, bundleOf, checkSelection, chooseRooms, leadRoom, packageShare, packageView, patchSearch, pricing, search, services, suggestSplit, visibleRooms } from '../state'
 import { Button, Notice, Photo, go, peso } from '../ui'
 import { SearchPanel } from './SearchPanel'
 import { RoomDetail } from './RoomDetail'
 import { PackageChoices, choicesDone } from './PackageChoices'
 import { badge, PackagePhoto } from './Offers'
+import { PerHead } from './PackageShareLines'
 import { guestsText, roomsText, t } from '../i18n'
 
 /** Selects the room a guest asked for before they had picked dates, once the dates they then chose suit it (or lets it go when they do not). */
@@ -58,7 +59,7 @@ export function PackagePage() {
     const here = Math.min(s.adults, maxHere), sel: RoomSelection = { roomId: info.id, adults: Math.min(here, room.capacity), extra: Math.max(0, here - room.capacity), kids: kidsFit ? s.kids : [] }
     const q = hasDates && nightsFit && status === 'available' && holds ? pr.quote({ checkIn: s.checkIn, checkOut: s.checkOut, rooms: [sel], promoCode: s.promo || undefined }) : null
     const view = q?.ok ? packageView({ ...s, bundleId: b.id, noRoom: false, bundleChoices: effective }, [sel], cat, { total: q.total, discount: q.discount }) : null
-    const priced = q?.ok && view && !view.missing.length ? { total: q.total + (view.extras?.total ?? 0), view } : null
+    const priced = q?.ok && view && !view.missing.length ? { total: q.total + (view.extras?.total ?? 0), view, share: packageShare({ ...s, bundleId: b.id, noRoom: false, bundleChoices: effective }, [sel], st) } : null
     const minStay = q && !q.ok && q.reason === 'min-stay' ? Number(q.detail) : 0
     const open = hasDates && nightsFit && status === 'available' && !minStay, canSelect = open && holds
     const why = !hasDates || !nightsFit ? '' : status !== 'available' ? t('Not free on your dates') : minStay ? t('Needs at least {n} nights for these dates', { n: minStay }) : ''
@@ -86,11 +87,12 @@ export function PackagePage() {
       const ids = g.map((c) => c.info.id), tryS = { ...s, bundleId: b.id, noRoom: false, bundleChoices: effective, selected: ids, split: suggestSplit(st, s.adults, ids) }
       const r = checkSelection(st, tryS); if (!r.ok) return []
       const v = packageView(tryS, r.selection, cat, { total: r.quote.total, discount: r.quote.discount }); if (v.missing.length) return []
-      return [{ ids, split: tryS.split, cards: g, total: r.quote.total + (v.extras?.total ?? 0), view: v }]
+      return [{ ids, split: tryS.split, share: packageShare(tryS, r.selection, st), cards: g, total: r.quote.total + (v.extras?.total ?? 0), view: v }]
     }).sort((a, z) => a.total - z.total).slice(0, 4)
   })()
   const picks = s.selected.length ? checkSelection(st, { ...s, bundleId: b.id }) : null
   const total = picks?.ok ? packageView({ ...s, bundleId: b.id, noRoom: false, bundleChoices: effective }, picks.selection, cat, { total: picks.quote.total, discount: picks.quote.discount }) : null
+  const share = picks?.ok ? packageShare({ ...s, bundleId: b.id, noRoom: false, bundleChoices: effective }, picks.selection, st) : null
   const placed = s.selected.reduce((n, id) => n + (s.split[id]?.adults ?? 0) + (s.split[id]?.extra ?? 0), 0)
 
   return (
@@ -144,7 +146,7 @@ export function PackagePage() {
                         </button>
                       </div>) })}</div>
                     <div className="room-price">
-                      <div><small>{roomsText(c.ids.length)} · {guestsText(s.adults, s.kids)} · {dn(nights)}</small><b>{peso(c.total)}</b>{c.view.saving > 0 && <em className="package-save">{t('You save {amount} ({percent}%)', { amount: peso(c.view.saving), percent: c.view.percent })}</em>}</div>
+                      <div><small>{roomsText(c.ids.length)} · {guestsText(s.adults, s.kids)} · {dn(nights)}</small><b>{peso(c.total)}</b>{c.view.saving > 0 && <em className="package-save">{t('You save {amount} ({percent}%)', { amount: peso(c.view.saving), percent: c.view.percent })}</em>}{c.share && <PerHead share={c.share} />}</div>
                       <Button variant={on ? 'secondary' : 'primary'} onClick={() => pick(c.ids)}>{on ? <><Check size={18} /> {t('Selected')}</> : t('Select these rooms')}</Button>
                     </div>
                   </article>
@@ -182,7 +184,7 @@ export function PackagePage() {
                   {why && <Notice tone="warning" title={why} icon={<Clock3 />} />}
                   <div className="room-price">
                     {priced
-                      ? <div><small>{done || !hasChoice ? t('Package total') : t('From')} · {dn(nights)}</small><b>{peso(priced.total)}</b>{priced.view.saving > 0 && <em className="package-save">{t('You save {amount} ({percent}%)', { amount: peso(priced.view.saving), percent: priced.view.percent })}</em>}</div>
+                      ? <div><small>{done || !hasChoice ? t('Package total') : t('From')} · {dn(nights)}</small><b>{peso(priced.total)}</b>{priced.view.saving > 0 && <em className="package-save">{t('You save {amount} ({percent}%)', { amount: peso(priced.view.saving), percent: priced.view.percent })}</em>}{priced.share && <PerHead share={priced.share} />}</div>
                       : <div><small>{!hasDates ? t('Pick your dates to see the price') : !nightsFit ? t('Pick dates that suit this package') : open && !holds ? t('Too small for your group alone: see the suggested rooms above') : ''}</small></div>}
                     <span className="package-room__actions">
                       <button type="button" className="link-btn" onClick={() => setDetail(info.id)}>{t('Details')}</button>
@@ -199,7 +201,7 @@ export function PackagePage() {
       {s.selected.length > 0 && (
         <div className="package-proceed" role="region" aria-label={t('Your selection')}>
           {total && !total.missing.length ? (
-            <div><small>{roomsText(s.selected.length)} · {dn(nights)} · {guestsText(s.adults, s.kids)}</small><b>{peso(picks!.ok ? picks!.quote.total + (total.extras?.total ?? 0) : 0)}</b>{total.saving > 0 && <em>{t('You save {amount} ({percent}%)', { amount: peso(total.saving), percent: total.percent })}</em>}</div>
+            <div><small>{roomsText(s.selected.length)} · {dn(nights)} · {guestsText(s.adults, s.kids)}</small><b>{peso(picks!.ok ? picks!.quote.total + (total.extras?.total ?? 0) : 0)}</b>{total.saving > 0 && <em>{t('You save {amount} ({percent}%)', { amount: peso(total.saving), percent: total.percent })}</em>}{share && <PerHead share={share} />}</div>
           ) : (
             <div><small>{roomsText(s.selected.length)} · {dn(nights)}</small>{placed !== s.adults ? <b className="package-proceed__warn">{t('{n} of {m} adults placed', { n: placed, m: s.adults })}</b> : <b className="package-proceed__warn">{t(picks?.ok === false && picks.reason === 'room-unavailable' ? 'A room is no longer free' : 'Check your rooms')}</b>}<small>{placed < s.adults ? t('Add another room or extra persons.') : placed > s.adults ? t('Remove adults or a room.') : ''}</small></div>
           )}

@@ -2097,3 +2097,7 @@ body:has(.gt-row--drag) { cursor: grabbing; user-select: none; }
 .package-room .room-price > div:first-child small { flex-basis: 100%; }
 .package-room .room-price .package-save { margin-top: 0; }
 .package-proceed { padding-inline: max(18px, calc((100% - 1120px) / 2)); }
+
+.package-perhead { flex-basis: 100%; display: block; font-size: .84rem; color: var(--ink-600); font-style: normal; }
+.package-perhead b { color: var(--ink-900); font-size: .95rem; }
+.package-proceed .package-perhead { font-size: .8rem; }
