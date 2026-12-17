@@ -140,7 +140,7 @@ export function SearchPanel({ compact = false, onDone, hideSubmit = false, roomI
         <label className="field promo-field" onFocusCapture={(e) => centerInView(e.currentTarget)}><Sparkles /><span><small>{t('Promo code')}</small><input placeholder={t('Optional')} value={s.promo} onChange={(e) => patchSearch({ promo: e.target.value.toUpperCase() })} /></span></label>
         {!hideSubmit && <Button className={guide && step === 3 ? 'button--guide' : ''} onClick={submit}><Search size={19} /> {t('Search rooms')}</Button>}
       </div>
-      {guide && !dateOpen && !guestOpen && (
+      {guide && step < 3 && !dateOpen && !guestOpen && (
         <div className={`guide guide--${step}`} role="status">
           <span className="guide__step">{t('Step {step} of 3', { step })}</span>
           <p>{step === 1 ? t('Start here. Tap Check-in, pick the day you arrive, then the day you leave.') : step === 2 ? t('Next, check who is coming. We started with 2 adults. Change it if your group is different.') : t('All set. Tap Search rooms to see what is free and the real price.')}</p>

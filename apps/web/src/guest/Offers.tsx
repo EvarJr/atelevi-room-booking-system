@@ -1,10 +1,10 @@
 import { useState } from 'react'
 import { Check, MessageCircle, PackageOpen, Tag, Wallet } from 'lucide-react'
-import { addDays, todayIso } from '@atelevi/domain/dates'
+import { addDays, fmtRange, fromDay, todayIso, toDay } from '@atelevi/domain/dates'
 import { lowestKey } from '@atelevi/domain/pricing'
 import { BundleOffering, dn, offerParts, packageGrid, type Bundle } from '@atelevi/domain/bundles'
 import { fromPrice, KIND_ICON, priceText } from './Extras'
-import { app, patchSearch, pricing, search, services } from '../state'
+import { app, availability, patchSearch, pricing, search, services, visibleRooms } from '../state'
 import { startRequest } from './Request'
 import { Button, Modal, Photo, go, peso } from '../ui'
 import { t } from '../i18n'
@@ -133,6 +133,18 @@ export function packageTable(st: AppSt, cat: Cat, s: Srch, b: Bundle) {
 export function packageFrom(st: AppSt, cat: Cat, s: Srch, b: Bundle) {
   const { grid } = packageTable(st, cat, s, b)
   return grid.cells.reduce<(typeof grid.cells)[number] | null>((m, c) => (!m || c.total < m.total ? c : m), null)
+}
+
+/** The first dates a package can be booked: the earliest window, in the next 150 days, where a room in it is free for its shortest stay. */
+export function nextOpen(st: AppSt, b: Bundle): string | null {
+  const stay = b.items.find((i) => i.type === 'room'); if (!stay || stay.type !== 'room') return null
+  const av = availability(st), today = toDay(todayIso()), need = Math.max(stay.minNights, 1)
+  let best = Infinity
+  for (const r of visibleRooms(st)) {
+    if (stay.roomIds.length && !stay.roomIds.includes(r.id)) continue
+    for (const [a, z] of av.roomStatus(r.id, today, today + 150).free) if (z - a >= need && a < best) best = a
+  }
+  return Number.isFinite(best) ? fmtRange(fromDay(best), fromDay(best + need)) : null
 }
 
 /** What a package is worth, room by room and night by night, at each room's fewest guests. Prices follow the guest's dates when they have picked some. */

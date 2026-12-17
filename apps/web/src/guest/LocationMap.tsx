@@ -6,7 +6,10 @@ import { mapDirectionsUrl, mapEmbedUrl, mapOpenUrl } from './map'
 export function LocationMap({ lat, lng, address, height = 320 }: { lat: number; lng: number; address?: string; height?: number }) {
   return (
     <div className="location-map">
-      <iframe title={t('Map of the guest house')} src={mapEmbedUrl(lat, lng)} loading="lazy" referrerPolicy="no-referrer" style={{ height }} />
+      <div className="location-map__frame" style={{ height }}>
+        <span className="location-map__wait"><MapPin size={26} aria-hidden /> {t('Loading the map…')}</span>
+        <iframe title={t('Map of the guest house')} src={mapEmbedUrl(lat, lng)} loading="lazy" referrerPolicy="no-referrer" style={{ height }} />
+      </div>
       <div className="location-map__bar">
         <span className="location-map__where"><MapPin size={18} /><span><strong>{t('Find us here')}</strong><small>{address || t('Our location')}</small></span></span>
         <span className="location-map__links">

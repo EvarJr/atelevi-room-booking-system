@@ -42,7 +42,7 @@ export function GuestShell({ children, showOffer = false }: { children: ReactNod
             <button className={path === '/rooms' || path === '/results' ? 'on' : ''} onClick={() => go('/rooms')}>{t('Rooms')}</button>
             {hasPackages && <button className={path === '/packages' ? 'on' : ''} onClick={() => go('/packages')}>{t('Packages')}</button>}
             {hasServices && <button className={path === '/services' ? 'on' : ''} onClick={() => go('/services')}>{t('Services')}</button>}
-            <button className={path === '/explore' ? 'on' : ''} onClick={() => go('/explore')}>{t('Explore the hotel')}</button>
+            <button className={path === '/explore' ? 'on' : ''} onClick={() => go('/explore')}>{t('Explore')}</button>
           </nav>
           <div className="header-actions">
             <LangSwitch />

@@ -1,7 +1,7 @@
 import { useEffect, useState } from 'react'
-import { ArrowRight, ChevronDown, Palmtree } from 'lucide-react'
+import { ArrowRight, ChevronDown, Palmtree, Users } from 'lucide-react'
 import { iconOf } from '../lib/highlightIcons'
-import { app, visibleRooms } from '../state'
+import { app, leadRoom, visibleRooms } from '../state'
 import { Button, Photo, go, peso } from '../ui'
 import { SearchPanel } from './SearchPanel'
 import { t } from '../i18n'
@@ -11,7 +11,9 @@ import { HomePackages, HomeServices } from './HomeOffers'
 
 export function HomePage() {
   const st = app.use()
-  const rooms = visibleRooms(st)
+  const all = visibleRooms(st)
+  // three different kinds of room: one of each name first, then any others
+  const seen = new Set<string>(), distinct = all.filter((r) => !seen.has(r.name) && seen.add(r.name)), rooms = [...distinct, ...all.filter((r) => !distinct.includes(r))].slice(0, 3)
   const [searchSeen, setSearchSeen] = useState(true)
   useEffect(() => {
     const el = document.getElementById('find-your-room')
@@ -23,7 +25,7 @@ export function HomePage() {
   const from = (id: string) => Math.min(...Object.values(st.published.rooms.find((r) => r.id === id)?.rates ?? { 0: 0 }))
   return (
     <>
-      <section className="hero" style={st.hotel.heroImage ? { backgroundImage: `linear-gradient(90deg, rgba(9, 29, 31, .78), rgba(9, 29, 31, .25) 55%, rgba(9,29,31,.04)), url("${st.hotel.heroImage}")` } : undefined}>
+      <section className="hero" style={st.hotel.heroImage ? { backgroundImage: `linear-gradient(90deg, rgba(9, 29, 31, .82), rgba(9, 29, 31, .42) 60%, rgba(9,29,31,.04)), url("${st.hotel.heroImage}")` } : undefined}>
         <div className="container hero__content">
           <span className="hero-kicker"><Palmtree size={17} /> {t('A breezy Boracay stay')}</span>
           <h1>{t('Your island stay,')}<br /><em>{t('sorted in minutes.')}</em></h1>
@@ -49,6 +51,7 @@ export function HomePage() {
                 {room.badge && <span className="room-badge">{room.badge}</span>}
                 <div>
                   <h3>{room.name}</h3><p>{room.tagline}</p>
+                  <small className="popular-meta"><Users size={14} aria-hidden /> {t('Sleeps {n}', { n: leadRoom(st, room.id)?.capacity ?? 2 })}</small>
                   <strong>{t('From')} {peso(from(room.id))} <small>{t('/ night')}</small></strong>
                 </div>
               </article>
@@ -69,10 +72,10 @@ export function HomePage() {
             </ol>
           </div>
         </section>
-        <section className="band band--white" hidden={st.hotel.blocks.faq === false || !st.hotel.explore.faq.items.length}><div className="section container faq">
+        <section className="band band--white" hidden={st.hotel.blocks.faq === false || !st.hotel.explore.faq.items.length}><div className="section container"><div className="faq">
           {st.hotel.explore.faq.eyebrow && <span className="eyebrow">{t(st.hotel.explore.faq.eyebrow)}</span>}<h2>{t(st.hotel.explore.faq.title)}</h2>
           {st.hotel.explore.faq.items.map(({ q, a }, i) => <details key={`${i}-${q}`} open={i === 0}><summary>{t(q)}<ChevronDown /></summary><p>{t(a)}</p></details>)}
-        </div></section>
+        </div></div></section>
       </main>
       <div className={`mobile-sticky ${searchSeen ? 'mobile-sticky--hidden' : ''}`}><Button className="cta-wiggle" onClick={() => window.dispatchEvent(new Event('atelevi:search'))}>{t('Check availability')}</Button></div>
     </>
