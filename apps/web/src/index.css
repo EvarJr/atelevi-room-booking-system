@@ -2083,3 +2083,17 @@ body:has(.gt-row--drag) { cursor: grabbing; user-select: none; }
 .pkg-pop__body { display: grid; gap: 3px; min-width: 0; }
 .pkg-pop__body small { color: var(--ink-600); font-size: .8rem; }
 @media (max-width: 520px) { .pkg-pop li { grid-template-columns: 64px 1fr; } .pkg-pop li .button { grid-column: 1 / -1; width: 100%; } .pkg-pop__pic { width: 64px; height: 58px; } }
+
+/* package page: the room cards' price strip reads well on wide screens */
+.package-room .room-price { margin-top: auto; padding: 14px 18px; background: #faf8f0; border: 1px solid #efe8d3; border-radius: 14px; align-items: center; gap: 12px 28px; flex-wrap: wrap; }
+.package-room .room-price > div:first-child { gap: 2px; }
+.package-room .room-price small { font-size: .8rem; }
+.package-room .room-price b { font-size: 1.7rem; line-height: 1.1; color: var(--ocean-700); font-variant-numeric: tabular-nums; }
+.package-save { display: inline-block; margin-top: 4px; padding: 3px 10px; border-radius: 999px; background: #e3f4ec; font-weight: 700; font-size: .82rem; }
+.package-room__actions { margin-left: auto; gap: 18px; }
+.package-room__actions .link-btn { font-weight: 700; }
+@media (min-width: 1000px) { .package-room.room-card { grid-template-columns: 300px minmax(0, 1fr); } .package-room.room-card .room-info { padding: 20px 24px; } }
+.package-room .room-price > div:first-child { display: flex; flex-wrap: wrap; align-items: baseline; column-gap: 14px; row-gap: 2px; }
+.package-room .room-price > div:first-child small { flex-basis: 100%; }
+.package-room .room-price .package-save { margin-top: 0; }
+.package-proceed { padding-inline: max(18px, calc((100% - 1120px) / 2)); }
