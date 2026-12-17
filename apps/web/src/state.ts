@@ -320,6 +320,8 @@ export function packageShare(s: Stay & { promo?: string }, sel: RoomSelection[],
   const adultsAmount = total - adds.reduce((n, a) => n + a, 0), g = s.noRoom ? { adults: s.adults, extra: 0 } : guestsOf(sel), count = g.adults + g.extra
   return { adults: { count, amount: adultsAmount, each: count ? Math.round(adultsAmount / count) : 0 }, kids: kids.map((k, n) => ({ age: k.age, amount: adds[n] })), total }
 }
+/** The per-person split of the chosen package, as the server keeps it with the inquiry. */
+function shareToSend(s: Search, sel: RoomSelection[]) { const p = packageShare(s, sel); return p ? { adults: p.adults, kids: p.kids } : undefined }
 /** The services the chosen package covers ("serviceId/optionId"), so the page can say "included" instead of showing their prices. */
 export function packageIncluded(s: Stay, sel: RoomSelection[], cat: Catalog = services.get()): Set<string> {
   const b = bundleOf(s, cat); if (!b) return new Set()
@@ -386,7 +388,7 @@ export async function sendInquiry(shownTotal: number, extras: SendExtras = {}): 
   const view = packageView(s, c.selection, undefined, { total: c.quote.total, discount: c.quote.discount }), bundleToSend = view.bundle && !view.missing.length ? view.bundle.id : undefined
   const r = await postInquiry({
     idempotencyKey: idem, checkIn: s.checkIn, checkOut: s.checkOut, rooms: c.selection, party: s.noRoom ? { adults: s.adults, kids: s.kids } : undefined,
-    promoCode: s.noRoom ? undefined : s.promo || undefined, request: s.note.trim() || undefined, contact: contactOf(s), shownTotal, extras: usablePicks(s, c.selection), bundleId: bundleToSend, bundleChoices: bundleToSend ? s.bundleChoices : undefined,
+    promoCode: s.noRoom ? undefined : s.promo || undefined, request: s.note.trim() || undefined, contact: contactOf(s), shownTotal, extras: usablePicks(s, c.selection), bundleId: bundleToSend, bundleChoices: bundleToSend ? s.bundleChoices : undefined, bundleShare: bundleToSend ? shareToSend(s, c.selection) : undefined,
     turnstileToken: extras.turnstileToken, website: extras.website, source: 'booking-page',
   })
   if (r.ok) {

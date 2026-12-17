@@ -212,7 +212,10 @@ export function createHandler(deps: Deps) {
           const r = applyBundle(readBundles(packs), b.bundleId, { checkIn: b.checkIn, checkOut: b.checkOut, nights: serviceOnly ? 0 : nightsOf(b.checkIn, b.checkOut), rooms: b.rooms, roomTotal: quote.total, promoDiscount: quote.discount,
             lines: withExtras.extras?.lines ?? [], choices: b.bundleChoices, adults: g.adults + g.extra, kidAges: g.kids, pax: g.adults + g.extra + g.kids.length, catalog: guestCatalog(catalog!) }, withExtras.extras)
           if (!r.ok) return err(422, 'bad-bundle', { reason: 'missing' in r ? r.missing : [r.reason], message: 'That package does not match your booking. Review it and try again.' })
-          withExtras = { ...withExtras, extras: r.extras }
+          // the per-person split the page worked out is kept only when it really adds up to the package's price and matches who is coming
+          const sh = b.bundleShare, bundle = readBundles(packs).find((x) => x.id === b.bundleId), all = r.extras.total + withExtras.total
+          const fits = sh && bundle && sh.adults.count === g.adults + g.extra && sh.kids.length === g.kids.length && sh.adults.amount + sh.kids.reduce((n, k) => n + k.amount, 0) === all
+          withExtras = { ...withExtras, extras: { ...r.extras, ...(fits ? { package: { id: bundle!.id, name: bundle!.name, adults: sh!.adults, kids: sh!.kids, saving: r.discount, percent: r.percent } } : {}) } }
         }
         const grand = withExtras.total + (withExtras.extras?.total ?? 0)
         if (b.shownTotal != null && b.shownTotal !== grand) return err(409, 'price-changed', { quote: withExtras, grandTotal: grand })

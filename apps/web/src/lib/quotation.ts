@@ -1,7 +1,7 @@
 // The two pieces of text staff paste into Messenger: the quotation, and the Room booking form.
 // Plain text only, so it looks the same in any chat.
 import { fmtLong, fmtShort, fmtWeekday } from '@atelevi/domain/dates'
-import { describeExtra, type ExtraLine } from '@atelevi/domain/services'
+import { describeExtra, type ExtraLine, type PackageQuote } from '@atelevi/domain/services'
 import { DEFAULT_FORMATS, fillTemplate, type Formats } from '@atelevi/domain/formats'
 import type { Contact, QuoteOk, RoomSelection } from '@atelevi/domain/types'
 
@@ -57,6 +57,22 @@ const extraText = (l: ExtraLine) => {
 }
 const clockText = (hhmm: string) => { const [h, m] = hhmm.split(':').map(Number); return `${h % 12 || 12}:${String(m).padStart(2, '0')} ${h < 12 ? 'AM' : 'PM'}` }
 
+/** What a package includes, without prices: the package is priced per person, not item by item. */
+const includedText = (l: ExtraLine) => { const when = describeExtra(l, fmtShort, clockText, false).join('; '); return `${l.service}: ${l.option}${when ? `  ${when}` : ''}` }
+
+/** A package in the short style: its name, the rooms and who is in them, then the price per person (each adult, each child) and the saving. */
+function packageText(p: PackageQuote, i: QuoteSource, roomName: (id: string) => string): string {
+  const kids = new Map<number, number[]>()
+  for (const k of p.kids) kids.set(k.amount, [...(kids.get(k.amount) ?? []), k.age])
+  return [
+    `${p.name} package`,
+    ...i.selection.map((r) => `${roomName(r.roomId)}  ${r.adults + (r.extra ?? 0)} pax${r.kids?.length ? ` + ${r.kids.map((a) => `${a}yo`).join(' + ')}` : ''}`),
+    `${num(p.adults.each)} per adult x ${plural(p.adults.count, 'adult')} = ${num(p.adults.amount)}`,
+    ...[...kids].map(([amount, ages]) => `${amount ? `${num(amount)} per kid x ${ages.length} = ${num(amount * ages.length)}` : 'Kids free'} (${ages.map((a) => `${a}yo`).join(' + ')})`),
+    ...(p.saving > 0 ? [`Package saving included: ${num(p.saving)} (${p.percent}%)`] : []),
+  ].join('\n')
+}
+
 /** What staff send the guest to confirm, in the short style the team already uses:
  *    2,800 x 2 nights for 4 pax + 2yo
  *    500 x 2 nights  extra 1
@@ -84,10 +100,10 @@ export function buildQuotation(i: QuoteSource, roomName: (id: string) => string,
     ]
     return many || r.slot != null ? [`${roomName(r.roomId)}${r.slot != null ? ` ${fmtShort(r.from!)} - ${fmtShort(r.to!)}` : ''}`, ...lines] : lines
   })
-  const ex = q.extras?.lines ?? [], grand = q.total + (q.extras?.total ?? 0)
+  const ex = q.extras?.lines ?? [], grand = q.total + (q.extras?.total ?? 0), pkg = q.extras?.package
   const dp = Math.round(grand * DOWNPAYMENT_PERCENT / 100) // the down payment covers the extra services too
   return fillTemplate(fmt.quotation, {
-    rooms: [blocks.map((b) => b.join('\n')).join('\n\n'), ...(q.discount > 0 ? [`${q.promoName} -${num(q.discount)}`] : []), ...q.charges.map((c) => `${c.name} ${c.mode === 'added' ? '+' : ''}${num(c.amount)}${c.mode === 'included' ? ' (included)' : ''}`)].join('\n'),
-    extras: [...ex.map(extraText), ...(q.extras?.adjustments ?? []).map((a) => `${a.label} -${num(-a.amount)}`)].join('\n'), total: num(grand), down_payment: num(dp), dp_percent: DOWNPAYMENT_PERCENT, booking_form: withForm ? buildBookingForm(i, fmt) : '',
+    rooms: [pkg ? packageText(pkg, i, roomName) : blocks.map((b) => b.join('\n')).join('\n\n'), ...(q.discount > 0 ? [`${q.promoName} -${num(q.discount)}`] : []), ...q.charges.map((c) => `${c.name} ${c.mode === 'added' ? '+' : ''}${num(c.amount)}${c.mode === 'included' ? ' (included)' : ''}`)].join('\n'),
+    extras: (pkg ? ex.map(includedText) : [...ex.map(extraText), ...(q.extras?.adjustments ?? []).map((a) => `${a.label} -${num(-a.amount)}`)]).join('\n'), total: num(grand), down_payment: num(dp), dp_percent: DOWNPAYMENT_PERCENT, booking_form: withForm ? buildBookingForm(i, fmt) : '',
   })
 }

@@ -83,6 +83,9 @@ with sync_playwright() as p:
     check('the review has both rooms and the group priced per person', g.locator('.chosen-room').count() >= 2 and '6 adults' in g.locator('.price-panel').inner_text() and 'per adult' in g.locator('.price-panel').inner_text(), g.locator('.price-panel').inner_text())
     g.get_by_role('button', name=re.compile(r'Send inquiry on Messenger|Guest confirmed')).click(); g.wait_for_url('**/sent', timeout=8000); g.wait_for_timeout(500)
     last = get('/__test/inquiries')[-1]
+    pk = last['quote']['extras'].get('package')
+    check('the inquiry keeps the package per person: each adult, adding up to the total', pk and pk['adults']['count'] == 6 and pk['adults']['each'] > 0 and pk['adults']['amount'] + sum(k['amount'] for k in pk['kids']) == last['quote']['total'] + last['quote']['extras']['total'], str(pk))
+    check('the message to send says what each adult pays and does not price the services one by one', 'per adult' in g.inner_text('body') and 'Extra services:' not in g.inner_text('body'), g.inner_text('body')[:900])
     check('the server accepted a package with two rooms', len(last['rooms']) == 2 and last['quote']['extras']['adjustments'][0]['amount'] < 0, str(last)[:400])
     check('no script errors', not errs, str(errs))
     br.close()

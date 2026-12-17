@@ -50,6 +50,15 @@ describe('packages (room + services at a saving)', () => {
     const row = (await (await call('GET', '/api/staff/inquiries')).json()).inquiries[0]
     expect(row.total + row.quote.extras.total).toBe(4600)
   })
+  it('keeps the per-person split with the inquiry, but only when it adds up to the real total', async () => {
+    const share = { adults: { count: 2, each: 2300, amount: 4600 }, kids: [] }
+    const ok = await (await call('POST', '/api/inquiries', inq({ extras: [pick], bundleId: 'welcome', shownTotal: 4600, bundleShare: share }), '')).json()
+    expect(ok.quote.extras.package).toEqual({ id: 'welcome', name: 'Welcome package', adults: share.adults, kids: [], saving: 500, percent: expect.any(Number) })
+    const off = await (await call('POST', '/api/inquiries', inq({ extras: [pick], bundleId: 'welcome', shownTotal: 4600, bundleShare: { adults: { count: 2, each: 1000, amount: 2000 }, kids: [] } }), '')).json()
+    expect(off.quote.extras.package).toBeUndefined()
+    const wrong = await (await call('POST', '/api/inquiries', inq({ extras: [pick], bundleId: 'welcome', shownTotal: 4600, bundleShare: { adults: { count: 3, each: 1534, amount: 4600 }, kids: [] } }), '')).json()
+    expect(wrong.quote.extras.package).toBeUndefined()
+  })
   it('a total that leaves out the saving is a price change', async () => {
     const r = await call('POST', '/api/inquiries', inq({ extras: [pick], bundleId: 'welcome', shownTotal: 5100 }), '')
     expect(r.status).toBe(409); expect((await r.json()).grandTotal).toBe(4600)

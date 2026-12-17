@@ -206,9 +206,21 @@ function choicesBody(v: unknown): Record<string, string> {
   return Object.fromEntries(keys.map((k) => { const [a, b, ...more] = text(o[k], `bundleChoices.${k}`, 130)!.split('/'); if (!a || !b || more.length) throw new BadRequest(`bundleChoices.${k}`, 'a choice is a service and an option'); return [slug(k, `bundleChoices.${k}`), `${slug(a, 'serviceId')}/${slug(b, 'optionId')}`] }))
 }
 
+/** A package said per person, as the page worked it out. The server checks it adds up to the real total before keeping it. */
+function shareBody(v: unknown) {
+  if (v == null) return undefined
+  const o = obj(v, 'bundleShare'); only(o, ['adults', 'kids'])
+  const a = obj(o.adults, 'bundleShare.adults'); only(a, ['count', 'each', 'amount'])
+  const kids = o.kids == null ? [] : o.kids; if (!Array.isArray(kids) || kids.length > 10) throw new BadRequest('bundleShare.kids', 'expected up to 10 children')
+  return {
+    adults: { count: int(a.count, 'bundleShare.adults.count', 0, 40), each: int(a.each, 'bundleShare.adults.each', 0, 10_000_000), amount: int(a.amount, 'bundleShare.adults.amount', -10_000_000, 10_000_000) },
+    kids: kids.map((k, j) => { const x = obj(k, `bundleShare.kids[${j}]`); only(x, ['age', 'amount']); return { age: int(x.age, `bundleShare.kids[${j}].age`, 0, 17), amount: int(x.amount, `bundleShare.kids[${j}].amount`, 0, 10_000_000) } }),
+  }
+}
+
 /** A booking inquiry: rooms and dates, plus any services. With no rooms it is a services-only request: `party` says who, the dates are the days the services are for, and at least one service or a package is needed. */
 export function inquiryBody(b: unknown) {
-  const o = obj(b, 'body'); only(o, ['idempotencyKey', 'checkIn', 'checkOut', 'rooms', 'party', 'promoCode', 'request', 'shownTotal', 'turnstileToken', 'source', 'website', 'contact', 'extras', 'bundleId', 'bundleChoices'])
+  const o = obj(b, 'body'); only(o, ['idempotencyKey', 'checkIn', 'checkOut', 'rooms', 'party', 'promoCode', 'request', 'shownTotal', 'turnstileToken', 'source', 'website', 'contact', 'extras', 'bundleId', 'bundleChoices', 'bundleShare'])
   const stay = rooms(o.rooms, 0), extras = extrasBody(o.extras), bundleId = o.bundleId == null || o.bundleId === '' ? undefined : slug(o.bundleId, 'bundleId')
   if (!stay.length && !(extras.length || bundleId)) throw new BadRequest('extras', 'Choose a service or a package, or a room.')
   if (stay.length && o.party != null) throw new BadRequest('party', 'party is only for a request without rooms')
@@ -218,7 +230,7 @@ export function inquiryBody(b: unknown) {
     idempotencyKey: text(o.idempotencyKey, 'idempotencyKey', 64)!,
     request: text(o.request, 'request', 200, true),
     contact: contactBody(o.contact),
-    extras, bundleId, bundleChoices: choicesBody(o.bundleChoices),
+    extras, bundleId, bundleChoices: choicesBody(o.bundleChoices), bundleShare: shareBody(o.bundleShare),
     shownTotal: o.shownTotal == null ? undefined : int(o.shownTotal, 'shownTotal', 0, 10_000_000),
     turnstileToken: text(o.turnstileToken, 'turnstileToken', 2048, true),
     source: text(o.source, 'source', 80, true),

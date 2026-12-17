@@ -126,6 +126,8 @@ export const TL: Record<string, string> = {
   "Available rooms": "Mga bakanteng kuwarto",
   "Explore the hotel": "Kilalanin ang hotel",
   "Explore": "Tuklasin",
+  "Includes:": "Kasama:",
+  "Package:": "Package:",
   "children": "mga bata",
   "child": "bata",
   "for 1 adult": "para sa 1 adult",

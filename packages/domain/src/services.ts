@@ -115,7 +115,9 @@ export interface ExtraLine {
 /** A line that is not a service: a package saving (negative). Already counted in the total. */
 export interface ExtraAdjustment { id: string; label: string; amount: number }
 /** `total` is the lines plus the adjustments, so everything that adds `extras.total` to the room price stays right. */
-export interface ExtrasQuote { lines: ExtraLine[]; adjustments?: ExtraAdjustment[]; total: number }
+/** A package said per person: what each adult pays, what each child adds, and the saving. The amounts add up to the grand total, so nothing is hidden in the rounding. */
+export interface PackageQuote { id: string; name: string; adults: { count: number; each: number; amount: number }; kids: { age: number; amount: number }[]; saving: number; percent: number }
+export interface ExtrasQuote { lines: ExtraLine[]; adjustments?: ExtraAdjustment[]; /** Set when the booking is a package. */ package?: PackageQuote; total: number }
 export type ExtrasResult = { ok: true; extras: ExtrasQuote } | { ok: false; reason: 'unknown-service' | 'unknown-option' | 'airport' | 'date-needed' | 'date-outside-stay' | 'time-format' | 'qty' | 'duplicate' | 'too-many'; detail: string }
 
 export const emptyCatalog = (): Catalog => ({ services: [] })
