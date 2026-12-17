@@ -11,6 +11,12 @@ import { PackageChoices, choicesDone } from './PackageChoices'
 import { badge, PackagePhoto } from './Offers'
 import { guestsText, roomsText, t } from '../i18n'
 
+/** Selects the room a guest asked for before they had picked dates, once the dates they then chose suit it (or lets it go when they do not). */
+function SelectWhenReady({ ready, onReady, onDone }: { ready: boolean; onReady: () => void; onDone: () => void }) {
+  useEffect(() => { if (ready) onReady(); onDone() }, [])   // eslint-disable-line react-hooks/exhaustive-deps
+  return null
+}
+
 /** How far ahead the open dates are listed. */
 const LOOKAHEAD_DAYS = 150
 /** At most this many open windows are listed for one room. */
@@ -21,7 +27,7 @@ const MAX_WINDOWS = 6
 export function PackagePage() {
   const st = app.use(), s = search.use(), cat = services.use(), b = bundleOf(s, cat)
   const av = useMemo(() => availability(st), [st]), pr = useMemo(() => pricing(st), [st])
-  const [sort, setSort] = useState<'recommended' | 'price'>('recommended'), [onlyFree, setOnlyFree] = useState(true), [detail, setDetail] = useState<string | null>(null)
+  const [sort, setSort] = useState<'recommended' | 'price'>('recommended'), [onlyFree, setOnlyFree] = useState(true), [detail, setDetail] = useState<string | null>(null), [wanted, setWanted] = useState<string | null>(null)
   const stay = b?.items.find((i) => i.type === 'room')
   // a package that does not exist (any more), or one with no stay, has no page of its own
   useEffect(() => { if (!b || !stay) go('/packages') }, [b, stay])
@@ -40,6 +46,9 @@ export function PackagePage() {
   const useWindow = (from: number) => patchSearch({ checkIn: fromDay(from), checkOut: fromDay(from + Math.max(stay.minNights, 1)), selected: [], split: {} })
   // choosing replaces what was chosen: one room, or a combination the system suggested, with the guests shared out between its rooms
   const pick = (ids: string[]) => { patchSearch({ bundleId: b.id, noRoom: false }); chooseRooms(ids) }
+  // a room chosen before any dates: the date box opens, and the room is selected for the guest once the dates suit it
+  const datesOk = hasDates && nightsFit
+  const choose = (id: string) => { if (datesOk) { pick([id]); return } setWanted(id); window.dispatchEvent(new Event('atelevi:dates')) }
 
   const cards = visibleRooms(st).filter((r) => !stay.roomIds.length || stay.roomIds.includes(r.id)).flatMap((info) => {
     const room = leadRoom(st, info.id); if (!room) return []
@@ -109,6 +118,7 @@ export function PackagePage() {
               <span>{lengths.map((n) => <button key={n} type="button" className={`chip-link${nights === n ? ' is-on' : ''}`} aria-pressed={nights === n} onClick={() => patchSearch({ checkOut: addDays(s.checkIn, n), selected: [], split: {} })}>{dn(n)}</button>)}</span>
             </div>
           )}
+          {wanted && !datesOk && <Notice tone="info" title={t('Pick your dates first')}>{t('Choose your check-in and check-out and we will select {name} for you.', { name: cards.find((c) => c.info.id === wanted)?.info.name ?? '' })}</Notice>}
           {hasDates && !nightsFit && <Notice tone="warning" title={t('Your dates are {n}', { n: dn(nights) })}>{t('This package is {nights}.', { nights: needs })}</Notice>}
         </section>
 
@@ -176,7 +186,7 @@ export function PackagePage() {
                       : <div><small>{!hasDates ? t('Pick your dates to see the price') : !nightsFit ? t('Pick dates that suit this package') : open && !holds ? t('Too small for your group alone: see the suggested rooms above') : ''}</small></div>}
                     <span className="package-room__actions">
                       <button type="button" className="link-btn" onClick={() => setDetail(info.id)}>{t('Details')}</button>
-                      <Button variant={isSel ? 'secondary' : 'primary'} disabled={!canSelect} onClick={() => pick([info.id])}>{isSel ? <><Check size={18} /> {t('Selected')}</> : t('Select room')}</Button>
+                      <Button variant={isSel ? 'secondary' : 'primary'} disabled={datesOk && !canSelect} onClick={() => choose(info.id)}>{isSel ? <><Check size={18} /> {t('Selected')}</> : t('Select room')}</Button>
                     </span>
                   </div>
                 </div>
@@ -199,7 +209,8 @@ export function PackagePage() {
           </span>
         </div>
       )}
-      {detail && <RoomDetail roomId={detail} selected={selectedIds.has(av.leadOf(detail))} onSelect={() => { const c = cards.find((x) => x.info.id === detail); if (c?.canSelect) pick([detail]); setDetail(null) }} onClose={() => setDetail(null)} />}
+      {wanted && datesOk && <SelectWhenReady ready={!!cards.find((c) => c.info.id === wanted)?.canSelect} onReady={() => pick([wanted])} onDone={() => setWanted(null)} />}
+      {detail && <RoomDetail roomId={detail} selected={selectedIds.has(av.leadOf(detail))} onSelect={() => { choose(detail); setDetail(null) }} onClose={() => setDetail(null)} />}
     </main>
   )
 }

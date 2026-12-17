@@ -6,6 +6,7 @@ import { messengerLink } from './message'
 import { t } from '../i18n'
 import { LangSwitch } from '../i18n/LangSwitch'
 import { useStaffMode } from './useStaffMode'
+import { PackageBubble } from './PackageBubble'
 
 export function GuestShell({ children, showOffer = false }: { children: ReactNode; showOffer?: boolean }) {
   const st = app.use(), cat = services.use(), staff = useStaffMode()
@@ -66,6 +67,7 @@ export function GuestShell({ children, showOffer = false }: { children: ReactNod
       )}
       {showOffer && st.hotel.bannerOn && <div className="maintenance-strip">{t(st.hotel.bannerText)} <button onClick={() => go('/rooms')}>{t('See rooms')} <ArrowRight size={14} /></button></div>}
       <div id="main-content">{children}</div>
+      <PackageBubble />
       <footer>
         <div className="container footer-grid">
           <Brand name={st.hotel.name} />

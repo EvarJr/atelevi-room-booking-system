@@ -68,16 +68,16 @@ export function SearchPanel({ compact = false, onDone, hideSubmit = false, roomI
   const step = !hasDates ? 1 : !s.guestsSeen ? 2 : 3
   const guide = !compact && !s.tipsOff
 
-  // the "Check availability" button asks the main search box to come into view and open its calendar
+  // the "Check availability" button asks the main search box to come into view and open its calendar; a page with its own date box (a package) asks the same with atelevi:dates
   useEffect(() => {
-    if (compact) return
+    const name = compact ? 'atelevi:dates' : 'atelevi:search'
     const go = () => {
       const calm = window.matchMedia?.('(prefers-reduced-motion: reduce)').matches
-      panel.current?.scrollIntoView({ block: 'start', behavior: calm ? 'auto' : 'smooth' })
+      panel.current?.scrollIntoView({ block: compact ? 'center' : 'start', behavior: calm ? 'auto' : 'smooth' })
       window.setTimeout(() => { setWant((w) => ({ step: 'in', n: w.n + 1 })); setDateOpen(true) }, calm ? 0 : 450)
     }
-    window.addEventListener('atelevi:search', go)
-    return () => window.removeEventListener('atelevi:search', go)
+    window.addEventListener(name, go)
+    return () => window.removeEventListener(name, go)
   }, [compact])
 
   // when a box opens, bring it to the middle of the screen

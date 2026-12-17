@@ -119,13 +119,26 @@ export function ServicesPage() {
   )
 }
 
+type AppSt = ReturnType<typeof app.get>
+type Srch = ReturnType<typeof search.get>
+type Cat = ReturnType<typeof services.get>
+/** The package's value table for the guest's dates (or a month ahead when none are picked): the room at its fewest guests plus the package's services. */
+export function packageTable(st: AppSt, cat: Cat, s: Srch, b: Bundle) {
+  const start = s.checkIn && s.checkIn >= todayIso() ? s.checkIn : addDays(todayIso(), 30), pr = pricing(st)
+  const info = st.published.rooms.filter((r) => st.rooms.some((x) => x.id === r.id && x.visible)).map((r) => ({ id: r.id, guests: lowestKey(r.rates) }))
+  const grid = packageGrid(b, cat, info, start, (roomId, checkIn, checkOut, guests) => { const q = pr.quote({ checkIn, checkOut, rooms: [{ roomId, adults: guests }] }); return q.ok ? q.total : null })
+  return { start, grid }
+}
+/** The cheapest way into a package: its lowest price in the table, with what it is worth and saves. Null for a package with no stay or no bookable room. */
+export function packageFrom(st: AppSt, cat: Cat, s: Srch, b: Bundle) {
+  const { grid } = packageTable(st, cat, s, b)
+  return grid.cells.reduce<(typeof grid.cells)[number] | null>((m, c) => (!m || c.total < m.total ? c : m), null)
+}
+
 /** What a package is worth, room by room and night by night, at each room's fewest guests. Prices follow the guest's dates when they have picked some. */
 function PackageValue({ b }: { b: Bundle }) {
   const st = app.use(), cat = services.use(), s = search.use()
-  const start = s.checkIn && s.checkIn >= todayIso() ? s.checkIn : addDays(todayIso(), 30)
-  const names = new Map(st.rooms.map((r) => [r.id, r.name])), pr = pricing(st)
-  const info = st.published.rooms.filter((r) => st.rooms.some((x) => x.id === r.id && x.visible)).map((r) => ({ id: r.id, guests: lowestKey(r.rates) }))
-  const grid = packageGrid(b, cat, info, start, (roomId, checkIn, checkOut, guests) => { const q = pr.quote({ checkIn, checkOut, rooms: [{ roomId, adults: guests }] }); return q.ok ? q.total : null })
+  const { start, grid } = packageTable(st, cat, s, b), names = new Map(st.rooms.map((r) => [r.id, r.name]))
   const cell = (nights: number, roomId: string) => grid.cells.find((c) => c.nights === nights && c.roomId === roomId)
   if (!grid.cells.length) return null
   return (

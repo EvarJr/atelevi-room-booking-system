@@ -7,6 +7,7 @@ import { SearchPanel } from './SearchPanel'
 import { t } from '../i18n'
 import { ReviewsSection } from './Reviews'
 import { LocationMap } from './LocationMap'
+import { HomePackages, HomeServices } from './HomeOffers'
 
 export function HomePage() {
   const st = app.use()
@@ -54,6 +55,8 @@ export function HomePage() {
             ))}
           </div>
         </div></section>
+        <HomePackages />
+        <HomeServices />
         <ReviewsSection />
         {st.hotel.map.show && <section className="band band--sea"><div className="section container"><div className="section-heading"><div><span className="eyebrow">{t('Find us')}</span><h2>{t('Where we are')}</h2><p>{st.hotel.address}</p></div></div><LocationMap lat={st.hotel.map.lat} lng={st.hotel.map.lng} address={st.hotel.address} height={300} /></div></section>}
         <section className="band band--sand sand-section">
