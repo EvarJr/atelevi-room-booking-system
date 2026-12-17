@@ -116,7 +116,9 @@ export interface ExtraLine {
 export interface ExtraAdjustment { id: string; label: string; amount: number }
 /** `total` is the lines plus the adjustments, so everything that adds `extras.total` to the room price stays right. */
 /** A package said per person: what each adult pays, what each child adds, and the saving. The amounts add up to the grand total, so nothing is hidden in the rounding. */
-export interface PackageQuote { id: string; name: string; adults: { count: number; each: number; amount: number }; kids: { age: number; amount: number }[]; saving: number; percent: number }
+export interface PackageQuote { id: string; name: string; adults: { count: number; each: number; amount: number }; kids: { age: number; amount: number }[]; saving: number; percent: number
+  /** What the staff quotation says about the package; the server fills these from the saved package, never from the page. */
+  about?: string[]; includes?: string[]; choose?: { label: string; options: string[] }[] }
 export interface ExtrasQuote { lines: ExtraLine[]; adjustments?: ExtraAdjustment[]; /** Set when the booking is a package. */ package?: PackageQuote; total: number }
 export type ExtrasResult = { ok: true; extras: ExtrasQuote } | { ok: false; reason: 'unknown-service' | 'unknown-option' | 'airport' | 'date-needed' | 'date-outside-stay' | 'time-format' | 'qty' | 'duplicate' | 'too-many'; detail: string }
 

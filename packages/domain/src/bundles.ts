@@ -243,3 +243,21 @@ export function packageGrid(b: Bundle, cat: Catalog, rooms: PackageRoomInfo[], c
   }
   return { nights: packageNights(b), rooms: eligible, cells }
 }
+
+/** The words a quotation uses for a package: what it is about, what it includes, and what the guest may choose from. */
+export function packageFacts(b: Bundle, cat: Catalog): { about: string[]; includes: string[]; choose: { label: string; options: string[] }[] } {
+  const lines = (t: string) => t.split('\n').map((x) => x.trim()).filter(Boolean)
+  const includes: string[] = [], choose: { label: string; options: string[] }[] = []
+  for (const spec of b.items) {
+    if (spec.type === 'room') includes.push('Accommodation')
+    else if (spec.type === 'service') {
+      const o = cat.services.find((x) => x.id === spec.serviceId)?.options.find((x) => x.id === spec.optionId)
+      if (o) includes.push(...(o.includes.length ? o.includes : [o.name]))
+    } else {
+      const item = new ChoiceItem(spec), opts = item.options(cat).map((o) => cat.services.find((x) => x.id === o.serviceId)!.options.find((x) => x.id === o.optionId)!.name)
+      includes.push(spec.label.replace(/^choose\s+/i, '').replace(/\bfree\s+/i, '').replace(/\b[a-z]/g, (c) => c.toUpperCase()))
+      if (opts.length) choose.push({ label: spec.label, options: opts })
+    }
+  }
+  return { about: [...lines(b.tagline), ...lines(b.description)], includes, choose }
+}

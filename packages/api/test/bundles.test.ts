@@ -53,7 +53,7 @@ describe('packages (room + services at a saving)', () => {
   it('keeps the per-person split with the inquiry, but only when it adds up to the real total', async () => {
     const share = { adults: { count: 2, each: 2300, amount: 4600 }, kids: [] }
     const ok = await (await call('POST', '/api/inquiries', inq({ extras: [pick], bundleId: 'welcome', shownTotal: 4600, bundleShare: share }), '')).json()
-    expect(ok.quote.extras.package).toEqual({ id: 'welcome', name: 'Welcome package', adults: share.adults, kids: [], saving: 500, percent: expect.any(Number) })
+    expect(ok.quote.extras.package).toEqual({ id: 'welcome', name: 'Welcome package', adults: share.adults, kids: [], saving: 500, percent: expect.any(Number), about: ['Room and pickup'], includes: ['Accommodation', expect.any(String)], choose: [] })
     const off = await (await call('POST', '/api/inquiries', inq({ extras: [pick], bundleId: 'welcome', shownTotal: 4600, bundleShare: { adults: { count: 2, each: 1000, amount: 2000 }, kids: [] } }), '')).json()
     expect(off.quote.extras.package).toBeUndefined()
     const wrong = await (await call('POST', '/api/inquiries', inq({ extras: [pick], bundleId: 'welcome', shownTotal: 4600, bundleShare: { adults: { count: 3, each: 1534, amount: 4600 }, kids: [] } }), '')).json()
