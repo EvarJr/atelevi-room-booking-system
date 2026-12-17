@@ -174,7 +174,7 @@ export function PackagePage() {
                   <div>
                     <button className="room-title room-title--click" onClick={() => setDetail(info.id)} aria-label={t('See details of {name}', { name: info.name })}><h3>{info.name}</h3></button>
                     {info.tagline && <p>{info.tagline}</p>}
-                    <div className="room-meta"><span><Users size={16} aria-hidden /> {t('Sleeps {n}', { n: room.capacity })}</span></div>
+                    <div className="room-meta"><span><Users size={16} aria-hidden /> {t('Sleeps {n}', { n: room.capacity })}</span>{room.maxExtra > 0 && <span>{t('Up to {n} extra', { n: room.maxExtra })}</span>}</div>
                   </div>
                   <div className="package-open">
                     <strong>{t('Open dates')}</strong>
