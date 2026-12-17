@@ -72,18 +72,13 @@ function packageText(p: PackageQuote, i: QuoteSource, roomName: (id: string) => 
   const kids = new Map<number, number[]>()
   for (const k of p.kids) kids.set(k.amount, [...(kids.get(k.amount) ?? []), k.age])
   return [
-    [p.name.toUpperCase(), ...(i.checkOut > i.checkIn ? [stayText(i)] : []), ...(p.about ?? []), ...(i.selection.length > 1 ? i.selection.map((r) => `${roomName(r.roomId)}  ${r.adults + (r.extra ?? 0)} pax${r.kids?.length ? ` + ${r.kids.map((a) => `${a}yo`).join(' + ')}` : ''}`) : [])].join('\n'),
+    [p.name.toUpperCase(), ...(i.checkOut > i.checkIn ? [stayText(i)] : []),  ...(i.selection.length > 1 ? i.selection.map((r) => `${roomName(r.roomId)}  ${r.adults + (r.extra ?? 0)} pax${r.kids?.length ? ` + ${r.kids.map((a) => `${a}yo`).join(' + ')}` : ''}`) : [])].join('\n'),
     [`${num(p.adults.each)} x ${p.adults.count} pax adult`, ...[...kids].map(([amount, ages]) => `${amount ? num(amount) : 'Free'} x ${ages.length} pax ${ages.map((a) => `${a}yo`).join(' + ')}`)].join('\n'),
   ].join('\n\n')
 }
 
-/** What comes after the price: what the package includes, and the choices the guest still makes. */
-function packageIncludes(p: PackageQuote): string {
-  return [
-    ...(p.includes?.length ? ['PACKAGE INCLUSIONS:\n' + p.includes.join('\n')] : []),
-    ...(p.choose ?? []).map((c) => `\u{1F389} ${c.label.toUpperCase()}:\n${c.options.join('\n')}`),
-  ].join('\n\n')
-}
+/** What the package includes: the stay, then each service on the booking (the one the guest chose too). */
+const packageIncludes = (lines: ExtraLine[]) => ['PACKAGE INCLUSIONS:', 'Accommodation', ...lines.map((l) => l.option)].join('\n')
 
 /** What staff send the guest to confirm, in the short style the team already uses:
  *    2,800 x 2 nights for 4 pax + 2yo
@@ -115,7 +110,7 @@ export function buildQuotation(i: QuoteSource, roomName: (id: string) => string,
   const ex = q.extras?.lines ?? [], grand = q.total + (q.extras?.total ?? 0), pkg = q.extras?.package
   const dp = Math.round(grand * DOWNPAYMENT_PERCENT / 100) // the down payment covers the extra services too
   if (pkg) { // a package is quoted in its own order: price, total, down payment, then what is included
-    return [[packageText(pkg, i, roomName), ...(q.discount > 0 ? [`${q.promoName} -${num(q.discount)}`] : []), ...q.charges.map((c) => `${c.name} ${c.mode === 'added' ? '+' : ''}${num(c.amount)}${c.mode === 'included' ? ' (included)' : ''}`)].join('\n'), `${num(grand)} total`, `Dp ${num(dp)}`, packageIncludes(pkg), withForm ? buildBookingForm(i, fmt) : ''].filter(Boolean).join('\n\n')
+    return [[packageText(pkg, i, roomName), ...(q.discount > 0 ? [`${q.promoName} -${num(q.discount)}`] : []), ...q.charges.map((c) => `${c.name} ${c.mode === 'added' ? '+' : ''}${num(c.amount)}${c.mode === 'included' ? ' (included)' : ''}`)].join('\n'), `${num(grand)} total`, `Dp ${num(dp)}`, packageIncludes(ex), withForm ? buildBookingForm(i, fmt) : ''].filter(Boolean).join('\n\n')
   }
   return fillTemplate(fmt.quotation, {
     rooms: [blocks.map((b) => b.join('\n')).join('\n\n'), ...(q.discount > 0 ? [`${q.promoName} -${num(q.discount)}`] : []), ...q.charges.map((c) => `${c.name} ${c.mode === 'added' ? '+' : ''}${num(c.amount)}${c.mode === 'included' ? ' (included)' : ''}`)].join('\n'),

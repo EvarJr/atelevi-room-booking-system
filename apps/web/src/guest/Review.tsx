@@ -1,4 +1,4 @@
-import { BundleOffering, packageFacts } from '@atelevi/domain/bundles'
+import { BundleOffering } from '@atelevi/domain/bundles'
 import { PackageChoices } from './PackageChoices'
 import { PackageShareLines } from './PackageShareLines'
 import { lazy, Suspense, useEffect, useState } from 'react'
@@ -38,7 +38,7 @@ export function ReviewPage() {
   const view = packageView(s, check.selection, undefined, { total: check.quote.total, discount: check.quote.discount }), extras = view.extras
   const share = view.bundle && !view.missing.length ? packageShare(s, check.selection) : null
   // a package carries its per-person split, so the staff quotation says what each person pays
-  const q = extras ? { ...check.quote, extras: share && view.bundle ? { ...extras, package: { id: view.bundle.id, name: view.bundle.name, adults: share.adults, kids: share.kids, saving: view.saving, percent: view.percent, ...packageFacts(view.bundle, services.get()) } } : extras } : check.quote
+  const q = extras ? { ...check.quote, extras: share && view.bundle ? { ...extras, package: { id: view.bundle.id, name: view.bundle.name, adults: share.adults, kids: share.kids, saving: view.saving, percent: view.percent } } : extras } : check.quote
   const grand = grandTotal(q)
   const seasonDays = [...new Set(q.lines.filter((l) => l.seasonName).map((l) => l.seasonName))]
   const seasons = st.published.seasons.filter((x) => seasonDays.includes(x.name))

@@ -11,7 +11,7 @@ import { closureNights, type Closure } from './closures'
 import { BadRequest, dateParam, inquiryBody, quoteBody, statusBody } from './validate'
 import { DEFAULT_CATALOG, guestCatalog, priceExtras, type Catalog } from '@atelevi/domain/services'
 import { guestReviews, readReviews } from '@atelevi/domain/reviews'
-import { applyBundle, packageFacts, guestBundles, nightsOf, readBundles } from '@atelevi/domain/bundles'
+import { applyBundle, guestBundles, nightsOf, readBundles } from '@atelevi/domain/bundles'
 import type { Identity } from './identity'
 import type { Mailer } from './mailer'
 import { readFormats } from '@atelevi/domain/formats'
@@ -215,7 +215,7 @@ export function createHandler(deps: Deps) {
           // the per-person split the page worked out is kept only when it really adds up to the package's price and matches who is coming
           const sh = b.bundleShare, bundle = readBundles(packs).find((x) => x.id === b.bundleId), all = r.extras.total + withExtras.total
           const fits = sh && bundle && sh.adults.count === g.adults + g.extra && sh.kids.length === g.kids.length && sh.adults.amount + sh.kids.reduce((n, k) => n + k.amount, 0) === all
-          withExtras = { ...withExtras, extras: { ...r.extras, ...(fits ? { package: { id: bundle!.id, name: bundle!.name, adults: sh!.adults, kids: sh!.kids, saving: r.discount, percent: r.percent, ...packageFacts(bundle!, guestCatalog(catalog!)) } } : {}) } }
+          withExtras = { ...withExtras, extras: { ...r.extras, ...(fits ? { package: { id: bundle!.id, name: bundle!.name, adults: sh!.adults, kids: sh!.kids, saving: r.discount, percent: r.percent } } : {}) } }
         }
         const grand = withExtras.total + (withExtras.extras?.total ?? 0)
         if (b.shownTotal != null && b.shownTotal !== grand) return err(409, 'price-changed', { quote: withExtras, grandTotal: grand })
