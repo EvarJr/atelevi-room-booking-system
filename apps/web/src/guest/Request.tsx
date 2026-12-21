@@ -73,7 +73,7 @@ export function RequestPage() {
         <div className="review-heading"><h1>{t('Request services')}</h1><p>{t('No room needed. Choose the days, who is coming and what you want. We reply in Messenger to confirm.')}</p></div>
         <div className="review-layout">
           <div>
-            <section className="panel">
+            <section className="panel" data-tour="reqwhen">
               <h2>{t('When and who')}</h2>
               <div className="bf-grid">
                 <label className="input-label">{t('First day')}<input type="date" min={today} value={s.checkIn} onChange={(e) => e.target.value && setFrom(e.target.value)} /></label>
@@ -82,9 +82,9 @@ export function RequestPage() {
               <Party />
               <p className="stay-sub">{guestsText(s.adults, s.kids)}</p>
             </section>
-            {view.bundle && choicesOf(view.bundle).length > 0 && <section className="panel package-panel"><h2>{t('Choose what is included')}</h2><PackageChoices bundle={view.bundle} /></section>}
+            {view.bundle && choicesOf(view.bundle).length > 0 && <section className="panel package-panel" data-tour="reqchoice"><h2>{t('Choose what is included')}</h2><PackageChoices bundle={view.bundle} /></section>}
             <ExtrasPanel selection={[]} />
-            <section className="panel booking-form">
+            <section className="panel booking-form" data-tour="bookingform">
               <h2>{t('Your details')}</h2>
               <p className="muted-note">{t('Optional. Fill it in and we can prepare your request faster. Only our team sees it.')}</p>
               <div className="bf-grid">
@@ -119,7 +119,7 @@ export function RequestPage() {
                 <Button variant="secondary" onClick={sendByHand}>{t('Copy details and open chat')}</Button>
               </Notice>
             )}
-            <Button className="cta-twitch" disabled={busy || waiting != null || !extras} onClick={() => send(grand)}><MessageCircle size={19} /> {busy || waiting != null ? t('Sending…') : t('Send request on Messenger')}</Button>
+            <Button className="cta-twitch tour-send" disabled={busy || waiting != null || !extras} onClick={() => send(grand)}><MessageCircle size={19} /> {busy || waiting != null ? t('Sending…') : t('Send request on Messenger')}</Button>
             <small className="center-note">{t('Nothing is charged. Your message will be ready to send.')}</small>
           </aside>
         </div>

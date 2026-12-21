@@ -70,7 +70,7 @@ export function ServicesPage() {
 
       <div className="container">
         {cat.services.length === 0 && <p className="muted-note">{t('Nothing to show yet.')}</p>}
-        <div className="offers-grid svc-grid-modern">
+        <div className="offers-grid svc-grid-modern" data-tour="services">
           {cat.services.map((sv) => { const Icon = KIND_ICON[sv.kind], from = fromPrice(sv); return (
             <article className="offer-card offer-card--service" key={sv.id}>
               <div className="offer-card__media">
@@ -183,7 +183,7 @@ export function PackagesPage() {
   return (
     <main className="offers-page">
       <section className="explore-hero"><div className="container"><h1>{t('Packages')}</h1><p>{t('Rooms, transfers and activities together at a saving. Pick one, then choose your dates. Packages without a stay need no room.')}</p></div></section>
-      <div className="container offers-grid">
+      <div className="container offers-grid" data-tour="packages">
         {list.length === 0 && <p className="muted-note">{t('Nothing to show yet.')}</p>}
         {list.map((b) => (
           <article className="offer-card offer-card--package offer-card--tap" key={b.id} onClick={(e) => { if (!(e.target as HTMLElement).closest('button') && b.items.some((i) => i.type === 'room')) setOpenId(b.id) }}>

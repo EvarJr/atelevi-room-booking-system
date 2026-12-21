@@ -124,10 +124,10 @@ export function PackagePage() {
           {hasDates && !nightsFit && <Notice tone="warning" title={t('Your dates are {n}', { n: dn(nights) })}>{t('This package is {nights}.', { nights: needs })}</Notice>}
         </section>
 
-        {hasChoice && <section className="package-dates panel"><h2>{t('Choose what is included')}</h2><PackageChoices bundle={b} /></section>}
+        {hasChoice && <section className="package-dates panel" data-tour="pkgchoice"><h2>{t('Choose what is included')}</h2><PackageChoices bundle={b} /></section>}
 
         {combos.length > 0 && (
-          <section className="package-combos" aria-label={t('Suggested for your group')}>
+          <section className="package-combos" data-tour="pkgcombos" aria-label={t('Suggested for your group')}>
             <h2 className="package-rooms__title">{t('Suggested for your group')}</h2>
             <p className="muted-note">{t('These rooms go together, so your whole group fits. Tap a room to see its details.')}</p>
             <div className="package-rooms">
@@ -164,7 +164,7 @@ export function PackagePage() {
           </div>
         </div>
         {shown.length === 0 && <p className="muted-note">{cards.length ? t('No rooms match. Try other dates, or switch off “Available only”.') : t('No rooms are open for this package right now. Message us and we will help.')}</p>}
-        <div className="package-rooms">
+        <div className="package-rooms" data-tour="pkgrooms">
           {shown.map(({ info, room, free, priced, why, holds, open, canSelect }) => {
             const isSel = selectedIds.has(av.leadOf(info.id))
             return (
@@ -199,7 +199,7 @@ export function PackagePage() {
       </div>
 
       {s.selected.length > 0 && (
-        <div className="package-proceed" role="region" aria-label={t('Your selection')}>
+        <div className="package-proceed" data-tour="pkgproceed" role="region" aria-label={t('Your selection')}>
           {total && !total.missing.length ? (
             <div><small>{roomsText(s.selected.length)} · {dn(nights)} · {guestsText(s.adults, s.kids)}</small><b>{peso(picks!.ok ? picks!.quote.total + (total.extras?.total ?? 0) : 0)}</b>{total.saving > 0 && <em>{t('You save {amount} ({percent}%)', { amount: peso(total.saving), percent: total.percent })}</em>}{share && <PerHead share={share} />}</div>
           ) : (

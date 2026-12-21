@@ -68,7 +68,7 @@ export function ExtrasPanel({ selection }: { selection: RoomSelection[] }) {
   const slide = (dir: -1 | 1) => row.current?.scrollBy({ left: dir * Math.max(240, row.current.clientWidth * 0.8), behavior: matchMedia('(prefers-reduced-motion: reduce)').matches ? 'auto' : 'smooth' })
   const current = cat.services.find((x) => x.id === open)
   return (
-    <section className="panel extras-panel" aria-labelledby="extras-h">
+    <section className="panel extras-panel" data-tour="extras" aria-labelledby="extras-h">
       <div className="extras-head">
         <h2 id="extras-h">{s.noRoom ? t('Choose your services') : t('Suggested for your stay')}</h2>
         {hiddenCount > 0 && <button type="button" className="link-btn" onClick={showAll}>{t('Show {n} hidden', { n: hiddenCount })}</button>}

@@ -43,9 +43,10 @@ with sync_playwright() as p:
 
     # --- the Guide me button is on the page; the tour follows the guest
     check('the guide button is on the home page', pg.locator('.tour-fab').is_visible())
-    check('the guide opens by itself after the page loads', (pg.wait_for_selector('.tour-card', timeout=4000) is not None) and 'Step 1 of 9' in card(pg))
-    check('the first step asks which language, in both languages', 'Step 1 of 9' in card(pg) and 'Anong wika' in card(pg) and pg.locator('.tour-ring').is_visible())
-    pg.locator('.tour-card').get_by_role('button', name='Proceed').click(); check('after Proceed: choose dates', wait_text(pg, 'Step 2 of 9') and wait_text(pg, 'choose'))
+    check('the guide opens by itself after the page loads', pg.wait_for_selector('.tour-card', timeout=4000) is not None)
+    check('the first step asks which language, in both languages', 'Anong wika' in card(pg) and pg.locator('.tour-ring').is_visible())
+    pg.locator('.tour-card').get_by_role('button', name='Proceed').click(); check('after Proceed: it asks what to book', wait_text(pg, 'What would you like to do') and all(pg.locator('.tour-card').get_by_role('button', name=n).count() for n in ['Book a room', 'Book a package', 'Request services']))
+    pg.locator('.tour-card').get_by_role('button', name='Book a room').click(); check('a room: choose dates', wait_text(pg, 'Step 2 of 9') and wait_text(pg, 'choose'))
     pg.wait_for_timeout(1500); pg.evaluate('window.scrollTo(0, 99999)'); pg.wait_for_timeout(300)
     check('scrolled away from the step', pg.locator('[data-tour="checkin"]').bounding_box()['y'] < 0, str(pg.locator('[data-tour="checkin"]').bounding_box()))
     pg.wait_for_timeout(4000)
@@ -79,7 +80,7 @@ with sync_playwright() as p:
     check('Exit closes the guide and the button comes back, blinking', pg.locator('.tour').count() == 0 and pg.locator('.tour-fab').is_visible() and 'tour-fab--blink' in pg.locator('.tour-fab').get_attribute('class'))
     # from another page the tour offers to take the guest to the right one
     pg.goto(B + '/#/explore'); pg.reload(); pg.wait_for_selector('.tour-card', timeout=4000)
-    pg.locator('.tour-card').get_by_role('button', name='Proceed').click()
+    pg.locator('.tour-card').get_by_role('button', name='Proceed').click(); wait_text(pg, 'What would you like'); pg.locator('.tour-card').get_by_role('button', name='Book a room').click()
     check('anywhere else it offers to take the guest there', wait_text(pg, 'Take me there'))
     pg.keyboard.press('Escape'); pg.wait_for_timeout(200); check('Escape exits the guide', pg.locator('.tour').count() == 0)
     # a group that needs several rooms: the guest chooses which, and the guide waits until everyone has a bed
