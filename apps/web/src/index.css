@@ -2187,3 +2187,14 @@ body:has(.gt-row--drag) { cursor: grabbing; user-select: none; }
 .sel-step button:disabled { opacity: .35; cursor: not-allowed; }
 .sel-step b { min-width: 16px; text-align: center; }
 .sel-room { padding: 10px 12px; gap: 6px; }
+
+.tour-card p { white-space: pre-line; }
+/* package bubble: never under the guide, and on a phone it sits clear of the Guide me button with a close button that is easy to hit */
+html[data-tour] .pkg-bubble { display: none; }
+@media (max-width: 700px) {
+  .pkg-bubble { right: 12px; bottom: 90px; max-width: calc(100vw - 84px); }
+  .pkg-bubble__main { padding: 6px 14px 6px 6px; gap: 10px; }
+  .pkg-bubble__pic { width: 40px; height: 40px; }
+  .pkg-bubble__text strong { font-size: .88rem; } .pkg-bubble__text small { font-size: .7rem; }
+  .pkg-bubble__x { width: 34px; height: 34px; margin: -14px 0 0 -12px; position: relative; z-index: 2; }
+}

@@ -10,7 +10,7 @@ import { useStaffMode } from './useStaffMode'
  * The guided tour: the page goes dim, only the thing to do next stays bright, and an arrow says what to tap.
  * Each step knows what "done" looks like, so the tour follows the guest (and finds its place again if they go back).
  */
-interface Ctx { path: string; s: Search }
+interface Ctx { path: string; s: Search; /** the guest has chosen a language and tapped Proceed */ ready: boolean }
 interface Focus { el: HTMLElement | null; /** a second thing that stays bright with the first (the highlight covers both) */ also?: HTMLElement | null; /** a window on top of the page: it stays where it is, the page does not scroll to it */ fixed?: boolean; text: string }
 interface TourStep {
   id: string
@@ -18,6 +18,10 @@ interface TourStep {
   routes: string[]
   /** a step the guest can skip */
   optional?: boolean
+  /** the guest taps Proceed on the card to carry on (no action on the page is needed) */
+  proceed?: boolean
+  /** a button on the card that does the closing tap for the guest */
+  action?: { label: () => string; run(): void }
   done(c: Ctx): boolean
   focus(c: Ctx): Focus
 }
@@ -25,6 +29,11 @@ interface TourStep {
 const q = (sel: string) => document.querySelector<HTMLElement>(sel)
 
 const STEPS: TourStep[] = [
+  {
+    // first the language: both languages in one card, because the guest has not chosen yet
+    id: 'language', routes: [], proceed: true, done: ({ ready }) => ready,
+    focus: () => ({ el: q('[data-tour="lang"]'), text: 'Which language do you want? Tap TL (Tagalog) or EN (English) here, then tap Proceed.\nAnong wika ang gusto mo? I-tap ang TL (Tagalog) o EN (English) dito, saka i-tap ang Magpatuloy.' }),
+  },
   {
     id: 'dates', routes: ['/'], done: ({ s }) => !!s.checkIn && !!s.checkOut,
     focus: () => {
@@ -36,7 +45,8 @@ const STEPS: TourStep[] = [
   },
   {
     id: 'guests', routes: ['/'], done: ({ s }) => s.guestsSeen,
-    focus: () => q('[data-tour="guestbox"]') ? { el: q('[data-tour="guestbox"]'), text: t('Say how many adults and kids are staying, then tap the X to continue.') } : { el: q('[data-tour="guests"]'), text: t('Tap here to tell us who is staying.') },
+    action: { label: () => t('Done'), run: () => q('[data-tour="guestbox"] .icon-button')?.click() },
+    focus: () => q('[data-tour="guestbox"]') ? { el: q('[data-tour="guestbox"]'), text: t('Set how many adults and kids are staying, and the age of each kid. Tap Done when you are finished.') } : { el: q('[data-tour="guests"]'), text: t('Tap here to tell us who is staying.') },
   },
   { id: 'search', routes: ['/'], done: ({ path }) => path !== '/', focus: () => ({ el: q('.tour-search'), text: t('Tap Search rooms to see what is free on your dates.') }) },
   // the guest decides which rooms: the whole list stays bright, and a group can take as many rooms as it needs
@@ -73,27 +83,27 @@ function slowScrollTo(top: number) {
 }
 /** Is the thing the guest should tap outside the screen? Then the page moves to it. */
 const offscreen = (r: DOMRect) => r.bottom < 56 || r.top > window.innerHeight - 56
-interface View { stepId: string; text: string; rect: { x: number; y: number; w: number; h: number } | null; away?: string; finished?: boolean; optional?: boolean; n: number }
+interface View { proceed?: boolean; action?: { label: string; run(): void }; stepId: string; text: string; rect: { x: number; y: number; w: number; h: number } | null; away?: string; finished?: boolean; optional?: boolean; n: number }
 
-function useTour(on: boolean, skipped: string[]): View | null {
+function useTour(on: boolean, skipped: string[], ready: boolean): View | null {
   const path = usePath().split('?')[0].replace(/\/+$/, '') || '/'
   const s = search.use()
   const [view, setView] = useState<View | null>(null)
   const last = useRef<HTMLElement | null>(null), lastScroll = useRef(0)
   const measure = useCallback(() => {
-    const ctx: Ctx = { path, s: search.get() }
+    const ctx: Ctx = { path, s: search.get(), ready }
     if (path === '/sent') { setView({ stepId: 'end', text: '', rect: null, finished: true, n: STEPS.length }); return }
     const i = STEPS.findIndex((x) => !skipped.includes(x.id) && !x.done(ctx))
     if (i < 0) { setView({ stepId: 'end', text: '', rect: null, finished: true, n: STEPS.length }); return }
     const step = STEPS[i]
-    if (!step.routes.includes(path)) { setView({ stepId: step.id, text: t('Next step: go to {place}.', { place: place(step.routes[0]) }), rect: null, away: step.routes[0], n: i + 1 }); return }
+    if (step.routes.length && !step.routes.includes(path)) { setView({ stepId: step.id, text: t('Next step: go to {place}.', { place: place(step.routes[0]) }), rect: null, away: step.routes[0], n: i + 1 }); return }
     // a window that opened on its own (the "Add to your stay?" offer, a room's details): the guide shows it instead of hiding behind it
     const win = document.querySelector<HTMLElement>('.modal-backdrop .modal')
     const f: Focus = win
       ? { el: win, fixed: true, text: win.querySelector('.offer-pop__actions') ? t('Optional: add a transfer or an activity to your stay, or tap {later} to carry on.', { later: t('Maybe later') }) : t('Have a look, then close this window to carry on.') }
       : step.focus(ctx)
-    if (!f.el) { setView({ stepId: step.id, text: f.text, rect: null, n: i + 1, optional: step.optional }); return }
-    const rectOf = () => { const a = f.el!.getBoundingClientRect(), b = f.also?.getBoundingClientRect(); if (!b) return a; const x = Math.min(a.left, b.left), y = Math.min(a.top, b.top); return new DOMRect(x, y, Math.max(a.right, b.right) - x, Math.max(a.bottom, b.bottom) - y) }
+    if (!f.el) { setView({ stepId: step.id, text: f.text, rect: null, n: i + 1, optional: step.optional, proceed: step.proceed }); return }
+    const rectOf = () => { let a = f.el!.getBoundingClientRect(); const lists = [...f.el!.querySelectorAll('.age-list')].map((e) => e.getBoundingClientRect()); for (const l of lists) { const x0 = Math.min(a.left, l.left), y0 = Math.min(a.top, l.top); a = new DOMRect(x0, y0, Math.max(a.right, l.right) - x0, Math.max(a.bottom, l.bottom) - y0) } const b = f.also?.getBoundingClientRect(); if (!b) return a; const x = Math.min(a.left, b.left), y = Math.min(a.top, b.top); return new DOMRect(x, y, Math.max(a.right, b.right) - x, Math.max(a.bottom, b.bottom) - y) }
     let r = rectOf()
     const changed = f.el !== last.current
     last.current = f.el
@@ -104,8 +114,8 @@ function useTour(on: boolean, skipped: string[]): View | null {
       if (changed || offscreen(r)) slowScrollTo(window.scrollY + r.top - (r.height > h * 0.7 ? 70 : Math.max(60, (h - r.height) / 2)))
     }
     r = rectOf()
-    setView({ stepId: step.id, text: f.text, rect: { x: r.left, y: r.top, w: r.width, h: r.height }, n: i + 1, optional: step.optional })
-  }, [path, skipped, s])
+    setView({ stepId: step.id, text: f.text, rect: { x: r.left, y: r.top, w: r.width, h: r.height }, n: i + 1, optional: step.optional, proceed: step.proceed, action: step.action && { label: step.action.label(), run: step.action.run } })
+  }, [path, skipped, s, ready])
   useEffect(() => {
     if (!on) { setView(null); last.current = null; return }
     measure()
@@ -116,7 +126,7 @@ function useTour(on: boolean, skipped: string[]): View | null {
   return view
 }
 
-function Overlay({ v, onExit, onSkip }: { v: View; onExit: () => void; onSkip: () => void }) {
+function Overlay({ v, onExit, onSkip, onProceed }: { v: View; onExit: () => void; onSkip: () => void; onProceed: () => void }) {
   const vw = window.innerWidth, vh = window.innerHeight
   const box = useRef<HTMLDivElement>(null), [CARD_H, setH] = useState(150)
   useLayoutEffect(() => { const h = box.current?.offsetHeight; if (h && h !== CARD_H) setH(h) })
@@ -153,6 +163,8 @@ function Overlay({ v, onExit, onSkip }: { v: View; onExit: () => void; onSkip: (
             <small>{t('Step {n} of {m}', { n: v.n, m: STEPS.length })}</small>
             <p>{v.text}</p>
             <div className="tour-actions">
+              {v.proceed && <button className="tour-btn tour-btn--main" onClick={onProceed}>{t('Proceed')}</button>}
+              {v.action && <button className="tour-btn tour-btn--main" onClick={v.action.run}>{v.action.label}</button>}
               {v.away && <button className="tour-btn tour-btn--main" onClick={() => go(v.away!)}>{t('Take me there')}</button>}
               {v.optional && <button className="tour-btn" onClick={onSkip}>{t('Skip this step')}</button>}
               <button className="tour-btn tour-btn--exit" onClick={onExit}><X size={15} aria-hidden /> {t('Exit guide')}</button>
@@ -167,9 +179,9 @@ function Overlay({ v, onExit, onSkip }: { v: View; onExit: () => void; onSkip: (
 
 /** The Guide me button (on every guest page) and the guide itself. */
 export function TourHost() {
-  const [on, setOn] = useState(false), [skipped, setSkipped] = useState<string[]>([]), [left, setLeft] = useState(false) // left: the guest closed the guide, so its button blinks
+  const [on, setOn] = useState(false), [skipped, setSkipped] = useState<string[]>([]), [ready, setReady] = useState(false), [left, setLeft] = useState(false) // left: the guest closed the guide, so its button blinks
   const staff = useStaffMode(), st = app.use()
-  const view = useTour(on, skipped)
+  const view = useTour(on, skipped, ready)
   // the guide opens by itself after every page load (a test switches that off with the noTour flag); leaving it only closes it for this load
   useEffect(() => {
     let off = false; try { off = localStorage.getItem('atelevi.noTour') === '1' } catch { /* storage blocked: open it */ }
@@ -186,8 +198,8 @@ export function TourHost() {
   if (staff || st.session) return null
   return (
     <>
-      {!on && <button type="button" className={`tour-fab${left ? ' tour-fab--blink' : ''}`} onClick={() => { setSkipped([]); setLeft(false); setOn(true) }} aria-label={t('Guide me through booking')}><CircleHelp size={22} aria-hidden /><span>{t('Guide me')}</span></button>}
-      {on && view && <Overlay v={view} onExit={() => { setOn(false); setLeft(true) }} onSkip={() => setSkipped((x) => [...x, view.stepId])} />}
+      {!on && <button type="button" className={`tour-fab${left ? ' tour-fab--blink' : ''}`} onClick={() => { setSkipped([]); setReady(false); setLeft(false); setOn(true) }} aria-label={t('Guide me through booking')}><CircleHelp size={22} aria-hidden /><span>{t('Guide me')}</span></button>}
+      {on && view && <Overlay v={view} onProceed={() => setReady(true)} onExit={() => { setOn(false); setLeft(true) }} onSkip={() => setSkipped((x) => [...x, view.stepId])} />}
     </>
   )
 }

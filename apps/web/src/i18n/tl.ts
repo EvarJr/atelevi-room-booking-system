@@ -1,5 +1,6 @@
 /** Tagalog for the guest site. The English text is the key; a missing entry just stays in English. */
 export const TL: Record<string, string> = {
+  "Set how many adults and kids are staying, and the age of each kid. Tap Done when you are finished.": "Itakda kung ilang matanda at bata ang tutuloy, at ang edad ng bawat bata. I-tap ang Tapos na kapag tapos ka na.",
   "Optional: add a transfer or an activity to your stay, or tap {later} to carry on.": "Opsyonal: magdagdag ng transfer o aktibidad sa iyong pananatili, o i-tap ang {later} para magpatuloy.",
   "Have a look, then close this window to carry on.": "Tingnan muna, saka isara ang window na ito para magpatuloy.",
   "Choose your room. Booking for a group? Tap Select on as many rooms as you like: you decide which ones.": "Piliin ang kuwarto mo. Para sa grupo? I-tap ang Piliin sa kasing dami ng kuwarto na kailangan mo: ikaw ang magpapasya kung alin.",
