@@ -1,5 +1,7 @@
 /** Tagalog for the guest site. The English text is the key; a missing entry just stays in English. */
 export const TL: Record<string, string> = {
+  "Per night": "Kada gabi",
+  "Per night for {guests}": "Kada gabi para sa {guests}",
   "Tap here to choose your check-in and check-out dates.": "I-tap dito para piliin ang check-in at check-out.",
   "Tap Apply dates to keep them.": "I-tap ang Apply dates para i-save ang mga petsa.",
   "Now tap the day you leave (check-out).": "Ngayon, i-tap ang araw ng alis (check-out).",

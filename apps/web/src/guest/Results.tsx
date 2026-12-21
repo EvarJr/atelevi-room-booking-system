@@ -170,13 +170,13 @@ export function ResultsPage() {
                   <div className="room-price">
                     <div>
                       {solo.ok ? (forRest ? <>
-                        <small>{t('For your other {guests}', { guests: guestsCount(restN) })} · {nightsText(nights)}</small>
-                        <strong>{peso(restPrice(c))}</strong>
-                        <span>{t('{price} average per night', { price: peso(Math.round(restPrice(c) / nights)) })}{restN < remaining ? `, ${t('{n} more would need another room', { n: remaining - restN })}` : ''}</span>
+                        <small>{t('For your other {guests}', { guests: guestsCount(restN) })} · {t('Per night')}</small>
+                        <strong>{peso(Math.round(restPrice(c) / nights))}</strong>
+                        <span>{t('Total for {nights}', { nights: nightsText(nights) })}: {peso(restPrice(c))}{restN < remaining ? `, ${t('{n} more would need another room', { n: remaining - restN })}` : ''}</span>
                       </> : <>
-                        <small>{fitsAlone ? `${same.picked.length > 1 ? t('Each room') : t('Total')} · ${nightsText(nights)}` : `${t('Total for {guests}', { guests: guestsCount(here) })} · ${nightsText(nights)}`}</small>
-                        <strong>{peso(solo.total)}</strong>
-                        <span>{t('{price} average per night', { price: peso(Math.round(solo.total / nights)) })}{solo.discount > 0 ? `, ${t('after {amount} off', { amount: peso(solo.discount) })}` : ''}</span>
+                        <small>{fitsAlone ? (same.picked.length > 1 ? `${t('Each room')} · ${t('Per night')}` : t('Per night')) : `${t('Per night for {guests}', { guests: guestsCount(here) })}`}</small>
+                        <strong>{peso(Math.round(solo.total / nights))}</strong>
+                        <span>{t('Total for {nights}', { nights: nightsText(nights) })}: {peso(solo.total)}{solo.discount > 0 ? `, ${t('after {amount} off', { amount: peso(solo.discount) })}` : ''}</span>
                       </>) : <><small>{t('Price')}</small><strong>—</strong><span>{minStay ? t('Choose a longer stay') : t('Not available')}</span></>}
                     </div>
                     <div className="room-actions">
