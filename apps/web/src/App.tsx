@@ -1,6 +1,6 @@
 import { PackagePage } from './guest/PackagePage'
 import { applyNight } from './staff/theme'
-import { useEffect } from 'react'
+import { useEffect, useRef } from 'react'
 import { app, LIVE, patchSearch, search, signIn } from './state'
 import { liveStatus, loadLive } from './live'
 import { messengerLink } from './guest/message'
@@ -40,6 +40,14 @@ export default function App() {
   useEffect(() => { void loadLive() }, [])
   // the room pages are for a stay: leaving a services-only request for them starts a normal booking
   useEffect(() => { if (['/rooms', '/results', '/review'].includes(path) && search.get().noRoom) patchSearch({ noRoom: false, bundleId: '', extras: [] }) }, [path])
+
+  // a package belongs to its own page: leaving it (the back link, the menu, the staff screens) drops the package and the rooms picked for it.
+  // Going on to the review, the rooms list (to change guests per room) or a services request keeps it. Staff use the same pages, so this holds there too.
+  const before = useRef(path)
+  useEffect(() => {
+    const was = before.current; before.current = path
+    if (was === '/package' && !['/package', '/review', '/results', '/request'].includes(path) && search.get().bundleId) patchSearch({ bundleId: '', bundleChoices: {}, selected: [], split: {} })
+  }, [path])
 
   // the browser tab says where you are, never a template name
   useEffect(() => {

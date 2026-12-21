@@ -46,6 +46,11 @@ with sync_playwright() as p:
     card.get_by_role('button', name='Book this package').click(); pg.wait_for_selector('.package-page')
     check('the package page asks the guest to choose', pg.locator('.package-choice__opt').count() == 2)
     pg.locator('.package-room', has_text='Twin Room').first.get_by_role('button', name='Select room').click(); pg.wait_for_timeout(400)
+    # leaving the package page drops the package: the rooms list does not carry it along
+    pg.locator('.desktop-nav').get_by_role('button', name='Rooms').click(); pg.wait_for_selector('.search-panel, .room-tile, .results-head', timeout=5000); pg.wait_for_timeout(600)
+    check('leaving the package page drops the package', pg.locator('.package-banner').count() == 0)
+    pg.locator('.desktop-nav').get_by_role('button', name='Packages').click(); pg.wait_for_selector('.offer-card--package'); pg.locator('.offer-card--package').first.get_by_role('button', name='Book this package').click(); pg.wait_for_selector('.package-page')
+    pg.locator('.package-room', has_text='Twin Room').first.get_by_role('button', name='Select room').click(); pg.wait_for_timeout(400)
     bar = pg.locator('.package-proceed'); check('Proceed waits for the choice', bar.count() == 1 and bar.locator('.cta-twitch').is_disabled(), bar.inner_text() if bar.count() else 'none')
     pg.locator('.package-choice__opt', has_text='ATV ride').click(); pg.wait_for_timeout(400)
     check('after choosing, Proceed is on', not pg.locator('.package-proceed .cta-twitch').is_disabled())
