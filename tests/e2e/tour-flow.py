@@ -37,13 +37,13 @@ with sync_playwright() as p:
     pg.get_by_role('button', name='Check-in').click(); pg.wait_for_selector('.calendar-popover'); pg.wait_for_timeout(300)
     to_january(pg); day(pg, '2027-01-20').click(); pg.get_by_role('button', name='Close').first.click(); pg.wait_for_timeout(300)
     check('closing a half-picked stay keeps the old dates', 'Jan' in pg.locator('[data-tour="checkin"]').inner_text())
-    ctx.close(); ctx = br.new_context(viewport={'width': 1280, 'height': 900}); pg = ctx.new_page()  # a fresh guest
+    ctx.close(); ctx = br.new_context(viewport={'width': 1280, 'height': 900}); ctx.add_init_script("localStorage.removeItem('atelevi.noTour')"); pg = ctx.new_page()  # a fresh guest, with the guide on
     pg.route('**/*unsplash*', lambda r: r.abort()); pg.route('**/fonts.g*', lambda r: r.abort())
     pg.goto(B + '/#/'); pg.wait_for_selector('.search-panel'); pg.wait_for_timeout(800)
 
     # --- the Guide me button is on the page; the tour follows the guest
     check('the guide button is on the home page', pg.locator('.tour-fab').is_visible())
-    pg.locator('.tour-fab').click(); pg.wait_for_selector('.tour-card')
+    check('the guide opens by itself after the page loads', (pg.wait_for_selector('.tour-card', timeout=4000) is not None) and 'Step 1 of 7' in card(pg))
     check('step 1 says to choose dates, with a bright ring', 'Step 1 of 7' in card(pg) and pg.locator('.tour-ring').is_visible())
     pg.locator('[data-tour="checkin"]').click(); check('the calendar step asks for the check-in day', wait_text(pg, 'check-in'))
     pg.mouse.click(5, 5); pg.wait_for_timeout(250)
@@ -64,7 +64,7 @@ with sync_playwright() as p:
     pg.get_by_role('button', name='Exit guide').click(); pg.wait_for_timeout(200)
     check('Exit closes the guide and the button comes back', pg.locator('.tour').count() == 0 and pg.locator('.tour-fab').is_visible())
     # from another page the tour offers to take the guest to the right one
-    pg.goto(B + '/#/explore'); pg.wait_for_timeout(600); pg.locator('.tour-fab').click(); pg.wait_for_selector('.tour-card')
+    pg.goto(B + '/#/explore'); pg.reload(); pg.wait_for_selector('.tour-card', timeout=4000)
     check('anywhere else it offers to take the guest there', 'Take me there' in card(pg))
     pg.keyboard.press('Escape'); pg.wait_for_timeout(200); check('Escape exits the guide', pg.locator('.tour').count() == 0)
     br.close()

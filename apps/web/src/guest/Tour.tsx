@@ -139,6 +139,13 @@ export function TourHost() {
   const [on, setOn] = useState(false), [skipped, setSkipped] = useState<string[]>([])
   const staff = useStaffMode(), st = app.use()
   const view = useTour(on, skipped)
+  // the guide opens by itself after every page load (a test switches that off with the noTour flag); leaving it only closes it for this load
+  useEffect(() => {
+    let off = false; try { off = localStorage.getItem('atelevi.noTour') === '1' } catch { /* storage blocked: open it */ }
+    if (off || staff || st.session) return
+    const id = window.setTimeout(() => { if (!location.hash.includes('/sent')) setOn(true) }, 1200)
+    return () => window.clearTimeout(id)
+  }, [staff, st.session])
   useEffect(() => {
     if (!on) return
     const key = (e: KeyboardEvent) => { if (e.key === 'Escape') setOn(false) }

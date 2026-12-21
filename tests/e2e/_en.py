@@ -2,7 +2,7 @@
 Import this module before using Playwright: `import _en  # noqa`."""
 from playwright.sync_api import Browser
 
-_SET = "try { localStorage.setItem('atelevi-lang-v1', '\"en\"'); if (!sessionStorage.getItem('e2e-init')) { sessionStorage.setItem('e2e-init', '1'); sessionStorage.setItem('atelevi.offerSeen', '1') } } catch (e) {}"
+_SET = "try { localStorage.setItem('atelevi-lang-v1', '\"en\"'); localStorage.setItem('atelevi.noTour', '1'); if (!sessionStorage.getItem('e2e-init')) { sessionStorage.setItem('e2e-init', '1'); sessionStorage.setItem('atelevi.offerSeen', '1') } } catch (e) {}"
 _ctx, _page = Browser.new_context, Browser.new_page
 
 # The Pricing option cards start closed. Older flows type into them directly, so they open them as they appear (a test sets window.__keepClosed to look at the closed cards).

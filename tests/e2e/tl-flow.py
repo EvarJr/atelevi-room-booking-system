@@ -12,6 +12,7 @@ def to_january(pg):
         pg.get_by_role('button', name=['Next month', 'Susunod na buwan'][0] if pg.get_by_role('button', name='Next month').count() else 'Susunod na buwan').click(); pg.wait_for_timeout(80)
 with sync_playwright() as p:
     br = p.chromium.launch(); ctx = br.new_context(viewport={'width': 1280, 'height': 900}, permissions=['clipboard-read', 'clipboard-write'])
+    ctx.add_init_script("localStorage.setItem('atelevi.noTour', '1')")
     pg = ctx.new_page(); pg.route('**/*unsplash*', lambda r: r.abort()); pg.route('**/fonts.g*', lambda r: r.abort()); pg.route('**/openstreetmap*', lambda r: r.abort())
     errs = []; pg.on('pageerror', lambda e: errs.append(str(e)))
     pg.goto(B + '/#/'); pg.wait_for_selector('.search-panel')
