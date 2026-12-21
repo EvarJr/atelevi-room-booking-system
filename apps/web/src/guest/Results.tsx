@@ -3,7 +3,7 @@ import { useMemo, useState } from 'react'
 import { ArrowLeft, ArrowRight, BedDouble, Check, ChevronUp, CircleHelp, Clock3, Minus, Plus, Sparkles, Users } from 'lucide-react'
 import { app, availability, booking, changeSameRoom, checkSelection, guestRoomName, leadRoom, nightsOf, patchSearch, pricing, removeRoom, sameRoom, search, suggestSplit, toggleRoom, visibleRooms } from '../state'
 import { fmtRange, fromDay, toDay } from '@atelevi/domain/dates'
-import { Button, Notice, Photo, go, peso } from '../ui'
+import { Button, Notice, Photo, go, peso, useReloadOn } from '../ui'
 import { SearchPanel } from './SearchPanel'
 import { RoomDetail } from './RoomDetail'
 import { SplitStay } from './SplitStay'
@@ -16,6 +16,7 @@ export function ResultsPage() {
   const [lowFloor, setLowFloor] = useState(false)
   const [sort, setSort] = useState<'recommended' | 'price'>('recommended')
   const [tray, setTray] = useState(false)
+  useReloadOn(`${s.checkIn}|${s.checkOut}|${s.adults}|${s.kids.join(',')}`, t('Updating the rooms for your dates and guests'))
 
   const av = useMemo(() => availability(st), [st])
   const pr = useMemo(() => pricing(st), [st])

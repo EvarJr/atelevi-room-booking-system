@@ -29,6 +29,14 @@ export function withLoading(message: string, then: () => void, ms = 850) {
   loadingStore.set(message)
   window.setTimeout(() => { then(); window.setTimeout(() => loadingStore.set(null), 160) }, ms)
 }
+/** The loader shows again when what the list depends on changes (dates, guests), and, with `onOpen`, when the page opens. The list is redrawn behind it. */
+export function useReloadOn(key: string, message: string, onOpen = false) {
+  const first = useRef(true)
+  useEffect(() => {
+    if (first.current) { first.current = false; if (!onOpen) return }
+    withLoading(message, () => {}, 650)
+  }, [key])   // eslint-disable-line react-hooks/exhaustive-deps
+}
 export function LoadingOverlay() {
   const m = loadingStore.use()
   if (!m) return null

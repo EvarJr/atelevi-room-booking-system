@@ -93,6 +93,8 @@ const PACKAGE: TourStep[] = [
   { id: 'pick', routes: ['/packages'], done: ({ path }) => path !== '/packages', focus: () => ({ el: q('[data-tour="packages"]'), text: t('Choose a package and tap Book this package. The saving is already in the price.') }) },
   datesStep(['/package']),
   guestsStep(['/package']),
+  // dates and guests may be left over from an earlier search: the guest checks them before choosing a room
+  { id: 'recheck', routes: ['/package'], proceed: true, done: ({ seen }) => seen.includes('recheck'), focus: () => ({ el: q('[data-tour="pkgdates"]'), text: t('Check that your dates and number of guests are right. Change them here if not, then tap Proceed.') }) },
   {
     // some packages let the guest choose (an activity, a transfer): the price waits until they do
     id: 'choice', routes: ['/package'], done: ({ s }) => { const b = bundleOf(s); return !b || choicesDone(b, s.bundleChoices) },

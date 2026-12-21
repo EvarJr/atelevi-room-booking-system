@@ -6,7 +6,7 @@ import { BundleOffering, dn, offerParts, packageGrid, type Bundle } from '@atele
 import { fromPrice, KIND_ICON, priceText } from './Extras'
 import { app, availability, patchSearch, pricing, search, services, visibleRooms } from '../state'
 import { startRequest } from './Request'
-import { Button, Modal, Photo, go, peso } from '../ui'
+import { Button, Modal, Photo, go, peso, useReloadOn } from '../ui'
 import { t } from '../i18n'
 
 export const badge = (b: Bundle) => offerParts(b).map((p) => (p.kind === 'percent' ? t('Save {n}%', { n: p.value }) : p.kind === 'save' ? t('Save {amount}', { amount: peso(p.value) }) : p.kind === 'total' ? t('Package price {amount}', { amount: peso(p.value) }) : t('Save {amount} per person', { amount: peso(p.value) }))).join(' + ')
@@ -179,6 +179,7 @@ export function PackagePhoto({ b, ratio = '16 / 9', alt }: { b: Bundle; ratio?: 
 
 /** Packages: a stay with services at a saving, ready to book. The price table opens full screen when the guest taps the package. */
 export function PackagesPage() {
+  useReloadOn('open', t('Loading packages'), true)
   const cat = services.use(), list = cat.bundles ?? [], [openId, setOpenId] = useState<string | null>(null), opened = list.find((x) => x.id === openId)
   return (
     <main className="offers-page">

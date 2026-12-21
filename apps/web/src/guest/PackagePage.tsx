@@ -4,7 +4,7 @@ import { addDays, fmtRange, fromDay, todayIso, toDay } from '@atelevi/domain/dat
 import { BundleOffering, cheapestChoices, choicesOf, dn, packageNights } from '@atelevi/domain/bundles'
 import type { RoomSelection } from '@atelevi/domain/types'
 import { app, availability, bundleOf, checkSelection, chooseRooms, leadRoom, packageShare, packageView, patchSearch, pricing, search, services, suggestSplit, visibleRooms } from '../state'
-import { Button, Notice, Photo, go, peso } from '../ui'
+import { Button, Notice, Photo, go, peso, useReloadOn } from '../ui'
 import { SearchPanel } from './SearchPanel'
 import { RoomDetail } from './RoomDetail'
 import { PackageChoices, choicesDone } from './PackageChoices'
@@ -27,6 +27,7 @@ const MAX_WINDOWS = 6
  *  Choosing a room only selects it; the guest can read every detail, then presses Proceed to go to the review page. */
 export function PackagePage() {
   const st = app.use(), s = search.use(), cat = services.use(), b = bundleOf(s, cat)
+  useReloadOn(`${b?.id}|${s.checkIn}|${s.checkOut}|${s.adults}|${s.kids.join(',')}`, t('Loading the package and its rooms'), true)
   const av = useMemo(() => availability(st), [st]), pr = useMemo(() => pricing(st), [st])
   const [sort, setSort] = useState<'recommended' | 'price'>('recommended'), [onlyFree, setOnlyFree] = useState(true), [detail, setDetail] = useState<string | null>(null), [wanted, setWanted] = useState<string | null>(null)
   const stay = b?.items.find((i) => i.type === 'room')
@@ -110,10 +111,11 @@ export function PackagePage() {
           </div>
         </section>
 
-        <section className="package-dates panel" aria-labelledby="pkg-dates">
+        <section className="package-dates panel" data-tour="pkgdates" aria-labelledby="pkg-dates">
           <h2 id="pkg-dates"><CalendarDays size={18} aria-hidden /> {t('Your dates and guests')}</h2>
           <p className="muted-note">{t('This package is {nights}. Pick your dates, or choose one of the open dates under a room.', { nights: needs })}</p>
           <SearchPanel compact hideSubmit />
+          {hasDates && <Notice tone="info" title={t('Please check your dates and number of guests')}>{t('The dates and guests below may be from an earlier search. Make sure they are right before you choose a room.')}</Notice>}
           {s.checkIn && lengths.length > 1 && (
             <div className="package-lengths" role="group" aria-label={t('How long you stay')}>
               <strong>{t('How long you stay')}</strong>
