@@ -55,13 +55,28 @@ const STEPS: TourStep[] = [
 const place = (route: string) => (route === '/results' ? t('the rooms list') : route === '/review' ? t('the review page') : t('the home page'))
 
 const PAD = 8
+
+/** Scrolls the page slowly (about 0.9 s, easing out) so the guest sees where it is going. Any touch, wheel or key from the guest stops it. */
+let slow = 0
+function slowScrollTo(top: number) {
+  cancelAnimationFrame(slow)
+  const from = window.scrollY, to = Math.max(0, top), calm = window.matchMedia?.('(prefers-reduced-motion: reduce)').matches
+  if (calm || Math.abs(to - from) < 4) { window.scrollTo(0, to); return }
+  const t0 = performance.now(), ms = Math.min(1400, 600 + Math.abs(to - from) * 0.5)
+  const stop = () => cancelAnimationFrame(slow)
+  for (const ev of ['wheel', 'touchstart', 'keydown']) window.addEventListener(ev, stop, { once: true, passive: true })
+  const step = (now: number) => { const k = Math.min(1, (now - t0) / ms), e = 1 - Math.pow(1 - k, 3); window.scrollTo(0, from + (to - from) * e); if (k < 1) slow = requestAnimationFrame(step) }
+  slow = requestAnimationFrame(step)
+}
+/** Is the thing the guest should tap outside the screen? Then the page moves to it. */
+const offscreen = (r: DOMRect) => r.bottom < 56 || r.top > window.innerHeight - 56
 interface View { stepId: string; text: string; rect: { x: number; y: number; w: number; h: number } | null; away?: string; finished?: boolean; optional?: boolean; n: number }
 
 function useTour(on: boolean, skipped: string[]): View | null {
   const path = usePath().split('?')[0].replace(/\/+$/, '') || '/'
   const s = search.use()
   const [view, setView] = useState<View | null>(null)
-  const last = useRef<HTMLElement | null>(null)
+  const last = useRef<HTMLElement | null>(null), lastScroll = useRef(0)
   const measure = useCallback(() => {
     const ctx: Ctx = { path, s: search.get() }
     if (path === '/sent') { setView({ stepId: 'end', text: '', rect: null, finished: true, n: STEPS.length }); return }
@@ -71,8 +86,16 @@ function useTour(on: boolean, skipped: string[]): View | null {
     if (!step.routes.includes(path)) { setView({ stepId: step.id, text: t('Next step: go to {place}.', { place: place(step.routes[0]) }), rect: null, away: step.routes[0], n: i + 1 }); return }
     const f = step.focus(ctx)
     if (!f.el) { setView({ stepId: step.id, text: f.text, rect: null, n: i + 1, optional: step.optional }); return }
-    if (f.el !== last.current) { last.current = f.el; f.el.scrollIntoView({ block: 'center', behavior: window.matchMedia?.('(prefers-reduced-motion: reduce)').matches ? 'auto' : 'smooth' }) }
-    const r = f.el.getBoundingClientRect()
+    let r = f.el.getBoundingClientRect()
+    const changed = f.el !== last.current
+    last.current = f.el
+    // a new thing to tap, or one the guest scrolled away from: move there slowly, with the target near the middle (or its top when it is taller than the screen)
+    if (changed || (offscreen(r) && Date.now() - lastScroll.current > 1500)) {
+      lastScroll.current = Date.now()
+      const h = window.innerHeight
+      if (changed || offscreen(r)) slowScrollTo(window.scrollY + r.top - (r.height > h * 0.7 ? 70 : Math.max(60, (h - r.height) / 2)))
+    }
+    r = f.el.getBoundingClientRect()
     setView({ stepId: step.id, text: f.text, rect: { x: r.left, y: r.top, w: r.width, h: r.height }, n: i + 1, optional: step.optional })
   }, [path, skipped, s])
   useEffect(() => {
@@ -136,7 +159,7 @@ function Overlay({ v, onExit, onSkip }: { v: View; onExit: () => void; onSkip: (
 
 /** The Guide me button (on every guest page) and the guide itself. */
 export function TourHost() {
-  const [on, setOn] = useState(false), [skipped, setSkipped] = useState<string[]>([])
+  const [on, setOn] = useState(false), [skipped, setSkipped] = useState<string[]>([]), [left, setLeft] = useState(false) // left: the guest closed the guide, so its button blinks
   const staff = useStaffMode(), st = app.use()
   const view = useTour(on, skipped)
   // the guide opens by itself after every page load (a test switches that off with the noTour flag); leaving it only closes it for this load
@@ -148,15 +171,15 @@ export function TourHost() {
   }, [staff, st.session])
   useEffect(() => {
     if (!on) return
-    const key = (e: KeyboardEvent) => { if (e.key === 'Escape') setOn(false) }
+    const key = (e: KeyboardEvent) => { if (e.key === 'Escape') { setOn(false); setLeft(true) } }
     window.addEventListener('keydown', key)
     return () => window.removeEventListener('keydown', key)
   }, [on])
   if (staff || st.session) return null
   return (
     <>
-      {!on && <button type="button" className="tour-fab" onClick={() => { setSkipped([]); setOn(true) }} aria-label={t('Guide me through booking')}><CircleHelp size={22} aria-hidden /><span>{t('Guide me')}</span></button>}
-      {on && view && <Overlay v={view} onExit={() => setOn(false)} onSkip={() => setSkipped((x) => [...x, view.stepId])} />}
+      {!on && <button type="button" className={`tour-fab${left ? ' tour-fab--blink' : ''}`} onClick={() => { setSkipped([]); setLeft(false); setOn(true) }} aria-label={t('Guide me through booking')}><CircleHelp size={22} aria-hidden /><span>{t('Guide me')}</span></button>}
+      {on && view && <Overlay v={view} onExit={() => { setOn(false); setLeft(true) }} onSkip={() => setSkipped((x) => [...x, view.stepId])} />}
     </>
   )
 }
