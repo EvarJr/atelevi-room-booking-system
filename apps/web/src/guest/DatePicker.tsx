@@ -32,7 +32,9 @@ export function DatePicker({ checkIn, checkOut, onApply, onClose, finishRef, roo
     return splitOptions(av, st.published.rooms, { adults: Math.ceil(guests.adults / n), kids: Math.ceil(guests.kids.length / n) }, x, y, cfg.minNights).length > 0
   }
 
+  const cleared = useRef(false) // Clear was pressed and nothing picked since: closing the box clears the dates in the search too
   const click = (iso: string) => {
+    cleared.current = false
     if (!a || (a && b)) { setA(iso); setB(''); return }
     if (iso > a) setB(iso); else { setA(iso); setB('') }
   }
@@ -54,11 +56,11 @@ export function DatePicker({ checkIn, checkOut, onApply, onClose, finishRef, roo
 
   // Closing in any way (clicking outside, the X, another box) applies a complete choice.
   // A half-picked stay is left as it was and the box just closes.
-  const latest = useRef({ a, b, short, onApply, onClose })
-  latest.current = { a, b, short, onApply, onClose }
+  const latest = useRef({ a, b, short, onApply, onClose, cleared: false })
+  latest.current = { a, b, short, onApply, onClose, cleared: cleared.current }
   const finish = () => {
-    const { a: x, b: y, short: tooShort, onApply: apply, onClose: close } = latest.current
-    if (x && y && !tooShort) apply(x, y); else close()
+    const { a: x, b: y, short: tooShort, onApply: apply, onClose: close, cleared: wiped } = latest.current
+    if (x && y && !tooShort) apply(x, y); else if (wiped && !x && !y) apply('', ''); else close()
   }
   const finishRefLatest = useRef(finish); finishRefLatest.current = finish
   useEffect(() => {
@@ -107,7 +109,7 @@ export function DatePicker({ checkIn, checkOut, onApply, onClose, finishRef, roo
   }
 
   return (
-    <div ref={root} className="calendar-popover popover" role="dialog" aria-label={t('Choose your dates')}>
+    <div ref={root} data-tour="calendar" className="calendar-popover popover" role="dialog" aria-label={t('Choose your dates')}>
       <div className="popover__head">
         <div><span className="eyebrow">{t('Choose your stay')}</span><strong>{!a ? t('Pick your check-in day') : !b ? t('Now pick your check-out day') : fmtRange(a, b)}</strong></div>
         <button className="icon-button" aria-label={t('Close')} onClick={finish}><X size={19} /></button>
@@ -122,7 +124,7 @@ export function DatePicker({ checkIn, checkOut, onApply, onClose, finishRef, roo
       {short && <p className="dp-warn">{t('These dates need at least {n} nights.', { n: minAll })}</p>}
       <div className="calendar-foot">
         <strong>{nights ? `${fmtRange(a, b)} · ${nightsText(nights)}` : t('No dates yet')}</strong>
-        <div><Button variant="ghost" onClick={() => { setA(''); setB('') }}>{t('Clear')}</Button><Button disabled={!a || !b || short} onClick={() => onApply(a, b)}>{t('Apply dates')}</Button></div>
+        <div><Button variant="ghost" onClick={() => { cleared.current = true; setA(''); setB('') }}>{t('Clear')}</Button><span data-tour="apply" className="dp-apply"><Button disabled={!a || !b || short} onClick={() => onApply(a, b)}>{t('Apply dates')}</Button></span></div>
       </div>
     </div>
   )

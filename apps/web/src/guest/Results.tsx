@@ -183,7 +183,7 @@ export function ResultsPage() {
                       <Button variant="ghost" onClick={() => setDetail(info.id)}>{t('Details')}</Button>
                       {status.status === 'partial'
                         ? <Button variant="secondary" onClick={() => useDates(status.free[0][0], status.free[0][1])}>{t('Use these dates')}</Button>
-                        : <Button variant={isSel ? 'secondary' : 'primary'} disabled={unavailable || minStay > 0} onClick={() => toggleRoom(info.id)}>{isSel ? <><Check size={18} /> {t('Selected')}</> : t('Select room')}</Button>}
+                        : <Button className="tour-select" variant={isSel ? 'secondary' : 'primary'} disabled={unavailable || minStay > 0} onClick={() => toggleRoom(info.id)}>{isSel ? <><Check size={18} /> {t('Selected')}</> : t('Select room')}</Button>}
                     </div>
                   </div>
                 </div>
@@ -197,7 +197,7 @@ export function ResultsPage() {
             <span className="eyebrow">{t('Your selection')}</span>
             <strong>{selCount ? roomsText(selCount) : t('No rooms yet')}</strong>
           </div>
-          {selCount > 0 && <button className="tray-bar" onClick={() => setTray(!tray)} aria-expanded={tray}><span><b>{roomsText(selCount)}</b> · {nightsText(nights)}{placed !== s.adults && <small className="tray-need">{t('{n} of {m} adults placed', { n: placed, m: s.adults })}</small>}</span><strong>{check.ok ? peso(check.quote.total) : '—'}</strong><ChevronUp className="tray-chev" size={18} /></button>}
+          {selCount > 0 && <button className="tray-bar" data-tour="tray" onClick={() => setTray(!tray)} aria-expanded={tray}><span><b>{roomsText(selCount)}</b> · {nightsText(nights)}{placed !== s.adults && <small className="tray-need">{t('{n} of {m} adults placed', { n: placed, m: s.adults })}</small>}</span><strong>{check.ok ? peso(check.quote.total) : '—'}</strong><ChevronUp className="tray-chev" size={18} /></button>}
           {selCount === 0 && <p>{t('Select one or more rooms to see your running total.')}</p>}
           {selCount > 0 && (
             <>
@@ -222,7 +222,7 @@ export function ResultsPage() {
               {!check.ok && check.reason === 'room-unavailable' && <Notice tone="danger" title={t('A room is no longer free')}>{t('Remove it or change dates.')}</Notice>}
               <div className="tray-total"><span>{t('Total for {nights}', { nights: nightsText(nights) })}</span><strong>{check.ok ? peso(check.quote.total) : '—'}</strong></div>
               {check.ok && check.quote.discount > 0 && <small className="tray-save">{t('Includes {name}: you save {amount}', { name: check.quote.promoName ?? '', amount: peso(check.quote.discount) })}</small>}
-              <Button className="cta-twitch" disabled={!check.ok} onClick={() => go('/review')}>{t('Review and send')} <ArrowRight size={18} /></Button>
+              <Button className="cta-twitch tour-review" disabled={!check.ok} onClick={() => go('/review')}>{t('Review and send')} <ArrowRight size={18} /></Button>
             </>
           )}
         </aside>

@@ -127,18 +127,18 @@ export function SearchPanel({ compact = false, onDone, hideSubmit = false, roomI
       )}
       <div className="search-grid">
         <div className="date-pair">
-          <button type="button" className={`field ${guide && step === 1 ? 'field--guide' : ''} ${dateOpen && pick === 'in' ? 'field--active' : ''}`} onClick={() => openDate('in')} aria-expanded={dateOpen}>
+          <button type="button" data-tour="checkin" className={`field ${guide && step === 1 ? 'field--guide' : ''} ${dateOpen && pick === 'in' ? 'field--active' : ''}`} onClick={() => openDate('in')} aria-expanded={dateOpen}>
             <CalendarDays /><span><small>{t('Check-in')}</small><strong>{shownIn ? fmtWeekday(shownIn) : t('Choose a date')}</strong></span>
           </button>
           <button type="button" className={`field ${dateOpen && pick === 'out' ? 'field--active' : ''}`} onClick={() => openDate('out')} aria-expanded={dateOpen}>
             <CalendarCheck /><span><small>{t('Check-out')}{shownIn && shownOut ? ` · ${nightsText(nightsBetween(shownIn, shownOut))}` : ''}</small><strong>{shownOut ? fmtWeekday(shownOut) : t('Choose a date')}</strong></span>
           </button>
         </div>
-        <button className={`field ${guide && step === 2 ? 'field--guide' : ''}`} onClick={() => { if (dateOpen) finishDates.current?.(); if (guestOpen) closeGuests(); else setGuestOpen(true) }} aria-expanded={guestOpen}>
+        <button data-tour="guests" className={`field ${guide && step === 2 ? 'field--guide' : ''}`} onClick={() => { if (dateOpen) finishDates.current?.(); if (guestOpen) closeGuests(); else setGuestOpen(true) }} aria-expanded={guestOpen}>
           <Users /><span><small>{t('Guests')}</small><strong>{guestsText(s.adults, s.kids)}</strong></span><ChevronDown />
         </button>
         <label className="field promo-field" onFocusCapture={(e) => centerInView(e.currentTarget)}><Sparkles /><span><small>{t('Promo code')}</small><input placeholder={t('Optional')} value={s.promo} onChange={(e) => patchSearch({ promo: e.target.value.toUpperCase() })} /></span></label>
-        {!hideSubmit && <Button className={guide && step === 3 ? 'button--guide' : ''} onClick={submit}><Search size={19} /> {t('Search rooms')}</Button>}
+        {!hideSubmit && <Button className={`${guide && step === 3 ? 'button--guide' : ''}${compact ? '' : ' tour-search'}`} onClick={submit}><Search size={19} /> {t('Search rooms')}</Button>}
       </div>
       {guide && step < 3 && !dateOpen && !guestOpen && (
         <div className={`guide guide--${step}`} role="status">
@@ -151,7 +151,7 @@ export function SearchPanel({ compact = false, onDone, hideSubmit = false, roomI
       {error && <p className="field-error" role="alert">{error}</p>}
       {dateOpen && <DatePicker roomId={roomId} want={want} onDraft={(a, b) => setDraft({ a, b })} finishRef={finishDates} checkIn={s.checkIn} checkOut={s.checkOut} onClose={() => setDateOpen(false)} onApply={(a, b) => { patchSearch({ checkIn: a, checkOut: b, ...reset }); setDateOpen(false) }} />}
       {guestOpen && (
-        <div className="guest-popover popover" role="dialog" aria-label={t('Who is staying?')}>
+        <div className="guest-popover popover" data-tour="guestbox" role="dialog" aria-label={t('Who is staying?')}>
           <div className="popover__head"><strong>{t('Who is staying?')}</strong><button className="icon-button" aria-label={t('Close')} onClick={closeGuests}><X size={19} /></button></div>
           <Counter label={t('Adults')} hint={t('Age 18 and up')} value={s.adults} min={1} max={MAX_ADULTS} setValue={(n) => patchSearch({ adults: n, ...reset })} />
           <Counter label={t('Kids')} hint={t('Age 0 to 17')} value={s.kids.length} max={MAX_KIDS} setValue={setKids} />

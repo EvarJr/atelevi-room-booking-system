@@ -1,0 +1,155 @@
+import { useCallback, useEffect, useLayoutEffect, useRef, useState } from 'react'
+import { createPortal } from 'react-dom'
+import { CircleHelp, X } from 'lucide-react'
+import { search, type Search } from '../state'
+import { go, usePath } from '../ui'
+import { t } from '../i18n'
+import { useStaffMode } from './useStaffMode'
+import { app } from '../state'
+
+/**
+ * The guided tour: the page goes dim, only the thing to do next stays bright, and an arrow says what to tap.
+ * Each step knows what "done" looks like, so the tour follows the guest (and finds its place again if they go back).
+ */
+interface Ctx { path: string; s: Search }
+interface Focus { el: HTMLElement | null; text: string }
+interface TourStep {
+  id: string
+  /** where this step can be done; anywhere else the tour offers to take the guest there */
+  routes: string[]
+  /** a step the guest can skip */
+  optional?: boolean
+  done(c: Ctx): boolean
+  focus(c: Ctx): Focus
+}
+
+const q = (sel: string) => document.querySelector<HTMLElement>(sel)
+const firstShown = (sel: string) => [...document.querySelectorAll<HTMLElement>(sel)].find((e) => !(e as HTMLButtonElement).disabled && e.offsetParent !== null) ?? null
+
+const STEPS: TourStep[] = [
+  {
+    id: 'dates', routes: ['/'], done: ({ s }) => !!s.checkIn && !!s.checkOut,
+    focus: () => {
+      const cal = q('[data-tour="calendar"]')
+      if (!cal) return { el: q('[data-tour="checkin"]'), text: t('Tap here to choose your check-in and check-out dates.') }
+      const picked = cal.querySelectorAll('.selected').length
+      return picked >= 2 ? { el: q('[data-tour="apply"]'), text: t('Tap Apply dates to keep them.') } : { el: cal, text: picked === 1 ? t('Now tap the day you leave (check-out).') : t('Tap the day you arrive (check-in).') }
+    },
+  },
+  {
+    id: 'guests', routes: ['/'], done: ({ s }) => s.guestsSeen,
+    focus: () => q('[data-tour="guestbox"]') ? { el: q('[data-tour="guestbox"]'), text: t('Say how many adults and kids are staying, then tap the X to continue.') } : { el: q('[data-tour="guests"]'), text: t('Tap here to tell us who is staying.') },
+  },
+  { id: 'search', routes: ['/'], done: ({ path }) => path !== '/', focus: () => ({ el: q('.tour-search'), text: t('Tap Search rooms to see what is free on your dates.') }) },
+  { id: 'room', routes: ['/results'], done: ({ s }) => s.selected.length > 0, focus: () => ({ el: firstShown('.tour-select'), text: t('Pick a room you like: tap Select.') }) },
+  {
+    id: 'review', routes: ['/results'], done: ({ path }) => path === '/review' || path === '/sent',
+    focus: () => q('.tour-review') ? { el: q('.tour-review'), text: t('Check the price, then tap Review and send.') } : { el: q('[data-tour="tray"]'), text: t('Tap here to see your rooms and the total.') },
+  },
+  {
+    id: 'form', routes: ['/review'], optional: true, done: ({ s }) => !!s.contactName.trim() && !!s.contactPhone.trim(),
+    focus: () => ({ el: q('[data-tour="bookingform"]'), text: t('Optional: add your name and mobile number so we can prepare your booking faster.') }),
+  },
+  { id: 'send', routes: ['/review'], done: ({ path }) => path === '/sent', focus: () => ({ el: q('.tour-send'), text: t('Tap here to send your inquiry. Messenger or WhatsApp opens with your details ready.') }) },
+]
+const place = (route: string) => (route === '/results' ? t('the rooms list') : route === '/review' ? t('the review page') : t('the home page'))
+
+const PAD = 8
+interface View { stepId: string; text: string; rect: { x: number; y: number; w: number; h: number } | null; away?: string; finished?: boolean; optional?: boolean; n: number }
+
+function useTour(on: boolean, skipped: string[]): View | null {
+  const path = usePath().split('?')[0].replace(/\/+$/, '') || '/'
+  const s = search.use()
+  const [view, setView] = useState<View | null>(null)
+  const last = useRef<HTMLElement | null>(null)
+  const measure = useCallback(() => {
+    const ctx: Ctx = { path, s: search.get() }
+    if (path === '/sent') { setView({ stepId: 'end', text: '', rect: null, finished: true, n: STEPS.length }); return }
+    const i = STEPS.findIndex((x) => !skipped.includes(x.id) && !x.done(ctx))
+    if (i < 0) { setView({ stepId: 'end', text: '', rect: null, finished: true, n: STEPS.length }); return }
+    const step = STEPS[i]
+    if (!step.routes.includes(path)) { setView({ stepId: step.id, text: t('Next step: go to {place}.', { place: place(step.routes[0]) }), rect: null, away: step.routes[0], n: i + 1 }); return }
+    const f = step.focus(ctx)
+    if (!f.el) { setView({ stepId: step.id, text: f.text, rect: null, n: i + 1, optional: step.optional }); return }
+    if (f.el !== last.current) { last.current = f.el; f.el.scrollIntoView({ block: 'center', behavior: window.matchMedia?.('(prefers-reduced-motion: reduce)').matches ? 'auto' : 'smooth' }) }
+    const r = f.el.getBoundingClientRect()
+    setView({ stepId: step.id, text: f.text, rect: { x: r.left, y: r.top, w: r.width, h: r.height }, n: i + 1, optional: step.optional })
+  }, [path, skipped, s])
+  useEffect(() => {
+    if (!on) { setView(null); last.current = null; return }
+    measure()
+    const id = window.setInterval(measure, 180)
+    window.addEventListener('resize', measure); window.addEventListener('scroll', measure, true)
+    return () => { window.clearInterval(id); window.removeEventListener('resize', measure); window.removeEventListener('scroll', measure, true) }
+  }, [on, measure])
+  return view
+}
+
+function Overlay({ v, onExit, onSkip }: { v: View; onExit: () => void; onSkip: () => void }) {
+  const vw = window.innerWidth, vh = window.innerHeight
+  const box = useRef<HTMLDivElement>(null), [CARD_H, setH] = useState(150)
+  useLayoutEffect(() => { const h = box.current?.offsetHeight; if (h && h !== CARD_H) setH(h) })
+  const r = v.rect && { x: Math.max(0, v.rect.x - PAD), y: Math.max(0, v.rect.y - PAD), w: v.rect.w + PAD * 2, h: v.rect.h + PAD * 2 }
+  const stop = (e: React.SyntheticEvent) => e.stopPropagation() // taps on the dim area do nothing, and never close a calendar behind it
+  const cardW = Math.min(330, vw - 24)
+  let top = vh - CARD_H - 16, left = (vw - cardW) / 2, arrow: 'up' | 'down' | null = null, ax = cardW / 2
+  if (r) {
+    const below = r.y + r.h + 16 + CARD_H <= vh, above = r.y - 16 - CARD_H >= 0
+    if (below) { top = r.y + r.h + 16; arrow = 'up' } else if (above) { top = r.y - 16 - CARD_H; arrow = 'down' }
+    left = Math.min(Math.max(12, r.x + r.w / 2 - cardW / 2), vw - cardW - 12)
+    ax = Math.min(Math.max(22, r.x + r.w / 2 - left), cardW - 22)
+  } else { top = Math.max(16, vh / 2 - CARD_H / 2) }
+  const dim = (style: React.CSSProperties) => <div className="tour-dim" style={style} onPointerDown={stop} onClick={stop} />
+  return createPortal(
+    <div className="tour" role="dialog" aria-live="polite" aria-label={t('Booking guide')}>
+      {r ? <>
+        {dim({ left: 0, top: 0, width: vw, height: r.y })}
+        {dim({ left: 0, top: r.y + r.h, width: vw, height: Math.max(0, vh - r.y - r.h) })}
+        {dim({ left: 0, top: r.y, width: r.x, height: r.h })}
+        {dim({ left: r.x + r.w, top: r.y, width: Math.max(0, vw - r.x - r.w), height: r.h })}
+        <div className="tour-ring" style={{ left: r.x, top: r.y, width: r.w, height: r.h }} />
+      </> : dim({ inset: 0 })}
+      <div ref={box} className="tour-card" style={{ top, left, width: cardW }}>
+        {arrow && <span className={`tour-arrow tour-arrow--${arrow}`} style={{ left: ax }} aria-hidden />}
+        {v.finished ? (
+          <>
+            <strong>{t('You are all set!')}</strong>
+            <p>{t('That is the whole booking: dates, guests, room, then send. We reply on Messenger or WhatsApp to confirm.')}</p>
+            <div className="tour-actions"><button className="tour-btn tour-btn--main" onClick={onExit}>{t('Close guide')}</button></div>
+          </>
+        ) : (
+          <>
+            <small>{t('Step {n} of {m}', { n: v.n, m: STEPS.length })}</small>
+            <p>{v.text}</p>
+            <div className="tour-actions">
+              {v.away && <button className="tour-btn tour-btn--main" onClick={() => go(v.away!)}>{t('Take me there')}</button>}
+              {v.optional && <button className="tour-btn" onClick={onSkip}>{t('Skip this step')}</button>}
+              <button className="tour-btn tour-btn--exit" onClick={onExit}><X size={15} aria-hidden /> {t('Exit guide')}</button>
+            </div>
+          </>
+        )}
+      </div>
+    </div>,
+    document.body,
+  )
+}
+
+/** The Guide me button (on every guest page) and the guide itself. */
+export function TourHost() {
+  const [on, setOn] = useState(false), [skipped, setSkipped] = useState<string[]>([])
+  const staff = useStaffMode(), st = app.use()
+  const view = useTour(on, skipped)
+  useEffect(() => {
+    if (!on) return
+    const key = (e: KeyboardEvent) => { if (e.key === 'Escape') setOn(false) }
+    window.addEventListener('keydown', key)
+    return () => window.removeEventListener('keydown', key)
+  }, [on])
+  if (staff || st.session) return null
+  return (
+    <>
+      {!on && <button type="button" className="tour-fab" onClick={() => { setSkipped([]); setOn(true) }} aria-label={t('Guide me through booking')}><CircleHelp size={22} aria-hidden /><span>{t('Guide me')}</span></button>}
+      {on && view && <Overlay v={view} onExit={() => setOn(false)} onSkip={() => setSkipped((x) => [...x, view.stepId])} />}
+    </>
+  )
+}

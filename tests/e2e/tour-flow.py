@@ -1,0 +1,71 @@
+# The calendar clears the dates when emptied and closed, and the guided tour walks a guest from dates to Send. Server on :4180 (live-server.ts).
+import _en  # noqa: F401
+from playwright.sync_api import sync_playwright
+B = 'http://localhost:4180'
+ok = bad = 0; fails = []
+def check(name, cond, extra=''):
+    global ok, bad
+    if cond: ok += 1
+    else: bad += 1; fails.append(f'{name} {extra}')
+
+def to_january(pg):
+    for _ in range(40):
+        if pg.locator('.dp-title:has-text("January 2027")').count(): return
+        pg.get_by_role('button', name='Next month').click(); pg.wait_for_timeout(80)
+day = lambda pg, iso: pg.locator(f'.calendar-grid button[aria-label^="{iso}"]').first
+card = lambda pg: pg.locator('.tour-card').inner_text()
+def wait_text(pg, text, ms=3000):
+    try: pg.wait_for_function("t => document.querySelector('.tour-card') && document.querySelector('.tour-card').innerText.includes(t)", arg=text, timeout=ms); return True
+    except Exception: return False
+
+with sync_playwright() as p:
+    br = p.chromium.launch()
+    ctx = br.new_context(viewport={'width': 1280, 'height': 900}); pg = ctx.new_page()
+    pg.route('**/*unsplash*', lambda r: r.abort()); pg.route('**/fonts.g*', lambda r: r.abort())
+    pg.goto(B + '/#/'); pg.wait_for_selector('.search-panel'); pg.wait_for_timeout(500)
+
+    # --- Clear, then close the calendar: the boxes are empty too
+    pg.get_by_role('button', name='Check-in').click(); pg.wait_for_selector('.calendar-popover'); pg.wait_for_timeout(400)
+    to_january(pg); day(pg, '2027-01-13').click(); day(pg, '2027-01-15').click(); pg.get_by_role('button', name='Apply dates').click(); pg.wait_for_timeout(300)
+    check('the dates are set', 'Jan' in pg.locator('[data-tour="checkin"]').inner_text())
+    pg.get_by_role('button', name='Check-in').click(); pg.wait_for_selector('.calendar-popover'); pg.wait_for_timeout(300)
+    pg.get_by_role('button', name='Clear').click(); pg.get_by_role('button', name='Close').first.click(); pg.wait_for_timeout(300)
+    check('after Clear and close the box shows no date', 'Choose' in pg.locator('[data-tour="checkin"]').inner_text(), pg.locator('[data-tour="checkin"]').inner_text())
+    # a half-picked stay that is closed keeps what was set before
+    pg.get_by_role('button', name='Check-in').click(); pg.wait_for_selector('.calendar-popover'); pg.wait_for_timeout(300)
+    to_january(pg); day(pg, '2027-01-13').click(); day(pg, '2027-01-15').click(); pg.get_by_role('button', name='Apply dates').click(); pg.wait_for_timeout(300)
+    pg.get_by_role('button', name='Check-in').click(); pg.wait_for_selector('.calendar-popover'); pg.wait_for_timeout(300)
+    to_january(pg); day(pg, '2027-01-20').click(); pg.get_by_role('button', name='Close').first.click(); pg.wait_for_timeout(300)
+    check('closing a half-picked stay keeps the old dates', 'Jan' in pg.locator('[data-tour="checkin"]').inner_text())
+    ctx.close(); ctx = br.new_context(viewport={'width': 1280, 'height': 900}); pg = ctx.new_page()  # a fresh guest
+    pg.route('**/*unsplash*', lambda r: r.abort()); pg.route('**/fonts.g*', lambda r: r.abort())
+    pg.goto(B + '/#/'); pg.wait_for_selector('.search-panel'); pg.wait_for_timeout(800)
+
+    # --- the Guide me button is on the page; the tour follows the guest
+    check('the guide button is on the home page', pg.locator('.tour-fab').is_visible())
+    pg.locator('.tour-fab').click(); pg.wait_for_selector('.tour-card')
+    check('step 1 says to choose dates, with a bright ring', 'Step 1 of 7' in card(pg) and pg.locator('.tour-ring').is_visible())
+    pg.locator('[data-tour="checkin"]').click(); check('the calendar step asks for the check-in day', wait_text(pg, 'check-in'))
+    pg.mouse.click(5, 5); pg.wait_for_timeout(250)
+    check('tapping the dim area does not close the calendar', pg.locator('.calendar-popover').count() == 1)
+    pg.wait_for_selector('.calendar-popover'); to_january(pg)
+    day(pg, '2027-01-13').click(); check('then the check-out day', wait_text(pg, 'check-out'))
+    day(pg, '2027-01-15').click(); check('then Apply dates', wait_text(pg, 'Apply dates'))
+    pg.get_by_role('button', name='Apply dates').click(); check('then the guests', wait_text(pg, 'who is staying'))
+    pg.locator('[data-tour="guests"]').click(); check('the guest box step', wait_text(pg, 'tap the X'))
+    pg.locator('.guest-popover').get_by_role('button', name='Close').click(); check('then Search rooms', wait_text(pg, 'Search rooms'))
+    pg.get_by_role('button', name='Search rooms').click(); pg.wait_for_selector('.room-card', timeout=6000); check('on the results: pick a room', wait_text(pg, 'tap Select'))
+    pg.locator('.tour-select:not([disabled])').first.click(); pg.wait_for_timeout(300)
+    check('after picking: review and send', wait_text(pg, 'Review and send') or wait_text(pg, 'total'))
+    if pg.locator('.tour-review').count() == 0: pg.locator('[data-tour="tray"]').click(); pg.wait_for_timeout(300)
+    check('the review button is shown', wait_text(pg, 'Review and send'))
+    pg.locator('.tour-review').click(); pg.wait_for_selector('.booking-form'); check('the optional form can be skipped', wait_text(pg, 'Optional'))
+    pg.get_by_role('button', name='Skip this step').click(); check('then Send', wait_text(pg, 'send your inquiry'))
+    pg.get_by_role('button', name='Exit guide').click(); pg.wait_for_timeout(200)
+    check('Exit closes the guide and the button comes back', pg.locator('.tour').count() == 0 and pg.locator('.tour-fab').is_visible())
+    # from another page the tour offers to take the guest to the right one
+    pg.goto(B + '/#/explore'); pg.wait_for_timeout(600); pg.locator('.tour-fab').click(); pg.wait_for_selector('.tour-card')
+    check('anywhere else it offers to take the guest there', 'Take me there' in card(pg))
+    pg.keyboard.press('Escape'); pg.wait_for_timeout(200); check('Escape exits the guide', pg.locator('.tour').count() == 0)
+    br.close()
+print(f'{ok} passed, {bad} failed'); [print('FAIL', f) for f in fails]

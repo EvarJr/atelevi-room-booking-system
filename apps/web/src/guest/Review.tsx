@@ -101,7 +101,7 @@ export function ReviewPage() {
               </section>
             )}
             <ExtrasPanel selection={check.selection} />
-            <section className="panel booking-form">
+            <section className="panel booking-form" data-tour="bookingform">
               <h2>{t('Room booking form')}</h2>
               <p className="muted-note">{t('Optional. Fill it in and we can prepare your booking faster. Only our team sees it.')}</p>
               <div className="bf-grid">
@@ -165,7 +165,7 @@ export function ReviewPage() {
               </Notice>
             )}
             {staff && <Suspense fallback={null}><StaffQuote source={{ ref: '', checkIn: s.checkIn, checkOut: s.checkOut, adults: s.adults, kids: s.kids, selection: check.selection, quote: q, contact: contactOf(s), request: s.note.trim() || null }} /></Suspense>}
-            <Button className="cta-twitch" disabled={busy || waiting != null} onClick={() => send(grand)}><MessageCircle size={19} /> {busy || waiting != null ? t('Sending…') : staff ? 'Guest confirmed: save the inquiry' : t('Send inquiry on Messenger')}</Button>
+            <Button className="cta-twitch tour-send" disabled={busy || waiting != null} onClick={() => send(grand)}><MessageCircle size={19} /> {busy || waiting != null ? t('Sending…') : staff ? 'Guest confirmed: save the inquiry' : t('Send inquiry on Messenger')}</Button>
             <small className="center-note">{staff ? 'Only do this once the guest has confirmed. It saves the inquiry so you can mark it Booked.' : t('Nothing is charged. Your message will be ready to send.')}</small>
           </aside>
         </div>
