@@ -2,7 +2,7 @@
 // dates, adults and extra persons per room, kids' ages, remove a room, add a room. The price is recalculated
 // on the server every time, so what staff see here is what gets saved.
 import { useEffect, useMemo, useState } from 'react'
-import { Minus, Plus, Trash2 } from 'lucide-react'
+import { Check, Minus, Plus, Trash2 } from 'lucide-react'
 import type { QuoteOk, RoomSelection } from '@atelevi/domain/types'
 import { fmtRange, toDay } from '@atelevi/domain/dates'
 import { app, bookedMap, pricing } from '../state'
@@ -15,6 +15,15 @@ import { Field } from '../admin/kit'
 
 const sameJson = (a: unknown, b: unknown) => JSON.stringify(a) === JSON.stringify(b)
 const norm = (s: RoomSelection[]) => s.map((r) => ({ roomId: r.roomId, adults: r.adults, extra: r.extra ?? 0, kids: r.kids ?? [] }))
+
+/** A small − n + control. */
+function Step({ label, who, value, min = 0, max, on }: { label: string; who: string; value: number; min?: number; max: number; on: (n: number) => void }) {
+  return (
+    <span className="sel-step"><small>{label}</small>
+      <button type="button" aria-label={`Fewer ${label.toLowerCase()} in ${who}`} disabled={value <= min} onClick={() => on(value - 1)}><Minus size={14} /></button><b>{value}</b>
+      <button type="button" aria-label={`More ${label.toLowerCase()} in ${who}`} disabled={value >= max} onClick={() => on(value + 1)}><Plus size={14} /></button></span>
+  )
+}
 
 export function SelectionEditor({ inquiry, locked, onSaved }: { inquiry: InquiryRow; locked: boolean; onSaved: () => void }) {
   const st = app.use()
@@ -58,19 +67,26 @@ export function SelectionEditor({ inquiry, locked, onSaved }: { inquiry: Inquiry
   // the real rooms that are free for the edited dates (names only), so staff can only pick what can actually be booked
   const raw = useMemo(() => bookedMap(st), [st.sheetBooked, st.inquiries]) // eslint-disable-line react-hooks/exhaustive-deps
   const datesOk = !!checkIn && !!checkOut && checkOut > checkIn
+  const nights = Math.max(0, Math.round((Date.parse(checkOut) - Date.parse(checkIn)) / 86_400_000))
   const isFree = (id: string) => !datesOk || !(raw[id] ?? []).some(([a, b]) => a < toDay(checkOut) && toDay(checkIn) < b)
   const bookable = useMemo(() => st.rooms.filter((r) => st.published.rooms.some((p) => p.id === r.id || p.units?.includes(r.id)) && (r.visible || st.published.rooms.some((p) => p.units?.includes(r.id)))).sort((a, b) => name(a.id).localeCompare(name(b.id))), [st.rooms, st.published.rooms, meta, sheet]) // eslint-disable-line react-hooks/exhaustive-deps
   const sleeps = (id: string) => { const x = info(id); return x ? x.capacity + x.maxExtra : 0 }
   // a suggestion must be free for every night AND be able to take the guests, with a price: the same test the guest page uses
   const priceable = (id: string, line: { adults: number; extra?: number; kids?: number[] }) =>
     !datesOk || pricing(st).quote({ checkIn, checkOut, rooms: [{ roomId: id, adults: line.adults, extra: line.extra ?? 0, kids: line.kids ?? [] }] }).ok
-  /** Rooms a line can be moved to: its own room, or a free room that fits the same guests. */
-  const choices = (line: RoomSelection) => bookable.filter((r) => r.id === line.roomId || (!rooms.some((x) => x.roomId === r.id) && isFree(r.id) && priceable(r.id, line)))
-  const addable = bookable.filter((r) => !rooms.some((x) => x.roomId === r.id) && isFree(r.id) && priceable(r.id, { adults: 1 }))
-  const swap = (from: string, to: string) => {
-    const x = info(to); if (!x) return
-    setRooms((rs) => rs.map((r) => (r.roomId === from ? { ...r, roomId: to, adults: Math.min(r.adults, x.capacity), extra: Math.min(r.extra ?? 0, x.maxExtra), kids: (r.kids ?? []).slice(0, x.maxKids ?? 6) } : r)))
+  // the guests of the inquiry: a room added here starts with the guests that are not placed yet, so it is one tap per room
+  const party = useMemo(() => { const n = norm(inquiry.selection); return { adults: n.reduce((a, r) => a + r.adults + r.extra, 0), kids: n.flatMap((r) => r.kids) } }, [inquiry])
+  const placed = rooms.reduce((a, r) => a + r.adults + (r.extra ?? 0), 0), placedKids = rooms.reduce((a, r) => a + (r.kids ?? []).length, 0)
+  const next = (id: string): RoomSelection => {
+    const x = info(id), left = Math.max(1, party.adults - placed), cap = x?.capacity ?? 2
+    const adults = Math.min(left, cap), extra = Math.min(Math.max(0, left - adults), x?.maxExtra ?? 0)
+    return { roomId: id, adults, extra, kids: party.kids.slice(placedKids, placedKids + Math.min(party.kids.length - placedKids, x?.maxKids ?? 6)) }
   }
+  const [onlyFree, setOnlyFree] = useState(true), [find, setFind] = useState('')
+  const listed = bookable.filter((r) => rooms.some((x) => x.roomId === r.id) || ((!onlyFree || isFree(r.id)) && name(r.id).toLowerCase().includes(find.trim().toLowerCase())))
+  /** One tap picks a room or takes it out again. A taken room cannot be picked. */
+  const toggle = (id: string) => setRooms((rs) => (rs.some((r) => r.roomId === id) ? rs.filter((r) => r.roomId !== id) : [...rs, next(id)]))
+  const perNight = (id: string) => { const l = next(id); const q = datesOk ? pricing(st).quote({ checkIn, checkOut, rooms: [l] }) : null; return q?.ok ? peso(Math.round(q.total / Math.max(1, nights))) : '' }
 
   const save = async () => {
     if (!changed || !valid || busy) return
@@ -80,7 +96,6 @@ export function SelectionEditor({ inquiry, locked, onSaved }: { inquiry: Inquiry
     finally { setBusy(false) }
   }
 
-  const nights = Math.max(0, Math.round((Date.parse(checkOut) - Date.parse(checkIn)) / 86_400_000))
   return (
     <section className="sel-editor" aria-label="Guest selection">
       <div className="sel-head">
@@ -103,31 +118,44 @@ export function SelectionEditor({ inquiry, locked, onSaved }: { inquiry: Inquiry
             <Field label="Check-out"><input type="date" value={checkOut} min={checkIn} onChange={(e) => setCheckOut(e.target.value)} /></Field>
           </div>
           {checkOut <= checkIn && <Notice tone="danger" title="Check-out must be after check-in." />}
+          <div className="sel-picker">
+            <div className="sel-picker__bar">
+              <input type="search" aria-label="Find a room" placeholder="Find a room" value={find} onChange={(e) => setFind(e.target.value)} />
+              <label className="sel-check"><input type="checkbox" checked={onlyFree} onChange={(e) => setOnlyFree(e.target.checked)} /> Free only</label>
+              <span className={`sel-placed ${placed === party.adults ? 'sel-placed--ok' : ''}`}>{placed} of {party.adults} guest{party.adults === 1 ? '' : 's'} placed</span>
+            </div>
+            <ul className="sel-opts" aria-label="Rooms">
+              {listed.map((r) => {
+                const on = rooms.some((x) => x.roomId === r.id), free = isFree(r.id), price = perNight(r.id)
+                return (
+                  <li key={r.id}>
+                    <button type="button" className={`sel-opt ${on ? 'sel-opt--on' : ''}`} aria-pressed={on} aria-label={`${on ? 'Remove' : 'Add'} ${name(r.id)}`} disabled={!on && !free} onClick={() => toggle(r.id)}>
+                      <span className="sel-opt__tick">{on && <Check size={14} aria-hidden />}</span>
+                      <span className="sel-opt__name">{name(r.id)}<small>sleeps {sleeps(r.id)}</small></span>
+                      <span className="sel-opt__price">{price && <>{price}<small>/night</small></>}</span>
+                      <span className={`sel-opt__state ${free ? 'is-free' : 'is-taken'}`}>{free ? 'Free' : 'Taken'}</span>
+                    </button>
+                  </li>
+                )
+              })}
+              {datesOk && listed.length === 0 && <li className="row-sub">No room matches. Try another name, or untick Free only.</li>}
+            </ul>
+          </div>
           {rooms.map((r) => {
-            const room = info(r.roomId); const cap = room?.capacity ?? 2, maxExtra = room?.maxExtra ?? 0, extra = r.extra ?? 0, kids = r.kids ?? []
+            const room = info(r.roomId); const cap = room?.capacity ?? 2, maxExtra = room?.maxExtra ?? 0, extra = r.extra ?? 0, kids = r.kids ?? [], maxKids = room?.maxKids ?? 6
             return (
               <div className="sel-room" key={r.roomId}>
-                <div className="sel-room-top">
-                  <select className="sel-pick" aria-label="Room" value={r.roomId} onChange={(e) => swap(r.roomId, e.target.value)}>
-                    {choices(r).map((o) => <option key={o.id} value={o.id}>{name(o.id)} · sleeps {sleeps(o.id)}{isFree(o.id) ? '' : ' · taken'}</option>)}
-                  </select>{choices(r).length === 1 && <small className="row-sub">No other room is free for these dates and fits {r.adults + (r.extra ?? 0)} guest{r.adults + (r.extra ?? 0) > 1 ? 's' : ''}{kids.length ? ` and ${kids.length} kid${kids.length > 1 ? 's' : ''}` : ''}.</small>}<button type="button" className="sel-remove" aria-label={`Remove ${name(r.roomId)}`} disabled={rooms.length === 1} onClick={() => setRooms((rs) => rs.filter((x) => x.roomId !== r.roomId))}><Trash2 size={15} /> Remove</button></div>
-                <div className="mini-stepper"><span>Adults</span><button type="button" aria-label={`Fewer adults in ${name(r.roomId)}`} disabled={r.adults <= 1} onClick={() => patch(r.roomId, { adults: r.adults - 1 })}><Minus size={14} /></button><b>{r.adults}</b><button type="button" aria-label={`More adults in ${name(r.roomId)}`} disabled={r.adults >= cap} onClick={() => patch(r.roomId, { adults: r.adults + 1 })}><Plus size={14} /></button></div>
-                {maxExtra > 0 && <div className="mini-stepper"><span>Extra persons</span><button type="button" aria-label={`Fewer extra persons in ${name(r.roomId)}`} disabled={extra <= 0} onClick={() => patch(r.roomId, { extra: extra - 1 })}><Minus size={14} /></button><b>{extra}</b><button type="button" aria-label={`More extra persons in ${name(r.roomId)}`} disabled={extra >= maxExtra} onClick={() => patch(r.roomId, { extra: extra + 1 })}><Plus size={14} /></button></div>}
-                <div className="mini-stepper"><span>Kids</span><button type="button" aria-label={`Fewer kids in ${name(r.roomId)}`} disabled={!kids.length} onClick={() => patch(r.roomId, { kids: kids.slice(0, -1) })}><Minus size={14} /></button><b>{kids.length}</b><button type="button" aria-label={`More kids in ${name(r.roomId)}`} disabled={kids.length >= 6} onClick={() => patch(r.roomId, { kids: [...kids, 5] })}><Plus size={14} /></button></div>
+                <div className="sel-room-top"><strong>{name(r.roomId)}</strong><button type="button" className="sel-remove" onClick={() => toggle(r.roomId)} disabled={rooms.length <= 1}><Trash2 size={14} /> Remove</button></div>
+                <div className="sel-steps">
+                  <Step who={name(r.roomId)} label="Adults" value={r.adults} min={1} max={cap} on={(n) => patch(r.roomId, { adults: n })} />
+                  {maxExtra > 0 && <Step who={name(r.roomId)} label="Extra persons" value={extra} max={r.adults >= cap ? maxExtra : 0} on={(n) => patch(r.roomId, { extra: n })} />}
+                  <Step who={name(r.roomId)} label="Kids" value={kids.length} max={maxKids} on={(n) => patch(r.roomId, { kids: n > kids.length ? [...kids, 8] : kids.slice(0, n) })} />
+                </div>
                 {!isFree(r.roomId) && <p className="sel-taken">This room is taken for these dates. Pick another room or change the dates.</p>}
                 {kids.length > 0 && <div className="sel-kids">{kids.map((a, i) => <label key={i}>Age<input type="number" min={0} max={17} value={a} aria-label={`Age of kid ${i + 1} in ${name(r.roomId)}`} onChange={(e) => setKid(r.roomId, i, Math.min(17, Math.max(0, Math.round(Number(e.target.value) || 0))))} /></label>)}</div>}
               </div>
             )
           })}
-          {datesOk && addable.length === 0 && <p className="row-sub">No other room is free for these dates and can be booked for this stay.</p>}
-          {addable.length > 0 && (
-            <Field label="Add a room" hint="Only rooms that are free for every night and can be booked for this stay.">
-              <select value="" onChange={(e) => { const id = e.target.value; if (id) setRooms((rs) => [...rs, { roomId: id, adults: 1, extra: 0, kids: [] }]) }}>
-                <option value="">Choose a room to add…</option>
-                {addable.map((r) => <option key={r.id} value={r.id}>{name(r.id)} · sleeps {sleeps(r.id)}</option>)}
-              </select>
-            </Field>
-          )}
           <div className="sel-price" aria-live="polite">
             {preview ? <><span>{nights} night{nights > 1 ? 's' : ''} · new total</span><strong>{peso(preview.total)}</strong>{preview.total !== inquiry.total && <small>was {peso(inquiry.total)}</small>}</> : <span>{previewMsg || 'Working out the price…'}</span>}
           </div>

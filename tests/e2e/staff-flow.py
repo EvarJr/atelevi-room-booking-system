@@ -35,7 +35,7 @@ with sync_playwright() as p:
     check('selection shown to staff', 'Guest selection' in pg.inner_text('.modal'))
     before = get('/__test/inquiries')[0]; n0 = len(before['rooms'])
     pg.get_by_role('button', name='Edit selection').click()
-    pg.get_by_label('Add a room').select_option(index=1); pg.wait_for_selector('.sel-price strong', timeout=5000)
+    pg.locator('.sel-opt:not(.sel-opt--on):not(:disabled)').first.click(); pg.wait_for_selector('.sel-price strong', timeout=5000)
     pg.locator('.sel-actions').get_by_role('button', name='Save changes').click(); pg.wait_for_selector('text=Selection changed', timeout=5000)
     after = get('/__test/inquiries')[0]
     check('room added to the inquiry', len(after['rooms']) == n0 + 1, str(after.get('rooms')))
