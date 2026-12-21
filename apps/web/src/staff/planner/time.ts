@@ -9,5 +9,5 @@ export const ZOOMS = [{ id: 14, label: '2 weeks' }, { id: 31, label: 'Month' }, 
 export const dow = (d: string) => new Date(d + 'T00:00:00Z').getUTCDay()
 export const short = (d: string) => new Date(d + 'T00:00:00Z').toLocaleDateString('en-PH', { month: 'short', day: 'numeric', timeZone: 'UTC' })
 export const monthName = (d: string) => new Date(d + 'T00:00:00Z').toLocaleDateString('en-PH', { month: 'long', year: 'numeric', timeZone: 'UTC' })
-export const SRC_NAME: Record<string, string> = { site: 'From the site', sheet: 'Booking sheet', grid: 'Staff board', board: 'Added here or on the board' }
+export const SRC_NAME: Record<string, string> = { site: 'From the site', sheet: 'Sheet 1 (booking sheet)', grid: 'Sheet 2 (second sheet)', board: 'Staff board / added here' }
 export const msg = (e: unknown) => (e instanceof ApiError ? e.text : 'That did not work. Check your connection and try again.')
