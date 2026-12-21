@@ -43,8 +43,8 @@ with sync_playwright() as p:
 
     # --- the Guide me button is on the page; the tour follows the guest
     check('the guide button is on the home page', pg.locator('.tour-fab').is_visible())
-    check('the guide opens by itself after the page loads', (pg.wait_for_selector('.tour-card', timeout=4000) is not None) and 'Step 1 of 7' in card(pg))
-    check('step 1 says to choose dates, with a bright ring', 'Step 1 of 7' in card(pg) and pg.locator('.tour-ring').is_visible())
+    check('the guide opens by itself after the page loads', (pg.wait_for_selector('.tour-card', timeout=4000) is not None) and 'Step 1 of 8' in card(pg))
+    check('step 1 says to choose dates, with a bright ring', 'Step 1 of 8' in card(pg) and pg.locator('.tour-ring').is_visible())
     pg.wait_for_timeout(1500); pg.evaluate('window.scrollTo(0, 99999)'); pg.wait_for_timeout(300)
     check('scrolled away from the step', pg.locator('[data-tour="checkin"]').bounding_box()['y'] < 0, str(pg.locator('[data-tour="checkin"]').bounding_box()))
     pg.wait_for_timeout(4000)
@@ -59,7 +59,7 @@ with sync_playwright() as p:
     pg.get_by_role('button', name='Apply dates').click(); check('then the guests', wait_text(pg, 'who is staying'))
     pg.locator('[data-tour="guests"]').click(); check('the guest box step', wait_text(pg, 'tap the X'))
     pg.locator('.guest-popover').get_by_role('button', name='Close').click(); check('then Search rooms', wait_text(pg, 'Search rooms'))
-    pg.get_by_role('button', name='Search rooms').click(); pg.wait_for_selector('.room-card', timeout=6000); check('on the results: pick a room', wait_text(pg, 'tap Select'))
+    pg.get_by_role('button', name='Search rooms').click(); pg.wait_for_selector('.room-card', timeout=6000); check('on the results: choose your room', wait_text(pg, 'Choose your room'))
     pg.locator('.tour-select:not([disabled])').first.click(); pg.wait_for_timeout(300)
     check('after picking: review and send', wait_text(pg, 'Review and send') or wait_text(pg, 'total'))
     if pg.locator('.tour-review').count() == 0: pg.locator('[data-tour="tray"]').click(); pg.wait_for_timeout(300)
@@ -72,5 +72,18 @@ with sync_playwright() as p:
     pg.goto(B + '/#/explore'); pg.reload(); pg.wait_for_selector('.tour-card', timeout=4000)
     check('anywhere else it offers to take the guest there', 'Take me there' in card(pg))
     pg.keyboard.press('Escape'); pg.wait_for_timeout(200); check('Escape exits the guide', pg.locator('.tour').count() == 0)
+    # a group that needs several rooms: the guest chooses which, and the guide waits until everyone has a bed
+    ctx.close(); ctx = br.new_context(viewport={'width': 1280, 'height': 900}); pg = ctx.new_page()
+    pg.route('**/*unsplash*', lambda r: r.abort()); pg.route('**/fonts.g*', lambda r: r.abort())
+    pg.goto(B + '/#/'); pg.wait_for_selector('.search-panel'); pg.wait_for_timeout(500)
+    pg.get_by_role('button', name='Check-in').click(); pg.wait_for_selector('.calendar-popover'); pg.wait_for_timeout(400); to_january(pg)
+    day(pg, '2027-01-13').click(); day(pg, '2027-01-15').click(); pg.get_by_role('button', name='Apply dates').click(); pg.wait_for_timeout(300)
+    pg.locator('[data-tour="guests"]').click()
+    for _ in range(12): pg.get_by_role('button', name='Increase Adults').click()
+    pg.locator('.guest-popover').get_by_role('button', name='Close').click(); pg.get_by_role('button', name='Search rooms').click(); pg.wait_for_selector('.room-card', timeout=6000)
+    pg.locator('.tour-fab').click(); check('the room step tells a group it may pick several rooms', wait_text(pg, 'as many rooms'))
+    pg.locator('.tour-select:not([disabled])').first.click(); pg.wait_for_timeout(500)
+    check('with a room too small for everyone the guide waits and says who is left', wait_text(pg, 'not fully placed'), card(pg) if pg.locator('.tour-card').count() else 'no card')
+    check('the room list stays bright so another room can be picked', pg.locator('.tour-select:not([disabled])').nth(1).is_enabled())
     br.close()
 print(f'{ok} passed, {bad} failed'); [print('FAIL', f) for f in fails]

@@ -1,18 +1,17 @@
 import { useCallback, useEffect, useLayoutEffect, useRef, useState } from 'react'
 import { createPortal } from 'react-dom'
 import { CircleHelp, X } from 'lucide-react'
-import { search, type Search } from '../state'
+import { app, checkSelection, search, type Search } from '../state'
 import { go, usePath } from '../ui'
 import { t } from '../i18n'
 import { useStaffMode } from './useStaffMode'
-import { app } from '../state'
 
 /**
  * The guided tour: the page goes dim, only the thing to do next stays bright, and an arrow says what to tap.
  * Each step knows what "done" looks like, so the tour follows the guest (and finds its place again if they go back).
  */
 interface Ctx { path: string; s: Search }
-interface Focus { el: HTMLElement | null; text: string }
+interface Focus { el: HTMLElement | null; /** a second thing that stays bright with the first (the highlight covers both) */ also?: HTMLElement | null; text: string }
 interface TourStep {
   id: string
   /** where this step can be done; anywhere else the tour offers to take the guest there */
@@ -24,7 +23,6 @@ interface TourStep {
 }
 
 const q = (sel: string) => document.querySelector<HTMLElement>(sel)
-const firstShown = (sel: string) => [...document.querySelectorAll<HTMLElement>(sel)].find((e) => !(e as HTMLButtonElement).disabled && e.offsetParent !== null) ?? null
 
 const STEPS: TourStep[] = [
   {
@@ -41,7 +39,12 @@ const STEPS: TourStep[] = [
     focus: () => q('[data-tour="guestbox"]') ? { el: q('[data-tour="guestbox"]'), text: t('Say how many adults and kids are staying, then tap the X to continue.') } : { el: q('[data-tour="guests"]'), text: t('Tap here to tell us who is staying.') },
   },
   { id: 'search', routes: ['/'], done: ({ path }) => path !== '/', focus: () => ({ el: q('.tour-search'), text: t('Tap Search rooms to see what is free on your dates.') }) },
-  { id: 'room', routes: ['/results'], done: ({ s }) => s.selected.length > 0, focus: () => ({ el: firstShown('.tour-select'), text: t('Pick a room you like: tap Select.') }) },
+  // the guest decides which rooms: the whole list stays bright, and a group can take as many rooms as it needs
+  { id: 'room', routes: ['/results'], done: ({ s }) => s.selected.length > 0, focus: () => ({ el: q('[data-tour="rooms"]'), text: t('Choose your room. Booking for a group? Tap Select on as many rooms as you like: you decide which ones.') }) },
+  {
+    id: 'place', routes: ['/results'], done: ({ s }) => s.selected.length === 0 || (() => { const c = checkSelection(app.get(), s); return c.ok || c.reason !== 'guest-mismatch' })(),
+    focus: () => ({ el: q('[data-tour="selection"]'), also: q('[data-tour="rooms"]'), text: t('Your group is not fully placed yet. Select another room from the list, or use the + and − buttons to set who sleeps in each room.') }),
+  },
   {
     id: 'review', routes: ['/results'], done: ({ path }) => path === '/review' || path === '/sent',
     focus: () => q('.tour-review') ? { el: q('.tour-review'), text: t('Check the price, then tap Review and send.') } : { el: q('[data-tour="tray"]'), text: t('Tap here to see your rooms and the total.') },
@@ -86,7 +89,8 @@ function useTour(on: boolean, skipped: string[]): View | null {
     if (!step.routes.includes(path)) { setView({ stepId: step.id, text: t('Next step: go to {place}.', { place: place(step.routes[0]) }), rect: null, away: step.routes[0], n: i + 1 }); return }
     const f = step.focus(ctx)
     if (!f.el) { setView({ stepId: step.id, text: f.text, rect: null, n: i + 1, optional: step.optional }); return }
-    let r = f.el.getBoundingClientRect()
+    const rectOf = () => { const a = f.el!.getBoundingClientRect(), b = f.also?.getBoundingClientRect(); if (!b) return a; const x = Math.min(a.left, b.left), y = Math.min(a.top, b.top); return new DOMRect(x, y, Math.max(a.right, b.right) - x, Math.max(a.bottom, b.bottom) - y) }
+    let r = rectOf()
     const changed = f.el !== last.current
     last.current = f.el
     // a new thing to tap, or one the guest scrolled away from: move there slowly, with the target near the middle (or its top when it is taller than the screen)
@@ -95,7 +99,7 @@ function useTour(on: boolean, skipped: string[]): View | null {
       const h = window.innerHeight
       if (changed || offscreen(r)) slowScrollTo(window.scrollY + r.top - (r.height > h * 0.7 ? 70 : Math.max(60, (h - r.height) / 2)))
     }
-    r = f.el.getBoundingClientRect()
+    r = rectOf()
     setView({ stepId: step.id, text: f.text, rect: { x: r.left, y: r.top, w: r.width, h: r.height }, n: i + 1, optional: step.optional })
   }, [path, skipped, s])
   useEffect(() => {

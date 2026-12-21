@@ -124,7 +124,7 @@ export function ResultsPage() {
           <label><input type="checkbox" checked={sort === 'price'} onChange={(e) => setSort(e.target.checked ? 'price' : 'recommended')} /> {t('Cheapest first')}</label>
         </aside>
 
-        <section className="room-list" aria-label={t('Rooms')}>
+        <section className="room-list" data-tour="rooms" aria-label={t('Rooms')}>
           {cfg.on && !cards.some((c) => c.status.status === 'available') && <SplitStay />}
           {!anyFitsAlone && s.adults > 1 && <div className="group-banner"><Users /><div><strong>{t('Your group needs more than one room.')}</strong><span>{t('Select several rooms below. We will suggest how to split your guests, and you can change it.')}</span></div></div>}
           {s.selected.length > 0 && remaining > 0 && <div className="group-banner"><Users /><div><strong>{t('{guests} still need a room.', { guests: remaining === 1 ? t('1 more guest') : t('{n} more guests', { n: remaining }) })}</strong><span>{t('Rooms that can hold them are listed first, cheapest first.')}</span></div></div>}
@@ -192,7 +192,7 @@ export function ResultsPage() {
           })}
         </section>
 
-        <aside className={`selection-tray ${selCount ? 'selection-tray--open' : ''} ${tray ? 'selection-tray--expanded' : ''}`} aria-label={t('Your selection')}>
+        <aside data-tour="selection" className={`selection-tray ${selCount ? 'selection-tray--open' : ''} ${tray ? 'selection-tray--expanded' : ''}`} aria-label={t('Your selection')}>
           <div className="tray-title">
             <span className="eyebrow">{t('Your selection')}</span>
             <strong>{selCount ? roomsText(selCount) : t('No rooms yet')}</strong>

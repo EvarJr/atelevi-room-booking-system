@@ -1,5 +1,7 @@
 /** Tagalog for the guest site. The English text is the key; a missing entry just stays in English. */
 export const TL: Record<string, string> = {
+  "Choose your room. Booking for a group? Tap Select on as many rooms as you like: you decide which ones.": "Piliin ang kuwarto mo. Para sa grupo? I-tap ang Piliin sa kasing dami ng kuwarto na kailangan mo: ikaw ang magpapasya kung alin.",
+  "Your group is not fully placed yet. Select another room from the list, or use the + and − buttons to set who sleeps in each room.": "Hindi pa nailalagay ang buong grupo. Pumili pa ng ibang kuwarto sa listahan, o gamitin ang + at − para itakda kung sino ang matutulog sa bawat kuwarto.",
   "Transfer and Water & Land Activities (Packages with discounts)": "Transfer at Water & Land Activities (mga package na may diskwento)",
   "Per night": "Kada gabi",
   "Per night for {guests}": "Kada gabi para sa {guests}",
@@ -10,7 +12,6 @@ export const TL: Record<string, string> = {
   "Say how many adults and kids are staying, then tap the X to continue.": "Sabihin kung ilang matanda at bata ang tutuloy, saka i-tap ang X para magpatuloy.",
   "Tap here to tell us who is staying.": "I-tap dito para sabihin kung sino ang tutuloy.",
   "Tap Search rooms to see what is free on your dates.": "I-tap ang Maghanap ng kuwarto para makita ang bakante sa iyong mga petsa.",
-  "Pick a room you like: tap Select.": "Pumili ng kuwartong gusto mo: i-tap ang Piliin.",
   "Check the price, then tap Review and send.": "Tingnan ang presyo, saka i-tap ang Review and send.",
   "Tap here to see your rooms and the total.": "I-tap dito para makita ang iyong mga kuwarto at ang kabuuan.",
   "Optional: add your name and mobile number so we can prepare your booking faster.": "Opsyonal: ilagay ang pangalan at mobile number mo para mas mabilis naming maihanda ang booking.",
