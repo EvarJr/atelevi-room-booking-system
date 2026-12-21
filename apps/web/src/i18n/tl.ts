@@ -1,5 +1,7 @@
 /** Tagalog for the guest site. The English text is the key; a missing entry just stays in English. */
 export const TL: Record<string, string> = {
+  "Optional: add a transfer or an activity to your stay, or tap {later} to carry on.": "Opsyonal: magdagdag ng transfer o aktibidad sa iyong pananatili, o i-tap ang {later} para magpatuloy.",
+  "Have a look, then close this window to carry on.": "Tingnan muna, saka isara ang window na ito para magpatuloy.",
   "Choose your room. Booking for a group? Tap Select on as many rooms as you like: you decide which ones.": "Piliin ang kuwarto mo. Para sa grupo? I-tap ang Piliin sa kasing dami ng kuwarto na kailangan mo: ikaw ang magpapasya kung alin.",
   "Your group is not fully placed yet. Select another room from the list, or use the + and − buttons to set who sleeps in each room.": "Hindi pa nailalagay ang buong grupo. Pumili pa ng ibang kuwarto sa listahan, o gamitin ang + at − para itakda kung sino ang matutulog sa bawat kuwarto.",
   "Transfer and Water & Land Activities (Packages with discounts)": "Transfer at Water & Land Activities (mga package na may diskwento)",

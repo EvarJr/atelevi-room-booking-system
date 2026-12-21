@@ -11,7 +11,7 @@ import { useStaffMode } from './useStaffMode'
  * Each step knows what "done" looks like, so the tour follows the guest (and finds its place again if they go back).
  */
 interface Ctx { path: string; s: Search }
-interface Focus { el: HTMLElement | null; /** a second thing that stays bright with the first (the highlight covers both) */ also?: HTMLElement | null; text: string }
+interface Focus { el: HTMLElement | null; /** a second thing that stays bright with the first (the highlight covers both) */ also?: HTMLElement | null; /** a window on top of the page: it stays where it is, the page does not scroll to it */ fixed?: boolean; text: string }
 interface TourStep {
   id: string
   /** where this step can be done; anywhere else the tour offers to take the guest there */
@@ -87,14 +87,18 @@ function useTour(on: boolean, skipped: string[]): View | null {
     if (i < 0) { setView({ stepId: 'end', text: '', rect: null, finished: true, n: STEPS.length }); return }
     const step = STEPS[i]
     if (!step.routes.includes(path)) { setView({ stepId: step.id, text: t('Next step: go to {place}.', { place: place(step.routes[0]) }), rect: null, away: step.routes[0], n: i + 1 }); return }
-    const f = step.focus(ctx)
+    // a window that opened on its own (the "Add to your stay?" offer, a room's details): the guide shows it instead of hiding behind it
+    const win = document.querySelector<HTMLElement>('.modal-backdrop .modal')
+    const f: Focus = win
+      ? { el: win, fixed: true, text: win.querySelector('.offer-pop__actions') ? t('Optional: add a transfer or an activity to your stay, or tap {later} to carry on.', { later: t('Maybe later') }) : t('Have a look, then close this window to carry on.') }
+      : step.focus(ctx)
     if (!f.el) { setView({ stepId: step.id, text: f.text, rect: null, n: i + 1, optional: step.optional }); return }
     const rectOf = () => { const a = f.el!.getBoundingClientRect(), b = f.also?.getBoundingClientRect(); if (!b) return a; const x = Math.min(a.left, b.left), y = Math.min(a.top, b.top); return new DOMRect(x, y, Math.max(a.right, b.right) - x, Math.max(a.bottom, b.bottom) - y) }
     let r = rectOf()
     const changed = f.el !== last.current
     last.current = f.el
     // a new thing to tap, or one the guest scrolled away from: move there slowly, with the target near the middle (or its top when it is taller than the screen)
-    if (changed || (offscreen(r) && Date.now() - lastScroll.current > 1500)) {
+    if (!f.fixed && (changed || (offscreen(r) && Date.now() - lastScroll.current > 1500))) {
       lastScroll.current = Date.now()
       const h = window.innerHeight
       if (changed || offscreen(r)) slowScrollTo(window.scrollY + r.top - (r.height > h * 0.7 ? 70 : Math.max(60, (h - r.height) / 2)))

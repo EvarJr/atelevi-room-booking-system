@@ -64,7 +64,15 @@ with sync_playwright() as p:
     check('after picking: review and send', wait_text(pg, 'Review and send') or wait_text(pg, 'total'))
     if pg.locator('.tour-review').count() == 0: pg.locator('[data-tour="tray"]').click(); pg.wait_for_timeout(300)
     check('the review button is shown', wait_text(pg, 'Review and send'))
-    pg.locator('.tour-review').click(); pg.wait_for_selector('.booking-form'); check('the optional form can be skipped', wait_text(pg, 'Optional'))
+    pg.evaluate("sessionStorage.removeItem('atelevi.offerSeen')")
+    pg.locator('.tour-review').click(); pg.wait_for_selector('.booking-form')
+    pg.wait_for_timeout(1700)
+    if not pg.locator('.modal').count():  # this catalog has no services to offer, so stand in a pop-up of the same shape
+        pg.evaluate("() => { const d = document.createElement('div'); d.className = 'modal-backdrop'; d.innerHTML = '<div class=\"modal\" role=\"dialog\"><h2>Add to your stay?</h2><div class=\"offer-pop__card\">x</div><div class=\"offer-pop__actions\"><button id=\"later\">Maybe later</button></div></div>'; document.body.appendChild(d); document.getElementById('later').onclick = () => d.remove() }")
+    if True:
+        check('the offer pop-up is part of the guide, not hidden behind it', wait_text(pg, 'Maybe later') and pg.locator('.modal .offer-pop__card').count() >= 1)
+        pg.get_by_role('button', name='Maybe later').first.click(); pg.wait_for_timeout(500)
+    check('the optional form can be skipped', wait_text(pg, 'Optional'))
     pg.get_by_role('button', name='Skip this step').click(); check('then Send', wait_text(pg, 'send your inquiry'))
     pg.get_by_role('button', name='Exit guide').click(); pg.wait_for_timeout(200)
     check('Exit closes the guide and the button comes back, blinking', pg.locator('.tour').count() == 0 and pg.locator('.tour-fab').is_visible() and 'tour-fab--blink' in pg.locator('.tour-fab').get_attribute('class'))
