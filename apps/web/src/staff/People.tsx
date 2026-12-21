@@ -51,7 +51,8 @@ export function StaffPeople() {
 function AddAdmin({ onClose, onDone, role = 'admin', onBack }: { onClose: () => void; onDone: () => void; role?: 'admin' | 'super'; onBack?: () => void }) {
   const [name, setName] = useState(''), [username, setUsername] = useState(''), [email, setEmail] = useState(''), [pw, setPw] = useState(passphrase())
   const [job, setJob] = useState<Job>('front'), [busy, setBusy] = useState(false), [error, setError] = useState(''), [made, setMade] = useState<{ username: string; password: string; email: string } | null>(null)
-  const site = location.origin
+  // the address people are given is the public one, even when an owner is signed in through the workers.dev address
+  const site = /\.workers\.dev$/.test(location.hostname) ? 'https://atelevi.com' : location.origin
   const save = async () => {
     setBusy(true); setError('')
     try { await staffApi.addAdmin({ displayName: name.trim(), username: username.trim().toLowerCase(), email: email.trim(), password: pw, ...(role === 'admin' ? { job } : {}) }, role); setMade({ username: username.trim().toLowerCase(), password: pw, email: email.trim() }); onDone() }
