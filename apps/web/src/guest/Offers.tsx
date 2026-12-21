@@ -53,7 +53,7 @@ export function ServicesPage() {
       <section className="svc-hero">
         <div className="container svc-hero__in">
           <div>
-            <span className="svc-hero__kicker">{t('Atelevi Travel & Tours')}</span>
+            <span className="svc-hero__kicker">{t('Transfer and Water & Land Activities (Packages with discounts)')}</span>
             <h1>{t('Your Boracay trip, sorted before you land.')}</h1>
             <p>{t('Airport pickups, island activities and more. Book them on their own, or add them when you book a room.')}</p>
             <div className="svc-hero__cta">

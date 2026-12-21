@@ -58,8 +58,8 @@ export function HomePage() {
             ))}
           </div>
         </div></section>
-        <HomePackages />
         <HomeServices />
+        <HomePackages />
         <ReviewsSection />
         {st.hotel.map.show && <section className="band band--sea"><div className="section container"><div className="section-heading"><div><span className="eyebrow">{t('Find us')}</span><h2>{t('Where we are')}</h2><p>{st.hotel.address}</p></div></div><LocationMap lat={st.hotel.map.lat} lng={st.hotel.map.lng} address={st.hotel.address} height={300} /></div></section>}
         <section className="band band--sand sand-section">

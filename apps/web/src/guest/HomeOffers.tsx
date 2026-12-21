@@ -53,7 +53,7 @@ export function HomePackages() {
   const every = services.use().bundles ?? [], list = every.slice(0, MAX_PACKAGES), all = every.length
   if (!list.length) return null
   return (
-    <section className="band band--sand home-offers" aria-labelledby="home-pkg-h"><div className="section container">
+    <section className="band band--white home-offers" aria-labelledby="home-pkg-h"><div className="section container">
       <div className="section-heading">
         <div><span className="eyebrow">{t('Stay packages')}</span><h2 id="home-pkg-h">{t('Your room, your ride and your adventure. For less.')}</h2><p>{t('Bundle a stay with transfers and activities and the saving is already in the price. Nothing to add up.')}</p></div>
         {all > list.length && <Button variant="ghost" onClick={() => go('/packages')}>{t('See all packages')} <ArrowRight size={17} /></Button>}
@@ -70,9 +70,9 @@ export function HomeServices() {
   const cat = services.use(), list = cat.services.slice(0, MAX_SERVICES)
   if (!list.length) return null
   return (
-    <section className="band band--white home-offers" aria-labelledby="home-svc-h"><div className="section container">
+    <section className="band band--sand home-offers" aria-labelledby="home-svc-h"><div className="section container">
       <div className="section-heading">
-        <div><span className="eyebrow">{t('Atelevi Travel & Tours')}</span><h2 id="home-svc-h">{t('Everything past the room, handled.')}</h2><p>{t('Airport pickups, island hopping and more. Add them to your stay or book them on their own, at a fixed price.')}</p></div>
+        <div><span className="eyebrow">{t('Atelevi Travel & Tours')}</span><h2 id="home-svc-h">{t('Transfer and Water & Land Activities (Packages with discounts)')}</h2><p>{t('Airport pickups, island hopping and more. Add them to your stay or book them on their own, at a fixed price.')}</p></div>
         <Button variant="ghost" onClick={() => go('/services')}>{t('See all services')} <ArrowRight size={17} /></Button>
       </div>
       <ul className="home-svc-list">
