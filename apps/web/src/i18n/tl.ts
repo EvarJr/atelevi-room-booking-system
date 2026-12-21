@@ -14,7 +14,7 @@ export const TL: Record<string, string> = {
   "Say how many adults and kids are staying, then tap the X to continue.": "Sabihin kung ilang matanda at bata ang tutuloy, saka i-tap ang X para magpatuloy.",
   "Tap here to tell us who is staying.": "I-tap dito para sabihin kung sino ang tutuloy.",
   "Tap Search rooms to see what is free on your dates.": "I-tap ang Maghanap ng kuwarto para makita ang bakante sa iyong mga petsa.",
-  "Check the price, then tap Review and send.": "Tingnan ang presyo, saka i-tap ang Review and send.",
+  "Check the price breakdown, then tap {button}.": "Tingnan ang presyo at breakdown, saka i-tap ang {button}.",
   "Tap here to see your rooms and the total.": "I-tap dito para makita ang iyong mga kuwarto at ang kabuuan.",
   "Optional: add your name and mobile number so we can prepare your booking faster.": "Opsyonal: ilagay ang pangalan at mobile number mo para mas mabilis naming maihanda ang booking.",
   "Tap here to send your inquiry. Messenger or WhatsApp opens with your details ready.": "I-tap dito para ipadala ang inquiry. Magbubukas ang Messenger o WhatsApp na handa na ang detalye mo.",

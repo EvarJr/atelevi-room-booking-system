@@ -47,13 +47,13 @@ const STEPS: TourStep[] = [
   },
   {
     id: 'review', routes: ['/results'], done: ({ path }) => path === '/review' || path === '/sent',
-    focus: () => q('.tour-review') ? { el: q('.tour-review'), text: t('Check the price, then tap Review and send.') } : { el: q('[data-tour="tray"]'), text: t('Tap here to see your rooms and the total.') },
+    focus: () => q('.tour-review') ? { el: q('[data-tour="selection"]') ?? q('.tour-review'), text: t('Check the price breakdown, then tap {button}.', { button: t('Review and send') }) } : { el: q('[data-tour="tray"]'), text: t('Tap here to see your rooms and the total.') },
   },
   {
     id: 'form', routes: ['/review'], optional: true, done: ({ s }) => !!s.contactName.trim() && !!s.contactPhone.trim(),
     focus: () => ({ el: q('[data-tour="bookingform"]'), text: t('Optional: add your name and mobile number so we can prepare your booking faster.') }),
   },
-  { id: 'send', routes: ['/review'], done: ({ path }) => path === '/sent', focus: () => ({ el: q('.tour-send'), text: t('Tap here to send your inquiry. Messenger or WhatsApp opens with your details ready.') }) },
+  { id: 'send', routes: ['/review'], done: ({ path }) => path === '/sent', focus: () => ({ el: q('.tour-send')?.closest<HTMLElement>('.price-panel') ?? q('.tour-send'), text: t('Tap here to send your inquiry. Messenger or WhatsApp opens with your details ready.') }) },
 ]
 const place = (route: string) => (route === '/results' ? t('the rooms list') : route === '/review' ? t('the review page') : t('the home page'))
 
