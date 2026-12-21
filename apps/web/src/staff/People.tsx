@@ -48,6 +48,13 @@ export function StaffPeople() {
   )
 }
 
+/** The message the owner sends a person with their sign-in: the same for a new person and for a password reset. */
+function signInMessage(username: string, password: string, email: string, reset = false) {
+  // the address people are given is the public one, even when an owner is signed in through the workers.dev address
+  const site = /\.workers\.dev$/.test(location.hostname) ? 'https://atelevi.com' : location.origin
+  return `Atelevi staff sign-in\nAddress: ${site}/#/login\nUsername: ${username}\n${reset ? 'New temporary password' : 'Temporary password'}: ${password}\n${email ? `We will email a 6-digit code to ${email} each time you sign in.` : 'You sign in with your username and password.'} You will choose your own ${reset ? 'new ' : ''}password the first time.`
+}
+
 function AddAdmin({ onClose, onDone, role = 'admin', onBack }: { onClose: () => void; onDone: () => void; role?: 'admin' | 'super'; onBack?: () => void }) {
   const [name, setName] = useState(''), [username, setUsername] = useState(''), [email, setEmail] = useState(''), [pw, setPw] = useState(passphrase())
   const [job, setJob] = useState<Job>('front'), [busy, setBusy] = useState(false), [error, setError] = useState(''), [made, setMade] = useState<{ username: string; password: string; email: string } | null>(null)
@@ -58,7 +65,7 @@ function AddAdmin({ onClose, onDone, role = 'admin', onBack }: { onClose: () => 
     try { await staffApi.addAdmin({ displayName: name.trim(), username: username.trim().toLowerCase(), email: email.trim(), password: pw, ...(role === 'admin' ? { job } : {}) }, role); setMade({ username: username.trim().toLowerCase(), password: pw, email: email.trim() }); onDone() }
     catch (e) { setError(e instanceof ApiError ? e.text : 'Could not add this admin.') } finally { setBusy(false) }
   }
-  const details = made && `Atelevi staff sign-in\nAddress: ${site}/#/login\nUsername: ${made.username}\nTemporary password: ${made.password}\n${made.email ? `We will email a 6-digit code to ${made.email} each time you sign in.` : 'You sign in with your username and password.'} You will choose your own password the first time.`
+  const details = made && signInMessage(made.username, made.password, made.email)
   return (
     <Modal title={made ? (role === 'super' ? 'Super admin added' : 'Staff member added') : role === 'super' ? 'Add a super admin with a password' : 'Add a staff member'} onClose={onClose}>
       {made ? (
@@ -127,7 +134,7 @@ function EditPerson({ person, isMe, onClose, onDone }: { person: Person; isMe: b
         {admin && (
           <div className="danger-zone">
             <strong>Reset password</strong>
-            {reset ? <><Notice tone="success" title="Password reset">Share this privately. They are signed out everywhere and must choose a new one.</Notice><pre className="share-box">{reset}</pre><Button variant="secondary" onClick={async () => toast((await copyText(reset)) ? 'Copied' : 'Could not copy')}><Copy size={16} /> Copy</Button></>
+            {reset ? <><Notice tone="success" title="Password reset">Share this privately. They are signed out everywhere and must choose a new one.</Notice><pre className="share-box">{signInMessage(person.username, reset, person.email, true)}</pre><Button variant="secondary" onClick={async () => toast((await copyText(signInMessage(person.username, reset, person.email, true))) ? 'Copied' : 'Could not copy')}><Copy size={16} /> Copy details</Button></>
               : <span className="promo-row"><input value={pw} onChange={(e) => setPw(e.target.value)} placeholder="New temporary password" spellCheck={false} /><Button variant="ghost" onClick={() => setPw(passphrase())}><KeyRound size={15} /> New</Button><Button variant="secondary" disabled={busy || pw.length < 10} onClick={async () => { setBusy(true); setError(''); try { await staffApi.editPerson(person.id, { newPassword: pw }); setReset(pw); onDone() } catch (e) { setError(e instanceof ApiError ? e.text : 'Could not reset.') } finally { setBusy(false) } }}>Reset</Button></span>}
           </div>
         )}
