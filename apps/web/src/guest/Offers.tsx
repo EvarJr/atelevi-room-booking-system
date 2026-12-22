@@ -227,35 +227,81 @@ function PackageByGuests({ b, onPick }: { b: Bundle; onPick: (roomId: string, ni
 }
 
 /** How far ahead the open dates of one package stay are listed, and how many. */
-const OPEN_DAYS = 150, OPEN_MAX = 40
+const OPEN_DAYS = 180, OPEN_MAX = 60
+const weekday = (iso: string) => new Date(iso + 'T00:00:00').toLocaleDateString('en-PH', { weekday: 'short' })
+const monthName = (iso: string) => new Date(iso + 'T00:00:00').toLocaleDateString('en-PH', { month: 'long', year: 'numeric' })
 
-/** One room for one length of stay in a package: the room, what it costs, and every start date it is free for. A date takes the guest to the package with the dates and the room already set. */
+/** One length of stay in a package for a number of guests: the room and its price, every room that costs the same, and the dates the chosen room is open. A date takes the guest to the package with the dates and the room already set. */
 function PackageStay({ b, pick, onBack, onBook }: { b: Bundle; pick: { roomId: string; nights: number; guests: number }; onBack: () => void; onBook: (roomId: string, from: string, nights: number, guests: number) => void }) {
   const st = app.use(), cat = services.use(), s = search.use(), av = availability(st)
-  const room = st.rooms.find((r) => r.id === pick.roomId)
-  const cell = packageGrid(b, cat, [{ id: pick.roomId, guests: pick.guests }], packageTable(st, cat, s, b).start, roomQuoter(st)).cells.find((c) => c.nights === pick.nights)
+  const [roomId, setRoomId] = useState(pick.roomId)
+  const start = packageTable(st, cat, s, b).start, quote = roomQuoter(st)
+  const visible = st.published.rooms.filter((r) => st.rooms.some((x) => x.id === r.id && x.visible))
+  const cells = packageGrid(b, cat, visible.map((r) => ({ id: r.id, guests: pick.guests })), start, quote).cells.filter((c) => c.nights === pick.nights)
+  const cell = cells.find((c) => c.roomId === roomId) ?? cells.find((c) => c.roomId === pick.roomId)
+  // every room that holds these guests at exactly this package price
+  const same = cell ? cells.filter((c) => c.total === cell.total) : []
+  const room = st.rooms.find((r) => r.id === roomId)
   const today = toDay(todayIso())
-  const windows = av.roomStatus(pick.roomId, today, today + OPEN_DAYS).free.filter(([a, z]) => z - a >= pick.nights)
+  const windows = av.roomStatus(roomId, today, today + OPEN_DAYS).free.filter(([a, z]) => z - a >= pick.nights)
   // inside one open window the stay can start on any day that still leaves enough nights
-  const starts = windows.flatMap(([a, z]) => Array.from({ length: z - a - pick.nights + 1 }, (_, i) => a + i)).slice(0, OPEN_MAX)
-  if (!room) return null
+  const starts = windows.flatMap(([a, z]) => Array.from({ length: z - a - pick.nights + 1 }, (_, i) => fromDay(a + i))).slice(0, OPEN_MAX)
+  const months = starts.reduce<[string, string[]][]>((m, d) => { const k = monthName(d), last = m[m.length - 1]; if (last && last[0] === k) last[1].push(d); else m.push([k, [d]]); return m }, [])
+  if (!room || !cell) return null
+  const guests = pick.guests === 1 ? t('1 guest') : t('{n} guests', { n: pick.guests })
   return (
     <div className="pkg-stay">
       <button type="button" className="link-btn" onClick={onBack}>{t('Back to all prices')}</button>
-      <div className="pkg-stay__room">
-        {room.photos[0] && <div className="pkg-stay__photo"><Photo src={room.photos[0]} focus={room.focus?.[0]} alt={room.name} /></div>}
-        <div>
-          <h2>{room.name}</h2>
-          {room.tagline && <p>{room.tagline}</p>}
-          <p><strong>{dn(pick.nights)}</strong> · {pick.guests === 1 ? t('1 guest') : t('{n} guests', { n: pick.guests })}</p>
-          {cell && <p><b>{peso(cell.total)}</b>{cell.saving > 0 && <> <s>{peso(cell.worth)}</s> <em>{t('Save {amount} ({percent}%)', { amount: peso(cell.saving), percent: cell.percent })}</em></>}</p>}
+      <div className="pkg-stay__grid">
+        <aside className="pkg-stay__card" aria-label={t('Your stay')}>
+          {room.photos[0] && <div className="pkg-stay__photo"><Photo src={room.photos[0]} focus={room.focus?.[0]} alt={room.name} /></div>}
+          <div className="pkg-stay__body">
+            <h2>{room.name}</h2>
+            {room.tagline && <p className="pkg-stay__tag">{room.tagline}</p>}
+            <dl className="pkg-stay__facts">
+              <div><dt>{t('Stay')}</dt><dd>{dn(pick.nights)}</dd></div>
+              <div><dt>{t('Guests')}</dt><dd>{guests}</dd></div>
+            </dl>
+            <div className="pkg-stay__price">
+              <strong>{peso(cell.total)}</strong>
+              {cell.saving > 0 && <><s>{peso(cell.worth)}</s><em>{t('Save {amount} ({percent}%)', { amount: peso(cell.saving), percent: cell.percent })}</em></>}
+              {pick.guests > 1 && <small>{t('{amount} per person', { amount: peso(cell.perPerson) })}</small>}
+            </div>
+          </div>
+        </aside>
+        <div className="pkg-stay__main">
+          {same.length > 1 && (
+            <section aria-labelledby="pkg-same">
+              <h3 id="pkg-same">{t('Rooms at this price')}</h3>
+              <div className="pkg-same" role="group" aria-label={t('Rooms at this price')}>
+                {same.map((c) => { const r = st.rooms.find((x) => x.id === c.roomId); return r && (
+                  <button key={c.roomId} type="button" className={`pkg-same__room${c.roomId === roomId ? ' is-on' : ''}`} aria-pressed={c.roomId === roomId} onClick={() => setRoomId(c.roomId)}>
+                    {r.photos[0] && <span className="pkg-same__photo"><Photo src={r.photos[0]} focus={r.focus?.[0]} alt="" /></span>}
+                    <span>{r.name}</span>
+                  </button>
+                ) })}
+              </div>
+            </section>
+          )}
+          <section aria-labelledby="pkg-open">
+            <h3 id="pkg-open">{t('Open dates for {room}', { room: room.name })}</h3>
+            {months.length === 0
+              ? <p className="muted-note">{t('No open dates for this stay in the next {n} days. Try another room or a shorter stay.', { n: OPEN_DAYS })}</p>
+              : months.map(([month, days]) => (
+                <div className="pkg-month" key={month}>
+                  <h4>{month}</h4>
+                  <div className="pkg-dates">{days.map((d) => (
+                    <button key={d} type="button" className="pkg-date" onClick={() => onBook(roomId, d, pick.nights, pick.guests)}>
+                      <b>{fmtRange(d, addDays(d, pick.nights))}</b>
+                      <small>{weekday(d)} – {weekday(addDays(d, pick.nights))}</small>
+                    </button>
+                  ))}</div>
+                </div>
+              ))}
+          </section>
+          <small className="muted-note">{t('Tap a date to book this room in the package. You can still change the dates and guests next.')}</small>
         </div>
       </div>
-      <h3>{t('Open dates for this stay')}</h3>
-      {starts.length === 0
-        ? <p className="muted-note">{t('No open dates for this stay in the next {n} days. Try another room or a shorter stay.', { n: OPEN_DAYS })}</p>
-        : <div className="free-runs">{starts.map((a) => <button key={a} type="button" className="chip-link" onClick={() => onBook(pick.roomId, fromDay(a), pick.nights, pick.guests)}>{fmtRange(fromDay(a), fromDay(a + pick.nights))}</button>)}</div>}
-      <small className="muted-note">{t('Tap a date to book this room in the package. You can still change the dates and guests next.')}</small>
     </div>
   )
 }

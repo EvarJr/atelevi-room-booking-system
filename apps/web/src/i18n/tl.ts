@@ -506,6 +506,8 @@ export const TL: Record<string, string> = {
   "Show prices": "Ipakita ang presyo",
   "By room": "Ayon sa kuwarto",
   "By number of guests": "Ayon sa dami ng bisita",
+  "Rooms at this price": "Mga kuwarto sa presyong ito",
+  "Open dates for {room}": "Mga bukas na petsa para sa {room}",
   "Tour of this page": "Libot sa pahinang ito",
   "Back to the guide": "Balik sa gabay",
   "There is nothing to point at on this page yet.": "Wala pang maituturo sa pahinang ito.",
