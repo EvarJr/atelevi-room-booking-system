@@ -2,7 +2,7 @@ import { t } from '../i18n'
 
 /** One thing to point at on a page: what it is, and what the guest can do with it. */
 export interface PageStop { sel: string; /** another thing that stays bright with it */ also?: string; text: () => string }
-export interface ResolvedStop { el: HTMLElement; also: HTMLElement | null; text: string }
+export interface ResolvedStop { el: HTMLElement; also: HTMLElement | null; text: string; whole?: HTMLElement }
 
 const BOOKING_FORM: PageStop = { sel: '[data-tour="bookingform"]', text: () => t('Optional details: your name and mobile number help us prepare your booking faster. You can leave this empty.') }
 const SEND = (what: string): PageStop => ({ sel: '.tour-send', text: () => t('Send {what} opens Messenger or WhatsApp with your message ready. Nothing is charged.', { what }) })
@@ -56,22 +56,50 @@ export const PAGE_STOPS: Record<string, PageStop[]> = {
     PRICE,
     SEND(t('request')),
   ],
-  '/explore': [
-    { sel: '.explore-hero', text: () => t('About Atelevi Guest House and where we are.') },
-    { sel: '.amenity-grid', text: () => t('What you get with your stay.') },
-    { sel: '.map-card', text: () => t('Where we are on the map, and what is nearby.') },
-    { sel: '.popular-grid', text: () => t('Popular places to visit nearby.') },
-  ],
+  '/explore': [],
 }
 
 const shown = (el: Element | null): el is HTMLElement => !!el && (el as HTMLElement).getBoundingClientRect().width > 0 && (el as HTMLElement).getBoundingClientRect().height > 0
 
-/** The stops of this page that are on the screen right now. */
+/** Parts of a page that have a friendlier description than their heading alone. */
+const SECTION_HINTS: [string, () => string][] = [
+  ['.hero', () => t('The top of the page: what Atelevi offers and where it is.')],
+  ['.highlights', () => t('Why guests like staying with us.')],
+  ['.home-offers', () => t('Packages and services you can book. Tap one to see what is included and the price.')],
+  ['.reviews', () => t('What past guests say about their stay.')],
+  ['.how-grid', () => t('How booking works: pick your dates, send your inquiry, and staff confirm by chat. Nothing is charged on this site.')],
+  ['.faq', () => t('Answers to common questions. Tap a question to open it.')],
+  ['.popular-grid', () => t('Some of our rooms with the starting price per night. Tap one, or See all rooms, to choose your dates.')],
+  ['.amenity-grid', () => t('What you get with your stay.')],
+  ['.svc-steps', () => t('How requesting a service works.')],
+]
+const SECTIONS = 'main section, main .band, .explore-hero, .svc-hero, .package-hero'
+const headingOf = (el: HTMLElement) => el.querySelector<HTMLElement>('h1, h2')
+
+/** The sections of the page (every part with a heading), so the tour covers the whole page and not only the top. */
+function sectionStops(taken: HTMLElement[]): ResolvedStop[] {
+  const all = [...document.querySelectorAll<HTMLElement>(SECTIONS)].filter((el) => shown(el) && !el.hidden && !el.closest('[hidden]'))
+  const keep = all.filter((el) => !taken.some((x) => x === el || x.contains(el) || el.contains(x)) && !all.some((o) => o !== el && o.contains(el)))
+  return keep.map((el) => {
+    const h = headingOf(el); const title = h?.textContent?.trim() ?? ''
+    const hint = SECTION_HINTS.find(([sel]) => el.matches(sel) || el.querySelector(sel))
+    const text = hint ? hint[1]() : title ? t('This part of the page is "{title}". Scroll and read it, or tap anything inside it.', { title }) : ''
+    const tall = el.getBoundingClientRect().height > window.innerHeight * 0.7
+    return { el: tall && h ? h : el, also: null, text }
+  }).filter((x) => x.text)
+}
+
+/** The stops of this page that are on the screen right now, top to bottom. */
 export function pageStops(path: string): ResolvedStop[] {
   const out: ResolvedStop[] = []
   for (const s of PAGE_STOPS[path] ?? []) {
     const el = document.querySelector(s.sel)
     if (shown(el)) out.push({ el, also: s.also ? document.querySelector<HTMLElement>(s.also) : null, text: s.text() })
   }
-  return out
+  const top = (x: ResolvedStop) => x.el.getBoundingClientRect().top + window.scrollY
+  // the named stops come first, in the order written; the other sections follow, top to bottom
+  out.push(...sectionStops(out.map((x) => x.el)).sort((a, b) => top(a) - top(b)))
+  // the same part can be reached twice (a stop inside a stop): keep the first
+  const uniq = out.filter((x, i) => out.findIndex((y) => y.el === x.el) === i)
+  return uniq
 }

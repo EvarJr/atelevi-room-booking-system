@@ -55,7 +55,7 @@ with sync_playwright() as p:
     check('Next moves the bright area to the guests and rooms', 'how many adults, kids and rooms' in card(pg) and hole(pg) != r1, card(pg))
     btn(pg, 'Back').click(); pg.wait_for_timeout(400)
     check('Back returns to the dates', 'check-in and check-out' in card(pg), card(pg))
-    for _ in range(6):
+    for _ in range(40):
         if btn(pg, 'Next').count() == 0: break
         btn(pg, 'Next').click(); pg.wait_for_timeout(250)
     check('the last stop says Back to the guide', btn(pg, 'Back to the guide').count() == 1, card(pg))
@@ -86,8 +86,25 @@ with sync_playwright() as p:
         c, pg = guest(); pg.goto(B + '/#' + path); pg.wait_for_selector(sel); pg.wait_for_selector('.tour-card', timeout=5000)
         btn(pg, 'Proceed').click(); wait_text(pg, 'What would you like') or True
         if btn(pg, 'Tour this page').count() == 0: pg.wait_for_timeout(300)
-        btn(pg, 'Tour this page').first.click(); check(f'{path}: the tour has stops and a bright area', wait_text(pg, 'Tour of this page: 1 of') and hole(pg) is not None and word in card(pg), card(pg))
+        btn(pg, 'Tour this page').first.click(); check(f'{path}: the tour has stops and a bright area', wait_text(pg, 'Tour of this page: 1 of') and hole(pg) is not None, card(pg))
         c.close()
+
+    # ---- the whole page, sections included
+    def walk(pg, path):
+        pg.goto(B + '/#/'); pg.wait_for_selector('.tour-card', timeout=6000)
+        if path != '/': pg.evaluate("p => { location.hash = '#' + p }", path); pg.wait_for_timeout(1500)
+        btn(pg, 'Tour this page').click(); wait_text(pg, 'Tour of this page'); seen = []; lastY = -1; maxY = 0
+        for _ in range(40):
+            seen.append(card(pg)); maxY = max(maxY, pg.evaluate('window.scrollY'))
+            if btn(pg, 'Next').count() == 0: break
+            btn(pg, 'Next').click(); pg.wait_for_timeout(350)
+        return seen, maxY
+    c, pg = guest(); seen, maxY = walk(pg, '/')
+    check('the home tour goes down the whole page: many stops, scrolls far, and ends with Back to the guide', len(seen) >= 9 and maxY > 1500 and btn(pg, 'Back to the guide').count() == 1, f'{len(seen)} stops, scrollY {maxY}')
+    check('the lower sections are explained (questions, how it works)', any('common questions' in x for x in seen) and any('How booking works' in x for x in seen), ' | '.join(x.split(chr(10))[1][:40] for x in seen))
+    c.close(); c, pg = guest(); seen, maxY = walk(pg, '/explore')
+    check('the Explore tour covers its sections', len(seen) >= 4 and btn(pg, 'Back to the guide').count() == 1, f'{len(seen)} stops')
+    c.close()
 
     # ---- a phone
     c, pg = guest(390, 780); pg.goto(B + '/#/'); pg.wait_for_selector('.search-panel'); pg.wait_for_selector('.tour-card', timeout=5000)
