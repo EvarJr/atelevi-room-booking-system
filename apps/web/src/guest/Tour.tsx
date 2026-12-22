@@ -3,6 +3,7 @@ import { createPortal } from 'react-dom'
 import { CircleHelp, X } from 'lucide-react'
 import { app, bundleOf, checkSelection, search, type Search } from '../state'
 import { choicesDone } from './PackageChoices'
+import { pageStops } from './TourPages'
 import { roomsText } from '../i18n'
 import { go, usePath } from '../ui'
 import { t } from '../i18n'
@@ -39,14 +40,15 @@ const LANGUAGE: TourStep = {
   focus: () => ({ el: q('[data-tour="lang"]'), text: 'Which language do you want? Tap TL (Tagalog) or EN (English) here, then tap Proceed.\nAnong wika ang gusto mo? I-tap ang TL (Tagalog) o EN (English) dito, saka i-tap ang Magpatuloy.' }),
 }
 /** Asked once the language is set and the page does not say what the guest is booking: the three things the site does. */
-const topicStep = (choose: (t: Track) => void): TourStep => ({
+const topicStep = (choose: (t: Track) => void, tourPage: () => void): TourStep => ({
   id: 'what', routes: [], done: never,
   actions: [
     { label: () => t('Book a room'), run: () => choose('rooms') },
     { label: () => t('Book a package'), run: () => { choose('package'); go('/packages') } },
     { label: () => t('Request services'), run: () => { choose('services'); go('/services') } },
+    { label: () => t('Tour this page'), run: tourPage },
   ],
-  focus: () => ({ el: null, text: t('What would you like to do? A room, a package (room + transfer or activity, at a saving), or services only (no room).') }),
+  focus: () => ({ el: null, text: t('What would you like to do? Book a room, a package (room + transfer or activity, at a saving), services only (no room), or a tour of this page.') }),
 })
 /** The same dates and guests steps for a room search and for a package page (both use the same search panel). */
 const datesStep = (routes: string[]): TourStep => ({
@@ -153,9 +155,9 @@ function slowScrollTo(top: number) {
 }
 /** Is the thing the guest should tap outside the screen? Then the page moves to it. */
 const offscreen = (r: DOMRect) => r.bottom < 56 || r.top > window.innerHeight - 56
-interface View { proceed?: boolean; actions?: { label: string; run(): void }[]; total?: number; stepId: string; text: string; rect: { x: number; y: number; w: number; h: number } | null; away?: string; finished?: boolean; optional?: boolean; n: number }
+interface View { page?: { i: number; n: number }; proceed?: boolean; actions?: { label: string; run(): void }[]; total?: number; stepId: string; text: string; rect: { x: number; y: number; w: number; h: number } | null; away?: string; finished?: boolean; optional?: boolean; n: number }
 
-function useTour(on: boolean, skipped: string[], seen: string[], topic: Track | null, choose: (t: Track) => void): View | null {
+function useTour(on: boolean, skipped: string[], seen: string[], topic: Track | null, choose: (t: Track) => void, pageTour: number | null, tourPage: () => void): View | null {
   const path = usePath().split('?')[0].replace(/\/+$/, '') || '/'
   const s = search.use()
   const [view, setView] = useState<View | null>(null)
@@ -163,19 +165,9 @@ function useTour(on: boolean, skipped: string[], seen: string[], topic: Track | 
   const measure = useCallback(() => {
     const ctx: Ctx = { path, s: search.get(), seen }
     if (path === '/sent') { setView({ stepId: 'end', text: '', rect: null, finished: true, n: 0 }); return }
-    // the steps of what the guest is booking; until we know that (home page, no choice yet) the guide asks
-    const track = trackOf(path, ctx.s) ?? topic
-    const list = [LANGUAGE, ...(track === 'package' ? PACKAGE : track === 'services' ? SERVICES : track === 'rooms' ? ROOMS : [topicStep(choose)])]
-    const i = list.findIndex((x) => !skipped.includes(x.id) && !x.done(ctx))
-    if (i < 0) { setView({ stepId: 'end', text: '', rect: null, finished: true, n: 0 }); return }
-    const step = list[i], total = track ? list.length : 0
-    if (step.routes.length && !step.routes.includes(path)) { setView({ stepId: step.id, text: t('Next step: go to {place}.', { place: place(step.routes[0]) }), rect: null, away: step.routes[0], n: i + 1, total }); return }
-    // a window that opened on its own (the "Add to your stay?" offer, a room's details): the guide shows it instead of hiding behind it
-    const win = document.querySelector<HTMLElement>('.modal-backdrop .modal, .svc-sheet')
-    const f: Focus = win
-      ? { el: win, fixed: true, text: win.matches('.svc-sheet') ? t('Choose your options, then tap {button} at the bottom of this window.', { button: t(search.get().noRoom ? "Add to my request" : "Add to my stay") }) : win.querySelector('.offer-pop__actions') ? t('Optional: add a transfer or an activity to your stay, or tap {later} to carry on.', { later: t('Maybe later') }) : t('Have a look, then close this window to carry on.') }
-      : step.focus(ctx)
-    if (!f.el) { setView({ stepId: step.id, text: f.text, rect: null, n: i + 1, total, optional: step.optional, proceed: step.proceed && !win, actions: win ? undefined : step.actions?.map((a) => ({ label: a.label(), run: a.run })) }); return }
+  /** Show one thing bright with its words, moving the page to it when it is out of sight. */
+  const showFocus = (f: Focus, base: Omit<View, 'text' | 'rect'>) => {
+    if (!f.el) { setView({ ...base, text: f.text, rect: null }); return }
     const rectOf = () => { let a = f.el!.getBoundingClientRect(); const lists = [...f.el!.querySelectorAll('.age-list, .popover, .calendar-popover')].map((e) => e.getBoundingClientRect()); for (const l of lists) { const x0 = Math.min(a.left, l.left), y0 = Math.min(a.top, l.top); a = new DOMRect(x0, y0, Math.max(a.right, l.right) - x0, Math.max(a.bottom, l.bottom) - y0) } const b = f.also?.getBoundingClientRect(); if (!b) return a; const x = Math.min(a.left, b.left), y = Math.min(a.top, b.top); return new DOMRect(x, y, Math.max(a.right, b.right) - x, Math.max(a.bottom, b.bottom) - y) }
     let r = rectOf()
     const changed = f.el !== last.current
@@ -188,8 +180,29 @@ function useTour(on: boolean, skipped: string[], seen: string[], topic: Track | 
       if (changed || offscreen(r)) slowScrollTo(window.scrollY + r.top - (r.height > h * 0.7 ? 70 : Math.max(60, (h - r.height) / 2)))
     }
     r = rectOf()
-    setView({ stepId: step.id, text: f.text, rect: { x: r.left, y: r.top, w: r.width, h: r.height }, n: i + 1, total, optional: step.optional, proceed: step.proceed && !win, actions: win ? undefined : step.actions?.map((a) => ({ label: a.label(), run: a.run })) })
-  }, [path, skipped, s, seen, topic, choose])
+    setView({ ...base, text: f.text, rect: { x: r.left, y: r.top, w: r.width, h: r.height } })
+  }
+    // a tour of this page: the guest is shown each part of it, one after the other
+    if (pageTour != null) {
+      const stops = pageStops(path)
+      if (!stops.length) { setView({ stepId: 'page', text: t('There is nothing to point at on this page yet.'), rect: null, n: 0, page: { i: 0, n: 0 } }); return }
+      const i = Math.min(pageTour, stops.length - 1)
+      showFocus({ el: stops[i].el, also: stops[i].also, text: stops[i].text }, { stepId: `page-${i}`, n: i + 1, total: stops.length, page: { i, n: stops.length } }); return
+    }
+    // the steps of what the guest is booking; until we know that (home page, no choice yet) the guide asks
+    const track = trackOf(path, ctx.s) ?? topic
+    const list = [LANGUAGE, ...(track === 'package' ? PACKAGE : track === 'services' ? SERVICES : track === 'rooms' ? ROOMS : [topicStep(choose, tourPage)])]
+    const i = list.findIndex((x) => !skipped.includes(x.id) && !x.done(ctx))
+    if (i < 0) { setView({ stepId: 'end', text: '', rect: null, finished: true, n: 0 }); return }
+    const step = list[i], total = track ? list.length : 0
+    if (step.routes.length && !step.routes.includes(path)) { setView({ stepId: step.id, text: t('Next step: go to {place}.', { place: place(step.routes[0]) }), rect: null, away: step.routes[0], n: i + 1, total }); return }
+    // a window that opened on its own (the "Add to your stay?" offer, a room's details): the guide shows it instead of hiding behind it
+    const win = document.querySelector<HTMLElement>('.modal-backdrop .modal, .svc-sheet')
+    const f: Focus = win
+      ? { el: win, fixed: true, text: win.matches('.svc-sheet') ? t('Choose your options, then tap {button} at the bottom of this window.', { button: t(search.get().noRoom ? "Add to my request" : "Add to my stay") }) : win.querySelector('.offer-pop__actions') ? t('Optional: add a transfer or an activity to your stay, or tap {later} to carry on.', { later: t('Maybe later') }) : t('Have a look, then close this window to carry on.') }
+      : step.focus(ctx)
+    showFocus(f, { stepId: step.id, n: i + 1, total, optional: step.optional, proceed: step.proceed && !win, actions: win ? undefined : step.actions?.map((a) => ({ label: a.label(), run: a.run })) })
+  }, [path, skipped, s, seen, topic, choose, pageTour, tourPage])
   useEffect(() => {
     if (!on) { setView(null); last.current = null; return }
     measure()
@@ -200,7 +213,7 @@ function useTour(on: boolean, skipped: string[], seen: string[], topic: Track | 
   return view
 }
 
-function Overlay({ v, onExit, onSkip, onProceed }: { v: View; onExit: () => void; onSkip: () => void; onProceed: () => void }) {
+function Overlay({ v, onExit, onSkip, onProceed, onPage, onPageMove }: { v: View; onExit: () => void; onSkip: () => void; onProceed: () => void; /** start the tour of this page */ onPage: () => void; /** move along the page tour (-1 back, +1 next); past the end it returns to the guide */ onPageMove: (by: number) => void }) {
   const vw = window.innerWidth, vh = window.innerHeight
   const box = useRef<HTMLDivElement>(null), [CARD_H, setH] = useState(150)
   useLayoutEffect(() => { const h = box.current?.offsetHeight; if (h && h !== CARD_H) setH(h) })
@@ -232,6 +245,18 @@ function Overlay({ v, onExit, onSkip, onProceed }: { v: View; onExit: () => void
             <p>{t('That is everything: your choices, then send. We reply on Messenger or WhatsApp to confirm.')}</p>
             <div className="tour-actions"><button className="tour-btn tour-btn--main" onClick={onExit}>{t('Close guide')}</button></div>
           </>
+        ) : v.page ? (
+          <>
+            <small>{v.page.n ? t('Tour of this page: {n} of {m}', { n: v.n, m: v.total ?? 0 }) : t('Tour of this page')}</small>
+            <p>{v.text}</p>
+            <div className="tour-actions">
+              {v.page.n > 0 && v.page.i < v.page.n - 1 && <button className="tour-btn tour-btn--main" onClick={() => onPageMove(1)}>{t('Next')}</button>}
+              {v.page.n > 0 && v.page.i === v.page.n - 1 && <button className="tour-btn tour-btn--main" onClick={() => onPageMove(1)}>{t('Back to the guide')}</button>}
+              {v.page.i > 0 && <button className="tour-btn" onClick={() => onPageMove(-1)}>{t('Back')}</button>}
+              {v.page.n === 0 && <button className="tour-btn tour-btn--main" onClick={() => onPageMove(1)}>{t('Back to the guide')}</button>}
+              <button className="tour-btn tour-btn--exit" onClick={onExit}><X size={15} aria-hidden /> {t('Exit guide')}</button>
+            </div>
+          </>
         ) : (
           <>
             {v.total ? <small>{t('Step {n} of {m}', { n: v.n, m: v.total })}</small> : null}
@@ -241,6 +266,7 @@ function Overlay({ v, onExit, onSkip, onProceed }: { v: View; onExit: () => void
               {v.actions?.map((a) => <button key={a.label} className="tour-btn tour-btn--main" onClick={a.run}>{a.label}</button>)}
               {v.away && <button className="tour-btn tour-btn--main" onClick={() => go(v.away!)}>{t('Take me there')}</button>}
               {v.optional && !v.proceed && <button className="tour-btn" onClick={onSkip}>{t('Skip this step')}</button>}
+              {v.stepId !== 'what' && <button className="tour-btn" onClick={onPage}>{t('Tour this page')}</button>}
               <button className="tour-btn tour-btn--exit" onClick={onExit}><X size={15} aria-hidden /> {t('Exit guide')}</button>
             </div>
           </>
@@ -253,9 +279,13 @@ function Overlay({ v, onExit, onSkip, onProceed }: { v: View; onExit: () => void
 
 /** The Guide me button (on every guest page) and the guide itself. */
 export function TourHost() {
-  const [on, setOn] = useState(false), [skipped, setSkipped] = useState<string[]>([]), [seen, setSeen] = useState<string[]>([]), [topic, setTopic] = useState<Track | null>(null), [left, setLeft] = useState(false) // left: the guest closed the guide, so its button blinks
+  const [on, setOn] = useState(false), [skipped, setSkipped] = useState<string[]>([]), [seen, setSeen] = useState<string[]>([]), [topic, setTopic] = useState<Track | null>(null), [page, setPage] = useState<{ path: string; i: number } | null>(null), [left, setLeft] = useState(false) // left: the guest closed the guide, so its button blinks
   const staff = useStaffMode(), st = app.use()
-  const view = useTour(on, skipped, seen, topic, setTopic)
+  const here = usePath().split('?')[0].replace(/\/+$/, '') || '/'
+  const tourPage = useCallback(() => setPage({ path: here, i: 0 }), [here])
+  const view = useTour(on, skipped, seen, topic, setTopic, page && page.path === here ? page.i : null, tourPage)
+  // the tour of a page ends when the guest goes to another page
+  useEffect(() => { if (page && page.path !== here) setPage(null) }, [here, page])
   // the guide opens by itself after every page load (a test switches that off with the noTour flag); leaving it only closes it for this load
   useEffect(() => {
     let off = false; try { off = localStorage.getItem('atelevi.noTour') === '1' } catch { /* storage blocked: open it */ }
@@ -272,8 +302,8 @@ export function TourHost() {
   if (staff || st.session) return null
   return (
     <>
-      {!on && <button type="button" className={`tour-fab${left ? ' tour-fab--blink' : ''}`} onClick={() => { setSkipped([]); setSeen([]); setTopic(null); setLeft(false); setOn(true) }} aria-label={t('Guide me through booking')}><CircleHelp size={22} aria-hidden /><span>{t('Guide me')}</span></button>}
-      {on && view && <Overlay v={view} onProceed={() => setSeen((x) => [...x, view.stepId])} onExit={() => { setOn(false); setLeft(true) }} onSkip={() => setSkipped((x) => [...x, view.stepId])} />}
+      {!on && <button type="button" className={`tour-fab${left ? ' tour-fab--blink' : ''}`} onClick={() => { setSkipped([]); setSeen([]); setTopic(null); setPage(null); setLeft(false); setOn(true) }} aria-label={t('Guide me through booking')}><CircleHelp size={22} aria-hidden /><span>{t('Guide me')}</span></button>}
+      {on && view && <Overlay v={view} onProceed={() => setSeen((x) => [...x, view.stepId])} onExit={() => { setOn(false); setLeft(true) }} onSkip={() => setSkipped((x) => [...x, view.stepId])} onPage={tourPage} onPageMove={(by) => setPage((p) => { if (!p) return p; const n = p.i + by; return n < 0 ? p : view.page && n >= view.page.n ? null : { ...p, i: n } })} />}
     </>
   )
 }
