@@ -21,6 +21,15 @@ describe('what search engines and AI assistants read', () => {
     expect(hotel.containsPlace[0].name).toBe('Twin Room'); expect(hotel.hasOfferCatalog.itemListElement[0].itemOffered.name).toBe('Airport transfer')
     expect((out.match(/<title>/g) ?? []).length).toBe(1)
   })
+  it('gives the Explore page its own address, FAQ data and a large share picture', async () => {
+    await repo.putSetting('site', { name: 'Atelevi Guest House', heroImage: '/hero.jpg', explore: { faq: { items: [{ q: 'Do I pay online?', a: 'No. Staff confirm on Messenger.' }] } } }, null as never)
+    const d = await loadSeo(repo, 'https://atelevi.com'), out = renderHtml(HTML, '/explore', d)
+    expect(out).toContain('rel="canonical" href="https://atelevi.com/explore"'); expect(out).toContain('<title>About, location and answers · Atelevi Guest House</title>')
+    expect(out).toContain('og:image" content="https://atelevi.com/hero.jpg"'); expect(out).toContain('summary_large_image')
+    const ld = JSON.parse(out.match(/<script type="application\/ld\+json">([\s\S]*?)<\/script>/)![1]), faq = ld['@graph'].find((x: { '@type': string }) => x['@type'] === 'FAQPage')
+    expect(faq.mainEntity[0].name).toBe('Do I pay online?'); expect(out).toContain('Staff confirm on Messenger')
+    expect(sitemapXml(d, '2026-12-23')).toContain('<loc>https://atelevi.com/explore</loc>')
+  })
   it('serves robots, sitemap and llms.txt, and leaves every other address alone', async () => {
     const get = async (p: string) => seoReply(repo, new URL('https://atelevi.com' + p), '2026-12-16', async () => new Response(HTML))
     expect(await (await get('/robots.txt'))!.text()).toContain('Sitemap: https://atelevi.com/sitemap.xml')

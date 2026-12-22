@@ -7,12 +7,12 @@ import type { Repository } from './repository'
 export interface SeoRoom { id: string; name: string; tagline: string; description: string; capacity: number; maxExtra: number; bed: string; size: string; amenities: string[]; from: number; photo: string }
 export interface SeoService { name: string; tagline: string; description: string; from: number }
 export interface SeoData {
-  origin: string; name: string; tagline: string; address: string; facebook: string; messenger: string; whatsapp: string; geo: { lat: number; lng: number } | null; logo: string
+  origin: string; name: string; tagline: string; address: string; facebook: string; messenger: string; whatsapp: string; geo: { lat: number; lng: number } | null; logo: string; /** the big picture at the top of the home page, for link previews */ hero: string; faq: { q: string; a: string }[]
   rooms: SeoRoom[]; services: SeoService[]; packages: { name: string; tagline: string }[]
 }
 
 /** The pages that have their own address. Each is the guest page of the same name. */
-export const SEO_PATHS = ['/', '/rooms', '/services', '/packages'] as const
+export const SEO_PATHS = ['/', '/rooms', '/services', '/packages', '/explore'] as const
 export const isSeoPath = (p: string) => (SEO_PATHS as readonly string[]).includes(p)
 
 const peso = (n: number) => '₱' + Math.round(n).toLocaleString('en-US')
@@ -22,7 +22,7 @@ const abs = (origin: string, u: string) => (!u ? '' : /^https?:\/\//.test(u) ? u
 
 export async function loadSeo(repo: Repository, origin: string): Promise<SeoData> {
   const [site, contact, content, cat, packs, prices, rooms] = await Promise.all([
-    repo.setting<{ name?: string; tagline?: string; address?: string; logo?: string } | null>('site', null), repo.setting<{ messenger?: string; whatsapp?: string; map?: { show?: boolean; lat?: number; lng?: number } }>('contact', {}),
+    repo.setting<{ name?: string; tagline?: string; address?: string; logo?: string; heroImage?: string; blocks?: { faq?: boolean }; explore?: { faq?: { items?: { q?: string; a?: string }[] } } } | null>('site', null), repo.setting<{ messenger?: string; whatsapp?: string; map?: { show?: boolean; lat?: number; lng?: number } }>('contact', {}),
     repo.setting<{ id: string; tagline?: string; description?: string; bed?: string; size?: string; amenities?: string[]; photos?: string[]; visible?: boolean }[]>('room_content', []),
     repo.setting<Catalog>('services', DEFAULT_CATALOG), repo.setting('bundles', []), repo.livePrices(), repo.rooms(),
   ])
@@ -33,7 +33,8 @@ export async function loadSeo(repo: Repository, origin: string): Promise<SeoData
   return {
     origin, name: (site?.name || 'Atelevi Guest House').slice(0, 80), tagline: (site?.tagline || 'Boracay travel agency: rooms, airport transfers and island activities.').slice(0, 300), address: (site?.address || '').slice(0, 200),
     facebook: messenger ? `https://www.facebook.com/${messenger}` : '', messenger, whatsapp: typeof contact.whatsapp === 'string' ? contact.whatsapp.replace(/[^\d]/g, '').slice(0, 15) : '',
-    geo: m?.show === true && Number.isFinite(lat) && Number.isFinite(lng) ? { lat, lng } : null, logo: abs(origin, site?.logo ?? '/apple-touch-icon.png'),
+    geo: m?.show === true && Number.isFinite(lat) && Number.isFinite(lng) ? { lat, lng } : null, logo: abs(origin, site?.logo ?? '/apple-touch-icon.png'), hero: abs(origin, site?.heroImage ?? ''),
+    faq: site?.blocks?.faq === false ? [] : (site?.explore?.faq?.items ?? []).filter((x) => x.q && x.a).slice(0, 20).map((x) => ({ q: clip(String(x.q), 200), a: clip(String(x.a), 500) })),
     rooms: rooms.filter((r) => !hide.has(r.id)).map((r) => {
       const c = content.find((x) => x.id === r.id), pr = prices.settings.rooms.find((x) => x.id === r.id), rates = pr ? Object.values(pr.rates).filter((n) => n > 0) : []
       return { id: r.id, name: r.name, tagline: c?.tagline ?? '', description: clip(c?.description || r.description || '', 400), capacity: r.capacity, maxExtra: r.maxExtra, bed: c?.bed ?? '', size: c?.size ?? '', amenities: (c?.amenities ?? []).slice(0, 12), from: rates.length ? Math.min(...rates) : 0, photo: abs(origin, c?.photos?.[0] ?? '') }
@@ -47,6 +48,7 @@ const PAGES: Record<string, { title: (d: SeoData) => string; description: (d: Se
   '/': { title: (d) => `${d.name} · Boracay`, description: (d) => `${d.name} helps you plan your Boracay vacation: rooms, airport transfers, island tours and activities at fixed prices, with a local team assisting you from booking to arrival.` },
   '/rooms': { title: (d) => `Rooms and prices · ${d.name}`, description: (d) => `${d.rooms.length} room${d.rooms.length === 1 ? '' : 's'} at ${d.name}, Boracay${d.rooms.some((r) => r.from) ? `, from ${peso(Math.min(...d.rooms.filter((r) => r.from).map((r) => r.from)))} a night` : ''}. Pick your dates, see the real price, and our team assists you in chat.` },
   '/services': { title: (d) => `Airport transfers and island activities · ${d.name}`, description: (d) => `${d.services.map((s) => s.name).slice(0, 4).join(', ') || 'Transfers and activities'} in Boracay. Fixed prices, and our local team assists you every step, with nothing charged until we confirm.` },
+  '/explore': { title: (d) => `About, location and answers · ${d.name}`, description: (d) => `${d.name}${d.address ? `, ${d.address}` : ', Boracay'}: what is included in your stay, where we are, and answers to common questions about booking.` },
   '/packages': { title: (d) => `Packages · ${d.name}`, description: (d) => `${d.packages.map((p) => p.name).slice(0, 4).join(', ') || 'Stay and service packages'}: rooms, transfers and activities in one Boracay vacation package, planned and assisted by our local team.` },
 }
 
@@ -61,7 +63,8 @@ export function jsonLd(d: SeoData) {
     ...(d.rooms.length ? { containsPlace: d.rooms.map((r) => ({ '@type': 'HotelRoom', name: r.name, description: r.description || r.tagline || undefined, image: r.photo || undefined, bed: r.bed || undefined, floorSize: r.size || undefined, occupancy: { '@type': 'QuantitativeValue', maxValue: r.capacity + r.maxExtra }, amenityFeature: r.amenities.map((a) => ({ '@type': 'LocationFeatureSpecification', name: a, value: true })), ...(r.from ? { makesOffer: { '@type': 'Offer', priceCurrency: 'PHP', price: r.from, description: 'Lowest nightly rate' } } : {}) })) } : {}),
     ...(d.services.length ? { hasOfferCatalog: { '@type': 'OfferCatalog', name: 'Transfers and activities', itemListElement: d.services.map((s) => ({ '@type': 'Offer', itemOffered: { '@type': 'Service', name: s.name, description: s.description || s.tagline || undefined }, ...(s.from ? { priceCurrency: 'PHP', price: s.from } : {}) })) } } : {}),
   }
-  return { '@context': 'https://schema.org', '@graph': [hotel, { '@type': 'WebSite', '@id': d.origin + '/#site', url: d.origin + '/', name: d.name, inLanguage: ['en', 'tl'] }] }
+  const faq = d.faq.length ? [{ '@type': 'FAQPage', '@id': d.origin + '/explore#faq', mainEntity: d.faq.map((x) => ({ '@type': 'Question', name: x.q, acceptedAnswer: { '@type': 'Answer', text: x.a } })) }] : []
+  return { '@context': 'https://schema.org', '@graph': [hotel, ...faq, { '@type': 'WebSite', '@id': d.origin + '/#site', url: d.origin + '/', name: d.name, inLanguage: ['en', 'tl'] }] }
 }
 
 /** A plain-text copy of what the pages say, for assistants and crawlers that do not run the site's scripts. */
@@ -73,6 +76,7 @@ export function summaryHtml(d: SeoData): string {
     d.rooms.length ? `<h2>Rooms</h2><ul>${d.rooms.map((r) => li(`<a href="/rooms">${esc(r.name)}</a>: sleeps ${r.capacity}${r.maxExtra ? ` (up to ${r.capacity + r.maxExtra} with extra persons)` : ''}${r.bed ? `, ${esc(r.bed)}` : ''}${r.from ? `, from ${peso(r.from)} a night` : ''}. ${esc(r.tagline || r.description)}${r.amenities.length ? ` Amenities: ${esc(r.amenities.join(', '))}.` : ''}`)).join('')}</ul>` : '',
     d.services.length ? `<h2>Transfers and activities</h2><ul>${d.services.map((s) => li(`<a href="/services">${esc(s.name)}</a>${s.from ? `: from ${peso(s.from)}` : ''}. ${esc(s.tagline || s.description)}`)).join('')}</ul>` : '',
     d.packages.length ? `<h2>Packages</h2><ul>${d.packages.map((p) => li(`<a href="/packages">${esc(p.name)}</a>. ${esc(p.tagline)}`)).join('')}</ul>` : '',
+    d.faq.length ? `<h2>Questions</h2><dl>${d.faq.map((x) => `<dt>${esc(x.q)}</dt><dd>${esc(x.a)}</dd>`).join('')}</dl>` : '',
     `<h2>How to book</h2><p>Choose your dates on the website and see the real price, then send your inquiry in Messenger${d.facebook ? ` (${esc(d.facebook)})` : ''}. Nothing is charged until we confirm with you.</p>`,
   ].join('')
 }
@@ -82,7 +86,7 @@ export function renderHtml(html: string, path: string, d: SeoData): string {
   const page = PAGES[path] ?? PAGES['/'], title = esc(page.title(d)), desc = esc(clip(page.description(d), 300)), url = d.origin + (path === '/' ? '/' : path)
   const head = [
     `<link rel="canonical" href="${url}" />`, `<meta property="og:title" content="${title}" />`, `<meta property="og:description" content="${desc}" />`, `<meta property="og:url" content="${url}" />`,
-    d.logo ? `<meta property="og:image" content="${esc(d.logo)}" />` : '', `<meta name="twitter:card" content="summary" />`,
+    d.hero || d.logo ? `<meta property="og:image" content="${esc(d.hero || d.logo)}" />` : '', `<meta property="og:locale" content="en_PH" />`, `<meta name="twitter:card" content="${d.hero ? 'summary_large_image' : 'summary'}" />`,
     `<script type="application/ld+json">${JSON.stringify(jsonLd(d)).replace(/</g, '\\u003c')}</script>`,
   ].join('\n    ')
   return html
@@ -96,7 +100,7 @@ export function renderHtml(html: string, path: string, d: SeoData): string {
 export const robotsTxt = (origin: string) => `User-agent: *\nAllow: /\nDisallow: /api/\nDisallow: /auth/\n\nSitemap: ${origin}/sitemap.xml\n`
 
 export function sitemapXml(d: SeoData, today: string): string {
-  const paths = ['/', '/rooms', ...(d.services.length ? ['/services'] : []), ...(d.packages.length ? ['/packages'] : [])]
+  const paths = ['/', '/rooms', ...(d.services.length ? ['/services'] : []), ...(d.packages.length ? ['/packages'] : []), '/explore']
   return `<?xml version="1.0" encoding="UTF-8"?>\n<urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9">\n${paths.map((p) => `  <url><loc>${d.origin}${p === '/' ? '/' : p}</loc><lastmod>${today}</lastmod></url>`).join('\n')}\n</urlset>\n`
 }
 
