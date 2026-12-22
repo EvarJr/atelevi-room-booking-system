@@ -103,7 +103,7 @@ export function PackagePage() {
         <section className="package-hero">
           {b.photo ? <div className="package-hero__photo"><PackagePhoto b={b} ratio="4 / 3" alt={b.name} /></div> : <div className="package-hero__photo package-hero__photo--none"><PackageOpen aria-hidden /></div>}
           <div className="package-hero__body">
-            <span className="offer-badge">{badge(b)}</span>
+            {badge(b).length > 0 && <span className="offer-badge">{badge(b)}</span>}
             <h1>{t(b.name)}</h1>
             {b.tagline && <p className="offer-card__tag">{t(b.tagline)}</p>}
             {b.description && <p className="offer-card__desc">{t(b.description)}</p>}
@@ -170,7 +170,7 @@ export function PackagePage() {
           {shown.map(({ info, room, free, priced, why, holds, open, canSelect }) => {
             const isSel = selectedIds.has(av.leadOf(info.id))
             return (
-              <article className={`room-card package-room${isSel ? ' room-card--selected' : ''}`} key={info.id}>
+              <article className={`room-card package-room${isSel ? ' room-card--selected' : ''}${open && !holds ? ' package-room--small' : ''}`} key={info.id}>
                 <div className="room-photo room-photo--click" onClick={() => setDetail(info.id)}><Photo src={info.photos[0]} focus={info.focus?.[0]} alt={t('{name} room', { name: info.name })} /></div>
                 <div className="room-info">
                   <div>

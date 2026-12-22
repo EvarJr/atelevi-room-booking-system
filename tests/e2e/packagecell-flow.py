@@ -53,11 +53,11 @@ with sync_playwright() as p:
     cells = pg.locator('.pkg-cell'); check('every price in the table is a button', cells.count() >= 2, str(cells.count()))
     cells.first.click(); pg.wait_for_selector('.pkg-stay')
     txt = pg.locator('.pkg-stay').inner_text()
-    check('it shows the room, the stay and its price', 'Open dates for' in txt and ('N' in txt) and 'Back to all prices' in txt, txt[:200])
-    n = pg.locator('.pkg-date').count(); check('open dates are listed', n >= 1, str(n))
+    check('it shows the room, the stay and its price', 'Choose your check-in date' in txt and ('N' in txt) and 'Back to all prices' in txt, txt[:200])
+    n = pg.locator('.pkg-day.is-open').count(); check('open dates are listed', n >= 1, str(n))
     pg.get_by_role('button', name='Back to all prices').click(); pg.wait_for_selector('.pkg-value')
     check('Back returns to the table', pg.locator('.pkg-cell').count() >= 2)
-    pg.locator('.pkg-cell').first.click(); pg.wait_for_selector('.pkg-stay'); pg.locator('.pkg-date').first.click()
+    pg.locator('.pkg-cell').first.click(); pg.wait_for_selector('.pkg-stay'); pg.locator('.pkg-day.is-open').first.click(); check('the continue button waits for a date, then shows the choice', 'Continue with these dates' in pg.locator('.pkg-bar').inner_text()); pg.locator('.pkg-bar').get_by_role('button', name='Continue with these dates').click()
     pg.wait_for_selector('[data-tour="pkgdates"]'); pg.wait_for_timeout(800)
     s = pg.evaluate("JSON.parse(localStorage.getItem('atelevi-search-v1') || 'null')")
     body = pg.locator('main').inner_text()
@@ -68,7 +68,7 @@ with sync_playwright() as p:
     check('the guest table runs 1 to 10 in order', [h.split(chr(10))[0] for h in heads[1:]] == [str(i) for i in range(1, 11)], str(heads))
     check('each price names the room that fits', pg.locator('.pkg-cell__room').count() >= 10, str(pg.locator('.pkg-cell__room').count()))
     pg.locator('.pkg-cell').nth(4).click(); pg.wait_for_selector('.pkg-stay')
-    check('tapping one shows that room and its open dates', pg.locator('.pkg-date').count() >= 1 and 'guests' in pg.locator('.pkg-stay').inner_text())
+    check('tapping one shows that room and its open dates', pg.locator('.pkg-day.is-open').count() >= 1 and 'guests' in pg.locator('.pkg-stay').inner_text())
     # rooms that cost the same for the same guests and nights are offered together; choosing one changes the dates shown
     found = False
     for i in range(pg.locator('.pkg-cell').count() if False else 0): pass
@@ -80,7 +80,7 @@ with sync_playwright() as p:
     check('rooms at the same price are shown together', found)
     if found:
         other = pg.locator('.pkg-same__room:not(.is-on)').first; name = other.inner_text().strip(); other.click(); pg.wait_for_timeout(300)
-        check('choosing another room at that price switches the room and its dates', name in pg.locator('.pkg-stay__card h2').inner_text() and pg.locator('.pkg-date').count() >= 0, name)
+        check('choosing another room at that price switches the room and its dates', name in pg.locator('.pkg-stay__card h2').inner_text() and pg.locator('.pkg-day.is-open').count() >= 0, name)
     pg.screenshot(path='/tmp/stay.png')
     check('no page errors', not errs, str(errs[:2]))
     c.close(); br.close()

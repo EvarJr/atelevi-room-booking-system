@@ -47,7 +47,7 @@ export function PackageBubble() {
               <li key={b.id}>
                 <button type="button" className="pkg-pop__pic" onClick={() => pick(b)} aria-label={t('{name}: see this package', { name: b.name })}>{b.photo ? <Photo src={b.photo} alt="" focus={b.photoFocus} /> : <PackageOpen aria-hidden />}</button>
                 <div className="pkg-pop__body">
-                  <span className="offer-badge">{badge(b)}</span>
+                  {badge(b).length > 0 && <span className="offer-badge">{badge(b)}</span>}
                   <strong>{t(b.name)}</strong>
                   <small>{new BundleOffering(b).describe(cat).slice(0, 3).map((x) => t(x)).join(' · ')}</small>
                 </div>

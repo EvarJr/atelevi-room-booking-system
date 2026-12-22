@@ -20,7 +20,7 @@ function HomePackageCard({ b }: { b: Bundle }) {
     <article className="home-pkg" role="link" tabIndex={0} aria-label={t('{name}: see this package', { name: b.name })} onClick={act} onKeyDown={(e) => { if (e.key === 'Enter' && e.target === e.currentTarget) act() }}>
       <div className="home-pkg__media">{b.photo ? <PackagePhoto b={b} ratio="4 / 3" alt={b.name} /> : <div className="home-pkg__none"><PackageOpen aria-hidden /></div>}</div>
       <div className="home-pkg__body">
-        <span className="offer-badge">{badge(b)}</span>
+        {badge(b).length > 0 && <span className="offer-badge">{badge(b)}</span>}
         <h3>{t(b.name)}</h3>
         {b.tagline && <p className="home-pkg__tag">{t(b.tagline)}</p>}
         <ul className="home-pkg__list">{new BundleOffering(b).describe(cat).slice(0, 4).map((x) => <li key={x}><Check size={15} aria-hidden /> {t(x)}</li>)}</ul>

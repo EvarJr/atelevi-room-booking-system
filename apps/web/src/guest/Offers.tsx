@@ -229,15 +229,45 @@ function PackageByGuests({ b, onPick }: { b: Bundle; onPick: (roomId: string, ni
   )
 }
 
-/** How far ahead the open dates of one package stay are listed, and how many. */
-const OPEN_DAYS = 180, OPEN_MAX = 60
-const weekday = (iso: string) => new Date(iso + 'T00:00:00').toLocaleDateString('en-PH', { weekday: 'short' })
+/** How far ahead the open dates of one package stay are looked up. */
+const OPEN_DAYS = 240
 const monthName = (iso: string) => new Date(iso + 'T00:00:00').toLocaleDateString('en-PH', { month: 'long', year: 'numeric' })
+const dayLong = (iso: string) => new Date(iso + 'T00:00:00').toLocaleDateString('en-PH', { weekday: 'short', month: 'short', day: 'numeric' })
+const WEEK = ['Sun', 'Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat']
 
-/** One length of stay in a package for a number of guests: the room and its price, every room that costs the same, and the dates the chosen room is open. A date takes the guest to the package with the dates and the room already set. */
+/** A month at a time: the days the stay can start are open, the chosen stay is shaded from its first night to the day before check-out. */
+function StartCalendar({ starts, nights, value, onPick }: { starts: string[]; nights: number; value: string; onPick: (d: string) => void }) {
+  const open = new Set(starts), first = starts[0] ?? todayIso()
+  const [month, setMonth] = useState(first.slice(0, 7))
+  const [y, m] = month.split('-').map(Number), days = new Date(y, m, 0).getDate(), lead = new Date(y, m - 1, 1).getDay()
+  const iso = (d: number) => `${month}-${String(d).padStart(2, '0')}`
+  const last = starts[starts.length - 1] ?? first
+  const step = (by: number) => { const d = new Date(y, m - 1 + by, 1); setMonth(`${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}`) }
+  const inStay = (d: string) => !!value && d >= value && d < addDays(value, nights)
+  return (
+    <div className="pkg-cal">
+      <div className="pkg-cal__nav">
+        <button type="button" aria-label={t('Previous month')} disabled={month <= first.slice(0, 7)} onClick={() => step(-1)}>‹</button>
+        <strong>{monthName(`${month}-01`)}</strong>
+        <button type="button" aria-label={t('Next month')} disabled={month >= last.slice(0, 7)} onClick={() => step(1)}>›</button>
+      </div>
+      <div className="pkg-cal__grid" role="grid">
+        {WEEK.map((w) => <span key={w} className="pkg-cal__dow">{w}</span>)}
+        {Array.from({ length: lead }, (_, i) => <span key={`b${i}`} />)}
+        {Array.from({ length: days }, (_, i) => { const d = iso(i + 1), ok = open.has(d); return (
+          <button key={d} type="button" disabled={!ok} aria-pressed={value === d} aria-label={ok ? t('{date}: check-in', { date: dayLong(d) }) : undefined}
+            className={`pkg-day${ok ? ' is-open' : ''}${inStay(d) ? ' is-stay' : ''}${value === d ? ' is-start' : ''}`} onClick={() => onPick(d)}>{i + 1}</button>
+        ) })}
+      </div>
+      <div className="pkg-cal__legend"><span><i className="is-open" />{t('Open to check in')}</span><span><i className="is-stay" />{t('Your nights')}</span></div>
+    </div>
+  )
+}
+
+/** One length of stay in a package for a number of guests: the room and its price, every room that costs the same, a calendar of the dates the chosen room is open, and a bar that confirms the choice. */
 function PackageStay({ b, pick, onBack, onBook }: { b: Bundle; pick: { roomId: string; nights: number; guests: number }; onBack: () => void; onBook: (roomId: string, from: string, nights: number, guests: number) => void }) {
   const st = app.use(), cat = services.use(), s = search.use(), av = availability(st)
-  const [roomId, setRoomId] = useState(pick.roomId)
+  const [roomId, setRoomId] = useState(pick.roomId), [date, setDate] = useState('')
   const start = packageTable(st, cat, s, b).start, quote = roomQuoter(st)
   const visible = st.published.rooms.filter((r) => st.rooms.some((x) => x.id === r.id && x.visible))
   const cells = packageGrid(b, cat, visible.map((r) => ({ id: r.id, guests: pick.guests })), start, quote).cells.filter((c) => c.nights === pick.nights)
@@ -248,8 +278,9 @@ function PackageStay({ b, pick, onBack, onBook }: { b: Bundle; pick: { roomId: s
   const today = toDay(todayIso())
   const windows = av.roomStatus(roomId, today, today + OPEN_DAYS).free.filter(([a, z]) => z - a >= pick.nights)
   // inside one open window the stay can start on any day that still leaves enough nights
-  const starts = windows.flatMap(([a, z]) => Array.from({ length: z - a - pick.nights + 1 }, (_, i) => fromDay(a + i))).slice(0, OPEN_MAX)
-  const months = starts.reduce<[string, string[]][]>((m, d) => { const k = monthName(d), last = m[m.length - 1]; if (last && last[0] === k) last[1].push(d); else m.push([k, [d]]); return m }, [])
+  const starts = windows.flatMap(([a, z]) => Array.from({ length: z - a - pick.nights + 1 }, (_, i) => fromDay(a + i)))
+  const chosen = starts.includes(date) ? date : ''
+  const pickRoom = (id: string) => { setRoomId(id); setDate('') }
   if (!room || !cell) return null
   const guests = pick.guests === 1 ? t('1 guest') : t('{n} guests', { n: pick.guests })
   return (
@@ -278,7 +309,7 @@ function PackageStay({ b, pick, onBack, onBook }: { b: Bundle; pick: { roomId: s
               <h3 id="pkg-same">{t('Rooms at this price')}</h3>
               <div className="pkg-same" role="group" aria-label={t('Rooms at this price')}>
                 {same.map((c) => { const r = st.rooms.find((x) => x.id === c.roomId); return r && (
-                  <button key={c.roomId} type="button" className={`pkg-same__room${c.roomId === roomId ? ' is-on' : ''}`} aria-pressed={c.roomId === roomId} onClick={() => setRoomId(c.roomId)}>
+                  <button key={c.roomId} type="button" className={`pkg-same__room${c.roomId === roomId ? ' is-on' : ''}`} aria-pressed={c.roomId === roomId} onClick={() => pickRoom(c.roomId)}>
                     {r.photos[0] && <span className="pkg-same__photo"><Photo src={r.photos[0]} focus={r.focus?.[0]} alt="" /></span>}
                     <span>{r.name}</span>
                   </button>
@@ -287,23 +318,20 @@ function PackageStay({ b, pick, onBack, onBook }: { b: Bundle; pick: { roomId: s
             </section>
           )}
           <section aria-labelledby="pkg-open">
-            <h3 id="pkg-open">{t('Open dates for {room}', { room: room.name })}</h3>
-            {months.length === 0
+            <h3 id="pkg-open">{t('Choose your check-in date')}</h3>
+            {starts.length === 0
               ? <p className="muted-note">{t('No open dates for this stay in the next {n} days. Try another room or a shorter stay.', { n: OPEN_DAYS })}</p>
-              : months.map(([month, days]) => (
-                <div className="pkg-month" key={month}>
-                  <h4>{month}</h4>
-                  <div className="pkg-dates">{days.map((d) => (
-                    <button key={d} type="button" className="pkg-date" onClick={() => onBook(roomId, d, pick.nights, pick.guests)}>
-                      <b>{fmtRange(d, addDays(d, pick.nights))}</b>
-                      <small>{weekday(d)} – {weekday(addDays(d, pick.nights))}</small>
-                    </button>
-                  ))}</div>
-                </div>
-              ))}
+              : <><p className="pkg-stay__hint">{t('{room} is open on the highlighted days. Pick the day you arrive: your {stay} stay is added for you.', { room: room.name, stay: dn(pick.nights) })}</p>
+                <StartCalendar key={roomId} starts={starts} nights={pick.nights} value={chosen} onPick={setDate} />
+                <button type="button" className="link-btn" onClick={() => setDate(starts[0])}>{t('Use the earliest date: {date}', { date: dayLong(starts[0]) })}</button></>}
           </section>
-          <small className="muted-note">{t('Tap a date to book this room in the package. You can still change the dates and guests next.')}</small>
         </div>
+      </div>
+      <div className="pkg-bar" role="region" aria-label={t('Your choice')}>
+        {chosen
+          ? <><div><strong>{room.name}</strong><span>{dayLong(chosen)} to {dayLong(addDays(chosen, pick.nights))} · {dn(pick.nights)} · {guests}</span></div><div className="pkg-bar__price">{peso(cell.total)}</div></>
+          : <div><strong>{t('Pick your check-in date')}</strong><span>{t('Then you can review the package and send your inquiry. Nothing is charged.')}</span></div>}
+        <Button disabled={!chosen} onClick={() => chosen && onBook(roomId, chosen, pick.nights, pick.guests)}>{t('Continue with these dates')}</Button>
       </div>
     </div>
   )
@@ -328,7 +356,7 @@ export function PackagesPage() {
           <article className="offer-card offer-card--package offer-card--tap" key={b.id} onClick={(e) => { if (!(e.target as HTMLElement).closest('button') && b.items.some((i) => i.type === 'room')) setOpenId(b.id) }}>
             <div className="offer-card__tap">{b.photo ? <PackagePhoto b={b} alt={b.name} /> : <div className="offer-card__icon"><PackageOpen aria-hidden /></div>}</div>
             <div className="offer-card__body">
-              <span className="offer-badge">{badge(b)}</span>
+              {badge(b).length > 0 && <span className="offer-badge">{badge(b)}</span>}
               <h2>{t(b.name)}</h2>
               {b.tagline && <p className="offer-card__tag">{t(b.tagline)}</p>}
               {b.description && <p className="offer-card__desc">{t(b.description)}</p>}
@@ -352,7 +380,7 @@ export function PackagesPage() {
               </div>
               {byGuests ? <PackageByGuests b={opened} onPick={(roomId, nights, guests) => setStay({ roomId, nights, guests })} /> : <PackageValue b={opened} onPick={(roomId, nights, guests) => setStay({ roomId, nights, guests })} />}
             </>}
-          <div className="pkg-full__actions"><Button onClick={() => { setOpenId(null); setStay(null); choosePackage(opened) }}>{t('Book this package')}</Button></div>
+          {!stay && <div className="pkg-full__actions"><Button onClick={() => { setOpenId(null); setStay(null); choosePackage(opened) }}>{t('Book this package')}</Button></div>}
         </Modal>
       )}
     </main>

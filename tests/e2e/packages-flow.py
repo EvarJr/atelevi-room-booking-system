@@ -85,7 +85,7 @@ with sync_playwright() as p:
     pg.keyboard.press('Escape'); pg.wait_for_selector('.modal--full', state='detached')
     card.get_by_role('button', name='Book this package').click(); pg.wait_for_selector('.package-page')
     check('Book this package opens the package\'s own page', pg.url.endswith('/package') and 'Island escape' in pg.locator('.package-hero').inner_text())
-    pr = pg.locator('.package-room'); check('the page lists the rooms with their open dates', pr.count() >= 2 and all('Open dates' in pr.nth(i).inner_text() for i in range(pr.count())), pr.first.inner_text())
+    pr = pg.locator('.package-room'); fit = pg.locator('.package-room:not(.package-room--small)'); check('the page lists the rooms with their open dates (a room too small alone is a quiet row)', pr.count() >= 2 and fit.count() >= 1 and all('Open dates' in fit.nth(i).inner_text() for i in range(fit.count())), pr.first.inner_text())
     check('open dates are offered as chips', pr.first.locator('.free-runs .chip-link').count() >= 1)
     pg.locator('.package-dates button.field', has_text='Guests').click(); pg.get_by_role('button', name='Increase Kids').click(); pg.wait_for_timeout(200)
     pg.locator('.package-dates button.field', has_text='Guests').click(); pg.wait_for_timeout(300)

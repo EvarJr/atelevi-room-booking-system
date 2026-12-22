@@ -2218,7 +2218,7 @@ html[data-tour] .pkg-bubble { display: none; }
 .pkg-cell:hover { background: var(--sand-100); }
 .pkg-cell:focus-visible { outline: 2px solid var(--ocean-600); outline-offset: -2px; }
 .pkg-value td.is-pick { padding: 8px 10px; }
-.pkg-stay { display: grid; gap: 16px; padding: 4px 2px 88px; max-width: 1180px; margin-inline: auto; width: 100%; }
+.pkg-stay { display: grid; gap: 16px; padding: 4px 2px 12px; max-width: 1180px; margin-inline: auto; width: 100%; }
 .pkg-stay > .link-btn { justify-self: start; }
 .pkg-stay h2, .pkg-stay h3, .pkg-stay h4, .pkg-stay p, .pkg-stay dl, .pkg-stay dd { margin: 0; }
 .pkg-stay__grid { display: grid; grid-template-columns: minmax(280px, 360px) minmax(0, 1fr); gap: 28px; align-items: start; }
@@ -2245,15 +2245,30 @@ html[data-tour] .pkg-bubble { display: none; }
 .pkg-same__room.is-on { border-color: var(--ocean-700); background: rgba(16, 104, 128, .07); box-shadow: inset 0 0 0 1px var(--ocean-700); }
 .pkg-same__photo { width: 56px; height: 44px; border-radius: 8px; overflow: hidden; background: var(--sand-100); }
 .pkg-same__photo img { width: 100%; height: 100%; object-fit: cover; display: block; }
-.pkg-month + .pkg-month { margin-top: 16px; }
-.pkg-month h4 { font-size: .86rem; color: var(--ink-600); font-weight: 700; margin-bottom: 8px; padding-bottom: 6px; border-bottom: 1px solid var(--line); }
-.pkg-dates { display: grid; grid-template-columns: repeat(auto-fill, minmax(128px, 1fr)); gap: 8px; }
-.pkg-date { all: unset; box-sizing: border-box; cursor: pointer; display: grid; gap: 2px; padding: 9px 12px; border: 1.5px solid var(--line); border-radius: 10px; background: #fff; text-align: left; }
-.pkg-date b { font-size: .92rem; color: var(--ink-900, #111); }
-.pkg-date small { color: var(--ink-600); font-size: .76rem; }
-.pkg-date:hover { border-color: var(--ocean-700); background: rgba(16, 104, 128, .06); }
-.pkg-date:focus-visible { outline: 2px solid var(--ocean-600); outline-offset: 2px; }
-@media (max-width: 820px) { .pkg-stay__grid { grid-template-columns: 1fr; gap: 18px; } .pkg-stay__card { position: static; } .pkg-stay__photo { aspect-ratio: 16 / 9; } }
+.pkg-stay__hint { color: var(--ink-600); font-size: .92rem; margin: 0 0 12px; max-width: 60ch; }
+.pkg-cal { border: 1px solid var(--line); border-radius: 16px; background: #fff; padding: 14px 16px 12px; max-width: 460px; box-shadow: 0 6px 22px rgba(16, 104, 128, .06); margin-bottom: 8px; }
+.pkg-cal__nav { display: flex; align-items: center; justify-content: space-between; margin-bottom: 10px; }
+.pkg-cal__nav strong { font-size: 1.02rem; }
+.pkg-cal__nav button { width: 36px; height: 36px; border-radius: 50%; border: 1px solid var(--line); background: #fff; font-size: 1.3rem; line-height: 1; cursor: pointer; color: var(--ocean-700); }
+.pkg-cal__nav button:disabled { opacity: .35; cursor: default; }
+.pkg-cal__nav button:not(:disabled):hover { background: var(--sand-100); }
+.pkg-cal__grid { display: grid; grid-template-columns: repeat(7, 1fr); gap: 4px 0; }
+.pkg-cal__dow { text-align: center; font-size: .72rem; font-weight: 700; color: var(--ink-600); padding-bottom: 4px; }
+.pkg-day { all: unset; box-sizing: border-box; height: 42px; display: grid; place-items: center; font-weight: 600; font-size: .95rem; color: #b6b9bf; border-radius: 10px; }
+.pkg-day.is-open { cursor: pointer; color: var(--ocean-700); background: rgba(16, 104, 128, .08); margin: 0 2px; }
+.pkg-day.is-open:hover { background: rgba(16, 104, 128, .18); }
+.pkg-day.is-open:focus-visible { outline: 2px solid var(--ocean-600); outline-offset: 1px; }
+.pkg-day.is-stay { background: rgba(231, 164, 22, .22); color: #6b4a00; border-radius: 0; margin: 0; }
+.pkg-day.is-start { background: var(--ocean-700); color: #fff; border-radius: 10px 0 0 10px; }
+.pkg-cal__legend { display: flex; gap: 16px; margin-top: 10px; padding-top: 10px; border-top: 1px solid var(--line); font-size: .78rem; color: var(--ink-600); }
+.pkg-cal__legend span { display: inline-flex; align-items: center; gap: 6px; }
+.pkg-cal__legend i { width: 14px; height: 14px; border-radius: 4px; background: rgba(16, 104, 128, .12); }
+.pkg-cal__legend i.is-stay { background: rgba(231, 164, 22, .35); }
+.pkg-bar { position: sticky; bottom: 0; z-index: 5; display: flex; align-items: center; gap: 16px; justify-content: space-between; padding: 14px 18px; margin-top: 8px; background: rgba(255, 255, 255, .97); border: 1px solid var(--line); border-radius: 16px; box-shadow: 0 -8px 30px rgba(16, 104, 128, .14); }
+.pkg-bar > div:first-child { display: grid; gap: 2px; min-width: 0; margin-right: auto; }
+.pkg-bar span { color: var(--ink-600); font-size: .86rem; }
+.pkg-bar__price { font-size: 1.35rem; font-weight: 800; color: var(--ocean-700); white-space: nowrap; }
+@media (max-width: 820px) { .pkg-stay__grid { grid-template-columns: 1fr; gap: 16px; } .pkg-stay__card { position: static; display: grid; grid-template-columns: 112px 1fr; } .pkg-stay__photo { aspect-ratio: 1; height: 100%; } .pkg-stay__body { padding: 12px 14px; gap: 8px; } .pkg-stay__body h2 { font-size: 1.1rem; } .pkg-stay__tag { display: none; } .pkg-stay__facts { padding: 8px 0; } .pkg-stay__price strong { font-size: 1.3rem; } .pkg-bar { flex-wrap: wrap; padding: 12px 14px; } .pkg-bar .button, .pkg-bar button { width: 100%; } .pkg-cal { max-width: none; } }
 
 .pkg-view { display: flex; gap: 8px; margin: 4px 0 8px; }
 .pkg-cell__room { display: block; font-weight: 600; color: var(--ocean-600); margin-top: 2px; }
@@ -2289,3 +2304,16 @@ html[data-tour] .pkg-bubble { display: none; }
 .pkg-best { padding: 1px 8px; border-radius: 999px; background: var(--sun-500, #e7a416); color: #3a2a00; font-style: normal; font-size: .68rem; font-weight: 800; white-space: nowrap; }
 .modal--full .pkg-value .muted-note { flex: none; }
 @media (max-width: 640px) { .modal--full .pkg-value td { min-width: 104px; } .pkg-intro p { font-size: .88rem; } }
+.pkg-day.is-start, .pkg-day.is-start:hover { background: var(--ocean-700); color: #fff; }
+.pkg-stay .pkg-stay__hint { margin: 0 0 14px; }
+.pkg-cal { max-width: 520px; }
+.pkg-day { height: 46px; }
+
+/* A room that is free but too small for the group alone: a quiet one-line row, so the rooms that fit stand out */
+.package-room--small { grid-template-columns: 1fr; opacity: .86; }
+.package-room--small .room-photo, .package-room--small .package-open { display: none; }
+.package-room--small .room-info { padding: 12px 16px; display: flex; flex-wrap: wrap; align-items: center; gap: 8px 16px; }
+.package-room--small .room-title h3 { font-size: 1rem; }
+.package-room--small .room-info > div:first-child p { display: none; }
+.package-room--small .room-price { margin-left: auto; display: flex; align-items: center; gap: 12px; }
+.package-room--small .room-price small { color: var(--ink-600); }
