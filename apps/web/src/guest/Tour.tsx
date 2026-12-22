@@ -37,7 +37,7 @@ const never = () => false
 const LANGUAGE: TourStep = {
   // first the language: both languages in one card, because the guest has not chosen yet
   id: 'language', routes: [], proceed: true, done: ({ seen }) => seen.includes('language'),
-  focus: () => ({ el: q('[data-tour="lang"]'), text: 'Which language do you want? Tap TL (Tagalog) or EN (English) here, then tap Proceed.\nAnong wika ang gusto mo? I-tap ang TL (Tagalog) o EN (English) dito, saka i-tap ang Magpatuloy.' }),
+  focus: () => ({ el: q('[data-tour="lang"]'), text: 'Which language do you want? Tap Tagalog or English here, then tap Proceed.\nAnong wika ang gusto mo? I-tap ang Tagalog o English dito, saka i-tap ang Magpatuloy.' }),
 }
 /** Asked once the language is set and the page does not say what the guest is booking: the three things the site does. */
 const topicStep = (choose: (t: Track) => void, tourPage: () => void): TourStep => ({

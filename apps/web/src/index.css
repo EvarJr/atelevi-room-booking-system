@@ -1487,7 +1487,7 @@ body:has(.gt-row--drag) { cursor: grabbing; user-select: none; }
 .lang-switch button:focus-visible { outline: 2px solid var(--ocean-700); outline-offset: 2px; }
 .header-actions { gap: 8px; }
 .drawer-lang { margin: 10px 0 4px; }
-@media (max-width: 480px) { .lang-switch > svg { display: none; } .lang-switch button { min-width: 32px; padding: 0 7px; } }
+@media (max-width: 480px) { .lang-switch > svg { display: none; } .lang-switch button { min-width: 32px; padding: 0 8px; font-size: 12px; } }
 
 .extra-hint { display: block; margin-top: 2px; font-size: .75rem; color: var(--ink-600); }
 
