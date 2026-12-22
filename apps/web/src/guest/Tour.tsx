@@ -266,7 +266,7 @@ function Overlay({ v, onExit, onSkip, onProceed, onPage, onPageMove }: { v: View
               {v.actions?.map((a) => <button key={a.label} className="tour-btn tour-btn--main" onClick={a.run}>{a.label}</button>)}
               {v.away && <button className="tour-btn tour-btn--main" onClick={() => go(v.away!)}>{t('Take me there')}</button>}
               {v.optional && !v.proceed && <button className="tour-btn" onClick={onSkip}>{t('Skip this step')}</button>}
-              {v.stepId !== 'what' && <button className="tour-btn" onClick={onPage}>{t('Tour this page')}</button>}
+              {v.stepId !== 'what' && v.stepId !== 'language' && <button className="tour-btn" onClick={onPage}>{t('Tour this page')}</button>}
               <button className="tour-btn tour-btn--exit" onClick={onExit}><X size={15} aria-hidden /> {t('Exit guide')}</button>
             </div>
           </>

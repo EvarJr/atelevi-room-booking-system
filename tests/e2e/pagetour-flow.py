@@ -47,6 +47,7 @@ with sync_playwright() as p:
 
     # ---- from the first choice card
     c, pg = guest(); pg.goto(B + '/#/'); pg.wait_for_selector('.search-panel'); pg.wait_for_selector('.tour-card', timeout=5000)
+    check('the language card has no Tour this page', btn(pg, 'Tour this page').count() == 0 and btn(pg, 'Proceed').count() == 1, card(pg))
     btn(pg, 'Proceed').click(); wait_text(pg, 'What would you like')
     check('the choice card has Tour this page next to Room, Package and Services', btn(pg, 'Tour this page').count() == 1 and btn(pg, 'Book a room').count() == 1, card(pg))
     btn(pg, 'Tour this page').click()
@@ -92,6 +93,7 @@ with sync_playwright() as p:
     # ---- the whole page, sections included
     def walk(pg, path):
         pg.goto(B + '/#/'); pg.wait_for_selector('.tour-card', timeout=6000)
+        btn(pg, 'Proceed').click(); wait_text(pg, 'What would you like')
         if path != '/': pg.evaluate("p => { location.hash = '#' + p }", path); pg.wait_for_timeout(1500)
         btn(pg, 'Tour this page').click(); wait_text(pg, 'Tour of this page'); seen = []; lastY = -1; maxY = 0
         for _ in range(40):
