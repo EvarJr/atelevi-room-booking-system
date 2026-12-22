@@ -363,7 +363,7 @@ export function PackagesPage() {
   const cat = services.use(), list = cat.bundles ?? [], [openId, setOpenId] = useState<string | null>(null), [stay, setStay] = useState<{ roomId: string; nights: number; guests: number } | null>(null), [byGuests, setByGuests] = useState(true), opened = list.find((x) => x.id === openId)
   return (
     <main className="offers-page">
-      <section className="explore-hero"><div className="container"><h1>{t('Packages')}</h1><p>{t('Rooms, transfers and activities together at a saving. Pick one, then choose your dates. Packages without a stay need no room.')}</p></div></section>
+      <section className="explore-hero"><div className="container"><h1>{t('Tour Packages')}</h1><p>{t('Rooms, transfers and activities together at a saving. Pick one, then choose your dates. Packages without a stay need no room.')}</p></div></section>
       <div className="container offers-grid" data-tour="packages">
         {list.length === 0 && <p className="muted-note">{t('Nothing to show yet.')}</p>}
         {list.map((b) => (

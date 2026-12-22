@@ -32,7 +32,7 @@ export function PackageBubble() {
   const pick = (b: Bundle) => { setOpen(false); b.items.some((i) => i.type === 'room') ? choosePackage(b) : startRequest(b.id) }
   return (
     <>
-      <div className="pkg-bubble" role="complementary" aria-label={t('Packages')}>
+      <div className="pkg-bubble" role="complementary" aria-label={t('Tour Packages')}>
         <button type="button" className="pkg-bubble__main" onClick={() => setOpen(true)} aria-haspopup="dialog">
           <span className="pkg-bubble__pic">{best.photo ? <Photo src={best.photo} alt="" focus={best.photoFocus} /> : <PackageOpen aria-hidden />}</span>
           <span className="pkg-bubble__text"><strong>{badge(best)}</strong><small>{t('with a stay package')}</small></span>

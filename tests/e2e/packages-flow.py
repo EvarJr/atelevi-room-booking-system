@@ -22,7 +22,7 @@ with sync_playwright() as p:
     # ---- before anything is set up, guests see no Packages or Services in the menu
     g0 = page(); g0.goto(B + '/#/'); g0.wait_for_selector('.search-panel'); g0.wait_for_timeout(500)
     nav0 = g0.locator('.desktop-nav').inner_text()
-    check('no Packages or Services in the menu while there is nothing to show', 'Packages' not in nav0 and 'Services' not in nav0, nav0)
+    check('no Packages or Services in the menu while there is nothing to show', 'Packages' not in nav0 and 'Activities' not in nav0, nav0)
     # ---- staff: show the Transfer service, then build the package
     st.goto(B + '/#/staff'); st.get_by_role('link', name='Continue with Google').click(); st.wait_for_selector('text=Sign out', timeout=8000)
     st.get_by_role('button', name='Services', exact=True).first.click(); st.wait_for_selector('.svc-body')
@@ -68,10 +68,10 @@ with sync_playwright() as p:
     pg.goto(B + '/#/'); pg.wait_for_selector('.search-panel')
     pg.get_by_role('button', name='Check-in').click(); pg.wait_for_selector('.calendar-popover'); pg.wait_for_timeout(500); to_january(pg)
     pg.locator('.calendar-grid button[aria-label^="2027-01-13"]').first.click(); pg.locator('.calendar-grid button[aria-label^="2027-01-15"]').first.click(); pg.get_by_role('button', name='Apply dates').click(); pg.wait_for_timeout(300)
-    check('Packages and Services are in the menu now', 'Packages' in pg.locator('.desktop-nav').inner_text() and 'Services' in pg.locator('.desktop-nav').inner_text())
-    pg.locator('.desktop-nav').get_by_role('button', name='Services').click(); pg.wait_for_selector('.offer-card')
+    check('Tour Packages and Transfer & Activities are in the menu now', 'Packages' in pg.locator('.desktop-nav').inner_text() and 'Transfer & Activities' in pg.locator('.desktop-nav').inner_text())
+    pg.locator('.desktop-nav').get_by_role('button', name='Transfer & Activities').click(); pg.wait_for_selector('.offer-card')
     check('the Services page lists the transfer with a price', 'Transfer' in pg.locator('.offer-card').first.inner_text() and '₱' in pg.locator('.offer-card').first.inner_text())
-    pg.locator('.desktop-nav').get_by_role('button', name='Packages').click(); pg.wait_for_selector('.offer-card--package')
+    pg.locator('.desktop-nav').get_by_role('button', name='Tour Packages').click(); pg.wait_for_selector('.offer-card--package')
     card = pg.locator('.offer-card--package').first; t = card.inner_text()
     check('the package card shows the saving and what is in it', 'Island escape' in t and 'Save ₱500' in t and '3D2N or longer stay in a room' in t and 'Transfer: Arrival pickup' in t, t)
     check('the value table stays closed until the package is tapped', card.locator('.pkg-value').count() == 0)

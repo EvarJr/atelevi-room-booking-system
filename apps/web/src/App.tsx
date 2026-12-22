@@ -51,7 +51,7 @@ export default function App() {
 
   // the browser tab says where you are, never a template name
   useEffect(() => {
-    const page = path === '/rooms' ? t('Rooms') : path === '/results' ? t('Available rooms') : path === '/explore' ? t('Explore the hotel') : path === '/request' ? t('Request services') : path === '/services' ? t('Services') : path === '/packages' ? t('Packages') : path === '/review' ? t('Review your inquiry') : path === '/login' || path.startsWith('/staff') || staff ? 'Staff' : ''
+    const page = path === '/rooms' ? t('Rooms') : path === '/results' ? t('Available rooms') : path === '/explore' ? t('Explore the hotel') : path === '/request' ? t('Request services') : path === '/services' ? t('Transfer & Activities') : path === '/packages' ? t('Tour Packages') : path === '/review' ? t('Review your inquiry') : path === '/login' || path.startsWith('/staff') || staff ? 'Staff' : ''
     document.title = page ? `${page} · ${st.hotel.name}` : `${st.hotel.name} · Boracay`
   }, [path, staff, st.hotel.name, lang])
 

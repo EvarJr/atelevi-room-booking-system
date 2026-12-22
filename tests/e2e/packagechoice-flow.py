@@ -40,7 +40,7 @@ with sync_playwright() as p:
     pg.goto(B + '/#/'); pg.wait_for_selector('.search-panel')
     pg.get_by_role('button', name='Check-in').click(); pg.wait_for_selector('.calendar-popover'); pg.wait_for_timeout(500); to_january(pg)
     pg.locator('.calendar-grid button[aria-label^="2027-01-13"]').first.click(); pg.locator('.calendar-grid button[aria-label^="2027-01-15"]').first.click(); pg.get_by_role('button', name='Apply dates').click(); pg.wait_for_timeout(300)
-    pg.locator('.desktop-nav').get_by_role('button', name='Packages').click(); pg.wait_for_selector('.offer-card--package')
+    pg.locator('.desktop-nav').get_by_role('button', name='Tour Packages').click(); pg.wait_for_selector('.offer-card--package')
     card = pg.locator('.offer-card--package').first
     check('the card lists the choice and its options', 'Choose 1 free activity' in card.inner_text() and 'Island hopping' in card.inner_text() and 'ATV ride' in card.inner_text(), card.inner_text())
     card.get_by_role('button', name='Book this package').click(); pg.wait_for_selector('.package-page')
@@ -49,7 +49,7 @@ with sync_playwright() as p:
     # leaving the package page drops the package: the rooms list does not carry it along
     pg.locator('.desktop-nav').get_by_role('button', name='Rooms').click(); pg.wait_for_selector('.search-panel, .room-tile, .results-head', timeout=5000); pg.wait_for_timeout(600)
     check('leaving the package page drops the package', pg.locator('.package-banner').count() == 0)
-    pg.locator('.desktop-nav').get_by_role('button', name='Packages').click(); pg.wait_for_selector('.offer-card--package'); pg.locator('.offer-card--package').first.get_by_role('button', name='Book this package').click(); pg.wait_for_selector('.package-page')
+    pg.locator('.desktop-nav').get_by_role('button', name='Tour Packages').click(); pg.wait_for_selector('.offer-card--package'); pg.locator('.offer-card--package').first.get_by_role('button', name='Book this package').click(); pg.wait_for_selector('.package-page')
     pg.locator('.package-room', has_text='Twin Room').first.get_by_role('button', name='Select room').click(); pg.wait_for_timeout(400)
     bar = pg.locator('.package-proceed'); check('Proceed waits for the choice', bar.count() == 1 and bar.locator('.cta-twitch').is_disabled(), bar.inner_text() if bar.count() else 'none')
     pg.locator('.package-choice__opt', has_text='ATV ride').click(); pg.wait_for_timeout(400)
@@ -71,7 +71,7 @@ with sync_playwright() as p:
     g.goto(B + '/#/'); g.wait_for_selector('.search-panel')
     g.get_by_role('button', name='Check-in').click(); g.wait_for_selector('.calendar-popover'); g.wait_for_timeout(500); to_january(g)
     g.locator('.calendar-grid button[aria-label^="2027-01-13"]').first.click(); g.locator('.calendar-grid button[aria-label^="2027-01-15"]').first.click(); g.get_by_role('button', name='Apply dates').click(); g.wait_for_timeout(300)
-    g.locator('.desktop-nav').get_by_role('button', name='Packages').click(); g.wait_for_selector('.offer-card--package')
+    g.locator('.desktop-nav').get_by_role('button', name='Tour Packages').click(); g.wait_for_selector('.offer-card--package')
     g.locator('.offer-card--package').first.get_by_role('button', name='Book this package').click(); g.wait_for_selector('.package-page')
     g.locator('.package-dates button.field', has_text='Guests').click()
     for _ in range(4): g.get_by_role('button', name='Increase Adults').click()

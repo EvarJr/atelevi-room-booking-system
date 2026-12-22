@@ -14,7 +14,7 @@ export const PAGE_STOPS: Record<string, PageStop[]> = {
     { sel: '[data-tour="checkin"]', text: () => t('Here you pick your check-in and check-out dates. Tap it and a calendar opens. Try it!') },
     { sel: '[data-tour="guests"]', text: () => t('Here you say how many adults, kids and rooms you need. Add the age of each kid so the price is right.') },
     { sel: '.tour-search', text: () => t('Tap Search rooms to see which rooms are free on your dates, with the price for your whole stay.') },
-    { sel: '.desktop-nav', text: () => t('The menu: Rooms, Packages (a room plus a transfer or an activity, at a saving), Services (transfers, tours and activities) and Explore.') },
+    { sel: '.desktop-nav', text: () => t('The menu: Rooms, Tour Packages (a room plus a transfer or an activity, at a saving), Transfer & Activities (airport transfers, tours and activities) and Explore.') },
     { sel: '[data-tour="lang"]', text: () => t('Switch between English and Tagalog here.') },
   ],
   '/rooms': [
