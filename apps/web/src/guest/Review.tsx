@@ -1,6 +1,7 @@
 import { BundleOffering } from '@atelevi/domain/bundles'
 import { PackageChoices } from './PackageChoices'
 import { PackageShareLines } from './PackageShareLines'
+import { RoomPriceLines } from './RoomPriceLines'
 import { lazy, Suspense, useEffect, useState } from 'react'
 import { ArrowLeft, ArrowRight, Check, Clock3, MessageCircle, ShieldCheck, Sparkles } from 'lucide-react'
 import { services, app, packageShare, packageView, grandTotal, checkSelection, contactOf, contactProblem, guestRoomName, leadRoom, nightsOf, patchSearch, pricing, search, sendInquiry, type Check as CheckResult } from '../state'
@@ -134,17 +135,7 @@ export function ReviewPage() {
             )}
             <span className="eyebrow">{t('Price breakdown')}</span><h2>{t('Your total')}</h2>
             {share ? <PackageShareLines name={view.bundle?.name} share={share} saving={view.saving} percent={view.percent} /> : <>
-            {check.selection.map((r, i) => {
-              const g = groupRoom(q, r.roomId, r.slot != null ? i : undefined)
-              return (
-                <div key={`${r.roomId}-${r.from ?? ''}-${i}`}>
-                  <div className="price-line"><span>{roomName(r.roomId)}{r.slot != null ? ` · ${fmtRange(r.from!, r.to!)}` : ''}<small>{g.segs.map((x) => `${peso(x.amount)} × ${nightsText(x.n)}${x.season ? ` (${x.season})` : ''}`).join(', ')}</small>{g.extra > 0 && <small>{t('Includes {extra}', { extra: extraText(g.extra) })}</small>}</span><strong>{peso(g.roomTotal)}</strong></div>
-                  {r.kids && r.kids.length > 0 && <div className="price-line"><span>{t('Kids in {name}', { name: roomName(r.roomId) })}<small>{t('Age')} {r.kids.join(', ')}{g.kidTotal === 0 ? `: ${t('stay free')}` : ''}</small></span><strong>{g.kidTotal ? peso(g.kidTotal) : t('Free')}</strong></div>}
-                </div>
-              )
-            })}
-            {q.discount > 0 && <div className="price-line discount"><span>{q.promoName}<small>{t('Best single offer applied')}</small></span><strong>−{peso(q.discount)}</strong></div>}
-            {q.charges.map((c) => <div className="price-line" key={c.id}><span>{c.name}{c.mode === 'included' && <small>{t('Already included in the price')}</small>}</span><strong>{c.mode === 'added' ? `+${peso(c.amount)}` : peso(c.amount)}</strong></div>)}
+            <RoomPriceLines quote={q} selection={check.selection} roomName={roomName} />
             {extras && <>
               <div className="price-sub"><span>{t('Rooms and stay')}</span><strong>{peso(q.total)}</strong></div>
               {extras.lines.length > 0 && <h4 className="price-group">{t('Extra services')}</h4>}

@@ -7,6 +7,7 @@ import { Button, Notice, Photo, go, peso, useReloadOn } from '../ui'
 import { SearchPanel } from './SearchPanel'
 import { RoomDetail } from './RoomDetail'
 import { SplitStay } from './SplitStay'
+import { RoomPriceLines } from './RoomPriceLines'
 import { suggestRoomSets } from './roomSets'
 import { extraText, guestsCount, guestsText, kidsText, nightsText, roomsText, t } from '../i18n'
 
@@ -257,6 +258,7 @@ export function ResultsPage() {
               {placed !== s.adults && <Notice tone="warning" title={t('{n} of {m} adults placed', { n: placed, m: s.adults })}>{placed < s.adults ? t('Add another room or extra persons.') : t('Remove adults or a room.')}</Notice>}
               {!check.ok && check.reason === 'min-stay' && check.quote && !check.quote.ok && <Notice tone="warning" title={t('Needs at least {n} nights', { n: check.quote.detail ?? '' })}>{t('Choose a longer stay.')}</Notice>}
               {!check.ok && check.reason === 'room-unavailable' && <Notice tone="danger" title={t('A room is no longer free')}>{t('Remove it or change dates.')}</Notice>}
+              {check.ok && <div className="tray-lines" data-tour="breakdown"><span className="eyebrow">{t('Price breakdown')}</span><RoomPriceLines quote={check.quote} selection={check.selection} roomName={roomName} /></div>}
               <div className="tray-total"><span>{t('Total for {nights}', { nights: nightsText(nights) })}</span><strong>{check.ok ? peso(check.quote.total) : '—'}</strong></div>
               {check.ok && check.quote.discount > 0 && <small className="tray-save">{t('Includes {name}: you save {amount}', { name: check.quote.promoName ?? '', amount: peso(check.quote.discount) })}</small>}
               <Button className="cta-twitch tour-review" disabled={!check.ok} onClick={() => go('/review')}>{t('Review and send')} <ArrowRight size={18} /></Button>

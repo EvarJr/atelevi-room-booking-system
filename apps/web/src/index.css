@@ -2198,3 +2198,7 @@ html[data-tour] .pkg-bubble { display: none; }
   .pkg-bubble__text strong { font-size: .88rem; } .pkg-bubble__text small { font-size: .7rem; }
   .pkg-bubble__x { width: 34px; height: 34px; margin: -14px 0 0 -12px; position: relative; z-index: 2; }
 }
+
+/* the price breakdown inside the selection card: the same lines as the review page, a little smaller */
+.tray-lines { margin: 4px 0 2px; }
+.tray-lines .price-line { padding: 8px 0; font-size: .86rem; }
