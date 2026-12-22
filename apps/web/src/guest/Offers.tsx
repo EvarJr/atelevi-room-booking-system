@@ -1,12 +1,13 @@
-import { useState } from 'react'
+import { useEffect, useState } from 'react'
 import { Check, MessageCircle, PackageOpen, Tag, Wallet } from 'lucide-react'
 import { addDays, fmtRange, fromDay, todayIso, toDay } from '@atelevi/domain/dates'
 import { lowestKey } from '@atelevi/domain/pricing'
-import { BundleOffering, dn, offerParts, packageGrid, type Bundle } from '@atelevi/domain/bundles'
+import { BundleOffering, choicesOf, dn, offerParts, packageGrid, type Bundle } from '@atelevi/domain/bundles'
 import { fromPrice, KIND_ICON, priceText } from './Extras'
 import { app, availability, chooseRooms, leadRoom, patchSearch, pricing, search, services, visibleRooms } from '../state'
 import { startRequest } from './Request'
 import { RoomDetail } from './RoomDetail'
+import { PackageChoices, choicesDone } from './PackageChoices'
 import { Button, Modal, Photo, go, peso, useReloadOn } from '../ui'
 import { t } from '../i18n'
 
@@ -19,11 +20,11 @@ export function choosePackage(b: Bundle) {
   go('/package')
 }
 
-/** Book one room of a package for the dates the guest tapped: the package page opens with the dates, the guests and the room set. */
+/** Take one room of a package for the dates the guest chose, with the activity they picked: straight to the review page, where the inquiry is sent. */
 export function bookStay(b: Bundle, roomId: string, from: string, nights: number, guests: number) {
-  patchSearch({ bundleId: b.id, bundleChoices: {}, noRoom: false, checkIn: from, checkOut: addDays(from, nights), adults: guests, kids: [], selected: [], split: {} })
+  patchSearch({ bundleId: b.id, noRoom: false, checkIn: from, checkOut: addDays(from, nights), adults: guests, kids: [], selected: [], split: {} })
   chooseRooms([roomId])
-  go('/package')
+  go('/review')
 }
 
 /** The package the guest chose, shown above the rooms so they know it is still on. */
@@ -269,6 +270,9 @@ function StartCalendar({ starts, nights, value, onPick }: { starts: string[]; ni
 function PackageStay({ b, pick, onBack, onBook }: { b: Bundle; pick: { roomId: string; nights: number; guests: number }; onBack: () => void; onBook: (roomId: string, from: string, nights: number, guests: number) => void }) {
   const st = app.use(), cat = services.use(), s = search.use(), av = availability(st)
   const [roomId, setRoomId] = useState(pick.roomId), [date, setDate] = useState(''), [detail, setDetail] = useState(false)
+  const needsChoice = choicesOf(b).length > 0, chosenAll = choicesDone(b, s.bundleChoices)
+  // choices made for another package do not carry over: start clean when this package is not the one in the search
+  useEffect(() => { if (needsChoice && search.get().bundleId !== b.id) patchSearch({ bundleChoices: {} }) }, [b.id, needsChoice])
   const start = packageTable(st, cat, s, b).start, quote = roomQuoter(st)
   const visible = st.published.rooms.filter((r) => st.rooms.some((x) => x.id === r.id && x.visible))
   const cells = packageGrid(b, cat, visible.map((r) => ({ id: r.id, guests: pick.guests })), start, quote).cells.filter((c) => c.nights === pick.nights)
@@ -320,6 +324,12 @@ function PackageStay({ b, pick, onBack, onBook }: { b: Bundle; pick: { roomId: s
               </div>
             </section>
           )}
+          {needsChoice && (
+            <section aria-labelledby="pkg-choice">
+              <h3 id="pkg-choice">{t('Choose what is included')}</h3>
+              <PackageChoices bundle={b} />
+            </section>
+          )}
           <section aria-labelledby="pkg-open">
             <h3 id="pkg-open">{t('Choose your check-in date')}</h3>
             {starts.length === 0
@@ -332,9 +342,9 @@ function PackageStay({ b, pick, onBack, onBook }: { b: Bundle; pick: { roomId: s
       </div>
       <div className="pkg-bar" role="region" aria-label={t('Your choice')}>
         {chosen
-          ? <><div><strong>{room.name}</strong><span>{dayLong(chosen)} to {dayLong(addDays(chosen, pick.nights))} · {dn(pick.nights)} · {guests}</span></div><div className="pkg-bar__price">{peso(cell.total)}</div></>
-          : <div><strong>{t('Pick your check-in date')}</strong><span>{t('Then you can review the package and send your inquiry. Nothing is charged.')}</span></div>}
-        <Button disabled={!chosen} onClick={() => chosen && onBook(roomId, chosen, pick.nights, pick.guests)}>{t('Continue with these dates')}</Button>
+          ? <><div><strong>{room.name}</strong><span>{dayLong(chosen)} to {dayLong(addDays(chosen, pick.nights))} · {dn(pick.nights)} · {guests}</span>{needsChoice && !chosenAll && <span className="pkg-bar__warn">{t('Choose your included activity to continue.')}</span>}</div><div className="pkg-bar__price">{peso(cell.total)}</div></>
+          : <div><strong>{needsChoice && !chosenAll ? t('Choose your included activity and your check-in date') : t('Pick your check-in date')}</strong><span>{t('Then you can review the package and send your inquiry. Nothing is charged.')}</span></div>}
+        <Button disabled={!chosen || !chosenAll} onClick={() => chosen && onBook(roomId, chosen, pick.nights, pick.guests)}>{t('Continue with these dates')}</Button>
       </div>
       {detail && <RoomDetail hidePrice roomId={roomId} onClose={() => setDetail(false)} />}
     </div>

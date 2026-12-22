@@ -2328,3 +2328,5 @@ html[data-tour] .pkg-bubble { display: none; }
 .pkg-stay__open:hover .pkg-stay__more { background: var(--ocean-700); }
 .pkg-stay__name { all: unset; cursor: pointer; font: inherit; color: inherit; }
 .pkg-stay__name:hover, .pkg-stay__name:focus-visible { text-decoration: underline; text-underline-offset: 3px; }
+.pkg-bar .pkg-bar__warn { color: #b45309; font-weight: 600; }
+.pkg-stay .package-choices { max-width: 640px; }

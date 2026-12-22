@@ -522,6 +522,8 @@ export const TL: Record<string, string> = {
   "Then you can review the package and send your inquiry. Nothing is charged.": "Pagkatapos ay masusuri ninyo ang package at maipapadala ang inquiry. Walang siningil.",
   "Continue with these dates": "Magpatuloy sa mga petsang ito",
   "See photos and details": "Tingnan ang mga larawan at detalye",
+  "Choose your included activity and your check-in date": "Piliin ang kasamang aktibidad at ang petsa ng check-in",
+  "Choose your included activity to continue.": "Piliin ang kasamang aktibidad para magpatuloy.",
   "Tour of this page": "Libot sa pahinang ito",
   "Back to the guide": "Balik sa gabay",
   "There is nothing to point at on this page yet.": "Wala pang maituturo sa pahinang ito.",
