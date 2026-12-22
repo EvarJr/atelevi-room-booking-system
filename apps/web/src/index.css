@@ -61,7 +61,8 @@
 .skip-link:focus { top: 16px; }
 .brand { border: 0; background: transparent; display: flex; gap: 10px; align-items: center; font-size: .95rem; font-weight: 800; cursor: pointer; padding: 0; }
 .brand__mark { width: 38px; height: 38px; background: var(--ocean-600); color: var(--white); border-radius: 50% 50% 46% 54%; display: grid; place-items: center; }
-.site-header { height: 72px; background: rgba(255,255,255,.96); position: relative; z-index: 20; border-bottom: 1px solid rgba(232, 229, 218, .7); }
+:root { --header-h: 72px; }
+.site-header { height: var(--header-h); background: rgba(255,255,255,.96); position: sticky; top: 0; z-index: 80; border-bottom: 1px solid rgba(232, 229, 218, .7); }
 .header-inner { height: 100%; display: flex; align-items: center; justify-content: space-between; }
 .desktop-nav { display: flex; align-items: center; gap: 28px; }
 .desktop-nav button, .header-actions button { border: 0; background: transparent; font-size: .875rem; font-weight: 700; cursor: pointer; }
@@ -457,7 +458,7 @@ footer .brand__mark { background: var(--white); color: var(--ocean-700); }
 
 @media (max-width: 540px) {
   .container { width: min(100% - 32px, 1200px); }
-  .site-header { height: 64px; }
+  :root { --header-h: 64px; }
   .brand__mark { width: 34px; height: 34px; }
   .hero { min-height: 455px; padding-top: 52px; }
   .hero h1 { font-size: 2.55rem; }
@@ -1105,7 +1106,7 @@ body { font-size: 1rem; }
 /* ---- compact guest layout: a narrower page, smaller pictures and tighter spacing, so nothing looks magnified ---- */
 .container { width: min(1120px, calc(100% - 32px)); }
 @media (min-width: 781px) {
-  .site-header { height: 58px; }
+  :root { --header-h: 58px; }
   .hero { min-height: 400px; }
   .hero h1 { font-size: clamp(2rem, 4.2vw, 3.1rem); margin: 14px 0; letter-spacing: -.045em; }
   .hero p { font-size: .95rem; line-height: 1.6; max-width: 520px; }
@@ -1135,7 +1136,7 @@ body { font-size: 1rem; }
   .summary-bar .container { min-height: 58px; }
 }
 @media (max-width: 780px) {
-  .site-header { height: 56px; }
+  :root { --header-h: 56px; }
   .hero { min-height: 400px; padding-top: 40px; }
   .hero h1 { font-size: 2.1rem; }
   .rooms-grid { gap: 20px; }
@@ -2002,7 +2003,7 @@ body:has(.gt-row--drag) { cursor: grabbing; user-select: none; }
 .pkg-toggle { align-self: flex-start; font-weight: 800; }
 .package-hero__photo { min-height: 0; align-content: start; }
 .offer-card--tap { cursor: pointer; }
-.modal-backdrop--full { padding: 0; place-items: stretch; }
+.modal-backdrop--full { padding: 0; place-items: stretch; top: var(--header-h); z-index: 60; overflow: hidden; }
 .modal--full { width: 100%; max-width: none; height: 100%; max-height: none; border-radius: 0; padding: 18px clamp(14px, 4vw, 48px) 28px; display: flex; flex-direction: column; gap: 14px; }
 .modal--full .pkg-value { margin: 0; }
 .modal--full .pkg-value table { font-size: clamp(.9rem, 1.4vw, 1.05rem); }
@@ -2256,3 +2257,35 @@ html[data-tour] .pkg-bubble { display: none; }
 
 .pkg-view { display: flex; gap: 8px; margin: 4px 0 8px; }
 .pkg-cell__room { display: block; font-weight: 600; color: var(--ocean-600); margin-top: 2px; }
+
+.sr-only { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; }
+
+/* Package prices: a clean, scrollable table under the site header, with the header row and the first column kept in view */
+.modal--full { overflow: hidden; }
+.modal--full .modal__head h2 { font-size: 1.15rem; letter-spacing: .02em; }
+.pkg-view { display: inline-flex; gap: 0; padding: 4px; border-radius: 999px; background: var(--sand-100); width: fit-content; }
+.pkg-view .chip-link { border: 0; background: transparent; color: var(--ink-700, #334); padding: 8px 18px; font-size: .9rem; font-weight: 700; border-radius: 999px; }
+.pkg-view .chip-link.is-on { background: var(--ocean-700); color: #fff; box-shadow: 0 2px 8px rgba(16, 104, 128, .25); }
+.pkg-intro h3 { margin: 0 0 4px; font-size: 1.2rem; }
+.pkg-intro p { margin: 0; color: var(--ink-600); font-size: .95rem; max-width: 70ch; }
+.modal--full .pkg-value { flex: 1; min-height: 0; display: flex; flex-direction: column; gap: 10px; }
+.modal--full .pkg-value__scroll { flex: 1; min-height: 0; overflow: auto; border: 1px solid var(--line); border-radius: 16px; background: #fff; box-shadow: 0 6px 22px rgba(16, 104, 128, .07); }
+.modal--full .pkg-value table { border-collapse: separate; border-spacing: 0; width: 100%; font-size: .95rem; }
+.modal--full .pkg-value thead th { position: sticky; top: 0; z-index: 3; background: var(--ocean-700); padding: 12px 10px; font-size: 1.05rem; }
+.modal--full .pkg-value thead th small { font-size: .72rem; font-weight: 500; opacity: .85; }
+.modal--full .pkg-value thead th:first-child, .modal--full .pkg-value tbody th { position: sticky; left: 0; z-index: 2; }
+.modal--full .pkg-value thead th:first-child { z-index: 4; }
+.modal--full .pkg-value tbody th { background: var(--sand-100); font-size: 1rem; padding: 12px 16px; vertical-align: middle; border-right: 1px solid var(--line); }
+.modal--full .pkg-value td { padding: 6px; border-bottom: 1px solid var(--line); vertical-align: middle; min-width: 112px; }
+.modal--full .pkg-value tbody tr:nth-child(even) td { background: rgba(16, 104, 128, .025); }
+.modal--full .pkg-value tbody tr:last-child td { border-bottom: 0; }
+.modal--full .pkg-cell { margin: 0; width: 100%; padding: 12px 8px; border-radius: 12px; display: grid; gap: 3px; justify-items: center; position: relative; transition: background .15s, box-shadow .15s; }
+.modal--full .pkg-cell:hover { background: #fff; box-shadow: 0 0 0 2px var(--ocean-600), 0 8px 20px rgba(16, 104, 128, .16); z-index: 1; }
+.modal--full .pkg-value td b { font-size: 1.1rem; color: var(--ocean-700); }
+.modal--full .pkg-value td s { display: block; font-size: .78rem; color: var(--ink-600); }
+.modal--full .pkg-value td em { display: inline-block; padding: 1px 8px; border-radius: 999px; background: rgba(21, 128, 61, .1); color: var(--success); font-size: .76rem; font-weight: 700; }
+.modal--full .pkg-value td small { font-size: .78rem; color: var(--ink-600); }
+.modal--full .pkg-cell__room { margin-top: 2px; color: var(--ink-800, #223); font-weight: 600; font-size: .78rem; line-height: 1.2; text-align: center; }
+.pkg-best { padding: 1px 8px; border-radius: 999px; background: var(--sun-500, #e7a416); color: #3a2a00; font-style: normal; font-size: .68rem; font-weight: 800; white-space: nowrap; }
+.modal--full .pkg-value .muted-note { flex: none; }
+@media (max-width: 640px) { .modal--full .pkg-value td { min-width: 104px; } .pkg-intro p { font-size: .88rem; } }

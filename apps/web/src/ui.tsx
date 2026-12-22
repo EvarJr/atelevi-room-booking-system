@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState, type ReactNode } from 'react'
+import { useEffect, useLayoutEffect, useRef, useState, type ReactNode } from 'react'
 import { Check, Minus, Plus, Waves, X } from 'lucide-react'
 import { createStore } from './lib/store'
 import { app } from './state'
@@ -124,8 +124,17 @@ export function Modal({ title, onClose, children, wide = false, glass = false, f
     const k = (e: KeyboardEvent) => { if (e.key === 'Escape') onClose() }
     window.addEventListener('keydown', k); return () => window.removeEventListener('keydown', k)
   }, [onClose])
+  // a full-screen window starts under the site header (wherever it is right now, with or without the banner above it) so the menu is always in reach
+  const [top, setTop] = useState<number | undefined>(undefined)
+  useLayoutEffect(() => {
+    if (!full) return
+    const head = document.querySelector('.site-header'), before = document.body.style.overflow
+    if (head) window.scrollBy({ top: head.getBoundingClientRect().top, behavior: 'instant' }) // bring the header to the top of the screen, where it stays
+    setTop(Math.max(0, Math.round(head?.getBoundingClientRect().bottom ?? 0))); document.body.style.overflow = 'hidden'
+    return () => { document.body.style.overflow = before }
+  }, [full])
   return (
-    <div className={`modal-backdrop ${glass ? 'modal-backdrop--glass' : ''}${full ? ' modal-backdrop--full' : ''}`} onClick={onClose}>
+    <div className={`modal-backdrop ${glass ? 'modal-backdrop--glass' : ''}${full ? ' modal-backdrop--full' : ''}`} style={top !== undefined ? { top } : undefined} onClick={onClose}>
       <div className={`modal ${wide ? 'modal--wide' : ''}${full ? ' modal--full' : ''}`} role="dialog" aria-modal="true" aria-label={title} onClick={(e) => e.stopPropagation()}>
         <div className="modal__head"><h2>{title}</h2><button className="icon-button" aria-label={t('Close')} onClick={onClose}><X /></button></div>
         {children}

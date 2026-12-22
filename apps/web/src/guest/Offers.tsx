@@ -207,15 +207,18 @@ function PackageValue({ b, onPick }: { b: Bundle; /** the guest tapped one price
 function PackageByGuests({ b, onPick }: { b: Bundle; onPick: (roomId: string, nights: number, guests: number) => void }) {
   const st = app.use(), cat = services.use(), s = search.use(), names = new Map(st.rooms.map((r) => [r.id, r.name]))
   const { start, nights, pax, cell } = packageByGuests(st, cat, s, b)
+  // for each number of guests, the stay length with the lowest price per person
+  const bestNights = new Map(pax.map((g) => [g, nights.reduce<number | null>((m, n) => { const c = cell(n, g); const cur = m == null ? null : cell(m, g); return c && (!cur || c.perPerson < cur.perPerson) ? n : m }, null)]))
   return (
-    <div className="pkg-value">
+    <div className="pkg-value pkg-value--guests">
+      <header className="pkg-intro"><h3>{t('Choose your group size')}</h3><p>{t('Each price is the whole package for your group: the room, the transfer and the activities. Tap one to see the room and its open dates.')}</p></header>
       <div className="pkg-value__scroll"><table>
-        <caption>{t('The package for 1 to 10 guests: the cheapest room that holds them')}</caption>
+        <caption className="sr-only">{t('The package for 1 to 10 guests: the cheapest room that holds them')}</caption>
         <thead><tr><th scope="col">{t('Stay')}</th>{pax.map((g) => <th scope="col" key={g}>{g}<small>{g === 1 ? t('1 guest') : t('{n} guests', { n: g })}</small></th>)}</tr></thead>
         <tbody>{nights.map((n) => (
           <tr key={n}><th scope="row">{dn(n)}</th>
             {pax.map((g) => { const c = cell(n, g); return (
-              <td key={g} className={c ? 'is-pick' : undefined}>{c ? <button type="button" className="pkg-cell" aria-label={t('{room}, {stay}: see open dates', { room: names.get(c.roomId) ?? c.roomId, stay: dn(n) })} onClick={() => onPick(c.roomId, n, g)}><b>{peso(c.total)}</b>{c.saving > 0 && <><s>{peso(c.worth)}</s><em>{t('Save {amount} ({percent}%)', { amount: peso(c.saving), percent: c.percent })}</em></>}{g > 1 && <small>{t('{amount} per person', { amount: peso(c.perPerson) })}</small>}<small className="pkg-cell__room">{names.get(c.roomId) ?? c.roomId}</small></button> : <span aria-label={t('Not available')}>–</span>}</td>
+              <td key={g} className={c ? 'is-pick' : undefined}>{c ? <button type="button" className="pkg-cell" aria-label={t('{room}, {stay}: see open dates', { room: names.get(c.roomId) ?? c.roomId, stay: dn(n) })} onClick={() => onPick(c.roomId, n, g)}>{bestNights.get(g) === n && nights.length > 1 && <i className="pkg-best">{t('Best value')}</i>}<b>{peso(c.total)}</b>{c.saving > 0 && <em title={t('Save {amount} ({percent}%)', { amount: peso(c.saving), percent: c.percent })}>{t('Save {n}%', { n: c.percent })}</em>}{g > 1 && <small>{t('{amount} per person', { amount: peso(c.perPerson) })}</small>}<small className="pkg-cell__room">{names.get(c.roomId) ?? c.roomId}</small></button> : <span aria-label={t('Not available')}>–</span>}</td>
             ) })}
           </tr>
         ))}</tbody>
