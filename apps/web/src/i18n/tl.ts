@@ -483,6 +483,8 @@ export const TL: Record<string, string> = {
   "That is fine if it suits your group. Change the number of rooms in the search above if you want to start again.": "Okay lang iyan kung angkop sa grupo mo. Palitan ang bilang ng kuwarto sa paghahanap sa itaas kung gusto mong magsimula ulit.",
   "Set how many adults, kids and rooms, and the age of each kid. Tap Done when you are finished.": "Ilagay kung ilang matanda, bata at kuwarto, at ang edad ng bawat bata. I-tap ang Tapos na kapag tapos ka na.",
   "You asked for {rooms}. Tap Select these rooms under Best fit, or choose the rooms yourself below.": "Humiling ka ng {rooms}. I-tap ang Select these rooms sa ilalim ng Pinakaangkop, o pumili ng mga kuwarto mismo sa ibaba.",
+  "Optional: add your name and mobile number so we can prepare your booking faster. Tap Proceed when you are done.": "Opsyonal: ilagay ang pangalan at mobile number mo para mas mabilis naming maihanda ang booking mo. I-tap ang Magpatuloy kapag tapos ka na.",
+  "Optional: add your name and mobile number so we can prepare your request faster. Tap Proceed when you are done.": "Opsyonal: ilagay ang pangalan at mobile number mo para mas mabilis naming maihanda ang request mo. I-tap ang Magpatuloy kapag tapos ka na.",
   "Loading packages": "Kinukuha ang mga package",
   "Loading the package and its rooms": "Kinukuha ang package at ang mga kuwarto nito",
   "Please check your dates and number of guests": "Pakitingnan ang iyong petsa at bilang ng bisita",

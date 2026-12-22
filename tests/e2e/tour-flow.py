@@ -74,8 +74,12 @@ with sync_playwright() as p:
     if True:
         check('the offer pop-up is part of the guide, not hidden behind it', wait_text(pg, 'Maybe later') and pg.locator('.modal .offer-pop__card').count() >= 1)
         pg.get_by_role('button', name='Maybe later').first.click(); pg.wait_for_timeout(500)
-    check('the optional form can be skipped', wait_text(pg, 'Optional'))
-    pg.get_by_role('button', name='Skip this step').click(); check('then Send', wait_text(pg, 'send your inquiry'))
+    check('the optional form waits for the guest: typing the details never moves the guide on', wait_text(pg, 'Optional') and pg.locator('.tour-card').get_by_role('button', name='Proceed').count() == 1)
+    pg.get_by_label('Lead guest name').click(); pg.keyboard.type('Maria Santos', delay=40); pg.get_by_label('CP# (mobile number)').click(); pg.keyboard.type('0917 123 4567', delay=40); pg.get_by_label('Email').click(); pg.keyboard.type('maria@example.com', delay=40); pg.wait_for_timeout(700)
+    check('after typing in all three fields the guide is still on the form, and the fields kept what was typed', wait_text(pg, 'Optional') and pg.get_by_label('Email').input_value() == 'maria@example.com' and pg.get_by_label('Lead guest name').input_value() == 'Maria Santos')
+    pg.keyboard.press('Escape'); pg.wait_for_timeout(300)
+    check('Escape inside a text box does not close the guide', pg.locator('.tour-card').count() == 1)
+    pg.locator('.tour-card').get_by_role('button', name='Proceed').click(); check('Proceed carries on to Send', wait_text(pg, 'send your inquiry'))
     pg.get_by_role('button', name='Exit guide').click(); pg.wait_for_timeout(200)
     check('Exit closes the guide and the button comes back, blinking', pg.locator('.tour').count() == 0 and pg.locator('.tour-fab').is_visible() and 'tour-fab--blink' in pg.locator('.tour-fab').get_attribute('class'))
     # from another page the tour offers to take the guest to the right one

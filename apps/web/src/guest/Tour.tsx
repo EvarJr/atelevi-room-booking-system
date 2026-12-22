@@ -64,7 +64,8 @@ const guestsStep = (routes: string[]): TourStep => ({
   focus: () => q('[data-tour="guestbox"]') ? { el: q('[data-tour="guestbox"]'), text: t('Set how many adults, kids and rooms, and the age of each kid. Tap Done when you are finished.') } : { el: q('[data-tour="guests"]'), text: t('Tap here to tell us who is staying.') },
 })
 const formStep = (routes: string[], text: () => string): TourStep => ({
-  id: 'form', routes, optional: true, done: ({ s }) => !!s.contactName.trim() && !!s.contactPhone.trim(),
+  // typing never moves the guide on: the guest taps Proceed when the details are in (or Skip when there are none)
+  id: 'form', routes, optional: true, proceed: true, done: ({ seen }) => seen.includes('form'),
   focus: () => ({ el: q('[data-tour="bookingform"]'), text: text() }),
 })
 const sendStep = (routes: string[], text: () => string): TourStep => ({
@@ -86,7 +87,7 @@ const ROOMS: TourStep[] = [
     id: 'review', routes: ['/results'], done: ({ path }) => path === '/review' || path === '/sent',
     focus: () => q('.tour-review') ? { el: q('[data-tour="selection"]') ?? q('.tour-review'), text: t('Check the price breakdown, then tap {button}.', { button: t('Review and send') }) } : { el: q('[data-tour="tray"]'), text: t('Tap here to see your rooms and the total.') },
   },
-  formStep(['/review'], () => t('Optional: add your name and mobile number so we can prepare your booking faster.')),
+  formStep(['/review'], () => t('Optional: add your name and mobile number so we can prepare your booking faster. Tap Proceed when you are done.')),
   sendStep(['/review'], () => t('Tap here to send your inquiry. Messenger or WhatsApp opens with your details ready.')),
 ]
 
@@ -122,7 +123,7 @@ const SERVICES: TourStep[] = [
     focus: () => ({ el: q('[data-tour="reqchoice"]'), text: t('This package lets you choose what is included. Pick one in each group.') }),
   },
   { id: 'service', routes: ['/request'], done: ({ s }) => s.extras.length > 0 || !!bundleOf(s), focus: () => ({ el: q('[data-tour="extras"]'), text: t('Tap a service to see its choices, then add it to your request.') }) },
-  formStep(['/request'], () => t('Optional: add your name and mobile number so we can prepare your request faster.')),
+  formStep(['/request'], () => t('Optional: add your name and mobile number so we can prepare your request faster. Tap Proceed when you are done.')),
   sendStep(['/request'], () => t('Tap here to send your request. Messenger or WhatsApp opens with your details ready.')),
 ]
 
@@ -175,12 +176,13 @@ function useTour(on: boolean, skipped: string[], seen: string[], topic: Track | 
       ? { el: win, fixed: true, text: win.matches('.svc-sheet') ? t('Choose your options, then tap {button} at the bottom of this window.', { button: t(search.get().noRoom ? "Add to my request" : "Add to my stay") }) : win.querySelector('.offer-pop__actions') ? t('Optional: add a transfer or an activity to your stay, or tap {later} to carry on.', { later: t('Maybe later') }) : t('Have a look, then close this window to carry on.') }
       : step.focus(ctx)
     if (!f.el) { setView({ stepId: step.id, text: f.text, rect: null, n: i + 1, total, optional: step.optional, proceed: step.proceed && !win, actions: win ? undefined : step.actions?.map((a) => ({ label: a.label(), run: a.run })) }); return }
-    const rectOf = () => { let a = f.el!.getBoundingClientRect(); const lists = [...f.el!.querySelectorAll('.age-list')].map((e) => e.getBoundingClientRect()); for (const l of lists) { const x0 = Math.min(a.left, l.left), y0 = Math.min(a.top, l.top); a = new DOMRect(x0, y0, Math.max(a.right, l.right) - x0, Math.max(a.bottom, l.bottom) - y0) } const b = f.also?.getBoundingClientRect(); if (!b) return a; const x = Math.min(a.left, b.left), y = Math.min(a.top, b.top); return new DOMRect(x, y, Math.max(a.right, b.right) - x, Math.max(a.bottom, b.bottom) - y) }
+    const rectOf = () => { let a = f.el!.getBoundingClientRect(); const lists = [...f.el!.querySelectorAll('.age-list, .popover, .calendar-popover')].map((e) => e.getBoundingClientRect()); for (const l of lists) { const x0 = Math.min(a.left, l.left), y0 = Math.min(a.top, l.top); a = new DOMRect(x0, y0, Math.max(a.right, l.right) - x0, Math.max(a.bottom, l.bottom) - y0) } const b = f.also?.getBoundingClientRect(); if (!b) return a; const x = Math.min(a.left, b.left), y = Math.min(a.top, b.top); return new DOMRect(x, y, Math.max(a.right, b.right) - x, Math.max(a.bottom, b.bottom) - y) }
     let r = rectOf()
     const changed = f.el !== last.current
     last.current = f.el
     // a new thing to tap, or one the guest scrolled away from: move there slowly, with the target near the middle (or its top when it is taller than the screen)
-    if (!f.fixed && (changed || (offscreen(r) && Date.now() - lastScroll.current > 1500))) {
+    const typing = !!f.el && f.el.contains(document.activeElement) && /^(INPUT|TEXTAREA|SELECT)$/.test(document.activeElement!.tagName)
+    if (!f.fixed && !typing && (changed || (offscreen(r) && Date.now() - lastScroll.current > 1500))) {
       lastScroll.current = Date.now()
       const h = window.innerHeight
       if (changed || offscreen(r)) slowScrollTo(window.scrollY + r.top - (r.height > h * 0.7 ? 70 : Math.max(60, (h - r.height) / 2)))
@@ -238,7 +240,7 @@ function Overlay({ v, onExit, onSkip, onProceed }: { v: View; onExit: () => void
               {v.proceed && <button className="tour-btn tour-btn--main" onClick={onProceed}>{t('Proceed')}</button>}
               {v.actions?.map((a) => <button key={a.label} className="tour-btn tour-btn--main" onClick={a.run}>{a.label}</button>)}
               {v.away && <button className="tour-btn tour-btn--main" onClick={() => go(v.away!)}>{t('Take me there')}</button>}
-              {v.optional && <button className="tour-btn" onClick={onSkip}>{t('Skip this step')}</button>}
+              {v.optional && !v.proceed && <button className="tour-btn" onClick={onSkip}>{t('Skip this step')}</button>}
               <button className="tour-btn tour-btn--exit" onClick={onExit}><X size={15} aria-hidden /> {t('Exit guide')}</button>
             </div>
           </>
@@ -263,7 +265,7 @@ export function TourHost() {
   }, [staff, st.session])
   useEffect(() => {
     if (!on) return
-    const key = (e: KeyboardEvent) => { if (e.key === 'Escape') { setOn(false); setLeft(true) } }
+    const key = (e: KeyboardEvent) => { if (e.key === 'Escape' && !/^(INPUT|TEXTAREA|SELECT)$/.test((e.target as HTMLElement)?.tagName ?? '')) { setOn(false); setLeft(true) } }
     window.addEventListener('keydown', key)
     return () => window.removeEventListener('keydown', key)
   }, [on])
