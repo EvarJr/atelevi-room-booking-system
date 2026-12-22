@@ -2317,3 +2317,14 @@ html[data-tour] .pkg-bubble { display: none; }
 .package-room--small .room-info > div:first-child p { display: none; }
 .package-room--small .room-price { margin-left: auto; display: flex; align-items: center; gap: 12px; }
 .package-room--small .room-price small { color: var(--ink-600); }
+
+/* The room card opens the room's details; the window's title sits in the same column as the card */
+.modal--narrow > .modal__head, .modal--narrow > .pkg-stay { max-width: 1180px; width: 100%; margin-inline: auto; }
+.modal--narrow > .modal__head { padding-inline: 2px; }
+.pkg-stay__open { cursor: pointer; display: block; }
+.pkg-stay__open:focus-visible { outline: 2px solid var(--ocean-600); outline-offset: -2px; }
+.pkg-stay__photo { position: relative; }
+.pkg-stay__more { position: absolute; left: 10px; bottom: 10px; padding: 5px 12px; border-radius: 999px; background: rgba(13, 19, 33, .72); color: #fff; font-size: .76rem; font-weight: 700; backdrop-filter: blur(4px); }
+.pkg-stay__open:hover .pkg-stay__more { background: var(--ocean-700); }
+.pkg-stay__name { all: unset; cursor: pointer; font: inherit; color: inherit; }
+.pkg-stay__name:hover, .pkg-stay__name:focus-visible { text-decoration: underline; text-underline-offset: 3px; }

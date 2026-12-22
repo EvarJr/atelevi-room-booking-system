@@ -214,7 +214,7 @@ export function PackagePage() {
         </div>
       )}
       {wanted && datesOk && <SelectWhenReady ready={!!cards.find((c) => c.info.id === wanted)?.canSelect} onReady={() => pick([wanted])} onDone={() => setWanted(null)} />}
-      {detail && <RoomDetail roomId={detail} selected={selectedIds.has(av.leadOf(detail))} onSelect={() => { choose(detail); setDetail(null) }} onClose={() => setDetail(null)} />}
+      {detail && <RoomDetail hidePrice roomId={detail} selected={selectedIds.has(av.leadOf(detail))} onSelect={() => { choose(detail); setDetail(null) }} onClose={() => setDetail(null)} />}
     </main>
   )
 }

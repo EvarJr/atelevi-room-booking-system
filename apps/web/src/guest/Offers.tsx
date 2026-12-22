@@ -6,6 +6,7 @@ import { BundleOffering, dn, offerParts, packageGrid, type Bundle } from '@atele
 import { fromPrice, KIND_ICON, priceText } from './Extras'
 import { app, availability, chooseRooms, leadRoom, patchSearch, pricing, search, services, visibleRooms } from '../state'
 import { startRequest } from './Request'
+import { RoomDetail } from './RoomDetail'
 import { Button, Modal, Photo, go, peso, useReloadOn } from '../ui'
 import { t } from '../i18n'
 
@@ -267,7 +268,7 @@ function StartCalendar({ starts, nights, value, onPick }: { starts: string[]; ni
 /** One length of stay in a package for a number of guests: the room and its price, every room that costs the same, a calendar of the dates the chosen room is open, and a bar that confirms the choice. */
 function PackageStay({ b, pick, onBack, onBook }: { b: Bundle; pick: { roomId: string; nights: number; guests: number }; onBack: () => void; onBook: (roomId: string, from: string, nights: number, guests: number) => void }) {
   const st = app.use(), cat = services.use(), s = search.use(), av = availability(st)
-  const [roomId, setRoomId] = useState(pick.roomId), [date, setDate] = useState('')
+  const [roomId, setRoomId] = useState(pick.roomId), [date, setDate] = useState(''), [detail, setDetail] = useState(false)
   const start = packageTable(st, cat, s, b).start, quote = roomQuoter(st)
   const visible = st.published.rooms.filter((r) => st.rooms.some((x) => x.id === r.id && x.visible))
   const cells = packageGrid(b, cat, visible.map((r) => ({ id: r.id, guests: pick.guests })), start, quote).cells.filter((c) => c.nights === pick.nights)
@@ -288,9 +289,11 @@ function PackageStay({ b, pick, onBack, onBook }: { b: Bundle; pick: { roomId: s
       <button type="button" className="link-btn" onClick={onBack}>{t('Back to all prices')}</button>
       <div className="pkg-stay__grid">
         <aside className="pkg-stay__card" aria-label={t('Your stay')}>
-          {room.photos[0] && <div className="pkg-stay__photo"><Photo src={room.photos[0]} focus={room.focus?.[0]} alt={room.name} /></div>}
+          <div className="pkg-stay__open" role="button" tabIndex={0} aria-label={t('See details of {name}', { name: room.name })} onClick={() => setDetail(true)} onKeyDown={(e) => { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); setDetail(true) } }}>
+            {room.photos[0] && <div className="pkg-stay__photo"><Photo src={room.photos[0]} focus={room.focus?.[0]} alt={room.name} /><span className="pkg-stay__more">{t('See photos and details')}</span></div>}
+          </div>
           <div className="pkg-stay__body">
-            <h2>{room.name}</h2>
+            <h2><button type="button" className="pkg-stay__name" onClick={() => setDetail(true)}>{room.name}</button></h2>
             {room.tagline && <p className="pkg-stay__tag">{room.tagline}</p>}
             <dl className="pkg-stay__facts">
               <div><dt>{t('Stay')}</dt><dd>{dn(pick.nights)}</dd></div>
@@ -333,6 +336,7 @@ function PackageStay({ b, pick, onBack, onBook }: { b: Bundle; pick: { roomId: s
           : <div><strong>{t('Pick your check-in date')}</strong><span>{t('Then you can review the package and send your inquiry. Nothing is charged.')}</span></div>}
         <Button disabled={!chosen} onClick={() => chosen && onBook(roomId, chosen, pick.nights, pick.guests)}>{t('Continue with these dates')}</Button>
       </div>
+      {detail && <RoomDetail hidePrice roomId={roomId} onClose={() => setDetail(false)} />}
     </div>
   )
 }
@@ -370,7 +374,7 @@ export function PackagesPage() {
         ))}
       </div>
       {opened && (
-        <Modal title={t(opened.name)} onClose={() => { setOpenId(null); setStay(null) }} wide glass full>
+        <Modal title={t(opened.name)} onClose={() => { setOpenId(null); setStay(null) }} wide glass full narrow={!!stay}>
           {stay
             ? <PackageStay b={opened} pick={stay} onBack={() => setStay(null)} onBook={(roomId, from, nights, guests) => { setOpenId(null); setStay(null); bookStay(opened, roomId, from, nights, guests) }} />
             : <>

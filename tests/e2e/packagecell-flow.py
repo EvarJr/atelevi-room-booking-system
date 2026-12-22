@@ -69,6 +69,13 @@ with sync_playwright() as p:
     check('each price names the room that fits', pg.locator('.pkg-cell__room').count() >= 10, str(pg.locator('.pkg-cell__room').count()))
     pg.locator('.pkg-cell').nth(4).click(); pg.wait_for_selector('.pkg-stay')
     check('tapping one shows that room and its open dates', pg.locator('.pkg-day.is-open').count() >= 1 and 'guests' in pg.locator('.pkg-stay').inner_text())
+    pg.goto(B + '/#/'); pg.goto(B + '/#/packages'); pg.reload(); pg.wait_for_selector('.offers-grid'); pg.get_by_role('button', name='See package prices').first.click(); pg.wait_for_selector('.pkg-value'); pg.locator('.pkg-cell').nth(3).click(); pg.wait_for_selector('.pkg-stay'); pg.wait_for_timeout(400)
+    tl = pg.locator('.modal--full .modal__head h2').bounding_box()['x']; cl = pg.locator('.pkg-stay__card').bounding_box()['x']
+    check('the package title sits in line with the room card', abs(tl - cl) <= 24, f'{tl} vs {cl}')
+    pg.locator('.pkg-stay__open').click(); pg.wait_for_selector('.modal--wide[aria-label]:not(.modal--full)', timeout=4000); dlg = pg.locator('.modal:not(.modal--full)').inner_text()
+    check('tapping the room card opens its details without the nightly room price', 'What is included' in dlg and 'Price per night' not in dlg and 'Each extra person' not in dlg, dlg[:200])
+    pg.keyboard.press('Escape'); pg.wait_for_timeout(300)
+    check('Esc closes only the details and keeps the package open', pg.locator('.modal:not(.modal--full)').count() == 0 and pg.locator('.pkg-stay').count() == 1)
     # rooms that cost the same for the same guests and nights are offered together; choosing one changes the dates shown
     found = False
     for i in range(pg.locator('.pkg-cell').count() if False else 0): pass

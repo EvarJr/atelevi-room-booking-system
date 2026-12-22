@@ -521,6 +521,7 @@ export const TL: Record<string, string> = {
   "Pick your check-in date": "Piliin ang petsa ng check-in",
   "Then you can review the package and send your inquiry. Nothing is charged.": "Pagkatapos ay masusuri ninyo ang package at maipapadala ang inquiry. Walang siningil.",
   "Continue with these dates": "Magpatuloy sa mga petsang ito",
+  "See photos and details": "Tingnan ang mga larawan at detalye",
   "Tour of this page": "Libot sa pahinang ito",
   "Back to the guide": "Balik sa gabay",
   "There is nothing to point at on this page yet.": "Wala pang maituturo sa pahinang ito.",

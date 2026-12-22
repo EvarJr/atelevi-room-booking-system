@@ -119,11 +119,15 @@ export function coverFactor(imgW: number, imgH: number, boxW: number, boxH: numb
   return Math.max(f / r, r / f)
 }
 
-export function Modal({ title, onClose, children, wide = false, glass = false, full = false }: { title: string; onClose: () => void; children: ReactNode; wide?: boolean; glass?: boolean; full?: boolean }) {
+/** Windows open on top of each other (a room's details over a package): Esc closes only the one on top. */
+const openModals: object[] = []
+export function Modal({ title, onClose, children, wide = false, glass = false, full = false, narrow = false }: { title: string; onClose: () => void; children: ReactNode; wide?: boolean; glass?: boolean; full?: boolean; /** keep the title and the content in one centred column */ narrow?: boolean }) {
+  const me = useRef({}).current
+  useEffect(() => { openModals.push(me); return () => { openModals.splice(openModals.indexOf(me), 1) } }, [me])
   useEffect(() => {
-    const k = (e: KeyboardEvent) => { if (e.key === 'Escape') onClose() }
+    const k = (e: KeyboardEvent) => { if (e.key === 'Escape' && openModals[openModals.length - 1] === me) onClose() }
     window.addEventListener('keydown', k); return () => window.removeEventListener('keydown', k)
-  }, [onClose])
+  }, [onClose, me])
   // a full-screen window starts under the site header (wherever it is right now, with or without the banner above it) so the menu is always in reach
   const [top, setTop] = useState<number | undefined>(undefined)
   useLayoutEffect(() => {
@@ -135,7 +139,7 @@ export function Modal({ title, onClose, children, wide = false, glass = false, f
   }, [full])
   return (
     <div className={`modal-backdrop ${glass ? 'modal-backdrop--glass' : ''}${full ? ' modal-backdrop--full' : ''}`} style={top !== undefined ? { top } : undefined} onClick={onClose}>
-      <div className={`modal ${wide ? 'modal--wide' : ''}${full ? ' modal--full' : ''}`} role="dialog" aria-modal="true" aria-label={title} onClick={(e) => e.stopPropagation()}>
+      <div className={`modal ${wide ? 'modal--wide' : ''}${full ? ' modal--full' : ''}${narrow ? ' modal--narrow' : ''}`} role="dialog" aria-modal="true" aria-label={title} onClick={(e) => e.stopPropagation()}>
         <div className="modal__head"><h2>{title}</h2><button className="icon-button" aria-label={t('Close')} onClick={onClose}><X /></button></div>
         {children}
       </div>

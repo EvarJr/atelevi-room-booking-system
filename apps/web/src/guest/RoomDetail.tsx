@@ -6,7 +6,7 @@ import { fmtRange, fromDay, todayIso, toDay } from '@atelevi/domain/dates'
 import { Button, Modal, Photo, peso } from '../ui'
 import { guestsCount, kidsText, t } from '../i18n'
 
-export function RoomDetail({ roomId, selected = false, onSelect, onBook, onClose }: { roomId: string; selected?: boolean; onSelect?: () => void; onBook?: () => void; onClose: () => void }) {
+export function RoomDetail({ roomId, selected = false, onSelect, onBook, onClose, hidePrice = false }: { roomId: string; selected?: boolean; onSelect?: () => void; onBook?: () => void; onClose: () => void; /** inside a package the room's own nightly price is not shown: the package price is the price */ hidePrice?: boolean }) {
   const st = app.use()
   const info = st.rooms.find((r) => r.id === roomId)!
   const price = st.published.rooms.find((r) => r.id === roomId)!
@@ -50,6 +50,7 @@ export function RoomDetail({ roomId, selected = false, onSelect, onBook, onClose
           <ul className="amenity-list">{info.amenities.map((a) => <li key={a}><Check size={15} /> {a}</li>)}</ul>
         </div>
         <div>
+          {!hidePrice && <>
           <h3>{t('Price per night')}</h3>
           <table className="rate-view">
             <tbody>
@@ -58,6 +59,7 @@ export function RoomDetail({ roomId, selected = false, onSelect, onBook, onClose
             </tbody>
           </table>
           <p className="muted-note">{t('Peak season and promos are added in your price breakdown.')}</p>
+          </>}
           <h3>{t('Already booked soon')}</h3>
           {booked.length === 0 ? <p className="muted-note">{t('No bookings coming up.')}</p> : <ul className="booked-list">{booked.map(([s, e]) => <li key={s}>{fmtRange(fromDay(s), fromDay(e))}</li>)}</ul>}
         </div>
