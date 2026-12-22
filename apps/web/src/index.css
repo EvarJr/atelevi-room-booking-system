@@ -2227,3 +2227,5 @@ html[data-tour] .pkg-bubble { display: none; }
 .pkg-stay em { font-style: normal; color: var(--success); font-weight: 600; }
 @media (max-width: 640px) { .pkg-stay__room { grid-template-columns: 1fr; } }
 .pkg-stay > .link-btn { justify-self: start; }
+.pkg-view { display: flex; gap: 8px; margin: 4px 0 8px; }
+.pkg-cell__room { display: block; font-weight: 600; color: var(--ocean-600); margin-top: 2px; }

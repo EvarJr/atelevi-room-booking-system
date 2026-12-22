@@ -4,7 +4,7 @@ import { addDays, fmtRange, fromDay, todayIso, toDay } from '@atelevi/domain/dat
 import { lowestKey } from '@atelevi/domain/pricing'
 import { BundleOffering, dn, offerParts, packageGrid, type Bundle } from '@atelevi/domain/bundles'
 import { fromPrice, KIND_ICON, priceText } from './Extras'
-import { app, availability, chooseRooms, patchSearch, pricing, search, services, visibleRooms } from '../state'
+import { app, availability, chooseRooms, leadRoom, patchSearch, pricing, search, services, visibleRooms } from '../state'
 import { startRequest } from './Request'
 import { Button, Modal, Photo, go, peso, useReloadOn } from '../ui'
 import { t } from '../i18n'
@@ -136,6 +136,30 @@ export function packageTable(st: AppSt, cat: Cat, s: Srch, b: Bundle) {
   const grid = packageGrid(b, cat, info, start, (roomId, checkIn, checkOut, guests) => { const q = pr.quote({ checkIn, checkOut, rooms: [{ roomId, adults: guests }] }); return q.ok ? q.total : null })
   return { start, grid }
 }
+/** Prices one room for a stay and a number of guests; guests beyond the room's beds are extra guests, up to what the room holds. Null when it cannot be booked. */
+function roomQuoter(st: AppSt) {
+  const pr = pricing(st)
+  return (roomId: string, checkIn: string, checkOut: string, guests: number): number | null => {
+    const room = leadRoom(st, roomId); if (!room || guests > room.capacity + room.maxExtra) return null
+    const adults = Math.min(guests, room.capacity), q = pr.quote({ checkIn, checkOut, rooms: [{ roomId, adults, extra: guests - adults, kids: [] }] })
+    return q.ok ? q.total : null
+  }
+}
+/** The most guests a package table lists, one column each: 1, 2, 3 ... */
+const MAX_PAX = 10
+/** The package for 1 to 10 guests in a row: for each number of guests and length of stay, the cheapest room that holds them, with the package price. */
+export function packageByGuests(st: AppSt, cat: Cat, s: Srch, b: Bundle) {
+  const start = packageTable(st, cat, s, b).start, quote = roomQuoter(st), visible = st.published.rooms.filter((r) => st.rooms.some((x) => x.id === r.id && x.visible))
+  const pax = Array.from({ length: MAX_PAX }, (_, i) => i + 1)
+  const best = new Map<string, ReturnType<typeof packageGrid>['cells'][number]>()
+  let nights: number[] = []
+  for (const n of pax) {
+    const grid = packageGrid(b, cat, visible.map((r) => ({ id: r.id, guests: n })), start, quote); nights = grid.nights
+    for (const c of grid.cells) { const k = `${c.nights}:${n}`, cur = best.get(k); if (!cur || c.total < cur.total) best.set(k, c) }
+  }
+  return { start, nights, pax, cell: (n: number, g: number) => best.get(`${n}:${g}`) }
+}
+
 /** The cheapest way into a package: its lowest price in the table, with what it is worth and saves. Null for a package with no stay or no bookable room. */
 export function packageFrom(st: AppSt, cat: Cat, s: Srch, b: Bundle) {
   const { grid } = packageTable(st, cat, s, b)
@@ -179,14 +203,37 @@ function PackageValue({ b, onPick }: { b: Bundle; /** the guest tapped one price
   )
 }
 
+/** The package for 1 to 10 guests in a row, each price with the room that fits and the saving. */
+function PackageByGuests({ b, onPick }: { b: Bundle; onPick: (roomId: string, nights: number, guests: number) => void }) {
+  const st = app.use(), cat = services.use(), s = search.use(), names = new Map(st.rooms.map((r) => [r.id, r.name]))
+  const { start, nights, pax, cell } = packageByGuests(st, cat, s, b)
+  return (
+    <div className="pkg-value">
+      <div className="pkg-value__scroll"><table>
+        <caption>{t('The package for 1 to 10 guests: the cheapest room that holds them')}</caption>
+        <thead><tr><th scope="col">{t('Stay')}</th>{pax.map((g) => <th scope="col" key={g}>{g}<small>{g === 1 ? t('1 guest') : t('{n} guests', { n: g })}</small></th>)}</tr></thead>
+        <tbody>{nights.map((n) => (
+          <tr key={n}><th scope="row">{dn(n)}</th>
+            {pax.map((g) => { const c = cell(n, g); return (
+              <td key={g} className={c ? 'is-pick' : undefined}>{c ? <button type="button" className="pkg-cell" aria-label={t('{room}, {stay}: see open dates', { room: names.get(c.roomId) ?? c.roomId, stay: dn(n) })} onClick={() => onPick(c.roomId, n, g)}><b>{peso(c.total)}</b>{c.saving > 0 && <><s>{peso(c.worth)}</s><em>{t('Save {amount} ({percent}%)', { amount: peso(c.saving), percent: c.percent })}</em></>}{g > 1 && <small>{t('{amount} per person', { amount: peso(c.perPerson) })}</small>}<small className="pkg-cell__room">{names.get(c.roomId) ?? c.roomId}</small></button> : <span aria-label={t('Not available')}>–</span>}</td>
+            ) })}
+          </tr>
+        ))}</tbody>
+      </table></div>
+      <small className="muted-note">{t('Tap a price to see the room and the dates it is open for.')}</small>
+      <small className="muted-note">{t('Prices for a stay from {date}. They change with your dates, season and number of guests.', { date: new Date(start + 'T00:00:00').toLocaleDateString('en-PH', { month: 'short', day: 'numeric', year: 'numeric' }) })}</small>
+    </div>
+  )
+}
+
 /** How far ahead the open dates of one package stay are listed, and how many. */
 const OPEN_DAYS = 150, OPEN_MAX = 40
 
 /** One room for one length of stay in a package: the room, what it costs, and every start date it is free for. A date takes the guest to the package with the dates and the room already set. */
 function PackageStay({ b, pick, onBack, onBook }: { b: Bundle; pick: { roomId: string; nights: number; guests: number }; onBack: () => void; onBook: (roomId: string, from: string, nights: number, guests: number) => void }) {
   const st = app.use(), cat = services.use(), s = search.use(), av = availability(st)
-  const room = st.rooms.find((r) => r.id === pick.roomId), { grid } = packageTable(st, cat, s, b)
-  const cell = grid.cells.find((c) => c.roomId === pick.roomId && c.nights === pick.nights)
+  const room = st.rooms.find((r) => r.id === pick.roomId)
+  const cell = packageGrid(b, cat, [{ id: pick.roomId, guests: pick.guests }], packageTable(st, cat, s, b).start, roomQuoter(st)).cells.find((c) => c.nights === pick.nights)
   const today = toDay(todayIso())
   const windows = av.roomStatus(pick.roomId, today, today + OPEN_DAYS).free.filter(([a, z]) => z - a >= pick.nights)
   // inside one open window the stay can start on any day that still leaves enough nights
@@ -222,7 +269,7 @@ export function PackagePhoto({ b, ratio = '16 / 9', alt }: { b: Bundle; ratio?: 
 /** Packages: a stay with services at a saving, ready to book. The price table opens full screen when the guest taps the package. */
 export function PackagesPage() {
   useReloadOn('open', t('Loading packages'), true)
-  const cat = services.use(), list = cat.bundles ?? [], [openId, setOpenId] = useState<string | null>(null), [stay, setStay] = useState<{ roomId: string; nights: number; guests: number } | null>(null), opened = list.find((x) => x.id === openId)
+  const cat = services.use(), list = cat.bundles ?? [], [openId, setOpenId] = useState<string | null>(null), [stay, setStay] = useState<{ roomId: string; nights: number; guests: number } | null>(null), [byGuests, setByGuests] = useState(false), opened = list.find((x) => x.id === openId)
   return (
     <main className="offers-page">
       <section className="explore-hero"><div className="container"><h1>{t('Packages')}</h1><p>{t('Rooms, transfers and activities together at a saving. Pick one, then choose your dates. Packages without a stay need no room.')}</p></div></section>
@@ -249,7 +296,13 @@ export function PackagesPage() {
         <Modal title={t(opened.name)} onClose={() => { setOpenId(null); setStay(null) }} wide glass full>
           {stay
             ? <PackageStay b={opened} pick={stay} onBack={() => setStay(null)} onBook={(roomId, from, nights, guests) => { setOpenId(null); setStay(null); bookStay(opened, roomId, from, nights, guests) }} />
-            : <PackageValue b={opened} onPick={(roomId, nights, guests) => setStay({ roomId, nights, guests })} />}
+            : <>
+              <div className="pkg-view" role="group" aria-label={t('Show prices')}>
+                <button type="button" className={`chip-link${byGuests ? '' : ' is-on'}`} aria-pressed={!byGuests} onClick={() => setByGuests(false)}>{t('By room')}</button>
+                <button type="button" className={`chip-link${byGuests ? ' is-on' : ''}`} aria-pressed={byGuests} onClick={() => setByGuests(true)}>{t('By number of guests')}</button>
+              </div>
+              {byGuests ? <PackageByGuests b={opened} onPick={(roomId, nights, guests) => setStay({ roomId, nights, guests })} /> : <PackageValue b={opened} onPick={(roomId, nights, guests) => setStay({ roomId, nights, guests })} />}
+            </>}
           <div className="pkg-full__actions"><Button onClick={() => { setOpenId(null); setStay(null); choosePackage(opened) }}>{t('Book this package')}</Button></div>
         </Modal>
       )}
