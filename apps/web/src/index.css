@@ -2211,3 +2211,19 @@ html[data-tour] .pkg-bubble { display: none; }
   .site-header .msg-label { display: inline; }
 }
 @media (min-width: 1280px) and (max-width: 1500px) { .site-header .msg-label { display: none; } }
+
+/* Package price table: each price opens that room and the dates it is open for */
+.pkg-cell { all: unset; box-sizing: border-box; display: block; width: 100%; padding: 8px 10px; margin: -8px -10px; width: calc(100% + 20px); cursor: pointer; text-align: center; border-radius: 8px; }
+.pkg-cell:hover { background: var(--sand-100); }
+.pkg-cell:focus-visible { outline: 2px solid var(--ocean-600); outline-offset: -2px; }
+.pkg-value td.is-pick { padding: 8px 10px; }
+.pkg-stay { display: grid; gap: 12px; padding: 6px 2px 14px; }
+.pkg-stay h2, .pkg-stay h3, .pkg-stay p { margin: 0; }
+.pkg-stay h3 { font-size: 1rem; }
+.pkg-stay__room { display: grid; grid-template-columns: minmax(0, 280px) 1fr; gap: 16px; align-items: start; }
+.pkg-stay__photo { border-radius: 12px; overflow: hidden; aspect-ratio: 4 / 3; }
+.pkg-stay__photo img { width: 100%; height: 100%; object-fit: cover; display: block; }
+.pkg-stay__room > div:last-child { display: grid; gap: 6px; }
+.pkg-stay em { font-style: normal; color: var(--success); font-weight: 600; }
+@media (max-width: 640px) { .pkg-stay__room { grid-template-columns: 1fr; } }
+.pkg-stay > .link-btn { justify-self: start; }
