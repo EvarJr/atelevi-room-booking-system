@@ -1,12 +1,12 @@
 import { warmTurnstile } from './Turnstile'
 import { useEffect, useRef, useState } from 'react'
 import { CalendarDays, CalendarCheck, ChevronDown, CircleHelp, Search, ShieldCheck, Sparkles, Users, X } from 'lucide-react'
-import { patchSearch, search } from '../state'
+import { app, minRooms, patchSearch, search } from '../state'
 import { fmtWeekday, nightsBetween } from '@atelevi/domain/dates'
 import { Button, Counter, go, withLoading } from '../ui'
 import { DatePicker } from './DatePicker'
 import { refreshAvailability } from '../live'
-import { guestsText, nightsText, t } from '../i18n'
+import { guestsText, nightsText, roomsText, t } from '../i18n'
 
 export { guestsText }
 const MAX_ADULTS = 100, MAX_KIDS = 30
@@ -53,7 +53,7 @@ function AgePicker({ label, value, onChange }: { label: string; value: number; o
 }
 
 /** `roomId`: the calendar shows only that one room's availability. */
-export function SearchPanel({ compact = false, onDone, hideSubmit = false, roomId }: { compact?: boolean; onDone?: () => void; hideSubmit?: boolean; roomId?: string }) {
+export function SearchPanel({ compact = false, onDone, hideSubmit = false, roomId, hideRooms = false }: { compact?: boolean; onDone?: () => void; hideSubmit?: boolean; roomId?: string; /** the package page and a single room's page choose rooms their own way */ hideRooms?: boolean }) {
   const s = search.use()
   const [dateOpen, setDateOpen] = useState(false)
   const [want, setWant] = useState<{ step: 'in' | 'out'; n: number }>({ step: 'in', n: 0 })
@@ -135,7 +135,7 @@ export function SearchPanel({ compact = false, onDone, hideSubmit = false, roomI
           </button>
         </div>
         <button data-tour="guests" className={`field ${guide && step === 2 ? 'field--guide' : ''}`} onClick={() => { if (dateOpen) finishDates.current?.(); if (guestOpen) closeGuests(); else setGuestOpen(true) }} aria-expanded={guestOpen}>
-          <Users /><span><small>{t('Guests')}</small><strong>{guestsText(s.adults, s.kids)}</strong></span><ChevronDown />
+          <Users /><span><small>{t('Guests')}</small><strong>{guestsText(s.adults, s.kids)}{!hideRooms && ` · ${roomsText(s.rooms)}`}</strong></span><ChevronDown />
         </button>
         <label className="field promo-field" onFocusCapture={(e) => centerInView(e.currentTarget)}><Sparkles /><span><small>{t('Promo code')}</small><input placeholder={t('Optional')} value={s.promo} onChange={(e) => patchSearch({ promo: e.target.value.toUpperCase() })} /></span></label>
         {!hideSubmit && <Button className={`${guide && step === 3 ? 'button--guide' : ''}${compact ? '' : ' tour-search'}`} onClick={submit}><Search size={19} /> {t('Search rooms')}</Button>}
@@ -154,6 +154,7 @@ export function SearchPanel({ compact = false, onDone, hideSubmit = false, roomI
         <div className="guest-popover popover" data-tour="guestbox" role="dialog" aria-label={t('Who is staying?')}>
           <div className="popover__head"><strong>{t('Who is staying?')}</strong><button className="icon-button" aria-label={t('Close')} onClick={closeGuests}><X size={19} /></button></div>
           <Counter label={t('Adults')} hint={t('Age 18 and up')} value={s.adults} min={1} max={MAX_ADULTS} setValue={(n) => patchSearch({ adults: n, ...reset })} />
+          {!hideRooms && <Counter label={t('Rooms')} hint={s.rooms > 1 ? t('We will suggest the best rooms') : t('How many rooms do you need?')} value={s.rooms} min={minRooms(app.get(), s.adults)} max={Math.min(6, Math.max(1, s.adults))} setValue={(n) => patchSearch({ rooms: n, ...reset })} />}
           <Counter label={t('Kids')} hint={t('Age 0 to 17')} value={s.kids.length} max={MAX_KIDS} setValue={setKids} />
           {s.kids.map((age, i) => (
             <AgePicker key={i} label={t('Kid {n} age', { n: i + 1 })} value={age} onChange={(n) => patchSearch({ kids: s.kids.map((k, j) => (j === i ? n : k)), ...reset })} />

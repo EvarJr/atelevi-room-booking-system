@@ -1,13 +1,14 @@
 import { PackageBanner } from './Offers'
 import { useMemo, useState } from 'react'
 import { ArrowLeft, ArrowRight, BedDouble, Check, ChevronUp, CircleHelp, Clock3, Minus, Plus, Sparkles, Users } from 'lucide-react'
-import { app, availability, booking, changeSameRoom, checkSelection, guestRoomName, leadRoom, nightsOf, patchSearch, pricing, removeRoom, sameRoom, search, suggestSplit, toggleRoom, visibleRooms } from '../state'
+import { app, availability, booking, changeSameRoom, checkSelection, chooseRooms, guestRoomName, leadRoom, nightsOf, patchSearch, pricing, removeRoom, sameRoom, search, suggestSplit, toggleRoom, visibleRooms } from '../state'
 import { fmtRange, fromDay, toDay } from '@atelevi/domain/dates'
 import { Button, Notice, Photo, go, peso, useReloadOn } from '../ui'
 import { SearchPanel } from './SearchPanel'
 import { RoomDetail } from './RoomDetail'
 import { SplitStay } from './SplitStay'
-import { extraText, guestsCount, kidsText, nightsText, roomsText, t } from '../i18n'
+import { suggestRoomSets } from './roomSets'
+import { extraText, guestsCount, guestsText, kidsText, nightsText, roomsText, t } from '../i18n'
 
 export function ResultsPage() {
   const st = app.use(), s = search.use(), cfg = booking.use()
@@ -16,7 +17,7 @@ export function ResultsPage() {
   const [lowFloor, setLowFloor] = useState(false)
   const [sort, setSort] = useState<'recommended' | 'price'>('recommended')
   const [tray, setTray] = useState(false)
-  useReloadOn(`${s.checkIn}|${s.checkOut}|${s.adults}|${s.kids.join(',')}`, t('Updating the rooms for your dates and guests'))
+  useReloadOn(`${s.checkIn}|${s.checkOut}|${s.adults}|${s.kids.join(',')}|${s.rooms}`, t('Updating the rooms for your dates and guests'))
 
   const av = useMemo(() => availability(st), [st])
   const pr = useMemo(() => pricing(st), [st])
@@ -83,6 +84,8 @@ export function ResultsPage() {
       return s.selected.length ? byRest(a, b) : byFit(a, b)
     })
 
+  // the guest asked for several rooms: the sets of exactly that many rooms that are free all stay and hold everyone
+  const roomSets = s.rooms >= 2 ? suggestRoomSets(st, s, cards.filter((c) => c.status.status === 'available' && c.solo.ok).map((c) => ({ id: c.info.id, cap: c.room.capacity, max: c.maxHere, kidsFit: c.kidsFit, price: c.solo.ok ? c.solo.total : 1e9 })), s.rooms) : []
   const check = checkSelection(st, s)
   const selCount = s.selected.length
   const placed = s.selected.reduce((n, id) => n + (s.split[id]?.adults ?? 0) + (s.split[id]?.extra ?? 0), 0)
@@ -127,7 +130,40 @@ export function ResultsPage() {
 
         <section className="room-list" data-tour="rooms" aria-label={t('Rooms')}>
           {cfg.on && !cards.some((c) => c.status.status === 'available') && <SplitStay />}
+          {s.rooms >= 2 && (
+            <section className="package-combos best-fit" data-tour="bestfit" aria-label={t('Best fit for {rooms}', { rooms: roomsText(s.rooms) })}>
+              <h2 className="package-rooms__title">{t('Best fit for {rooms}', { rooms: roomsText(s.rooms) })}</h2>
+              {roomSets.length ? <>
+                <p className="muted-note">{t('These rooms are free for your whole stay and hold your whole group. Tap Select these rooms, or choose your own below.')}</p>
+                <div className="package-rooms">
+                  {roomSets.map((c) => {
+                    const on = s.selected.length === c.ids.length && c.ids.every((id) => s.selected.includes(id))
+                    const tags = [c.comfiest && t('Most comfortable'), c.cheapest && t('Lowest price')].filter(Boolean) as string[]
+                    return (
+                      <article className={`room-card package-room package-combo${on ? ' room-card--selected' : ''}`} key={c.ids.join('+')}>
+                        <div className="package-combo__rooms" style={{ ["--n" as string]: c.ids.length }}>{c.ids.map((id, i) => { const info = st.rooms.find((r) => r.id === id)!, here = c.split[id]; return (
+                          <div className="package-combo__item" key={id}>
+                            {i > 0 && <span className="package-combo__plus" aria-hidden>+</span>}
+                            <button type="button" className="package-combo__room" onClick={() => setDetail(id)} aria-label={t('See details of {name}', { name: info.name })}>
+                              <span className="package-combo__photo"><Photo src={info.photos[0]} focus={info.focus?.[0]} alt={t('{name} room', { name: info.name })} /></span>
+                              <strong>{info.name}</strong>
+                              <small>{here ? guestsCount(here.adults + here.extra) : ''}</small>
+                              <em>{t('Details')}</em>
+                            </button>
+                          </div>) })}</div>
+                        <div className="room-price">
+                          <div>{tags.length > 0 && <span className="fit-tag"><Check size={13} /> {tags.join(' · ')}</span>}<small>{roomsText(c.ids.length)} · {guestsText(s.adults, s.kids)} · {nightsText(nights)}</small><b>{peso(c.total)}</b></div>
+                          <Button variant={on ? 'secondary' : 'primary'} onClick={() => chooseRooms(c.ids)}>{on ? <><Check size={18} /> {t('Selected')}</> : t('Select these rooms')}</Button>
+                        </div>
+                      </article>
+                    )
+                  })}
+                </div>
+              </> : <p className="muted-note">{t('No set of {rooms} is free together for your whole stay. Try a different number of rooms or other dates.', { rooms: roomsText(s.rooms) })}</p>}
+            </section>
+          )}
           {!anyFitsAlone && s.adults > 1 && <div className="group-banner"><Users /><div><strong>{t('Your group needs more than one room.')}</strong><span>{t('Select several rooms below. We will suggest how to split your guests, and you can change it.')}</span></div></div>}
+          {s.rooms >= 2 && selCount > 0 && selCount !== s.rooms && <Notice tone="info" title={t('You asked for {rooms} and chose {chosen}.', { rooms: roomsText(s.rooms), chosen: selCount })} icon={<Users />}>{t('That is fine if it suits your group. Change the number of rooms in the search above if you want to start again.')}</Notice>}
           {s.selected.length > 0 && remaining > 0 && <div className="group-banner"><Users /><div><strong>{t('{guests} still need a room.', { guests: remaining === 1 ? t('1 more guest') : t('{n} more guests', { n: remaining }) })}</strong><span>{t('Rooms that can hold them are listed first, cheapest first.')}</span></div></div>}
           {shown.length === 0 && (
             <div className="empty-state"><CircleHelp /><h3>{t('No rooms match these filters')}</h3><p>{t('Try switching off “Available only”, other dates, or message us on Messenger.')}</p><Button variant="secondary" onClick={() => { setOnlyFree(false); setLowFloor(false) }}>{t('Show every room')}</Button></div>
@@ -141,7 +177,7 @@ export function ResultsPage() {
             const forRest = !muted && !isSel && s.selected.length > 0 && remaining > 0 && kidsFit, restN = Math.max(1, Math.min(remaining, maxHere))
             const tag = muted || isSel ? '' : s.selected.length
               ? (remaining > 0 && c.kidsFit ? (coversRest(c) ? t('Fits your other {guests}', { guests: guestsCount(remaining) }) : t('Holds {n} of your other {m}', { n: c.maxHere, m: remaining })) : '')
-              : (fitRank(c) === 0 && s.adults > 0 ? (idx === 0 && sort === 'recommended' ? t('Best fit for your group') : t('Fits all {guests}', { guests: guestsCount(s.adults) })) : '')
+              : (fitRank(c) === 0 && s.adults > 0 ? (idx === 0 && sort === 'recommended' && s.rooms < 2 ? t('Best fit for your group') : t('Fits all {guests}', { guests: guestsCount(s.adults) })) : '')
             return (
               <article key={info.id} className={`room-card ${muted ? 'room-card--muted' : ''} ${isSel ? 'room-card--selected' : ''}`}>
                 <div className="room-photo room-photo--click" onClick={() => setDetail(info.id)}><Photo src={info.photos[0]} focus={info.focus?.[0]} alt={t('{name} room', { name: info.name })} />{info.photos.length > 1 && <span>1 / {info.photos.length}</span>}{info.badge && <em className="room-badge">{info.badge}</em>}{solo.ok && solo.promoName && !unavailable && <b>{solo.promoName}</b>}</div>

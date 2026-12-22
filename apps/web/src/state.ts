@@ -65,6 +65,8 @@ export const resetDemo = () => { app.set(fresh()); search.set(freshSearch()) }
 // ---------- guest search / selection (kept for the browser session) ----------
 export interface Search {
   checkIn: string; checkOut: string; adults: number; kids: number[]; promo: string
+  /** How many rooms the guest wants (at least what the party needs, at most one per adult). */
+  rooms: number
   selected: string[]; split: Record<string, { adults: number; extra: number }>
   /** Room by room booking: the pieces the guest has chosen so far (each room for its own nights, one slot per requested room). Empty = the normal booking. */
   chain: RoomSelection[]
@@ -89,7 +91,7 @@ export interface Search {
 // Live starts with no dates and 2 adults, so the page can guide the guest. The demo keeps its fixed sample stay.
 const freshSearch = (): Search => ({
   checkIn: LIVE ? '' : '2026-12-18', checkOut: LIVE ? '' : '2026-12-21',
-  adults: LIVE ? 2 : 3, kids: LIVE ? [] : [8], promo: '', selected: [], split: {}, chain: [],
+  adults: LIVE ? 2 : 3, kids: LIVE ? [] : [8], promo: '', rooms: 1, selected: [], split: {}, chain: [],
   note: '', firstName: '', contactName: '', contactPhone: '', contactEmail: '', lastCode: null, extras: [], bundleId: '', bundleChoices: {}, noRoom: false, openService: '', idem: null, sent: null, guestsSeen: !LIVE, tipsOff: false,
 })
 export const search = createStore<Search>(freshSearch(), {
@@ -97,7 +99,17 @@ export const search = createStore<Search>(freshSearch(), {
   revive: (saved, base) => (!saved.checkIn || saved.checkIn < todayIso() ? { ...base, tipsOff: saved.tipsOff ?? false } : { ...base, ...saved }),
 })
 /** Changing the stay or the guests drops a half-built room by room choice, since it no longer fits. */
-export const patchSearch = (p: Partial<Search>) => search.set((s) => ({ ...s, ...p, ...(!('chain' in p) && (['checkIn', 'checkOut', 'adults', 'kids'] as const).some((k) => k in p) ? { chain: [] } : {}) }))
+/** The fewest rooms that can hold the adults (the biggest room takes its places plus its extra persons). 1 until the rooms have loaded. */
+export function minRooms(st: AppState, adults: number): number {
+  const sizes = visibleRooms(st).map((r) => { const p = st.published.rooms.find((x) => x.id === r.id); return p ? p.capacity + p.maxExtra : 0 })
+  const big = Math.max(0, ...sizes)
+  return big > 0 ? Math.max(1, Math.ceil(adults / big)) : 1
+}
+export const clampRooms = (st: AppState, adults: number, rooms: number) => Math.min(Math.max(1, adults), Math.max(minRooms(st, adults), Math.floor(rooms) || 1))
+export const patchSearch = (p: Partial<Search>) => search.set((s) => {
+  const next = { ...s, ...p, ...(!('chain' in p) && (['checkIn', 'checkOut', 'adults', 'kids', 'rooms'] as const).some((k) => k in p) ? { chain: [] } : {}) }
+  return { ...next, rooms: clampRooms(app.get(), next.adults, next.rooms) }
+})
 
 // ---------- derived ----------
 const idsOf = (rooms: { id: string }[]) => rooms.map((r) => r.id)

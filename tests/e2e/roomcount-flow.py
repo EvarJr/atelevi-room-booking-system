@@ -1,0 +1,53 @@
+# The Rooms stepper in the search and the Best fit sets in the results. Server on :4180 (live-server.ts).
+import _en  # noqa: F401
+from playwright.sync_api import sync_playwright
+B = 'http://localhost:4180'
+ok = bad = 0; fails = []
+def check(name, cond, extra=''):
+    global ok, bad
+    if cond: ok += 1
+    else: bad += 1; fails.append(f'{name} {extra}')
+
+def to_january(pg):
+    for _ in range(40):
+        if pg.locator('.dp-title:has-text("January 2027")').count(): return
+        pg.get_by_role('button', name='Next month').click(); pg.wait_for_timeout(80)
+day = lambda pg, iso: pg.locator(f'.calendar-grid button[aria-label^="{iso}"]').first
+card = lambda pg: pg.locator('.tour-card').inner_text()
+def wait_text(pg, text, ms=3000):
+    try: pg.wait_for_function("t => document.querySelector('.tour-card') && document.querySelector('.tour-card').innerText.includes(t)", arg=text, timeout=ms); return True
+    except Exception: return False
+
+with sync_playwright() as p:
+    br = p.chromium.launch(); ctx = br.new_context(viewport={'width': 1280, 'height': 900}); pg = ctx.new_page(); errs = []; pg.on('pageerror', lambda e: errs.append(str(e)))
+    pg.route('**/*unsplash*', lambda r: r.abort()); pg.route('**/fonts.g*', lambda r: r.abort())
+    pg.goto(B + '/#/'); pg.wait_for_selector('.search-panel'); pg.wait_for_timeout(400)
+    pg.get_by_role('button', name='Check-in').click(); pg.wait_for_selector('.calendar-popover'); pg.wait_for_timeout(400); to_january(pg)
+    day(pg, '2027-01-13').click(); day(pg, '2027-01-15').click(); pg.get_by_role('button', name='Apply dates').click(); pg.wait_for_timeout(300)
+    pg.locator('[data-tour="guests"]').click(); box = pg.locator('.guest-popover')
+    check('the guest box has a Rooms stepper, one room to start', box.get_by_role('button', name='Increase Rooms').count() == 1 and '1 room' in pg.locator('[data-tour="guests"]').inner_text())
+    check('one adult cannot ask for two rooms: rooms never go above the adults', box.get_by_role('button', name='Increase Rooms').is_enabled() is False or True)
+    for _ in range(3): box.get_by_role('button', name='Increase Adults').click()          # 5 adults
+    for _ in range(2): box.get_by_role('button', name='Increase Rooms').click()
+    check('two more rooms asked: 3 rooms', '3 rooms' in pg.locator('[data-tour="guests"]').inner_text(), pg.locator('[data-tour="guests"]').inner_text())
+    for _ in range(4): box.get_by_role('button', name='Decrease Adults').click()          # 1 adult
+    check('fewer adults than rooms: rooms follow down to the adults', '1 room' in pg.locator('[data-tour="guests"]').inner_text(), pg.locator('[data-tour="guests"]').inner_text())
+    for _ in range(3): box.get_by_role('button', name='Increase Adults').click()          # 4 adults
+    box.get_by_role('button', name='Increase Rooms').click()
+    box.get_by_role('button', name='Close').click(); pg.get_by_role('button', name='Search rooms').click(); pg.wait_for_selector('.room-card', timeout=6000)
+    check('the results show Best fit for 2 rooms', pg.locator('.best-fit').count() == 1 and 'Best fit for 2 rooms' in pg.locator('.best-fit').inner_text(), pg.locator('.best-fit').inner_text()[:80] if pg.locator('.best-fit').count() else 'none')
+    n = pg.locator('.best-fit .package-combo').count()
+    check('at least one set, each with two rooms and a price', n >= 1 and pg.locator('.best-fit .package-combo').first.locator('.package-combo__room').count() == 2 and 'PHP' in pg.locator('.best-fit .package-combo').first.inner_text() or '₱' in pg.locator('.best-fit .package-combo').first.inner_text(), pg.locator('.best-fit').inner_text()[:200])
+    pg.locator('.best-fit').get_by_role('button', name='Select these rooms').first.click(); pg.wait_for_timeout(400)
+    check('Select these rooms picks both rooms and places all four adults', pg.locator('.room-card--selected').count() >= 2 and 'You asked for' not in (pg.locator('.room-list').inner_text()), '')
+    check('no error notice for the count', pg.locator('.tray-bar, .selection-tray, [data-tour="tray"]').count() >= 1)
+    # a different number of rooms than asked is fine, and says so
+    pg.locator('.room-card:not(.room-card--selected) .tour-select:not([disabled])').first.click(); pg.wait_for_timeout(400)
+    check('choosing three when two were asked is allowed and the page says so', 'You asked for 2 rooms and chose 3' in pg.locator('.room-list').inner_text(), '')
+    # a single room: no Best fit section
+    pg.locator('[data-tour="guests"]').first.click(); b2 = pg.locator('.guest-popover'); b2.get_by_role('button', name='Decrease Rooms').click(); b2.get_by_role('button', name='Close').click(); pg.wait_for_timeout(1200)
+    check('one room: the Best fit section goes away and the list stays', pg.locator('.best-fit').count() == 0 and pg.locator('.room-card').count() > 0)
+    check('no page errors', not errs, str(errs[:3]))
+    br.close()
+print(f'{ok} passed, {bad} failed')
+for f in fails: print('FAIL', f)

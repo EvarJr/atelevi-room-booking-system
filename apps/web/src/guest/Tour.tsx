@@ -3,6 +3,7 @@ import { createPortal } from 'react-dom'
 import { CircleHelp, X } from 'lucide-react'
 import { app, bundleOf, checkSelection, search, type Search } from '../state'
 import { choicesDone } from './PackageChoices'
+import { roomsText } from '../i18n'
 import { go, usePath } from '../ui'
 import { t } from '../i18n'
 import { useStaffMode } from './useStaffMode'
@@ -60,7 +61,7 @@ const datesStep = (routes: string[]): TourStep => ({
 const guestsStep = (routes: string[]): TourStep => ({
   id: 'guests', routes, done: ({ s }) => s.guestsSeen,
   actions: [{ label: () => t('Done'), run: () => q('[data-tour="guestbox"] .icon-button')?.click() }],
-  focus: () => q('[data-tour="guestbox"]') ? { el: q('[data-tour="guestbox"]'), text: t('Set how many adults and kids are staying, and the age of each kid. Tap Done when you are finished.') } : { el: q('[data-tour="guests"]'), text: t('Tap here to tell us who is staying.') },
+  focus: () => q('[data-tour="guestbox"]') ? { el: q('[data-tour="guestbox"]'), text: t('Set how many adults, kids and rooms, and the age of each kid. Tap Done when you are finished.') } : { el: q('[data-tour="guests"]'), text: t('Tap here to tell us who is staying.') },
 })
 const formStep = (routes: string[], text: () => string): TourStep => ({
   id: 'form', routes, optional: true, done: ({ s }) => !!s.contactName.trim() && !!s.contactPhone.trim(),
@@ -76,7 +77,7 @@ const ROOMS: TourStep[] = [
   guestsStep(['/']),
   { id: 'search', routes: ['/'], done: ({ path }) => path !== '/', focus: () => ({ el: q('.tour-search'), text: t('Tap Search rooms to see what is free on your dates.') }) },
   // the guest decides which rooms: the whole list stays bright, and a group can take as many rooms as it needs
-  { id: 'room', routes: ['/results'], done: ({ s }) => s.selected.length > 0, focus: () => ({ el: q('[data-tour="rooms"]'), text: t('Choose your room. Booking for a group? Tap Select on as many rooms as you like: you decide which ones.') }) },
+  { id: 'room', routes: ['/results'], done: ({ s }) => s.selected.length >= Math.max(1, s.rooms), focus: () => ({ el: q('[data-tour="rooms"]'), text: search.get().rooms >= 2 ? t('You asked for {rooms}. Tap Select these rooms under Best fit, or choose the rooms yourself below.', { rooms: roomsText(search.get().rooms) }) : t('Choose your room. Booking for a group? Tap Select on as many rooms as you like: you decide which ones.') }) },
   {
     id: 'place', routes: ['/results'], done: ({ s }) => s.selected.length === 0 || (() => { const c = checkSelection(app.get(), s); return c.ok || c.reason !== 'guest-mismatch' })(),
     focus: () => ({ el: q('[data-tour="selection"]'), also: q('[data-tour="rooms"]'), text: t('Your group is not fully placed yet. Select another room from the list, or use the + and − buttons to set who sleeps in each room.') }),

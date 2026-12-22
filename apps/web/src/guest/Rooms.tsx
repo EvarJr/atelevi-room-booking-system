@@ -84,7 +84,7 @@ function BookRoom({ roomId, onClose }: { roomId: string; onClose: () => void }) 
     <Modal title={t('Book {name}', { name: info.name })} onClose={onClose} wide glass>
       <div className="modal-stack">
         <p className="muted-note">{t('Choose your dates and guests. We will check if this room is free and show the price.')} <button className="link-small" onClick={() => setPeek(roomId)}>{t('See room details')}</button></p>
-        <SearchPanel compact hideSubmit roomId={roomId} />
+        <SearchPanel compact hideSubmit hideRooms roomId={roomId} />
         {plan.kind === 'need-info' && (
           <Notice tone="info" title={plan.needDates ? t('Pick your dates to check this room') : t('Check who is coming')}>
             {plan.needDates ? t('Tap Check-in, then choose the day you arrive and the day you leave.') : t('We started with {guests}. Change it if needed, then confirm.', { guests: guestsText(s.adults, s.kids) })}

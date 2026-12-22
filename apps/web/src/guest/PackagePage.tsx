@@ -114,7 +114,7 @@ export function PackagePage() {
         <section className="package-dates panel" data-tour="pkgdates" aria-labelledby="pkg-dates">
           <h2 id="pkg-dates"><CalendarDays size={18} aria-hidden /> {t('Your dates and guests')}</h2>
           <p className="muted-note">{t('This package is {nights}. Pick your dates, or choose one of the open dates under a room.', { nights: needs })}</p>
-          <SearchPanel compact hideSubmit />
+          <SearchPanel compact hideSubmit hideRooms />
           {hasDates && <Notice tone="info" title={t('Please check your dates and number of guests')}>{t('The dates and guests below may be from an earlier search. Make sure they are right before you choose a room.')}</Notice>}
           {s.checkIn && lengths.length > 1 && (
             <div className="package-lengths" role="group" aria-label={t('How long you stay')}>
