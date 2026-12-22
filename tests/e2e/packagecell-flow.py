@@ -49,6 +49,7 @@ with sync_playwright() as p:
     try: pg.locator('.tour-card').get_by_role('button', name='Exit guide').click(timeout=2500)
     except Exception: pass
     pg.get_by_role('button', name='See package prices').first.click(); pg.wait_for_selector('.pkg-value')
+    pg.get_by_role('button', name='By room').click(); pg.wait_for_timeout(300)
     cells = pg.locator('.pkg-cell'); check('every price in the table is a button', cells.count() >= 2, str(cells.count()))
     cells.first.click(); pg.wait_for_selector('.pkg-stay')
     txt = pg.locator('.pkg-stay').inner_text()
@@ -62,7 +63,7 @@ with sync_playwright() as p:
     body = pg.locator('main').inner_text()
     check('the package page opens with the dates and the room chosen', pg.locator('.room-card--selected, .is-selected, [aria-pressed=true]').count() >= 1 or 'Selected' in body or 'Remove' in body, body[:300])
     pg.goto(B + '/#/packages'); pg.wait_for_selector('.offers-grid'); pg.get_by_role('button', name='See package prices').first.click(); pg.wait_for_selector('.pkg-value')
-    pg.get_by_role('button', name='By number of guests').click(); pg.wait_for_timeout(500)
+    check('the guest table is shown first', pg.locator('.pkg-cell__room').count() >= 1)
     heads = pg.locator('.pkg-value thead th').all_inner_texts()
     check('the guest table runs 1 to 10 in order', [h.split(chr(10))[0] for h in heads[1:]] == [str(i) for i in range(1, 11)], str(heads))
     check('each price names the room that fits', pg.locator('.pkg-cell__room').count() >= 10, str(pg.locator('.pkg-cell__room').count()))

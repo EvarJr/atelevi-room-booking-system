@@ -269,7 +269,7 @@ export function PackagePhoto({ b, ratio = '16 / 9', alt }: { b: Bundle; ratio?: 
 /** Packages: a stay with services at a saving, ready to book. The price table opens full screen when the guest taps the package. */
 export function PackagesPage() {
   useReloadOn('open', t('Loading packages'), true)
-  const cat = services.use(), list = cat.bundles ?? [], [openId, setOpenId] = useState<string | null>(null), [stay, setStay] = useState<{ roomId: string; nights: number; guests: number } | null>(null), [byGuests, setByGuests] = useState(false), opened = list.find((x) => x.id === openId)
+  const cat = services.use(), list = cat.bundles ?? [], [openId, setOpenId] = useState<string | null>(null), [stay, setStay] = useState<{ roomId: string; nights: number; guests: number } | null>(null), [byGuests, setByGuests] = useState(true), opened = list.find((x) => x.id === openId)
   return (
     <main className="offers-page">
       <section className="explore-hero"><div className="container"><h1>{t('Packages')}</h1><p>{t('Rooms, transfers and activities together at a saving. Pick one, then choose your dates. Packages without a stay need no room.')}</p></div></section>
@@ -298,8 +298,8 @@ export function PackagesPage() {
             ? <PackageStay b={opened} pick={stay} onBack={() => setStay(null)} onBook={(roomId, from, nights, guests) => { setOpenId(null); setStay(null); bookStay(opened, roomId, from, nights, guests) }} />
             : <>
               <div className="pkg-view" role="group" aria-label={t('Show prices')}>
-                <button type="button" className={`chip-link${byGuests ? '' : ' is-on'}`} aria-pressed={!byGuests} onClick={() => setByGuests(false)}>{t('By room')}</button>
                 <button type="button" className={`chip-link${byGuests ? ' is-on' : ''}`} aria-pressed={byGuests} onClick={() => setByGuests(true)}>{t('By number of guests')}</button>
+                <button type="button" className={`chip-link${byGuests ? '' : ' is-on'}`} aria-pressed={!byGuests} onClick={() => setByGuests(false)}>{t('By room')}</button>
               </div>
               {byGuests ? <PackageByGuests b={opened} onPick={(roomId, nights, guests) => setStay({ roomId, nights, guests })} /> : <PackageValue b={opened} onPick={(roomId, nights, guests) => setStay({ roomId, nights, guests })} />}
             </>}
