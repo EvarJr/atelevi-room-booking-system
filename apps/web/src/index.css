@@ -2206,7 +2206,7 @@ html[data-tour] .pkg-bubble { display: none; }
 
 /* The header uses the whole screen width on large displays: logo at the left edge, actions at the right edge */
 @media (min-width: 1280px) {
-  .site-header .header-inner.container { width: min(1600px, calc(100% - 64px)); max-width: none; }
+  .site-header .header-inner.container { width: min(1440px, calc(100% - 64px)); max-width: none; }
   .site-header .header-inner { gap: 32px; }
   .site-header .desktop-nav { margin-inline: auto; }
   .site-header .msg-label { display: inline; }
