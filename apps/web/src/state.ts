@@ -319,14 +319,15 @@ export function packageShare(s: Stay & { promo?: string }, sel: RoomSelection[],
   const cost = (p: Party): number | null => {
     if (s.noRoom) { const v = packageView({ ...s, bundleId: bundle.id, kids: p.kids }, [], services.get(), { total: 0, discount: 0 }); return v.missing.length ? null : v.extras?.total ?? 0 }
     const q = pricing(st).quote({ checkIn: s.checkIn, checkOut: s.checkOut, rooms: p.rooms, promoCode: s.promo || undefined }); if (!q.ok) return null
-    const v = packageView({ ...s, bundleId: bundle.id }, p.rooms, services.get(), { total: q.total, discount: q.discount })
+    // the services are priced for the same party as the rooms (children not in this party are not counted)
+    const v = packageView({ ...s, bundleId: bundle.id, kids: p.kids }, p.rooms, services.get(), { total: q.total, discount: q.discount })
     return v.missing.length ? null : q.total + (v.extras?.total ?? 0)
   }
   const bare: Party = { rooms: sel.map((r) => ({ ...r, kids: [] })), kids: [] }
   const total = cost(party), base = cost(bare); if (total == null || base == null) return null
   // every child, and where they are: in a room, or in the request's party
   const kids = s.noRoom ? s.kids.map((age, j) => ({ age, i: -1, j })) : sel.flatMap((r, i) => (r.kids ?? []).map((age, j) => ({ age, i, j })))
-  const adds = kids.map((k) => { const only = cost(s.noRoom ? { rooms: [], kids: [s.kids[k.j]] } : { rooms: sel.map((r, i) => ({ ...r, kids: i === k.i ? [r.kids![k.j]] : [] })), kids: [] }); return Math.max(0, (only ?? base) - base) })
+  const adds = kids.map((k) => { const only = cost(s.noRoom ? { rooms: [], kids: [s.kids[k.j]] } : { rooms: sel.map((r, i) => ({ ...r, kids: i === k.i ? [r.kids![k.j]] : [] })), kids: [k.age] }); return Math.max(0, (only ?? base) - base) })
   const kidsTotal = total - base, first = adds.findIndex((a) => a > 0), left = kidsTotal - adds.reduce((n, a) => n + a, 0)
   if (left !== 0 && first >= 0) adds[first] += left // keep the lines adding up to the total
   const adultsAmount = total - adds.reduce((n, a) => n + a, 0), g = s.noRoom ? { adults: s.adults, extra: 0 } : guestsOf(sel), count = g.adults + g.extra
