@@ -89,6 +89,8 @@ export function ResultsPage() {
 
   // the guest asked for several rooms: the sets of exactly that many rooms that are free all stay and hold everyone
   const roomSets = s.rooms >= 2 ? suggestRoomSets(st, s, cards.filter((c) => c.status.status === 'available' && c.solo.ok).map((c) => ({ id: c.info.id, cap: c.room.capacity, max: c.maxHere, kidsFit: c.kidsFit, price: c.solo.ok ? c.solo.total : 1e9 })), s.rooms) : []
+  // with several rooms asked for, rooms are chosen as a pairing above; the single Select room button only returns when no pairing exists
+  const pairingsOnly = s.rooms >= 2 && roomSets.length > 0
   const check = checkSelection(st, s)
   const selCount = s.selected.length
   const placed = s.selected.reduce((n, id) => n + (s.split[id]?.adults ?? 0) + (s.split[id]?.extra ?? 0), 0)
@@ -137,7 +139,7 @@ export function ResultsPage() {
             <section className="package-combos best-fit" data-tour="bestfit" aria-label={t('Best fit for {rooms}', { rooms: roomsText(s.rooms) })}>
               <h2 className="package-rooms__title">{t('Best fit for {rooms}', { rooms: roomsText(s.rooms) })}</h2>
               {roomSets.length ? <>
-                <p className="muted-note">{roomSets.length > 1 ? t('{n} ways to pair rooms that are free for your whole stay and hold your whole group, cheapest first. Tap Select these rooms, or choose your own below.', { n: roomSets.length }) : t('These rooms are free for your whole stay and hold your whole group. Tap Select these rooms, or choose your own below.')}</p>
+                <p className="muted-note">{roomSets.length > 1 ? t('{n} ways to pair rooms that are free for your whole stay and hold your whole group, cheapest first. Tap Select these rooms on the pairing you like.', { n: roomSets.length }) : t('These rooms are free for your whole stay and hold your whole group. Tap Select these rooms on the pairing you like.')}</p>
                 <div className="package-rooms">
                   {roomSets.slice(0, allSets ? roomSets.length : SHOWN_SETS).map((c) => {
                     const on = s.selected.length === c.ids.length && c.ids.every((id) => s.selected.includes(id))
@@ -224,7 +226,8 @@ export function ResultsPage() {
                       <Button variant="ghost" onClick={() => setDetail(info.id)}>{t('Details')}</Button>
                       {status.status === 'partial'
                         ? <Button variant="secondary" onClick={() => useDates(status.free[0][0], status.free[0][1])}>{t('Use these dates')}</Button>
-                        : <Button className="tour-select" variant={isSel ? 'secondary' : 'primary'} disabled={unavailable || minStay > 0} onClick={() => toggleRoom(info.id)}>{isSel ? <><Check size={18} /> {t('Selected')}</> : t('Select room')}</Button>}
+                        
+                        : pairingsOnly ? null : <Button className="tour-select" variant={isSel ? 'secondary' : 'primary'} disabled={unavailable || minStay > 0} onClick={() => toggleRoom(info.id)}>{isSel ? <><Check size={18} /> {t('Selected')}</> : t('Select room')}</Button>}
                     </div>
                   </div>
                 </div>

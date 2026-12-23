@@ -97,8 +97,8 @@ with sync_playwright() as p:
     for _ in range(12): pg.get_by_role('button', name='Increase Adults').click()
     pg.locator('.guest-popover').get_by_role('button', name='Close').click(); pg.get_by_role('button', name='Search rooms').click(); pg.wait_for_selector('.room-card', timeout=6000)
     pg.locator('.tour-fab').click(); pg.locator('.tour-card').get_by_role('button', name='Proceed').click(); check('a big group is given the rooms it needs: the guide points at the Best fit sets', wait_text(pg, 'Best fit') and pg.locator('.best-fit .package-combo').count() >= 1, card(pg))
-    pg.locator('.tour-select:not([disabled])').first.click(); pg.wait_for_timeout(500)
-    check('with fewer rooms than asked the guide still waits for the rooms', wait_text(pg, 'You asked for'), card(pg) if pg.locator('.tour-card').count() else 'no card')
-    check('the room list stays bright so another room can be picked', pg.locator('.tour-select:not([disabled])').nth(1).is_enabled())
+    pg.locator('.best-fit').get_by_role('button', name='Select these rooms').first.click(); pg.wait_for_timeout(500)
+    check('a chosen pairing holds the whole group, so the guide does not ask for more rooms', not wait_text(pg, 'You asked for', 1500), card(pg) if pg.locator('.tour-card').count() else 'no card')
+    check('no single Select room buttons while pairings are offered', pg.locator('.room-card .tour-select').count() == 0)
     br.close()
 print(f'{ok} passed, {bad} failed'); [print('FAIL', f) for f in fails]
