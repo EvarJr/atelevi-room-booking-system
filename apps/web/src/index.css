@@ -2363,3 +2363,13 @@ body:has(.calendar-popover) .mobile-sticky, body:has(.guest-popover) .mobile-sti
   .pkg-frame.is-full .pkg-value__scroll { flex: 1; min-height: 0; max-height: none; overflow: auto; }
   .pkg-frame.is-full th, .pkg-frame.is-full td { padding-block: 10px; }
 }
+
+/* package stay window on a phone: the content scrolls under the sticky bar, and the room card stacks (photo on top) */
+.modal--full > .pkg-stay { flex: 1; min-height: 0; overflow-y: auto; overscroll-behavior: contain; -webkit-overflow-scrolling: touch; }
+@media (max-width: 820px) {
+  .pkg-stay__card { display: block; }
+  .pkg-stay__photo { aspect-ratio: 16 / 9; height: auto; width: 100%; }
+  .pkg-stay__body { padding: 14px 16px 16px; }
+  .pkg-bar { padding-bottom: calc(12px + env(safe-area-inset-bottom)); }
+}
+@media (max-width: 820px) { .pkg-bar { gap: 8px; padding-top: 10px; } .pkg-bar:has(button:disabled) > div:first-child span { display: none; } }
