@@ -807,4 +807,4 @@ html.staff-dark.staff-ui .sidebar img, html.staff-dark.staff-ui .pl-bar-s img { 
 .sheet-colors__list label:has(input:checked) { border-color: var(--brand, #0f6b80); background: color-mix(in srgb, var(--brand, #0f6b80) 7%, transparent); }
 .sheet-colors__list span:last-child { display: grid; min-width: 0; }
 .sheet-colors__list small { color: var(--muted, #667); overflow-wrap: anywhere; }
-.sheet-colors__chip { width: 30px; height: 30px; flex: none; border-radius: 8px; border: 1px solid rgba(0,0,0,.2); }
+.sheet-colors__chip { display: block; width: 44px; height: 32px; flex: none; border-radius: 8px; border: 1px solid rgba(0,0,0,.2); }
