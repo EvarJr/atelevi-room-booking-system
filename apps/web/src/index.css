@@ -2346,3 +2346,8 @@ html[data-tour] .pkg-bubble { display: none; }
 .split-set__rooms > div { display: flex; flex-wrap: wrap; align-items: center; gap: 6px 10px; }
 .split-set__buy { display: flex; align-items: center; gap: 12px; flex-wrap: wrap; }
 .split-set__buy b { font-size: 1.25rem; }
+
+/* phone: the "Check availability" bar must not cover the Apply dates button of the calendar sheet (or the guests sheet) */
+body:has(.calendar-popover) .mobile-sticky, body:has(.guest-popover) .mobile-sticky { display: none !important; }
+@media (max-width: 640px) { .calendar-popover, .guest-popover { z-index: 90; padding-bottom: calc(20px + env(safe-area-inset-bottom)); } }
+@media (max-width: 640px) { body:has(.calendar-popover) .tour-fab, body:has(.guest-popover) .tour-fab { display: none; } }
