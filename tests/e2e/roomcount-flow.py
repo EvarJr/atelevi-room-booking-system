@@ -51,6 +51,11 @@ with sync_playwright() as p:
     pg.locator('[data-tour="guests"]').first.click(); b2 = pg.locator('.guest-popover'); b2.get_by_role('button', name='Decrease Rooms').click(); b2.get_by_role('button', name='Close').click(); pg.locator('.summary-bar--search').get_by_role('button', name='Search rooms').click(); pg.wait_for_timeout(1200)
     check('one room: the Best fit section goes away and the list stays', pg.locator('.best-fit').count() == 0 and pg.locator('.room-card').count() > 0)
     check('no page errors', not errs, str(errs[:3]))
+    # more rooms than are free: it says how many are available, and the single Select room buttons stay
+    pg.evaluate("sessionStorage.setItem('atelevi-search-v1', JSON.stringify({checkIn:'2027-01-13',checkOut:'2027-01-15',adults:12,kids:[],rooms:9,guestsSeen:true}))")
+    pg.goto(B + '/#/results'); pg.reload(); pg.wait_for_selector('.room-card'); pg.wait_for_timeout(800)
+    check('too many rooms asked: it says only so many are available', re.search(r'Only \d+ rooms? available on your dates', pg.locator('.best-fit').inner_text()) is not None, pg.locator('.best-fit').inner_text()[:200])
+    check('and the guest can still choose from them', pg.locator('.room-card .tour-select').count() >= 1)
     br.close()
 print(f'{ok} passed, {bad} failed')
 for f in fails: print('FAIL', f)

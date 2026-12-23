@@ -90,6 +90,7 @@ export function ResultsPage() {
   // the guest asked for several rooms: the sets of exactly that many rooms that are free all stay and hold everyone
   const roomSets = s.rooms >= 2 ? suggestRoomSets(st, s, cards.filter((c) => c.status.status === 'available' && c.solo.ok).map((c) => ({ id: c.info.id, cap: c.room.capacity, max: c.maxHere, kidsFit: c.kidsFit, price: c.solo.ok ? c.solo.total : 1e9 })), s.rooms) : []
   // with several rooms asked for, rooms are chosen as a pairing above; the single Select room button only returns when no pairing exists
+  const freeRooms = cards.filter((c) => c.status.status === 'available' && c.solo.ok).length   // rooms free for the whole stay
   const pairingsOnly = s.rooms >= 2 && roomSets.length > 0
   const check = checkSelection(st, s)
   const selCount = s.selected.length
@@ -165,7 +166,7 @@ export function ResultsPage() {
                   })}
                 </div>
                 {roomSets.length > SHOWN_SETS && <button type="button" className="link-button" onClick={() => setAllSets(!allSets)}>{allSets ? t('Show fewer pairings') : t('Show all {n} pairings', { n: roomSets.length })}</button>}
-              </> : <p className="muted-note">{t('No set of {rooms} is free together for your whole stay. Try a different number of rooms or other dates.', { rooms: roomsText(s.rooms) })}</p>}
+              </> : <p className="muted-note">{freeRooms > 0 ? t('Only {rooms} available on your dates. You can still choose from them below, or try other dates.', { rooms: roomsText(freeRooms) }) : t('No rooms are available on your dates. Try other dates.')}</p>}
             </section>
           )}
           {!anyFitsAlone && s.adults > 1 && <div className="group-banner"><Users /><div><strong>{t('Your group needs more than one room.')}</strong><span>{t('Select several rooms below. We will suggest how to split your guests, and you can change it.')}</span></div></div>}
