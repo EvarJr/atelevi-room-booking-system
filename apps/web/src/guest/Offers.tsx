@@ -8,7 +8,7 @@ import { app, availability, chooseRooms, leadRoom, patchSearch, pricing, search,
 import { startRequest } from './Request'
 import { RoomDetail } from './RoomDetail'
 import { PackageChoices, choicesDone } from './PackageChoices'
-import { Button, Modal, Photo, go, peso, useReloadOn } from '../ui'
+import { Button, Modal, Photo, glideToDates, go, peso, useReloadOn } from '../ui'
 import { t } from '../i18n'
 
 export const badge = (b: Bundle) => offerParts(b).map((p) => (p.kind === 'percent' ? t('Save {n}%', { n: p.value }) : p.kind === 'save' ? t('Save {amount}', { amount: peso(p.value) }) : p.kind === 'total' ? t('Package price {amount}', { amount: peso(p.value) }) : t('Save {amount} per person', { amount: peso(p.value) }))).join(' + ')
@@ -17,6 +17,7 @@ export const badge = (b: Bundle) => offerParts(b).map((p) => (p.kind === 'percen
 const s0 = () => search.get()
 export function choosePackage(b: Bundle) {
   patchSearch({ bundleId: b.id, bundleChoices: s0().bundleId === b.id ? s0().bundleChoices : {}, noRoom: false })
+  glideToDates.pending = true
   go('/package')
 }
 

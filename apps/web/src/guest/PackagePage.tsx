@@ -4,7 +4,7 @@ import { addDays, fmtRange, fromDay, todayIso, toDay } from '@atelevi/domain/dat
 import { BundleOffering, cheapestChoices, choicesOf, dn, packageNights } from '@atelevi/domain/bundles'
 import type { RoomSelection } from '@atelevi/domain/types'
 import { app, availability, bundleOf, checkSelection, chooseRooms, leadRoom, packageShare, packageView, patchSearch, pricing, search, services, suggestSplit, visibleRooms } from '../state'
-import { Button, Notice, Photo, go, peso, useReloadOn } from '../ui'
+import { Button, Notice, Photo, glideToDates, go, peso, slowScrollTo, useReloadOn } from '../ui'
 import { SearchPanel } from './SearchPanel'
 import { RoomDetail } from './RoomDetail'
 import { PackageChoices, choicesDone } from './PackageChoices'
@@ -33,6 +33,12 @@ export function PackagePage() {
   const stay = b?.items.find((i) => i.type === 'room')
   // a package that does not exist (any more), or one with no stay, has no page of its own
   useEffect(() => { if (!b || !stay) go('/packages') }, [b, stay])
+  // coming from "Book this package": rest a moment on the top of the page, then glide down to the date picker
+  useEffect(() => {
+    if (!b || !glideToDates.pending) return
+    const id = window.setTimeout(() => { glideToDates.pending = false; const el = document.querySelector('[data-tour="pkgdates"]'); if (el) slowScrollTo(el) }, 500)
+    return () => window.clearTimeout(id)
+  }, [b])
   if (!b || !stay || stay.type !== 'room') return null
 
   const off = new BundleOffering(b), today = todayIso(), nights = s.checkIn && s.checkOut ? toDay(s.checkOut) - toDay(s.checkIn) : 0

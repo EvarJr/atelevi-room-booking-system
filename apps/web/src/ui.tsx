@@ -19,6 +19,26 @@ export const go = (path: string) => {
   window.scrollTo({ top: 0 })
 }
 
+/** Glide the page down to an element, slowly enough to follow with the eye (it just jumps when the guest prefers less motion). */
+export function slowScrollTo(el: Element, ms = 1500) {
+  const header = (document.querySelector('.site-header') as HTMLElement | null)?.offsetHeight ?? 0
+  const from = window.scrollY, to = Math.max(0, el.getBoundingClientRect().top + from - header - 16)
+  if (window.matchMedia?.('(prefers-reduced-motion: reduce)').matches || Math.abs(to - from) < 4) { window.scrollTo({ top: to }); return }
+  const t0 = performance.now(), ease = (x: number) => (x < 0.5 ? 4 * x ** 3 : 1 - (-2 * x + 2) ** 3 / 2)
+  const stop = () => { cancelled = true }
+  let cancelled = false
+  window.addEventListener('wheel', stop, { once: true, passive: true }); window.addEventListener('touchstart', stop, { once: true, passive: true })
+  const step = (now: number) => {
+    if (cancelled) return
+    const k = Math.min(1, (now - t0) / ms)
+    window.scrollTo({ top: from + (to - from) * ease(k) })
+    if (k < 1) requestAnimationFrame(step)
+  }
+  requestAnimationFrame(step)
+}
+/** Set when a guest taps "Book this package": the package page then glides down to the date picker. */
+export const glideToDates = { pending: false }
+
 // ---------- toast ----------
 const toastStore = createStore<{ msg: string; id: number } | null>(null)
 export const toast = (msg: string) => { const id = Date.now(); toastStore.set({ msg, id }); setTimeout(() => { if (toastStore.get()?.id === id) toastStore.set(null) }, 2200) }
