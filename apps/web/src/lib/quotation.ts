@@ -67,18 +67,22 @@ function stayText(i: QuoteSource): string {
   return `${dn(nights)} - ${range}`
 }
 
-/** The package in the short style the team uses: its name and what it is about, then the price per person (each adult, each child). */
-function packageText(p: PackageQuote, i: QuoteSource, roomName: (id: string) => string): string {
+/** A child's age the way the team writes it: a baby under one is an Infant, the rest "9yo". */
+const ageText = (a: number) => (a < 1 ? 'Infant' : `${a}yo`)
+
+/** The pieces of the package quotation: its name, the stay, the rooms when there are several, and the price per person (each adult, each child). */
+function packagePieces(p: PackageQuote, i: QuoteSource, roomName: (id: string) => string) {
   const kids = new Map<number, number[]>()
   for (const k of p.kids) kids.set(k.amount, [...(kids.get(k.amount) ?? []), k.age])
-  return [
-    [p.name.toUpperCase(), ...(i.checkOut > i.checkIn ? [stayText(i)] : []),  ...(i.selection.length > 1 ? i.selection.map((r) => `${roomName(r.roomId)}  ${r.adults + (r.extra ?? 0)} pax${r.kids?.length ? ` + ${r.kids.map((a) => `${a}yo`).join(' + ')}` : ''}`) : [])].join('\n'),
-    [`${num(p.adults.each)} x ${p.adults.count} pax adult`, ...[...kids].map(([amount, ages]) => `${amount ? num(amount) : 'Free'} x ${ages.length} pax ${ages.map((a) => `${a}yo`).join(' + ')}`)].join('\n'),
-  ].join('\n\n')
+  return {
+    package_name: p.name.toUpperCase(), stay: i.checkOut > i.checkIn ? stayText(i) : '',
+    room_list: i.selection.length > 1 ? i.selection.map((r) => `${roomName(r.roomId)}  ${r.adults + (r.extra ?? 0)} pax${r.kids?.length ? ` + ${r.kids.map(ageText).join(' + ')}` : ''}`).join('\n') : '',
+    prices: [`${num(p.adults.each)} x ${p.adults.count} pax adult`, ...[...kids].map(([amount, ages]) => `${amount ? num(amount) : 'Free'} x ${ages.length} pax ${ages.map(ageText).join(' + ')}`)].join('\n'),
+  }
 }
 
 /** What the package includes: the stay, then each service on the booking (the one the guest chose too). */
-const packageIncludes = (lines: ExtraLine[]) => ['PACKAGE INCLUSIONS:', 'Accommodation', ...lines.map((l) => l.option)].join('\n')
+const packageIncludes = (lines: ExtraLine[]) => lines.map((l) => l.option).join('\n')
 
 /** What staff send the guest to confirm, in the short style the team already uses:
  *    2,800 x 2 nights for 4 pax + 2yo
@@ -109,8 +113,14 @@ export function buildQuotation(i: QuoteSource, roomName: (id: string) => string,
   })
   const ex = q.extras?.lines ?? [], grand = q.total + (q.extras?.total ?? 0), pkg = q.extras?.package
   const dp = Math.round(grand * DOWNPAYMENT_PERCENT / 100) // the down payment covers the extra services too
+  const adjust = [...(q.discount > 0 ? [`${q.promoName} -${num(q.discount)}`] : []), ...q.charges.map((c) => `${c.name} ${c.mode === 'added' ? '+' : ''}${num(c.amount)}${c.mode === 'included' ? ' (included)' : ''}`)]
+  const form = withForm ? buildBookingForm(i, fmt) : ''
   if (pkg) { // a package is quoted in its own order: price, total, down payment, then what is included
-    return [[packageText(pkg, i, roomName), ...(q.discount > 0 ? [`${q.promoName} -${num(q.discount)}`] : []), ...q.charges.map((c) => `${c.name} ${c.mode === 'added' ? '+' : ''}${num(c.amount)}${c.mode === 'included' ? ' (included)' : ''}`)].join('\n'), `${num(grand)} total`, `Dp ${num(dp)}`, packageIncludes(ex), withForm ? buildBookingForm(i, fmt) : ''].filter(Boolean).join('\n\n')
+    const p = packagePieces(pkg, i, roomName)
+    return fillTemplate(fmt.packageQuotation, { ...p, prices: [p.prices, ...adjust].join('\n'), total: num(grand), down_payment: num(dp), dp_percent: DOWNPAYMENT_PERCENT, inclusions: packageIncludes(ex), booking_form: form })
+  }
+  if (!i.selection.length) { // transfers and activities asked for without a room
+    return fillTemplate(fmt.requestQuotation, { extras: [...ex.map(extraText), ...(q.extras?.adjustments ?? []).map((a) => `${a.label} -${num(-a.amount)}`)].join('\n'), total: num(grand), down_payment: num(dp), dp_percent: DOWNPAYMENT_PERCENT, booking_form: form })
   }
   return fillTemplate(fmt.quotation, {
     rooms: [blocks.map((b) => b.join('\n')).join('\n\n'), ...(q.discount > 0 ? [`${q.promoName} -${num(q.discount)}`] : []), ...q.charges.map((c) => `${c.name} ${c.mode === 'added' ? '+' : ''}${num(c.amount)}${c.mode === 'included' ? ' (included)' : ''}`)].join('\n'),

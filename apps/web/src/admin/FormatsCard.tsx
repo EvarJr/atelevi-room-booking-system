@@ -7,7 +7,9 @@ import { Button, Notice, toast } from '../ui'
 import { Card } from './kit'
 
 const SECTIONS: { key: FormatKey; title: string; sub: string }[] = [
-  { key: 'quotation', title: 'Quotation', sub: 'What staff copy and send to confirm a booking. The room lines are worked out from the prices; you set the layout around them.' },
+  { key: 'quotation', title: 'Quotation: rooms', sub: 'What staff copy and send to confirm a room booking. The room lines are worked out from the prices; you set the layout around them.' },
+  { key: 'packageQuotation', title: 'Quotation: tour package', sub: 'Used when the booking is a tour package: the package, the price per person, the total, the down payment and what is included.' },
+  { key: 'requestQuotation', title: 'Quotation: transfers and activities (no room)', sub: 'Used when a guest asks only for transfers or activities, without a room.' },
   { key: 'bookingForm', title: 'Room booking form', sub: 'The form for the lead guest, filled in from what the guest typed. Also added to the quotation when staff tick it.' },
   { key: 'transferBoth', title: 'Transfer form: round trip', sub: 'Sent when a guest adds a round trip. It is also put in the inquiry message the guest sends.' },
   { key: 'transferArrival', title: 'Transfer form: arrival only', sub: 'For a one way pickup to the hotel.' },
@@ -21,9 +23,10 @@ const SAMPLE: Record<string, string> = {
   adults: '2', foreign_ids: '1', kids_4_5: '1', kids_below_3: '0', return_airport: 'Caticlan Airport', return_flight: 'Z2 101', return_date_time: 'Jan 15, 2027 6:45 PM',
   activity_details: 'ACTIVITY DETAILS:\n\nDay2(Activity/date): Island hopping 8:00 AM, Jan 14, 2027', days: 'Day2(Activity/date): Island hopping 8:00 AM, Jan 14, 2027', day: '2', activity: 'Island hopping 8:00 AM', date: 'Jan 14, 2027', persons: '3',
   rooms: '2,800 x 2 nights for 2 pax', extras: 'Transfer: Round trip 800 x 2 adults', total: '7,400', down_payment: '3,700', dp_percent: '50', booking_form: 'ROOM BOOKING FORM\n\nLEAD GUEST NAME: Maria Santos',
+  package_name: 'BORACAY TRANSIENT ROOM PACKAGE', stay: '4D3N - February 23-26, 2027', room_list: '', prices: '3,816 x 6 pax adult\nFree x 1 pax Infant\n3,000 x 1 pax 9yo', inclusions: 'Caticlan airport/port Round trip transfer\nfree Island Hopping Joiner',
   pax: '3', arrival_date: 'Jan 13, 2027', return_date: 'Jan 15, 2027',
 }
-const preview = (k: FormatKey, text: string) => fillTemplate(text, k === 'bookingForm' ? { ...SAMPLE, rooms: '1' } : SAMPLE)
+const preview = (k: FormatKey, text: string) => fillTemplate(text, k === 'bookingForm' ? { ...SAMPLE, rooms: '1' } : k === 'packageQuotation' ? { ...SAMPLE, total: '25,896', down_payment: '12,948' } : SAMPLE)
 
 /** The wording of the quotation and the forms. Super admins only. A {{token}} is replaced with the guest's answer; Bold and Italic style the selected letters so they show in Messenger. */
 export function FormatsCard() {

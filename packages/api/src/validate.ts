@@ -88,7 +88,7 @@ export function formatsBody(b: unknown): Formats {
   const o = obj(b, 'body'), out: Partial<Formats> = {}
   only(o, Object.keys(DEFAULT_FORMATS))
   for (const k of Object.keys(DEFAULT_FORMATS) as FormatKey[]) {
-    const v = o[k]
+    const v = o[k] === undefined ? DEFAULT_FORMATS[k] : o[k] // a screen from before a new format existed leaves it out: keep the standard wording
     if (typeof v !== 'string' || !v.trim()) throw new BadRequest(k, 'cannot be empty')
     if (v.length > FORMAT_LIMIT) throw new BadRequest(k, `is too long (${FORMAT_LIMIT} characters at most)`)
     const bad = unknownTokens(k, v); if (bad.length) throw new BadRequest(k, `uses {{${bad.join('}}, {{')}}}, which this format does not know`)

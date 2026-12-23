@@ -21,8 +21,12 @@ export const bold = (s: string) => keepTokens(s, 'bold')
 export const italic = (s: string) => keepTokens(s, 'italic')
 
 export interface Formats {
-  /** The quotation staff send. */
+  /** The quotation staff send for rooms. */
   quotation: string
+  /** The quotation for a tour package. */
+  packageQuotation: string
+  /** The quotation for transfers and activities asked for without a room. */
+  requestQuotation: string
   /** The hotel's Room booking form. */
   bookingForm: string
   /** The three transfer forms. Activities booked with a transfer follow in activityDetails. */
@@ -42,6 +46,19 @@ export const FORMAT_TOKENS: Record<FormatKey, { token: string; means: string }[]
     { token: 'extras', means: 'The transfers and activities the guest added, one per line' },
     { token: 'total', means: 'The total, with the extra services' },
     { token: 'down_payment', means: 'The down payment' }, { token: 'dp_percent', means: 'The down payment percent' },
+    { token: 'booking_form', means: 'The Room booking form, when staff tick "Include the booking form"' },
+  ],
+  packageQuotation: [
+    { token: 'package_name', means: 'The package name' }, { token: 'stay', means: 'The stay, like 4D3N - February 23-26, 2027' },
+    { token: 'room_list', means: 'Each room and its guests, when the package has more than one room' },
+    { token: 'prices', means: 'The price per person (adults, then each child), then any promo or added charges' },
+    { token: 'total', means: 'The total' }, { token: 'down_payment', means: 'The down payment' }, { token: 'dp_percent', means: 'The down payment percent' },
+    { token: 'inclusions', means: 'What the package includes, one per line (the transfers and activities)' },
+    { token: 'booking_form', means: 'The Room booking form, when staff tick "Include the booking form"' },
+  ],
+  requestQuotation: [
+    { token: 'extras', means: 'The transfers and activities the guest asked for, one per line' },
+    { token: 'total', means: 'The total' }, { token: 'down_payment', means: 'The down payment' }, { token: 'dp_percent', means: 'The down payment percent' },
     { token: 'booking_form', means: 'The Room booking form, when staff tick "Include the booking form"' },
   ],
   bookingForm: [
@@ -66,6 +83,8 @@ function tokens(list: readonly string[]) {
 
 export const DEFAULT_FORMATS: Formats = {
   quotation: '{{rooms}}\n\n{{extras}}\n\n{{total}} Total\n\nDp {{down_payment}} ({{dp_percent}}%)\n\n{{booking_form}}',
+  packageQuotation: '{{package_name}}\n{{stay}}\n{{room_list}}\n\n{{prices}}\n\n{{total}} total\n\nDp {{down_payment}}\n\nPACKAGE INCLUSIONS:\nAccommodation\n{{inclusions}}\n\n{{booking_form}}',
+  requestQuotation: '{{extras}}\n\n{{total}} Total\n\nDp {{down_payment}} ({{dp_percent}}%)\n\n{{booking_form}}',
   bookingForm: 'ROOM BOOKING FORM\n\nLEAD GUEST NAME: {{lead_guest}}\nCP#: {{phone}}\nEMAIL: {{email}}\nNO OF PAX: {{pax}}\nARRIVAL DATE: {{arrival_date}}\nRETURN DATE: {{return_date}}\nNO OF ROOMS: {{rooms}}',
   transferBoth: transferBlock('ROUNDTRIP TRANSFER', true, true),
   transferArrival: transferBlock('ARRIVAL TRANSFER', true, false),
