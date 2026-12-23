@@ -192,6 +192,25 @@ export function feedUrl(cfg: SheetConfig): string {
   return u.toString()
 }
 
+export interface SheetColor { hex: string; count: number; room: string; date: string; text: string }
+
+/** Ask the calendar script which colours its room cells use (so a super admin can tick the ones that mean booked). */
+export async function scanColors(cfg: SheetConfig, fetcher: typeof fetch): Promise<{ colors: SheetColor[] } | { error: string }> {
+  if (!cfg.url || !sheetUrlOk(cfg.url) || !isScript(cfg.url)) return { error: 'Connect the calendar script first (the link must be your Apps Script web app).' }
+  const u = new URL(cfg.url); u.searchParams.set('scan', 'colors'); u.searchParams.delete('colors')
+  if (cfg.tabs.trim()) u.searchParams.set('tabs', cfg.tabs.trim()); else u.searchParams.delete('tabs')
+  try {
+    const res = await fetcher(u.toString(), { redirect: 'follow', signal: AbortSignal.timeout(20000) })
+    const text = await res.text()
+    if (/^\s*forbidden\s*$/i.test(text)) return { error: 'The script refused the key. Check the key in the link.' }
+    let j: { colors?: unknown }
+    try { j = JSON.parse(text) } catch { return { error: 'The script is an older version and cannot list colours. Paste the newest availability-feed.gs, deploy a new version, then try again.' } }
+    if (!Array.isArray(j.colors)) return { error: 'The script did not send a colour list.' }
+    const colors = (j.colors as Partial<SheetColor>[]).filter((c) => typeof c.hex === 'string' && /^#[0-9a-f]{6}$/.test(c.hex)).map((c) => ({ hex: c.hex as string, count: Number(c.count) || 0, room: String(c.room ?? '').slice(0, 80), date: String(c.date ?? '').slice(0, 10), text: String(c.text ?? '').slice(0, 60) }))
+    return { colors }
+  } catch { return { error: 'Could not reach the script. Try again in a moment.' } }
+}
+
 /** Fetch the sheet and replace the closed nights. On any failure the last good dates stay in place. */
 /** Overlapping blocks of one room become one (a source may not double-cover a room). */
 export function mergeBlocks(blocks: { roomId: string; checkIn: string; checkOut: string }[]) {

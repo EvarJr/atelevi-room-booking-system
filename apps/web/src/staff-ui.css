@@ -798,3 +798,13 @@ html.staff-dark.staff-ui .sidebar img, html.staff-dark.staff-ui .pl-bar-s img { 
 
 .pkg-choice { border: 1px dashed var(--line); border-radius: 12px; padding: 12px; margin-top: 12px; display: grid; gap: 10px; background: rgba(16, 104, 128, .03); }
 .pkg-choice__foot { display: flex; justify-content: space-between; gap: 8px; flex-wrap: wrap; }
+
+/* super admin: pick the sheet colours that mean booked */
+.sheet-colors { display: grid; gap: 8px; }
+.sheet-colors__head { display: flex; align-items: center; justify-content: space-between; gap: 10px; flex-wrap: wrap; }
+.sheet-colors__list { list-style: none; margin: 0; padding: 0; display: grid; gap: 6px; }
+.sheet-colors__list label { display: flex; align-items: center; gap: 10px; padding: 8px 10px; border: 1px solid var(--line, #dfe3e6); border-radius: 10px; cursor: pointer; }
+.sheet-colors__list label:has(input:checked) { border-color: var(--brand, #0f6b80); background: color-mix(in srgb, var(--brand, #0f6b80) 7%, transparent); }
+.sheet-colors__list span:last-child { display: grid; min-width: 0; }
+.sheet-colors__list small { color: var(--muted, #667); overflow-wrap: anywhere; }
+.sheet-colors__chip { width: 30px; height: 30px; flex: none; border-radius: 8px; border: 1px solid rgba(0,0,0,.2); }

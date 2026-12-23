@@ -168,6 +168,7 @@ export const staffApi = {
   sheet: () => call<{ config: SheetConfig; status: SheetStatus | null }>('GET', '/api/admin/sheet'),
   saveSheet: (c: SheetConfig) => call<{ ok: true }>('PUT', '/api/admin/sheet', c),
   availabilityCheck: (from: string, to: string) => call<AvailabilityCheck>('GET', `/api/admin/availability-check?from=${from}&to=${to}`),
+  sheetColors: () => call<{ colors: { hex: string; count: number; room: string; date: string; text: string }[] }>('POST', '/api/admin/sheet/colors', {}),
   syncSheet: () => call<{ status: SheetStatus | null }>('POST', '/api/admin/sheet/sync', {}),
   board: () => call<{ config: BoardConfig; status: BoardStatus | null; edit?: { on: boolean; key: string | null }; seen?: { at: number; date: string; cleared: boolean; ok: boolean; text: string } | null }>('GET', '/api/admin/board'),
   boardEditKey: (on: boolean) => call<{ on: boolean; key: string | null }>('POST', '/api/admin/board/edit-key', { on }),

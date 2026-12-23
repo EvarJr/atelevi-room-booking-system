@@ -312,9 +312,17 @@ describe('the availability sheet', () => {
     expect(s.sheetRooms).toEqual([{ name: 'Twin', roomId: 'twin', also: [] }, { name: 'B1 (2ND FLOOR)', roomId: null, also: [] }, { name: 'B2 (2ND FLOOR)', roomId: null, also: [] }])
     expect(s.unmatched).toEqual(['B1 (2ND FLOOR)', 'B2 (2ND FLOOR)']); expect(s.missingInSheet).toEqual([{ id: 'family', name: 'Family' }]); expect(s.listsAllRooms).toBe(true); expect(s.bad).toEqual([])
   })
+  it('lists the colours seen in the calendar so a super admin can tick the ones that mean booked', async () => {
+    await call('PUT', '/api/admin/sheet', { url, dateOrder: 'mdy', names: {}, ...opts })
+    expect((await call('POST', '/api/admin/sheet/colors', {})).status).toBe(409) // a published CSV has no colours to list
+    await call('PUT', '/api/admin/sheet', { url: 'https://script.google.com/macros/s/AKfyc_abc/exec?key=k1', dateOrder: 'mdy', names: {}, ...opts })
+    sheetReply = JSON.stringify({ colors: [{ hex: '#ff9900', count: 9, room: 'B1', date: '2026-12-07', text: 'Jomar' }] })
+    const r = await call('POST', '/api/admin/sheet/colors', {})
+    expect(r.status).toBe(200); expect((await r.json() as any).colors[0].hex).toBe('#ff9900')
+  })
   it('is for super admins only', async () => {
     const joy = await adminCookie()
-    for (const [m, p] of [['GET', '/api/admin/sheet'], ['PUT', '/api/admin/sheet'], ['POST', '/api/admin/sheet/sync']]) expect((await call(m, p, m === 'GET' ? undefined : {}, joy)).status).toBe(403)
+    for (const [m, p] of [['GET', '/api/admin/sheet'], ['PUT', '/api/admin/sheet'], ['POST', '/api/admin/sheet/sync'], ['POST', '/api/admin/sheet/colors']]) expect((await call(m, p, m === 'GET' ? undefined : {}, joy)).status).toBe(403)
   })
 })
 

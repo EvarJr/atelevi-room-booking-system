@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest'
 import { MemoryRepository } from '../src/memory'
-import { csvRows, DEFAULT_SHEET, feedUrl, makeMatcher, parseDate, parseSheet, syncSheet } from '../src/sheet'
+import { csvRows, DEFAULT_SHEET, feedUrl, makeMatcher, parseDate, parseSheet, scanColors, syncSheet } from '../src/sheet'
 import { buildGridStays } from '../src/grid'
 
 const rooms = [{ id: 'twin', name: 'Twin Room' }, { id: 'family', name: 'Family Room' }, { id: 'barkada', name: 'Barkada Room' }]
@@ -162,5 +162,22 @@ describe('a copied room is independent of its original', () => {
     const days = [{ date: '2026-12-10', text: 'Ana\n2 PAX\nroom 6' }, { date: '2026-12-10', text: 'Bo\n2 PAX\nFamily Room' }]
     const r = buildGridStays(days, rooms, {}, { aliases: { 'room 6': 'family-2' }, lastDay: 'night' }, '2026-12-01')
     expect(r.stays.map((x) => [x.name, x.roomId])).toEqual([['ANA', 'family-2']]) // "Family Room" is two rooms' name: it belongs to neither
+  })
+})
+
+describe('scanColors', () => {
+  const cfg = { url: 'https://script.google.com/macros/s/AKfy/exec?key=abc', dateOrder: 'mdy', names: {}, checkout: 'night', textCounts: false, tabs: '', colors: 'ff9900' } as const
+  const reply = (body: string) => (async () => new Response(body)) as unknown as typeof fetch
+  it('reads the colour list and asks the script with the key, never with the saved colours', async () => {
+    let asked = ''
+    const f = (async (u: string) => { asked = u; return new Response(JSON.stringify({ colors: [{ hex: '#ff9900', count: 12, room: 'B1', date: '2026-12-07', text: 'Jomar' }, { hex: 'bad', count: 1 }] })) }) as unknown as typeof fetch
+    const r = await scanColors({ ...cfg }, f)
+    expect(r).toEqual({ colors: [{ hex: '#ff9900', count: 12, room: 'B1', date: '2026-12-07', text: 'Jomar' }] })
+    expect(asked).toContain('scan=colors'); expect(asked).toContain('key=abc'); expect(asked).not.toContain('colors=ff9900')
+  })
+  it('explains an old script, a refused key and a missing link', async () => {
+    expect(await scanColors({ ...cfg }, reply('Room,Check-in\n'))).toMatchObject({ error: expect.stringContaining('older version') })
+    expect(await scanColors({ ...cfg }, reply('forbidden'))).toMatchObject({ error: expect.stringContaining('refused') })
+    expect(await scanColors({ ...cfg, url: '' }, reply('x'))).toMatchObject({ error: expect.stringContaining('Connect') })
   })
 })

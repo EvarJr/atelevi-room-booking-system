@@ -27,7 +27,7 @@ import { toDay, todayIso } from '@atelevi/domain/dates'
 import { DEFAULT_CATALOG, repriceExtras, type Catalog } from '@atelevi/domain/services'
 import { readSplit, SPLIT_DEFAULT } from '@atelevi/domain/split'
 import { checkAvailability } from './availability-check'
-import { DEFAULT_SHEET, syncSheet, type SheetConfig, type SheetStatus } from './sheet'
+import { DEFAULT_SHEET, scanColors, syncSheet, type SheetConfig, type SheetStatus } from './sheet'
 import { runBackup, type BackupStatus } from './backup'
 import { syncSheetWrites, type SheetWriteSettings, type SheetWriteStatus } from './sheetwrite'
 import { syncCalendar, type CalendarStatus } from './calendar'
@@ -923,6 +923,11 @@ export function staffRoutes(deps: Deps, now: () => number) {
         if (!deps.allow(`${self.id}:sheet`)) return err(429, 'slow-down')
         const status = await syncSheet(repo, deps.fetcher ?? fetch, now(), todayIso(now()))
         return json({ status })
+      }
+      if (path === '/api/admin/sheet/colors' && req.method === 'POST') {
+        if (!deps.allow(`${self.id}:sheet`)) return err(429, 'slow-down')
+        const r = await scanColors({ ...DEFAULT_SHEET, ...(await repo.setting<Partial<SheetConfig>>('sheet', {})) }, deps.fetcher ?? fetch)
+        return 'error' in r ? err(409, 'sheet-colors', { message: r.error }) : json(r)
       }
       if (path === '/api/admin/images' && req.method === 'POST') {
         if (!deps.allow(`${self.id}:image`)) return err(429, 'slow-down')

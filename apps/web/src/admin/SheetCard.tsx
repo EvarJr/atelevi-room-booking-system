@@ -110,6 +110,31 @@ const guessSleeps = (label: string) => {
   const pax = /(\d+)\s*pax/i.exec(label); return pax ? Math.min(20, Math.max(1, +pax[1])) : 2
 }
 
+/** The colours the calendar really uses, read from the sheet: tick every one that means booked. Nothing ticked = any colour counts. */
+function BookedColors({ value, onChange }: { value: string; onChange: (v: string) => void }) {
+  const [seen, setSeen] = useState<{ hex: string; count: number; room: string; date: string; text: string }[] | null>(null), [busy, setBusy] = useState(false), [error, setError] = useState('')
+  const chosen = value.split(',').map((c) => c.trim().replace('#', '').toLowerCase()).filter((c) => /^[0-9a-f]{6}$/.test(c))
+  const toggle = (hex: string) => { const h = hex.replace('#', ''); onChange((chosen.includes(h) ? chosen.filter((c) => c !== h) : [...chosen, h]).join(',')) }
+  const read = async () => { setBusy(true); setError(''); try { setSeen((await staffApi.sheetColors()).colors) } catch (e) { setError(e instanceof ApiError ? e.text : 'Could not read the sheet.') } finally { setBusy(false) } }
+  const rows = [...(seen ?? []).map((c) => ({ ...c, here: true })), ...chosen.filter((h) => !(seen ?? []).some((c) => c.hex === `#${h}`)).map((h) => ({ hex: `#${h}`, count: 0, room: '', date: '', text: '', here: false }))]
+  return (
+    <div className="sheet-colors">
+      <div className="sheet-colors__head"><strong>Colours that mean booked</strong><Button variant="secondary" onClick={() => void read()} disabled={busy}>{busy ? 'Reading the sheet…' : seen ? 'Read the sheet again' : 'Show the colours in my sheet'}</Button></div>
+      <p className="row-sub">Tick every colour your team uses for a booking (a paid stay and a reserved stay can have different colours). With none ticked, any coloured cell counts as booked.</p>
+      {error && <Notice tone="warning" title="Could not read the colours">{error}</Notice>}
+      {rows.length > 0 && <ul className="sheet-colors__list">{rows.map((c) => (
+        <li key={c.hex}><label>
+          <input type="checkbox" checked={chosen.includes(c.hex.replace('#', ''))} onChange={() => toggle(c.hex)} />
+          <span className="sheet-colors__chip" style={{ background: c.hex }} aria-hidden="true" />
+          <span><b>{c.hex}</b>{c.here ? <small>{c.count} cell{c.count === 1 ? '' : 's'}{c.room ? ` · for example ${c.room}, ${c.date}${c.text ? `, "${c.text}"` : ''}` : ''}</small> : <small>Saved, but not seen in the sheet right now</small>}</span>
+        </label></li>
+      ))}</ul>}
+      {seen && !seen.length && <small>No coloured room cells were found. Check the tab names below.</small>}
+      <details><summary>Type colour codes instead</summary><Field label="Colour codes" hint="Like ff9900, separated by commas."><input value={value} onChange={(e) => onChange(e.target.value)} placeholder="Any colour" /></Field></details>
+    </div>
+  )
+}
+
 export function SheetCard() {
   const st = app.use()
   const [cfg, setCfg] = useState<SheetConfig>(EMPTY)
@@ -164,7 +189,7 @@ export function SheetCard() {
           <div className="sheet-names">
             <strong>How the calendar is read</strong>
             <Field label="The last coloured row of a stay is"><select value={cfg.checkout} onChange={(e) => setCfg({ ...cfg, checkout: e.target.value as 'night' | 'leave' })}><option value="night">The last night (the guest leaves the next morning)</option><option value="leave">The day the guest leaves</option></select></Field>
-            <Field label="Colours that mean booked" hint="Colour codes like ff9900, separated by commas. Leave empty to count any colour."><input value={cfg.colors} onChange={(e) => setCfg({ ...cfg, colors: e.target.value })} placeholder="Any colour" /></Field>
+            <BookedColors value={cfg.colors} onChange={(v) => setCfg({ ...cfg, colors: v })} />
             <Field label="Tabs to read" hint="Tab names separated by commas. Leave empty to read every tab that has a year in its name."><input value={cfg.tabs} onChange={(e) => setCfg({ ...cfg, tabs: e.target.value })} placeholder="2026, Jan-Apr 2027" /></Field>
             <Switch checked={cfg.textCounts} label="Writing in a cell with no colour also means booked" onChange={(v) => setCfg({ ...cfg, textCounts: v })} />
           </div>

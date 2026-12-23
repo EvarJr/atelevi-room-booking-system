@@ -9,7 +9,7 @@
  * the other settings are chosen on the site (Rooms > Availability spreadsheet) and sent with each request.
  * The values below are only the defaults used when the site sends nothing.
  */
-var SCRIPT_VERSION = 'feed-2026-12-15-c'; // shown in the ?debug=1 page, so you can tell which code is live
+var SCRIPT_VERSION = 'feed-2026-12-23-a'; // shown in the ?debug=1 page, so you can tell which code is live
 
 var CONFIG = {
   SECRET: 'CHANGE-THIS-TO-A-LONG-RANDOM-TEXT',
@@ -96,6 +96,7 @@ function extractStays(grid, baseYear, cfg) {
       };
       cells.forEach(function (x) {
         var text = valueAt(x.row, room.col);
+        if (cfg._seen) tally_(cfg._seen, colorAt(x.row, room.col), room.name, x.iso, text, free);
         var booked = isBooked(colorAt(x.row, room.col)) || (cfg.TEXT_WITHOUT_COLOR_COUNTS && text !== '');
         // a new name written inside a run of coloured days is a different family: it starts its own stay
         var other = booked && runStart !== null && note && text && text !== note;
@@ -106,6 +107,13 @@ function extractStays(grid, baseYear, cfg) {
     });
   });
   return { stays: stays, blocks: blocks, layouts: layouts };
+}
+
+/** For the colour list on the site: which fill colours the room cells have, how many cells each, and one example. */
+function tally_(seen, color, room, iso, text, free) {
+  if (!/^#[0-9a-f]{6}$/.test(color) || free[color]) return;
+  var c = seen[color] || (seen[color] = { hex: color, count: 0, room: room, date: iso, text: text });
+  c.count++; if (!c.text && text) { c.room = room; c.date = iso; c.text = text; }
 }
 
 function yearOfTab_(name) { var m = String(name).match(/(20\d\d)(?!.*20\d\d)/); return m ? +m[1] : null; }
@@ -160,6 +168,12 @@ function doGet(e) {
   var p = (e && e.parameter) || {};
   if (!CONFIG.SECRET || CONFIG.SECRET.indexOf('CHANGE-THIS') === 0 || p.key !== CONFIG.SECRET) return ContentService.createTextOutput('forbidden');
   var cfg = settingsFrom_(p);
+  if (p.scan === 'colors') { // every colour the calendar uses, for the "Colours that mean booked" picker on the site
+    cfg._seen = {}; cfg.BOOKED_COLORS = [];
+    try { build_(cfg); } catch (err) { return ContentService.createTextOutput('error: ' + (err && err.message ? err.message : err)); }
+    var list = Object.keys(cfg._seen).map(function (k) { return cfg._seen[k]; }).sort(function (a, b) { return b.count - a.count; }).slice(0, 30);
+    return ContentService.createTextOutput(JSON.stringify({ version: SCRIPT_VERSION, colors: list })).setMimeType(ContentService.MimeType.JSON);
+  }
   var cache = CacheService.getScriptCache(), cacheKey = p.debug ? null : 'feed-v3-' + Utilities.base64EncodeWebSafe(Utilities.computeDigest(Utilities.DigestAlgorithm.MD5, JSON.stringify([cfg.KEEP_PAST, cfg.CHECKOUT_ROW_INCLUDED, cfg.TEXT_WITHOUT_COLOR_COUNTS, cfg.TABS, cfg.BOOKED_COLORS])));
   var hit = cacheKey && cache.get(cacheKey); if (hit) return ContentService.createTextOutput(hit).setMimeType(ContentService.MimeType.CSV);
   var res;

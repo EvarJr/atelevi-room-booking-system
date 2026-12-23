@@ -176,4 +176,16 @@ describe('writing bookings into the sheet', () => {
     const s = extractStays(real, 2026, CONFIG).stays.filter((x) => x.room === 'ROOM 6 (4TH FLOOR)')
     expect(s.map((x) => [x.checkIn, x.checkOut, x.note.slice(0, 5)])).toEqual([[dec(2), dec(5), 'ERIKA'], [dec(5), dec(8), 'DULCE']])
   })
+  it('lists the colours the room cells use, most used first, with an example (white and header colours left out)', () => {
+    const seen: Record<string, any> = {}
+    const g = calendar(); g.backgrounds[2 + 3][2] = '#00ff00'; g.values[2 + 3][2] = 'Paid'
+    extractStays(g, 2026, { ...CONFIG, _seen: seen })
+    expect(Object.keys(seen).sort()).toEqual(['#00ff00', '#ff9900'])
+    expect(seen['#ff9900'].count).toBeGreaterThan(seen['#00ff00'].count)
+    expect(seen['#00ff00']).toMatchObject({ count: 1, room: 'ROOM 1 (2ND FLOOR)', text: 'Paid' })
+  })
+  it('only the ticked colours count as booked', () => {
+    const only = extractStays(calendar(), 2026, { ...CONFIG, BOOKED_COLORS: ['#00ff00'] })
+    expect(only.stays.length).toBe(0)
+  })
 })
