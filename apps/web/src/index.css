@@ -2373,3 +2373,8 @@ body:has(.calendar-popover) .mobile-sticky, body:has(.guest-popover) .mobile-sti
   .pkg-bar { padding-bottom: calc(12px + env(safe-area-inset-bottom)); }
 }
 @media (max-width: 820px) { .pkg-bar { gap: 8px; padding-top: 10px; } .pkg-bar:has(button:disabled) > div:first-child span { display: none; } }
+
+/* the guide button can be dragged anywhere */
+.tour-fab { touch-action: none; cursor: grab; -webkit-user-select: none; user-select: none; }
+.tour-fab:active { cursor: grabbing; }
+.tour-fab--moved { animation: none; }

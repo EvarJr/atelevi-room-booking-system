@@ -541,6 +541,7 @@ export const TL: Record<string, string> = {
   "Full screen": "Buong screen",
   "Close full screen": "Isara ang buong screen",
   "Package prices": "Presyo ng package",
+  "Tap to open the guide. Drag to move this button.": "I-tap para buksan ang gabay. I-drag para ilipat ang button na ito.",
   "Tour of this page": "Libot sa pahinang ito",
   "Back to the guide": "Balik sa gabay",
   "There is nothing to point at on this page yet.": "Wala pang maituturo sa pahinang ito.",

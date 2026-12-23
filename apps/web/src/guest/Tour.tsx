@@ -280,6 +280,38 @@ function Overlay({ v, onExit, onSkip, onProceed, onPage, onPageMove }: { v: View
 }
 
 /** The Guide me button (on every guest page) and the guide itself. */
+const FAB_KEY = 'atelevi.guidePos'
+const readPos = (): { x: number; y: number } | null => { try { const v = JSON.parse(localStorage.getItem(FAB_KEY) ?? 'null'); return v && Number.isFinite(v.x) && Number.isFinite(v.y) ? v : null } catch { return null } }
+
+/** The round "Guide me" button. A guest can drag it anywhere on the screen when it is in the way; it remembers where it was left. */
+function GuideButton({ onOpen, blink }: { onOpen: () => void; blink: boolean }) {
+  const ref = useRef<HTMLButtonElement>(null)
+  const [pos, setPos] = useState(readPos), drag = useRef<{ dx: number; dy: number; x0: number; y0: number; moved: boolean } | null>(null), justDragged = useRef(false)
+  const clamp = (x: number, y: number) => { const r = ref.current?.getBoundingClientRect(); const w = r?.width ?? 48, h = r?.height ?? 48; return { x: Math.min(window.innerWidth - w - 4, Math.max(4, x)), y: Math.min(window.innerHeight - h - 4, Math.max(4, y)) } }
+  useEffect(() => { // a turned phone or a smaller window must not leave it off screen
+    const fit = () => setPos((p) => (p ? clamp(p.x, p.y) : p))
+    window.addEventListener('resize', fit); return () => window.removeEventListener('resize', fit)
+  }, [])
+  const down = (e: React.PointerEvent<HTMLButtonElement>) => {
+    const r = e.currentTarget.getBoundingClientRect(); drag.current = { dx: e.clientX - r.left, dy: e.clientY - r.top, x0: e.clientX, y0: e.clientY, moved: false }
+    e.currentTarget.setPointerCapture(e.pointerId)
+  }
+  const move = (e: React.PointerEvent<HTMLButtonElement>) => {
+    const d = drag.current; if (!d) return
+    if (!d.moved && Math.hypot(e.clientX - d.x0, e.clientY - d.y0) < 6) return
+    d.moved = true; setPos(clamp(e.clientX - d.dx, e.clientY - d.dy))
+  }
+  const up = () => {
+    const d = drag.current; drag.current = null
+    if (d?.moved) { justDragged.current = true; window.setTimeout(() => { justDragged.current = false }, 50); setPos((p) => { if (p) try { localStorage.setItem(FAB_KEY, JSON.stringify(p)) } catch { /* private mode: it just resets next visit */ } return p }) }
+  }
+  return (
+    <button ref={ref} type="button" className={`tour-fab${blink ? ' tour-fab--blink' : ''}${pos ? ' tour-fab--moved' : ''}`} style={pos ? { left: pos.x, top: pos.y, bottom: 'auto' } : undefined}
+      onPointerDown={down} onPointerMove={move} onPointerUp={up} onPointerCancel={up} onClick={() => { if (!justDragged.current) onOpen() }}
+      aria-label={t('Guide me through booking')} title={t('Tap to open the guide. Drag to move this button.')}><CircleHelp size={22} aria-hidden /><span>{t('Guide me')}</span></button>
+  )
+}
+
 export function TourHost() {
   const [on, setOn] = useState(false), [skipped, setSkipped] = useState<string[]>([]), [seen, setSeen] = useState<string[]>([]), [topic, setTopic] = useState<Track | null>(null), [page, setPage] = useState<{ path: string; i: number } | null>(null), [left, setLeft] = useState(false) // left: the guest closed the guide, so its button blinks
   const staff = useStaffMode(), st = app.use()
@@ -304,7 +336,7 @@ export function TourHost() {
   if (staff || st.session) return null
   return (
     <>
-      {!on && <button type="button" className={`tour-fab${left ? ' tour-fab--blink' : ''}`} onClick={() => { setSkipped([]); setSeen([]); setTopic(null); setPage(null); setLeft(false); setOn(true) }} aria-label={t('Guide me through booking')}><CircleHelp size={22} aria-hidden /><span>{t('Guide me')}</span></button>}
+      {!on && <GuideButton blink={left} onOpen={() => { setSkipped([]); setSeen([]); setTopic(null); setPage(null); setLeft(false); setOn(true) }} />}
       {on && view && <Overlay v={view} onProceed={() => setSeen((x) => [...x, view.stepId])} onExit={() => { setOn(false); setLeft(true) }} onSkip={() => setSkipped((x) => [...x, view.stepId])} onPage={tourPage} onPageMove={(by) => setPage((p) => { if (!p) return p; const n = p.i + by; return n < 0 ? p : view.page && n >= view.page.n ? null : { ...p, i: n } })} />}
     </>
   )
