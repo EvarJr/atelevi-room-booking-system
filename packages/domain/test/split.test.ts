@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest'
 import { AvailabilityService } from '../src/availability'
 import { PricingService } from '../src/pricing'
-import { chainsOf, readSplit, splitOptions, splitProblem } from '../src/split'
+import { chainsOf, readSplit, splitChains, splitOptions, splitProblem } from '../src/split'
 import { fromDay, toDay } from '../src/dates'
 import type { PriceRoom, RoomSelection, Settings } from '../src/types'
 
@@ -82,5 +82,22 @@ describe('the setting', () => {
   it('is off unless a super admin turned it on, and the minimum is kept sensible', () => {
     expect(readSplit(undefined)).toEqual({ on: false, minNights: 2 }); expect(readSplit({ on: 'yes' }).on).toBe(false)
     expect(readSplit({ on: true, minNights: 99 })).toEqual({ on: true, minNights: 7 }); expect(readSplit({ on: true, minNights: 0 }).minNights).toBe(1)
+  })
+})
+
+describe('splitChains', () => {
+  const av = book({ a: [[5, 8]], b: [[0, 3]], c: [[0, 10]] })
+  it('lists every way to finish the stay, each piece long enough, ending on check-out', () => {
+    const all = splitChains(av, rooms, party, d(0), d(10), 2)
+    expect(all.length).toBeGreaterThan(1)
+    for (const c of all) {
+      expect(c[0].from).toBe(d(0)); expect(c[c.length - 1].to).toBe(d(10))
+      c.forEach((p, i) => { if (i > 0) expect(p.from).toBe(c[i - 1].to); if (i < c.length - 1) expect(toDay(p.to) - toDay(p.from)).toBeGreaterThanOrEqual(2) })
+    }
+    expect(all.some((c) => c.map((p) => p.roomId).join('>') === 'a>b')).toBe(true)
+  })
+  it('is empty when the stay cannot be finished, and never goes past the pieces allowed', () => {
+    expect(splitChains(book({ a: [[0, 10]], b: [[0, 10]], c: [[0, 10]] }), rooms, party, d(0), d(10), 2)).toEqual([])
+    expect(splitChains(av, rooms, party, d(0), d(10), 1, 2).every((c) => c.length <= 2)).toBe(true)
   })
 })

@@ -44,6 +44,8 @@ with sync_playwright() as p:
     check('the calendar says right away that rooms change', 'change rooms' in g.inner_text('.dp-move'))
     g.evaluate("([a, b]) => sessionStorage.setItem('atelevi-search-v1', JSON.stringify({ checkIn: a, checkOut: b, adults: 1, guestsSeen: true }))", [a, b])
     g.goto(B + '/#/results'); g.reload(); g.wait_for_selector('.split-stay', timeout=8000)
+    check('every way to stay is suggested, cheapest first', g.locator('.split-set').count() >= 1 and 'cheapest first' in g.inner_text('.split-sets'), g.inner_text('.split-stay')[:300])
+    g.get_by_role('button', name='Or choose each room yourself').click(); g.wait_for_timeout(300)
     # first room: the one free at the start (names[0] is free a..mid, names[1] mid..b)
     opt = g.locator('.split-card', has_text=names[0]).first
     opt.locator('.split-end').last.click()  # stay until the end of its free run

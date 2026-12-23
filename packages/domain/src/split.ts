@@ -88,3 +88,27 @@ export function guestsOf(sel: RoomSelection[]): { adults: number; extra: number;
   }
   return out
 }
+
+/** One stay in one room inside a chain. `unit` is the real room (two rooms of one type never share a night). */
+export interface ChainPiece { roomId: string; unit: string; from: string; to: string }
+
+/**
+ * Every way one party can finish the stay by moving through rooms, from `start` to `end`:
+ * the same rules as `splitOptions` (each piece at least `minNights` except the last), at most `maxPieces` rooms, at most `cap` chains.
+ * Nothing is priced here; the guest page prices and sorts them.
+ */
+export function splitChains(av: AvailabilityService, rooms: PriceRoom[], party: { adults: number; kids: number }, start: string, end: string, minNights: number, maxPieces = 3, cap = 200): ChainPiece[][] {
+  const out: ChainPiece[][] = []
+  const walk = (from: string, done: ChainPiece[]) => {
+    if (out.length >= cap || done.length >= maxPieces) return
+    for (const o of splitOptions(av, rooms, party, from, end, minNights)) {
+      for (const to of o.ends) {
+        if (out.length >= cap) return
+        const piece = { roomId: o.roomId, unit: o.unit, from, to }
+        if (to === end) out.push([...done, piece]); else walk(to, [...done, piece])
+      }
+    }
+  }
+  walk(start, [])
+  return out
+}

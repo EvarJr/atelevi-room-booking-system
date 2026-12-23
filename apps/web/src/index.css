@@ -2335,3 +2335,14 @@ html[data-tour] .pkg-bubble { display: none; }
 
 /* "Show all pairings" under the suggested room combinations */
 .link-button { margin-top: 10px; background: none; border: 0; padding: 6px 2px; color: var(--brand, #0f6b80); font: inherit; font-weight: 600; text-decoration: underline; cursor: pointer; }
+
+/* suggested room-to-room stays */
+.split-sets { display: grid; gap: 10px; margin-top: 14px; }
+.split-sets h3 { margin: 0; }
+.split-sets p { margin: 0; color: var(--muted, #667); }
+.split-sets ul { list-style: none; margin: 0; padding: 0; display: grid; gap: 10px; }
+.split-set { display: flex; justify-content: space-between; align-items: center; gap: 14px; flex-wrap: wrap; padding: 14px 16px; border: 1px solid var(--line, #dfe3e6); border-radius: 14px; background: #fff; }
+.split-set__rooms { display: grid; gap: 8px; min-width: 0; }
+.split-set__rooms > div { display: flex; flex-wrap: wrap; align-items: center; gap: 6px 10px; }
+.split-set__buy { display: flex; align-items: center; gap: 12px; flex-wrap: wrap; }
+.split-set__buy b { font-size: 1.25rem; }

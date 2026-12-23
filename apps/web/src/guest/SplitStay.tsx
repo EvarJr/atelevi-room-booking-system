@@ -7,6 +7,7 @@ import { SPLIT_LIMITS } from '@atelevi/domain/split'
 import type { RoomSelection } from '@atelevi/domain/types'
 import { Button, Notice, Photo, go, peso } from '../ui'
 import { RoomDetail } from './RoomDetail'
+import { suggestChains } from './splitSets'
 import { guestsCount, nightsText, t } from '../i18n'
 
 const dayLabel = fmtShort
@@ -24,6 +25,10 @@ export function SplitStay() {
   const [asked, setAsked] = useState(minCount)
   const count = Math.min(maxCount, Math.max(minCount, asked))
   const [detail, setDetail] = useState<string | null>(null)
+  const [allSets, setAllSets] = useState(false), [own, setOwn] = useState(false)
+  // every way to cover the stay by moving between rooms, cheapest first (priced like the review page)
+  const sets = useMemo(() => suggestChains(st, s, cfg.minNights), [st, s.checkIn, s.checkOut, s.adults, s.kids, s.rooms, s.promo, cfg.minNights])   // eslint-disable-line react-hooks/exhaustive-deps
+  const showOwn = own || !sets.length || s.chain.length > 0
 
   // who sleeps in each room: adults shared evenly, kids shared out one by one
   const parties = Array.from({ length: count }, (_, k) => ({ n: Math.floor(s.adults / count) + (k < s.adults % count ? 1 : 0), kids: s.kids.filter((_, i) => i % count === k) }))
@@ -55,7 +60,25 @@ export function SplitStay() {
         </div>
       </div>
 
-      {s.chain.length === 0 && maxCount > minCount && (
+      {s.chain.length === 0 && sets.length > 0 && (
+        <div className="split-sets">
+          <h3>{t('{n} ways to stay, cheapest first', { n: sets.length })}</h3>
+          <p>{t('Each one moves you to another room on the day it changes. Tap Review and send on the one you like.')}</p>
+          <ul>{sets.slice(0, allSets ? sets.length : 4).map((c, i) => (
+            <li key={i} className="split-set">
+              <div className="split-set__rooms">{Array.from({ length: c.rooms }, (_, k) => (
+                <div key={k}>{c.rooms > 1 && <strong>{t('Room {n}', { n: k + 1 })}</strong>}
+                  {c.chain.filter((r) => r.slot === k).map((r, j) => <span key={r.from} className="split-piece">{j > 0 && <ArrowRight size={13} />} {name(r.roomId)} · {fmtRange(r.from!, r.to!)}</span>)}
+                </div>))}</div>
+              <div className="split-set__buy"><b>{peso(c.total)}</b>{i === 0 && <small className="fit-tag"><Check size={13} /> {t('Lowest price')}</small>}
+                <Button onClick={() => { patchSearch({ chain: c.chain }); go('/review') }}>{t('Review and send')} <ArrowRight size={16} /></Button></div>
+            </li>))}</ul>
+          {sets.length > 4 && <button type="button" className="link-button" onClick={() => setAllSets(!allSets)}>{allSets ? t('Show fewer pairings') : t('Show all {n} pairings', { n: sets.length })}</button>}
+          {!showOwn && <button type="button" className="link-button" onClick={() => setOwn(true)}>{t('Or choose each room yourself')}</button>}
+        </div>
+      )}
+
+      {showOwn && s.chain.length === 0 && maxCount > minCount && (
         <div className="mini-stepper split-count"><span>{t('Rooms needed')}</span>
           <button aria-label={t('Fewer rooms')} disabled={count <= minCount} onClick={() => setAsked(count - 1)}><Minus /></button><b>{count}</b>
           <button aria-label={t('More rooms')} disabled={count >= maxCount} onClick={() => setAsked(count + 1)}><Plus /></button></div>
@@ -72,7 +95,7 @@ export function SplitStay() {
         </ol>
       )}
 
-      {slot >= 0 && (
+      {showOwn && slot >= 0 && (
         <div className="split-pick">
           <h3>{count > 1 ? t('Room {n}: pick a room from {date}', { n: slot + 1, date: dayLabel(endOf(slot)) }) : t('Pick a room from {date}', { date: dayLabel(endOf(slot)) })}</h3>
           <p>{t('For {guests}. Each stay in one room is at least {nights}, except the last one.', { guests: guestsCount(parties[slot].n + parties[slot].kids.length), nights: nightsText(cfg.minNights) })}</p>
