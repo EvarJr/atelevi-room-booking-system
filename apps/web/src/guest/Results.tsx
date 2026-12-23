@@ -11,9 +11,11 @@ import { RoomPriceLines } from './RoomPriceLines'
 import { suggestRoomSets } from './roomSets'
 import { extraText, guestsCount, guestsText, kidsText, nightsText, roomsText, t } from '../i18n'
 
+const SHOWN_SETS = 4
 export function ResultsPage() {
   const st = app.use(), s = search.use(), cfg = booking.use()
   const [detail, setDetail] = useState<string | null>(null)
+  const [allSets, setAllSets] = useState(false)
   const [onlyFree, setOnlyFree] = useState(true)
   const [lowFloor, setLowFloor] = useState(false)
   const [sort, setSort] = useState<'recommended' | 'price'>('recommended')
@@ -135,9 +137,9 @@ export function ResultsPage() {
             <section className="package-combos best-fit" data-tour="bestfit" aria-label={t('Best fit for {rooms}', { rooms: roomsText(s.rooms) })}>
               <h2 className="package-rooms__title">{t('Best fit for {rooms}', { rooms: roomsText(s.rooms) })}</h2>
               {roomSets.length ? <>
-                <p className="muted-note">{t('These rooms are free for your whole stay and hold your whole group. Tap Select these rooms, or choose your own below.')}</p>
+                <p className="muted-note">{roomSets.length > 1 ? t('{n} ways to pair rooms that are free for your whole stay and hold your whole group, cheapest first. Tap Select these rooms, or choose your own below.', { n: roomSets.length }) : t('These rooms are free for your whole stay and hold your whole group. Tap Select these rooms, or choose your own below.')}</p>
                 <div className="package-rooms">
-                  {roomSets.map((c) => {
+                  {roomSets.slice(0, allSets ? roomSets.length : SHOWN_SETS).map((c) => {
                     const on = s.selected.length === c.ids.length && c.ids.every((id) => s.selected.includes(id))
                     const tags = [c.comfiest && t('Most comfortable'), c.cheapest && t('Lowest price')].filter(Boolean) as string[]
                     return (
@@ -160,6 +162,7 @@ export function ResultsPage() {
                     )
                   })}
                 </div>
+                {roomSets.length > SHOWN_SETS && <button type="button" className="link-button" onClick={() => setAllSets(!allSets)}>{allSets ? t('Show fewer pairings') : t('Show all {n} pairings', { n: roomSets.length })}</button>}
               </> : <p className="muted-note">{t('No set of {rooms} is free together for your whole stay. Try a different number of rooms or other dates.', { rooms: roomsText(s.rooms) })}</p>}
             </section>
           )}

@@ -1,4 +1,5 @@
 # The Rooms stepper in the search and the Best fit sets in the results. Server on :4180 (live-server.ts).
+import re
 import _en  # noqa: F401
 from playwright.sync_api import sync_playwright
 B = 'http://localhost:4180'
@@ -37,6 +38,8 @@ with sync_playwright() as p:
     box.get_by_role('button', name='Close').click(); pg.get_by_role('button', name='Search rooms').click(); pg.wait_for_selector('.room-card', timeout=6000)
     check('the results show Best fit for 2 rooms', pg.locator('.best-fit').count() == 1 and 'Best fit for 2 rooms' in pg.locator('.best-fit').inner_text(), pg.locator('.best-fit').inner_text()[:80] if pg.locator('.best-fit').count() else 'none')
     n = pg.locator('.best-fit .package-combo').count()
+    sets = pg.locator('.best-fit .package-combo'); tot = [int(re.sub(r'\D', '', sets.nth(i).locator('.room-price b').inner_text())) for i in range(min(sets.count(), 8))]
+    check('every pairing is listed, cheapest first', tot == sorted(tot) and (sets.count() < 2 or 'cheapest first' in pg.locator('.best-fit .muted-note').first.inner_text()), str(tot))
     check('at least one set, each with two rooms and a price', n >= 1 and pg.locator('.best-fit .package-combo').first.locator('.package-combo__room').count() == 2 and 'PHP' in pg.locator('.best-fit .package-combo').first.inner_text() or '₱' in pg.locator('.best-fit .package-combo').first.inner_text(), pg.locator('.best-fit').inner_text()[:200])
     pg.locator('.best-fit').get_by_role('button', name='Select these rooms').first.click(); pg.wait_for_timeout(400)
     check('Select these rooms picks both rooms and places all four adults', pg.locator('.room-card--selected').count() >= 2 and 'You asked for' not in (pg.locator('.room-list').inner_text()), '')
@@ -46,7 +49,7 @@ with sync_playwright() as p:
     pg.locator('.room-card:not(.room-card--selected) .tour-select:not([disabled])').first.click(); pg.wait_for_timeout(400)
     check('choosing three when two were asked is allowed and the page says so', 'You asked for 2 rooms and chose 3' in pg.locator('.room-list').inner_text(), '')
     # a single room: no Best fit section
-    pg.locator('[data-tour="guests"]').first.click(); b2 = pg.locator('.guest-popover'); b2.get_by_role('button', name='Decrease Rooms').click(); b2.get_by_role('button', name='Close').click(); pg.wait_for_timeout(1200)
+    pg.locator('[data-tour="guests"]').first.click(); b2 = pg.locator('.guest-popover'); b2.get_by_role('button', name='Decrease Rooms').click(); b2.get_by_role('button', name='Close').click(); pg.locator('.summary-bar--search').get_by_role('button', name='Search rooms').click(); pg.wait_for_timeout(1200)
     check('one room: the Best fit section goes away and the list stays', pg.locator('.best-fit').count() == 0 and pg.locator('.room-card').count() > 0)
     check('no page errors', not errs, str(errs[:3]))
     br.close()

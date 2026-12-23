@@ -5,7 +5,7 @@ export interface PoolRoom { id: string; /** places before extra persons */ cap: 
 /** A set of exactly N rooms that holds the whole party, with the guests shared out and the real total. */
 export interface RoomSet { ids: string[]; split: Search['split']; total: number; extraBeds: number; cheapest: boolean; comfiest: boolean }
 
-const MAX_ROOMS = 4, KEEP = 14
+const MAX_ROOMS = 4, LOOK_AT = 60   // the cheapest 60 pairings are priced; the list is sorted by the real total
 
 /** Every way to take `n` rooms from `pool` that can hold `adults` (each room needs an adult). Cheap arithmetic only; nothing is priced here. */
 function holdingSets(pool: PoolRoom[], n: number, adults: number): PoolRoom[][] {
@@ -19,28 +19,23 @@ function holdingSets(pool: PoolRoom[], n: number, adults: number): PoolRoom[][] 
 }
 
 /**
- * The rooms best suited when the guest asks for `n` rooms: the cheapest set, and the set with the fewest extra beds.
- * Candidates are ranked by cheap arithmetic first, then only the best few are priced by the same check the review page uses,
- * so the total shown is the total charged.
+ * Every pairing of exactly `n` rooms that is free for the whole stay and holds the whole party, cheapest first.
+ * Each pairing is priced by the same check the review page uses, so the total shown is the total charged.
  */
 export function suggestRoomSets(st: AppState, s: Search, pool: PoolRoom[], n: number): RoomSet[] {
   if (n < 2 || n > MAX_ROOMS || n > s.adults) return []
   const sets = holdingSets(pool.filter((r) => r.kidsFit || s.kids.length === 0), n, s.adults)
-  const slack = (g: PoolRoom[]) => Math.max(0, s.adults - g.reduce((x, r) => x + r.cap, 0))   // beds that would have to be extra persons
   const cost = (g: PoolRoom[]) => g.reduce((x, r) => x + r.price, 0)
-  const byPrice = sets.slice().sort((a, b) => cost(a) - cost(b)).slice(0, KEEP)
-  const byComfort = sets.slice().sort((a, b) => slack(a) - slack(b) || cost(a) - cost(b)).slice(0, KEEP)
-  const seen = new Set<string>(), priced: RoomSet[] = []
-  for (const g of [...byPrice, ...byComfort]) {
-    const ids = g.map((r) => r.id), key = ids.slice().sort().join('+')
-    if (seen.has(key)) continue; seen.add(key)
-    const split = suggestSplit(st, s.adults, ids), r = checkSelection(st, { ...s, bundleId: '', noRoom: false, selected: ids, split })
+  const priced: RoomSet[] = []
+  for (const g of sets.sort((a, b) => cost(a) - cost(b)).slice(0, LOOK_AT)) {
+    const ids = g.map((r) => r.id), split = suggestSplit(st, s.adults, ids), r = checkSelection(st, { ...s, bundleId: '', noRoom: false, selected: ids, split })
     if (!r.ok) continue
     priced.push({ ids, split, total: r.quote.total, extraBeds: Object.values(split).reduce((x, v) => x + v.extra, 0), cheapest: false, comfiest: false })
   }
   if (!priced.length) return []
-  const cheapest = priced.slice().sort((a, b) => a.total - b.total)[0]
-  const comfiest = priced.slice().sort((a, b) => a.extraBeds - b.extraBeds || a.total - b.total)[0]
-  cheapest.cheapest = true; comfiest.comfiest = true
-  return [...new Set([comfiest, cheapest])]   // up to two: the one that suits best first, then the lowest price when it is another set
+  priced.sort((a, b) => a.total - b.total || a.extraBeds - b.extraBeds)
+  priced[0].cheapest = true
+  const comfiest = priced.reduce((best, c) => (c.extraBeds < best.extraBeds ? c : best), priced[0])
+  if (comfiest.extraBeds < Math.max(...priced.map((c) => c.extraBeds))) comfiest.comfiest = true   // only worth a tag when the sets differ
+  return priced
 }

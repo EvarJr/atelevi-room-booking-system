@@ -2332,3 +2332,6 @@ html[data-tour] .pkg-bubble { display: none; }
 .pkg-stay .package-choices { max-width: 640px; }
 .from-booking__note { margin: 6px 0 4px; font-size: .86rem; color: var(--ink-600); }
 .extra-optional { margin: 0 0 8px; }
+
+/* "Show all pairings" under the suggested room combinations */
+.link-button { margin-top: 10px; background: none; border: 0; padding: 6px 2px; color: var(--brand, #0f6b80); font: inherit; font-weight: 600; text-decoration: underline; cursor: pointer; }
