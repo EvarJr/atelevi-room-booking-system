@@ -5,7 +5,7 @@ export interface PoolRoom { id: string; /** places before extra persons */ cap: 
 /** A set of exactly N rooms that holds the whole party, with the guests shared out and the real total. */
 export interface RoomSet { ids: string[]; split: Search['split']; total: number; extraBeds: number; cheapest: boolean; comfiest: boolean }
 
-const MAX_ROOMS = 4, LOOK_AT = 60   // the cheapest 60 pairings are priced; the list is sorted by the real total
+const MAX_ROOMS = 4, LOOK_AT = 300   // a safety limit; every pairing a hotel can make is far below it
 
 /** Every way to take `n` rooms from `pool` that can hold `adults` (each room needs an adult). Cheap arithmetic only; nothing is priced here. */
 function holdingSets(pool: PoolRoom[], n: number, adults: number): PoolRoom[][] {

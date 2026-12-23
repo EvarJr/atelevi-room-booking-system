@@ -6,7 +6,7 @@ import { availability, checkSelection, type AppState, type Search } from '../sta
 /** One way to stay when no room is free for every night: the rooms the guest moves through, with the real total. */
 export interface ChainSet { chain: RoomSelection[]; total: number; rooms: number; moves: number }
 
-const KEEP = 60, PER_SLOT = 6
+const KEEP = 150, PER_SLOT = 6
 
 /** The party of each room the guest needs: adults shared evenly, kids one by one (the same sharing the manual builder uses). */
 export const splitParties = (s: Search, count: number) => Array.from({ length: count }, (_, k) => ({ n: Math.floor(s.adults / count) + (k < s.adults % count ? 1 : 0), kids: s.kids.filter((_, i) => i % count === k) }))

@@ -25,7 +25,7 @@ export function SplitStay() {
   const [asked, setAsked] = useState(minCount)
   const count = Math.min(maxCount, Math.max(minCount, asked))
   const [detail, setDetail] = useState<string | null>(null)
-  const [allSets, setAllSets] = useState(false), [own, setOwn] = useState(false)
+  const [own, setOwn] = useState(false)
   // every way to cover the stay by moving between rooms, cheapest first (priced like the review page)
   const sets = useMemo(() => suggestChains(st, s, cfg.minNights), [st, s.checkIn, s.checkOut, s.adults, s.kids, s.rooms, s.promo, cfg.minNights])   // eslint-disable-line react-hooks/exhaustive-deps
   const showOwn = own || !sets.length || s.chain.length > 0
@@ -64,7 +64,7 @@ export function SplitStay() {
         <div className="split-sets">
           <h3>{t('{n} ways to stay, cheapest first', { n: sets.length })}</h3>
           <p>{t('Each one moves you to another room on the day it changes. Tap Review and send on the one you like.')}</p>
-          <ul>{sets.slice(0, allSets ? sets.length : 4).map((c, i) => (
+          <ul>{sets.map((c, i) => (
             <li key={i} className="split-set">
               <div className="split-set__rooms">{Array.from({ length: c.rooms }, (_, k) => (
                 <div key={k}>{c.rooms > 1 && <strong>{t('Room {n}', { n: k + 1 })}</strong>}
@@ -73,7 +73,6 @@ export function SplitStay() {
               <div className="split-set__buy"><b>{peso(c.total)}</b>{i === 0 && <small className="fit-tag"><Check size={13} /> {t('Lowest price')}</small>}
                 <Button onClick={() => { patchSearch({ chain: c.chain }); go('/review') }}>{t('Review and send')} <ArrowRight size={16} /></Button></div>
             </li>))}</ul>
-          {sets.length > 4 && <button type="button" className="link-button" onClick={() => setAllSets(!allSets)}>{allSets ? t('Show fewer pairings') : t('Show all {n} pairings', { n: sets.length })}</button>}
           {!showOwn && <button type="button" className="link-button" onClick={() => setOwn(true)}>{t('Or choose each room yourself')}</button>}
         </div>
       )}
