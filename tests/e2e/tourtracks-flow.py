@@ -52,6 +52,7 @@ with sync_playwright() as p:
     check('the package page: dates first', wait_text(pg, 'check-in and check-out') and 'Step 3 of 10' in card(pg), card(pg))
     pg.get_by_role('button', name='Check-in').click(); pg.wait_for_selector('.calendar-popover'); pg.wait_for_timeout(500); to_january(pg)
     pg.locator('.calendar-grid button[aria-label^="2027-01-13"]').first.click(); pg.locator('.calendar-grid button[aria-label^="2027-01-15"]').first.click(); pg.get_by_role('button', name='Apply dates').click()
+    pg.locator('.package-dates').get_by_role('button', name='Search dates').click()
     check('then the guests', wait_text(pg, 'who is staying'), card(pg))
     pg.locator('[data-tour="guests"]').click(); check('the guest box: Done button', wait_text(pg, 'Tap Done'))
     btn(pg, 'Done').click()

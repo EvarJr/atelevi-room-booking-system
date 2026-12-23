@@ -55,6 +55,8 @@ const datesStep = (routes: string[]): TourStep => ({
   id: 'dates', routes, done: ({ s }) => !!s.checkIn && !!s.checkOut,
   focus: () => {
     const cal = q('[data-tour="calendar"]')
+    const apply = q('.tour-apply'), chosen = q('[data-tour="checkin"] strong')?.textContent ?? ''
+    if (!cal && apply && chosen && chosen !== t('Choose a date')) return { el: apply, text: t('Tap Search dates to see the package on your dates.') }
     if (!cal) return { el: q('[data-tour="checkin"]'), text: t('Tap here to choose your check-in and check-out dates.') }
     const picked = cal.querySelectorAll('.selected').length
     return picked >= 2 ? { el: q('[data-tour="apply"]'), text: t('Tap Apply dates to keep them.') } : { el: cal, text: picked === 1 ? t('Now tap the day you leave (check-out).') : t('Tap the day you arrive (check-in).') }

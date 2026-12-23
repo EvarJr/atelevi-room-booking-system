@@ -61,7 +61,7 @@ with sync_playwright() as p:
     hp.locator('.home-pkg').first.click(); hp.wait_for_selector('.package-page')
     hp.locator('.package-room', has_text='Twin Room').first.get_by_role('button', name='Select room').click(); hp.wait_for_selector('.calendar-popover'); hp.wait_for_timeout(400)
     check('without dates, Select room asks the guest to pick them', 'Pick your dates first' in hp.locator('.package-page').inner_text() and hp.locator('.calendar-popover').count() == 1)
-    to_january(hp); hp.locator('.calendar-grid button[aria-label^="2027-01-13"]').first.click(); hp.locator('.calendar-grid button[aria-label^="2027-01-15"]').first.click(); hp.get_by_role('button', name='Apply dates').click(); hp.wait_for_timeout(700)
+    to_january(hp); hp.locator('.calendar-grid button[aria-label^="2027-01-13"]').first.click(); hp.locator('.calendar-grid button[aria-label^="2027-01-15"]').first.click(); hp.get_by_role('button', name='Apply dates').click(); hp.locator('.package-dates').get_by_role('button', name='Search dates').click(); hp.wait_for_timeout(900)
     check('once the dates suit the package the room is selected for them', hp.locator('.package-proceed').count() == 1 and 'Selected' in hp.locator('.package-room', has_text='Twin Room').first.inner_text(), hp.locator('.package-page').inner_text()[:500])
     # ---- guest: dates, then the package
     pg = page(); pg.on('pageerror', lambda e: errs.append(str(e)))
@@ -89,6 +89,7 @@ with sync_playwright() as p:
     check('open dates are offered as chips', pr.first.locator('.free-runs .chip-link').count() >= 1)
     pg.locator('.package-dates button.field', has_text='Guests').click(); pg.get_by_role('button', name='Increase Kids').click(); pg.wait_for_timeout(200)
     pg.locator('.package-dates button.field', has_text='Guests').click(); pg.wait_for_timeout(300)
+    pg.locator('.package-dates').get_by_role('button', name='Search dates').click(); pg.wait_for_timeout(600)
     tw = pg.locator('.package-room', has_text='Twin Room').first
     tw.locator('.free-runs .chip-link').first.click(); pg.wait_for_timeout(500)
     tt = pg.locator('.package-room', has_text='Twin Room').first.inner_text()

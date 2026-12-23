@@ -1,7 +1,7 @@
 import { warmTurnstile } from './Turnstile'
 import { useEffect, useRef, useState } from 'react'
 import { CalendarDays, CalendarCheck, ChevronDown, CircleHelp, Search, ShieldCheck, Sparkles, Users, X } from 'lucide-react'
-import { app, minRooms, patchSearch, search } from '../state'
+import { app, clampRooms, minRooms, patchSearch, search, type Search as SearchState } from '../state'
 import { fmtWeekday, nightsBetween } from '@atelevi/domain/dates'
 import { Button, Counter, go, withLoading } from '../ui'
 import { DatePicker } from './DatePicker'
@@ -9,6 +9,8 @@ import { refreshAvailability } from '../live'
 import { guestsText, nightsText, roomsText, t } from '../i18n'
 
 export { guestsText }
+type Stay = Pick<SearchState, 'checkIn' | 'checkOut' | 'adults' | 'kids' | 'rooms'>
+const stayOf = (x: SearchState): Stay => ({ checkIn: x.checkIn, checkOut: x.checkOut, adults: x.adults, kids: x.kids, rooms: x.rooms })
 const MAX_ADULTS = 100, MAX_KIDS = 30
 
 /** Bring the list of rooms to the top of the screen (used after Search rooms, so the guest lands on the choosing part). */
@@ -53,8 +55,14 @@ function AgePicker({ label, value, onChange }: { label: string; value: number; o
 }
 
 /** `roomId`: the calendar shows only that one room's availability. */
-export function SearchPanel({ compact = false, onDone, hideSubmit = false, roomId, hideRooms = false }: { compact?: boolean; onDone?: () => void; hideSubmit?: boolean; roomId?: string; /** the package page and a single room's page choose rooms their own way */ hideRooms?: boolean }) {
-  const s = search.use()
+export function SearchPanel({ compact = false, onDone, hideSubmit = false, applyOnly = false, deferred = applyOnly, roomId, hideRooms = false }: { applyOnly?: boolean; /** edits wait for the search button (the results and package pages, where a change reloads the page) */ deferred?: boolean; compact?: boolean; onDone?: () => void; hideSubmit?: boolean; roomId?: string; /** the package page and a single room's page choose rooms their own way */ hideRooms?: boolean }) {
+  const live = search.use()
+  // What the guest is changing (dates and guests) waits here until they press the search button, so nothing reloads while they edit.
+  const [d, setD] = useState(() => stayOf(live))
+  const stamp = JSON.stringify(stayOf(live))
+  useEffect(() => { setD(stayOf(live)) }, [stamp]) // the page changed the stay itself (an open date, a chip): follow it
+  const s = deferred ? { ...live, ...d } : live
+  const edit = (p: Partial<Stay>) => !deferred ? patchSearch({ ...p, selected: [], split: {} }) : setD((prev) => { const n = { ...prev, ...p }; return { ...n, rooms: clampRooms(app.get(), n.adults, n.rooms) } })
   const [dateOpen, setDateOpen] = useState(false)
   const [want, setWant] = useState<{ step: 'in' | 'out'; n: number }>({ step: 'in', n: 0 })
   const [draft, setDraft] = useState({ a: '', b: '' }) // what is picked in the open calendar, shown in the boxes straight away
@@ -107,10 +115,13 @@ export function SearchPanel({ compact = false, onDone, hideSubmit = false, roomI
   }, [guestOpen])
 
   const reset = { selected: [] as string[], split: {} }
-  const setKids = (n: number) => patchSearch({ kids: n > s.kids.length ? [...s.kids, ...Array(n - s.kids.length).fill(8)] : s.kids.slice(0, n), ...reset })
+  const commit = () => { if (deferred && JSON.stringify(d) !== stamp) patchSearch({ ...d, ...reset }) }
+  const setKids = (n: number) => edit({ kids: n > s.kids.length ? [...s.kids, ...Array(n - s.kids.length).fill(8)] : s.kids.slice(0, n), })
   const submit = () => {
     if (!s.checkIn || !s.checkOut) { setError(t('Choose your check-in and check-out dates first.')); setDateOpen(true); return }
-    setError(''); onDone?.()
+    setError(''); commit()
+    if (applyOnly) { setGuestOpen(false); return }
+    onDone?.()
     void refreshAvailability() // look at the latest booked nights, in case this page has been open for a while
     withLoading(t('Checking rooms for your dates'), () => {
       go('/results')
@@ -138,7 +149,7 @@ export function SearchPanel({ compact = false, onDone, hideSubmit = false, roomI
           <Users /><span><small>{t('Guests')}</small><strong>{guestsText(s.adults, s.kids)}{!hideRooms && ` · ${roomsText(s.rooms)}`}</strong></span><ChevronDown />
         </button>
         <label className="field promo-field" onFocusCapture={(e) => centerInView(e.currentTarget)}><Sparkles /><span><small>{t('Promo code')}</small><input placeholder={t('Optional')} value={s.promo} onChange={(e) => patchSearch({ promo: e.target.value.toUpperCase() })} /></span></label>
-        {!hideSubmit && <Button className={`${guide && step === 3 ? 'button--guide' : ''}${compact ? '' : ' tour-search'}`} onClick={submit}><Search size={19} /> {t('Search rooms')}</Button>}
+        {(!hideSubmit || applyOnly) && <Button className={`${guide && step === 3 ? 'button--guide' : ''}${compact ? (applyOnly ? ' tour-apply' : '') : ' tour-search'}`} onClick={submit}><Search size={19} /> {applyOnly ? t('Search dates') : t('Search rooms')}</Button>}
       </div>
       {guide && step < 3 && !dateOpen && !guestOpen && (
         <div className={`guide guide--${step}`} role="status">
@@ -149,15 +160,15 @@ export function SearchPanel({ compact = false, onDone, hideSubmit = false, roomI
         </div>
       )}
       {error && <p className="field-error" role="alert">{error}</p>}
-      {dateOpen && <DatePicker roomId={roomId} want={want} onDraft={(a, b) => setDraft({ a, b })} finishRef={finishDates} checkIn={s.checkIn} checkOut={s.checkOut} onClose={() => setDateOpen(false)} onApply={(a, b) => { patchSearch({ checkIn: a, checkOut: b, ...reset }); setDateOpen(false) }} />}
+      {dateOpen && <DatePicker roomId={roomId} want={want} onDraft={(a, b) => setDraft({ a, b })} finishRef={finishDates} checkIn={s.checkIn} checkOut={s.checkOut} onClose={() => setDateOpen(false)} onApply={(a, b) => { edit({ checkIn: a, checkOut: b }); setDateOpen(false) }} />}
       {guestOpen && (
         <div className="guest-popover popover" data-tour="guestbox" role="dialog" aria-label={t('Who is staying?')}>
           <div className="popover__head"><strong>{t('Who is staying?')}</strong><button className="icon-button" aria-label={t('Close')} onClick={closeGuests}><X size={19} /></button></div>
-          {!hideRooms && <Counter label={t('Rooms')} hint={s.rooms > 1 ? t('We will suggest the best rooms') : t('How many rooms do you need?')} value={s.rooms} min={minRooms(app.get(), s.adults)} max={Math.min(6, Math.max(1, s.adults))} setValue={(n) => patchSearch({ rooms: n, ...reset })} />}
-          <Counter label={t('Adults')} hint={t('Age 18 and up')} value={s.adults} min={1} max={MAX_ADULTS} setValue={(n) => patchSearch({ adults: n, ...reset })} />
+          {!hideRooms && <Counter label={t('Rooms')} hint={s.rooms > 1 ? t('We will suggest the best rooms') : t('How many rooms do you need?')} value={s.rooms} min={minRooms(app.get(), s.adults)} max={Math.min(6, Math.max(1, s.adults))} setValue={(n) => edit({ rooms: n })} />}
+          <Counter label={t('Adults')} hint={t('Age 18 and up')} value={s.adults} min={1} max={MAX_ADULTS} setValue={(n) => edit({ adults: n })} />
           <Counter label={t('Kids')} hint={t('Age 0 to 17')} value={s.kids.length} max={MAX_KIDS} setValue={setKids} />
           {s.kids.map((age, i) => (
-            <AgePicker key={i} label={t('Kid {n} age', { n: i + 1 })} value={age} onChange={(n) => patchSearch({ kids: s.kids.map((k, j) => (j === i ? n : k)), ...reset })} />
+            <AgePicker key={i} label={t('Kid {n} age', { n: i + 1 })} value={age} onChange={(n) => edit({ kids: s.kids.map((k, j) => (j === i ? n : k)), })} />
           ))}
           <p>{t('Extra persons are added per room on the next page, if a room needs them.')}</p>
           <Button onClick={closeGuests}>{t('Apply guests')}</Button>

@@ -28,7 +28,7 @@ export function ResultsPage() {
     return (
       <main className="results-page"><div className="container narrow">
         <div className="empty-state"><CircleHelp /><h2>{t('Pick your dates first')}</h2><p>{t('Choose when you arrive and leave, and we will show what is free and the real price.')}</p></div>
-        <div className="edit-search"><SearchPanel /></div>
+        <div className="edit-search"><SearchPanel deferred /></div>
       </div></main>
     )
   }
@@ -106,7 +106,7 @@ export function ResultsPage() {
     <main className="results-page">
       <div className="summary-bar summary-bar--search"><div className="container">
         <button aria-label={t('Back to all rooms')} onClick={() => go('/rooms')}><ArrowLeft /></button>
-        <SearchPanel compact />
+        <SearchPanel compact deferred />
       </div></div>
 
       <PackageBanner />

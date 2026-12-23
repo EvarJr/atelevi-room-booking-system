@@ -529,6 +529,8 @@ export const TL: Record<string, string> = {
   "Your full details are only asked for in the chat. You can add your name and number here for a faster reply.": "Sa chat lang hihingin ang buong detalye ninyo. Puwede ninyong ilagay dito ang pangalan at numero para mas mabilis ang sagot.",
   "Add contact details (optional)": "Maglagay ng contact details (opsyonal)",
   "Flight details are optional. Add them now if you have them, or send them in the chat: we confirm everything with you there.": "Opsyonal ang flight details. Ilagay na ngayon kung mayroon, o ipadala sa chat: doon namin kinukumpirma ang lahat.",
+  "Search dates": "Hanapin ang mga petsa",
+  "Tap Search dates to see the package on your dates.": "I-tap ang Hanapin ang mga petsa para makita ang package sa iyong mga petsa.",
   "Tour of this page": "Libot sa pahinang ito",
   "Back to the guide": "Balik sa gabay",
   "There is nothing to point at on this page yet.": "Wala pang maituturo sa pahinang ito.",

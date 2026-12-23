@@ -76,6 +76,7 @@ with sync_playwright() as p:
     g.locator('.package-dates button.field', has_text='Guests').click()
     for _ in range(4): g.get_by_role('button', name='Increase Adults').click()
     g.locator('.package-dates button.field', has_text='Guests').click(); g.wait_for_timeout(400)
+    g.locator('.package-dates').get_by_role('button', name='Search dates').click(); g.wait_for_timeout(600)
     g.locator('.package-choice__opt', has_text='Island hopping').click(); g.wait_for_timeout(400)
     check('the system suggests rooms that go together for the group', g.locator('.package-combo').count() >= 1, g.locator('.package-page').inner_text()[:600])
     check('a room too small alone cannot be selected on its own', g.locator('.package-room:not(.package-combo)', has_text='Twin Room').first.locator('button:has-text("Select room")').is_disabled())
