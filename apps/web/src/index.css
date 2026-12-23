@@ -2351,3 +2351,15 @@ html[data-tour] .pkg-bubble { display: none; }
 body:has(.calendar-popover) .mobile-sticky, body:has(.guest-popover) .mobile-sticky { display: none !important; }
 @media (max-width: 640px) { .calendar-popover, .guest-popover { z-index: 90; padding-bottom: calc(20px + env(safe-area-inset-bottom)); } }
 @media (max-width: 640px) { body:has(.calendar-popover) .tour-fab, body:has(.guest-popover) .tour-fab { display: none; } }
+
+/* package price table: a Full screen view for phones */
+.pkg-frame { display: contents; }
+.pkg-frame__btn { display: none; }
+@media (max-width: 700px) {
+  .pkg-frame { display: block; }
+  .modal--full .pkg-frame:not(.is-full) { display: flex; flex-direction: column; flex: 1; min-height: 0; }
+  .pkg-frame__btn { display: inline-flex; align-items: center; gap: 6px; align-self: flex-end; margin: 0 0 8px; padding: 8px 14px; border: 1px solid var(--line, #dfe3e6); border-radius: 999px; background: #fff; font: inherit; font-weight: 600; color: var(--brand, #0f6b80); cursor: pointer; }
+  .pkg-frame.is-full { margin: 0; gap: 0; position: fixed; inset: 0; z-index: 400; display: flex; flex-direction: column; background: #fff; padding: 10px 10px calc(10px + env(safe-area-inset-bottom)); }
+  .pkg-frame.is-full .pkg-value__scroll { flex: 1; min-height: 0; max-height: none; overflow: auto; }
+  .pkg-frame.is-full th, .pkg-frame.is-full td { padding-block: 10px; }
+}

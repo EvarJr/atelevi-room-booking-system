@@ -1,5 +1,6 @@
-import { useEffect, useState } from 'react'
-import { Check, MessageCircle, PackageOpen, Tag, Wallet } from 'lucide-react'
+import { useEffect, useState, type ReactNode } from 'react'
+import { createPortal } from 'react-dom'
+import { Check, Maximize2, MessageCircle, Minimize2, PackageOpen, Tag, Wallet } from 'lucide-react'
 import { addDays, fmtRange, fromDay, todayIso, toDay } from '@atelevi/domain/dates'
 import { lowestKey } from '@atelevi/domain/pricing'
 import { BundleOffering, choicesOf, dn, offerParts, packageGrid, type Bundle } from '@atelevi/domain/bundles'
@@ -189,7 +190,7 @@ function PackageValue({ b, onPick }: { b: Bundle; /** the guest tapped one price
   if (!grid.cells.length) return null
   return (
     <div className="pkg-value">
-      <div className="pkg-value__scroll"><table>
+      <FullFrame cls="pkg-value"><table>
         <caption>{t('Package value: the room, plus the services in it')}</caption>
         <thead><tr><th scope="col">{t('Stay')}</th>{grid.rooms.filter((r) => grid.cells.some((c) => c.roomId === r.id)).map((r) => <th scope="col" key={r.id}>{names.get(r.id) ?? r.id}<small>{r.guests === 1 ? t('1 guest') : t('{n} guests', { n: r.guests })}</small></th>)}</tr></thead>
         <tbody>{grid.nights.map((n) => (
@@ -199,11 +200,30 @@ function PackageValue({ b, onPick }: { b: Bundle; /** the guest tapped one price
             ) })}
           </tr>
         ))}</tbody>
-      </table></div>
+      </table></FullFrame>
       <small className="muted-note">{t('Tap a price to see the room and the dates it is open for.')}</small>
       <small className="muted-note">{t('Prices for a stay from {date}. They change with your dates, season and number of guests.', { date: new Date(start + 'T00:00:00').toLocaleDateString('en-PH', { month: 'short', day: 'numeric', year: 'numeric' }) })}</small>
     </div>
   )
+}
+
+/** The price table in a scrolling box; on a phone it can fill the whole screen so more of it can be read at once. */
+function FullFrame({ children, cls }: { children: ReactNode; cls: string }) {
+  const [full, setFull] = useState(false)
+  useEffect(() => {
+    if (!full) return
+    const key = (e: KeyboardEvent) => { if (e.key === 'Escape') { e.stopPropagation(); setFull(false) } }
+    const prev = document.body.style.overflow; document.body.style.overflow = 'hidden'
+    window.addEventListener('keydown', key, true)
+    return () => { document.body.style.overflow = prev; window.removeEventListener('keydown', key, true) }
+  }, [full])
+  const btn = (
+    <button type="button" className="pkg-frame__btn" onClick={() => setFull(!full)} aria-pressed={full}>{full ? <><Minimize2 size={16} /> {t('Close full screen')}</> : <><Maximize2 size={16} /> {t('Full screen')}</>}</button>
+  )
+  // full screen: the table is drawn on top of the whole page (outside the window it normally sits in), so nothing covers it
+  return full
+    ? createPortal(<div className={`${cls} pkg-frame is-full`} role="dialog" aria-label={t('Package prices')}>{btn}<div className="pkg-value__scroll">{children}</div></div>, document.body)
+    : <div className="pkg-frame">{btn}<div className="pkg-value__scroll">{children}</div></div>
 }
 
 /** The package for 1 to 10 guests in a row, each price with the room that fits and the saving. */
@@ -215,7 +235,7 @@ function PackageByGuests({ b, onPick }: { b: Bundle; onPick: (roomId: string, ni
   return (
     <div className="pkg-value pkg-value--guests">
       <header className="pkg-intro"><h3>{t('Choose your group size')}</h3><p>{t('Each price is the whole package for your group: the room, the transfer and the activities. Tap one to see the room and its open dates.')}</p></header>
-      <div className="pkg-value__scroll"><table>
+      <FullFrame cls="pkg-value pkg-value--guests"><table>
         <caption className="sr-only">{t('The package for 1 to 10 guests: the cheapest room that holds them')}</caption>
         <thead><tr><th scope="col">{t('Stay')}</th>{pax.map((g) => <th scope="col" key={g}>{g}<small>{g === 1 ? t('1 guest') : t('{n} guests', { n: g })}</small></th>)}</tr></thead>
         <tbody>{nights.map((n) => (
@@ -225,7 +245,7 @@ function PackageByGuests({ b, onPick }: { b: Bundle; onPick: (roomId: string, ni
             ) })}
           </tr>
         ))}</tbody>
-      </table></div>
+      </table></FullFrame>
       <small className="muted-note">{t('Tap a price to see the room and the dates it is open for.')}</small>
       <small className="muted-note">{t('Prices for a stay from {date}. They change with your dates, season and number of guests.', { date: new Date(start + 'T00:00:00').toLocaleDateString('en-PH', { month: 'short', day: 'numeric', year: 'numeric' }) })}</small>
     </div>
