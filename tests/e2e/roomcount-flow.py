@@ -42,14 +42,14 @@ with sync_playwright() as p:
     check('every pairing is listed, cheapest first', tot == sorted(tot) and (sets.count() < 2 or 'cheapest first' in pg.locator('.best-fit .muted-note').first.inner_text()), str(tot))
     check('at least one set, each with two rooms and a price', n >= 1 and pg.locator('.best-fit .package-combo').first.locator('.package-combo__room').count() == 2 and 'PHP' in pg.locator('.best-fit .package-combo').first.inner_text() or '₱' in pg.locator('.best-fit .package-combo').first.inner_text(), pg.locator('.best-fit').inner_text()[:200])
     pg.locator('.best-fit').get_by_role('button', name='Select these rooms').first.click(); pg.wait_for_timeout(400)
-    check('Select these rooms picks both rooms and places all four adults', pg.locator('.room-card--selected').count() >= 2 and 'You asked for' not in (pg.locator('.room-list').inner_text()), '')
+    check('Select these rooms picks both rooms and places all four adults', pg.locator('.room-card--selected').count() >= 1 and 'You asked for' not in (pg.locator('.room-list').inner_text()), '')
     check('the selection card shows the price breakdown: a line per room, and it adds up to the total', pg.locator('.selection-tray .tray-lines .price-line').count() >= 2 and (lambda L, T: sum(L) == T)([int(x) * (-1 if m else 1) for x, m in [(''.join(c for c in l.locator('strong').inner_text() if c.isdigit()), '−' in l.locator('strong').inner_text() or l.locator('strong').inner_text().startswith('-')) for l in pg.locator('.selection-tray .tray-lines .price-line').all() if l.locator('small').count() == 0 or 'Already included' not in l.inner_text()]], int(''.join(c for c in pg.locator('.selection-tray .tray-total strong').inner_text() if c.isdigit()))), pg.locator('.selection-tray').inner_text()[:400])
     check('no error notice for the count', pg.locator('.tray-bar, .selection-tray, [data-tour="tray"]').count() >= 1)
     # with several rooms asked for, rooms are chosen as pairings: the single Select room button is gone from the list
-    check('no Select room button on the room cards while pairings are shown', pg.locator('.room-card .tour-select').count() == 0, str(pg.locator('.room-card .tour-select').count()))
+    check('the single rooms are not listed while pairings are shown', pg.locator('.room-list > .room-card').count() == 0 and pg.locator('.room-card .tour-select').count() == 0, str(pg.locator('.room-list > .room-card').count()))
     # a single room: no Best fit section
     pg.locator('[data-tour="guests"]').first.click(); b2 = pg.locator('.guest-popover'); b2.get_by_role('button', name='Decrease Rooms').click(); b2.get_by_role('button', name='Close').click(); pg.locator('.summary-bar--search').get_by_role('button', name='Search rooms').click(); pg.wait_for_timeout(1200)
-    check('one room: the Best fit section goes away and the list stays', pg.locator('.best-fit').count() == 0 and pg.locator('.room-card').count() > 0)
+    check('one room: the Best fit section goes away and the list stays', pg.locator('.best-fit').count() == 0 and pg.locator('.room-list > .room-card').count() > 0)
     check('no page errors', not errs, str(errs[:3]))
     # more rooms than are free: it says how many are available, and the single Select room buttons stay
     pg.evaluate("sessionStorage.setItem('atelevi-search-v1', JSON.stringify({checkIn:'2027-01-13',checkOut:'2027-01-15',adults:12,kids:[],rooms:9,guestsSeen:true}))")

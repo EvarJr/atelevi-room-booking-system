@@ -169,13 +169,13 @@ export function ResultsPage() {
               </> : <p className="muted-note">{freeRooms > 0 ? t('Only {rooms} available on your dates. You can still choose from them below, or try other dates.', { rooms: roomsText(freeRooms) }) : t('No rooms are available on your dates. Try other dates.')}</p>}
             </section>
           )}
-          {!anyFitsAlone && s.adults > 1 && <div className="group-banner"><Users /><div><strong>{t('Your group needs more than one room.')}</strong><span>{t('Select several rooms below. We will suggest how to split your guests, and you can change it.')}</span></div></div>}
-          {s.rooms >= 2 && selCount > 0 && selCount !== s.rooms && <Notice tone="info" title={t('You asked for {rooms} and chose {chosen}.', { rooms: roomsText(s.rooms), chosen: selCount })} icon={<Users />}>{t('That is fine if it suits your group. Change the number of rooms in the search above if you want to start again.')}</Notice>}
-          {s.selected.length > 0 && remaining > 0 && <div className="group-banner"><Users /><div><strong>{t('{guests} still need a room.', { guests: remaining === 1 ? t('1 more guest') : t('{n} more guests', { n: remaining }) })}</strong><span>{t('Rooms that can hold them are listed first, cheapest first.')}</span></div></div>}
-          {shown.length === 0 && (
+          {!pairingsOnly && !anyFitsAlone && s.adults > 1 && <div className="group-banner"><Users /><div><strong>{t('Your group needs more than one room.')}</strong><span>{t('Select several rooms below. We will suggest how to split your guests, and you can change it.')}</span></div></div>}
+          {!pairingsOnly && s.rooms >= 2 && selCount > 0 && selCount !== s.rooms && <Notice tone="info" title={t('You asked for {rooms} and chose {chosen}.', { rooms: roomsText(s.rooms), chosen: selCount })} icon={<Users />}>{t('That is fine if it suits your group. Change the number of rooms in the search above if you want to start again.')}</Notice>}
+          {!pairingsOnly && s.selected.length > 0 && remaining > 0 && <div className="group-banner"><Users /><div><strong>{t('{guests} still need a room.', { guests: remaining === 1 ? t('1 more guest') : t('{n} more guests', { n: remaining }) })}</strong><span>{t('Rooms that can hold them are listed first, cheapest first.')}</span></div></div>}
+          {!pairingsOnly && shown.length === 0 && (
             <div className="empty-state"><CircleHelp /><h3>{t('No rooms match these filters')}</h3><p>{t('Try switching off “Available only”, other dates, or message us on Messenger.')}</p><Button variant="secondary" onClick={() => { setOnlyFree(false); setLowFloor(false) }}>{t('Show every room')}</Button></div>
           )}
-          {shown.map(({ info, room, status, maxHere, fitsAlone, kidsFit, here, solo }, idx) => {
+          {(pairingsOnly ? [] : shown).map(({ info, room, status, maxHere, fitsAlone, kidsFit, here, solo }, idx) => {
             const same = sameRoom(st, s, info.id), isSel = same.picked.length > 0
             const unavailable = status.status !== 'available'
             const minStay = !solo.ok && solo.reason === 'min-stay' ? Number(solo.detail) : 0
