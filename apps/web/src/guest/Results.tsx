@@ -18,7 +18,7 @@ export function ResultsPage() {
   const [allSets, setAllSets] = useState(false)
   const [onlyFree, setOnlyFree] = useState(true)
   const [lowFloor, setLowFloor] = useState(false)
-  const [sort, setSort] = useState<'recommended' | 'price'>('recommended')
+  const [sort, setSort] = useState<'recommended' | 'price'>('price')   // cheapest first, among the rooms that fit
   const [tray, setTray] = useState(false)
   useReloadOn(`${s.checkIn}|${s.checkOut}|${s.adults}|${s.kids.join(',')}|${s.rooms}`, t('Updating the rooms for your dates and guests'))
 
@@ -46,6 +46,8 @@ export function ResultsPage() {
     return { info, room, status, maxHere, fitsAlone, kidsFit, here, solo }
   })
   const anyFitsAlone = cards.some((c) => c.status.status === 'available' && c.fitsAlone)
+  // one room asked for: only rooms that hold the whole party (adults and kids) are shown; when none does, the group is helped to combine rooms
+  const fitOnly = s.rooms < 2 && anyFitsAlone
   const nobody = (c: (typeof cards)[number]) => c.status.status !== 'available' || (!c.solo.ok && c.solo.reason === 'min-stay')
   // guests the picked rooms cannot hold at their normal size: the rooms below are ordered to cover them
   const pickedCap = cards.reduce((n, c) => n + c.room.capacity * sameRoom(st, s, c.info.id).picked.length, 0)
@@ -78,6 +80,7 @@ export function ResultsPage() {
   }
   const shown = cards
     .filter((c) => (onlyFree ? c.status.status === 'available' : true))
+    .filter((c) => (fitOnly ? c.fitsAlone : true))
     .filter((c) => (lowFloor ? /ground|lower/i.test(c.info.floorNote) : true))
     .sort((a, b) => {
       if (nobody(a) !== nobody(b)) return nobody(a) ? 1 : -1 // rooms you cannot book go last

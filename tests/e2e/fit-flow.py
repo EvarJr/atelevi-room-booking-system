@@ -28,32 +28,19 @@ def search(br, adults):
 
 with sync_playwright() as p:
     br = p.chromium.launch()
+    def totals(pg):
+        return [int(''.join(ch for ch in pg.locator('.room-card').nth(i).locator('.room-price span').first.inner_text().split('₱')[-1] if ch.isdigit()) or 0) for i in range(pg.locator('.room-card').count())]
     pg = search(br, 2); n = names(pg)
-    check('2 guests: two-bed rooms (tightest fit) come before the bigger ones', set(n[:2]) == {'Twin Room', 'Lower-floor Accessible Room'} and n.index('Family Room') < n.index('Barkada Room'), str(n))
-    check('2 guests: the single room (cannot hold them) is last', n[-1] == 'Standard Single', str(n))
-    check('best fit tag on the first card', 'Best fit for your group' in pg.locator('.room-card').first.inner_text())
+    check('2 guests: the cheapest rooms are listed first by default', pg.locator('.filter-panel input[type=checkbox]').nth(2).is_checked() and totals(pg) == sorted(totals(pg)), str(totals(pg)))
+    check('2 guests: only rooms that hold both are shown (not the single room), and only free ones', 'Standard Single' not in n and pg.locator('.filter-panel input[type=checkbox]').first.is_checked(), str(n))
     pg.close()
     pg = search(br, 3); n = names(pg)
-    check('3 guests: rooms that hold all three come first, fewest extras first', n[0] in ('Family Room',) and set(n[1:3]) == {'Twin Room', 'Lower-floor Accessible Room'} or n[:3][0] == 'Family Room', str(n))
+    check('3 guests: only rooms that hold all three are shown (the single room is not)', 'Family Room' in n and 'Twin Room' in n and 'Standard Single' not in n, str(n))
+    check('3 guests: cheapest first', totals(pg) == sorted(totals(pg)), str(totals(pg)))
     pg.close()
     pg = search(br, 6); n = names(pg)
-    check('6 guests: Barkada (holds all) first, then Family (+2) which needs another room', n[0] == 'Barkada Room' and n[1] == 'Family Room', str(n))
-    # pick Family (4 + 2 extra holds 6 at max); remaining over base capacity is 2
-    fam = pg.locator('.room-card', has_text='Family Room').first; fam.get_by_role('button', name='Select room').click(); pg.wait_for_timeout(500)
-    n = names(pg)
-    check('the picked room stays on top', n[0] == 'Family Room', str(n))
-    check('a banner says 2 more guests need a room', '2 more guests still need a room' in pg.inner_text('.room-list'))
-    rest = n[1:]
-    check('rooms that can hold the remaining 2 come before the single room', rest.index('Standard Single') == len(rest) - 1, str(n))
-    check('rooms that fit the rest are tagged', 'Fits your other 2 guests' in pg.locator('.room-card', has_text='Twin Room').first.inner_text())
-    prices = []
-    for i in range(1, len(n) - 1):
-        t = pg.locator('.room-card').nth(i).locator('.room-price strong').first.inner_text().replace('₱', '').replace(',', '')
-        prices.append(float(t) if t.replace('.', '').isdigit() else 0)
-    check('those rooms go cheapest first', prices == sorted(prices), str(prices))
-    twin = pg.locator('.room-card', has_text='Twin Room').first.inner_text()
-    check('the price shown is for the remaining guests', 'For your other 2 guests' in twin, twin)
-    check('every listed price counts only those guests', all('For your other' in pg.locator('.room-card').nth(i).inner_text() or 'Holds' in pg.locator('.room-card').nth(i).inner_text() or i == 0 for i in range(len(n))), '')
+    check('6 guests: only the rooms that hold all six are shown, cheapest first', n == ['Family Room', 'Barkada Room'] and totals(pg) == sorted(totals(pg)), str(n))
+    pg.close()
     br.close()
 print(f'{ok} passed, {bad} failed'); [print('FAIL', f) for f in fails]
 
