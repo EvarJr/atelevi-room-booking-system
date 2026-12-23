@@ -153,8 +153,8 @@ export function SearchPanel({ compact = false, onDone, hideSubmit = false, roomI
       {guestOpen && (
         <div className="guest-popover popover" data-tour="guestbox" role="dialog" aria-label={t('Who is staying?')}>
           <div className="popover__head"><strong>{t('Who is staying?')}</strong><button className="icon-button" aria-label={t('Close')} onClick={closeGuests}><X size={19} /></button></div>
-          <Counter label={t('Adults')} hint={t('Age 18 and up')} value={s.adults} min={1} max={MAX_ADULTS} setValue={(n) => patchSearch({ adults: n, ...reset })} />
           {!hideRooms && <Counter label={t('Rooms')} hint={s.rooms > 1 ? t('We will suggest the best rooms') : t('How many rooms do you need?')} value={s.rooms} min={minRooms(app.get(), s.adults)} max={Math.min(6, Math.max(1, s.adults))} setValue={(n) => patchSearch({ rooms: n, ...reset })} />}
+          <Counter label={t('Adults')} hint={t('Age 18 and up')} value={s.adults} min={1} max={MAX_ADULTS} setValue={(n) => patchSearch({ adults: n, ...reset })} />
           <Counter label={t('Kids')} hint={t('Age 0 to 17')} value={s.kids.length} max={MAX_KIDS} setValue={setKids} />
           {s.kids.map((age, i) => (
             <AgePicker key={i} label={t('Kid {n} age', { n: i + 1 })} value={age} onChange={(n) => patchSearch({ kids: s.kids.map((k, j) => (j === i ? n : k)), ...reset })} />
