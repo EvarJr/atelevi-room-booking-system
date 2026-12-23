@@ -192,24 +192,24 @@ function ServiceSheet({ service: sv, pax, dates, onAdd, onClose }: { service: Se
 /** What the guest already told us on this page, shown once so the form never asks it again. Contact details can be fixed right here. */
 function BookingSummary({ dates, needContact }: { dates: string[]; needContact: boolean }) {
   const c = search.use(), who = guestsText(c.adults, c.kids)
-  const missing = needContact && !(c.contactName.trim() && c.contactPhone.trim())
-  // the fields stay open while the guest types (they used to close when the last blank got its first letter); Done closes them
-  const [open, setOpen] = useState(missing)
+  // contact details are optional here, only for a faster reply: the full details are asked for in the chat. The fields stay open while the guest types; Done closes them
+  const [open, setOpen] = useState(false), hasContact = !!(c.contactName.trim() || c.contactPhone.trim())
   return (
     <div className="from-booking">
       <p className="from-booking__title"><Check size={14} aria-hidden="true" /> {c.noRoom ? t('From your request. No need to type these again.') : t('From your booking. No need to type these again.')}</p>
       <ul className="from-booking__chips">
         <li><CalendarDays size={15} aria-hidden="true" />{fmtShort(dates[0])} – {fmtShort(dates[dates.length - 1])}</li>
         <li><Users size={15} aria-hidden="true" />{who}</li>
-        {needContact && !open && <li><UserRound size={15} aria-hidden="true" />{c.contactName}{c.contactPhone ? ` · ${c.contactPhone}` : ''}</li>}
+        {needContact && !open && hasContact && <li><UserRound size={15} aria-hidden="true" />{c.contactName}{c.contactPhone ? ` · ${c.contactPhone}` : ''}</li>}
       </ul>
-      {needContact && !open && <button type="button" className="link-btn" onClick={() => setOpen(true)}><Pencil size={13} aria-hidden="true" /> {t('Change contact')}</button>}
+      {needContact && !open && <p className="from-booking__note">{t('Your full details are only asked for in the chat. You can add your name and number here for a faster reply.')}</p>}
+      {needContact && !open && <button type="button" className="link-btn" onClick={() => setOpen(true)}><Pencil size={13} aria-hidden="true" /> {hasContact ? t('Change contact') : t('Add contact details (optional)')}</button>}
       {needContact && open && (
         <div className="extra-fields from-booking__fields">
-          <label className="input-label">{t('Lead guest name')}<input value={c.contactName} autoComplete="name" onChange={(e) => patchSearch({ contactName: e.target.value.slice(0, 80) })} /></label>
-          <label className="input-label">{t('CP# (mobile number)')}<input type="tel" inputMode="tel" autoComplete="tel" value={c.contactPhone} onChange={(e) => patchSearch({ contactPhone: e.target.value.slice(0, 30) })} /></label>
+          <label className="input-label">{t('Lead guest name')} <span className="opt">({t('optional')})</span><input value={c.contactName} autoComplete="name" onChange={(e) => patchSearch({ contactName: e.target.value.slice(0, 80) })} /></label>
+          <label className="input-label">{t('CP# (mobile number)')} <span className="opt">({t('optional')})</span><input type="tel" inputMode="tel" autoComplete="tel" value={c.contactPhone} onChange={(e) => patchSearch({ contactPhone: e.target.value.slice(0, 30) })} /></label>
           <label className="input-label extra-wide">Email <span className="opt">({t('optional')})</span><input type="email" inputMode="email" autoComplete="email" value={c.contactEmail} onChange={(e) => patchSearch({ contactEmail: e.target.value.slice(0, 120) })} /></label>
-          <Button variant="secondary" disabled={missing} onClick={() => setOpen(false)}>{t('Done')}</Button>
+          <Button variant="secondary" onClick={() => setOpen(false)}>{t('Done')}</Button>
         </div>
       )}
     </div>
@@ -241,7 +241,7 @@ function ExtraForm({ service: sv, pax, dates, onAdd }: { service: Service; pax: 
   useEffect(() => { if (sv.options.length === 1 && !d.optionId) pickOption(sv.options[0]) }, []) // eslint-disable-line react-hooks/exhaustive-deps
   const people = o?.basis === 'age' ? Object.values(d.counts).reduce((n, v) => n + v, 0) : 0
   const joining = !o || o.basis === 'unit' ? 0 : o.basis === 'age' ? people : o.basis === 'person' ? d.persons : pax
-  const need = !o ? t('Choose one option first.') : o.basis !== 'unit' && joining > 0 && !paxFits(o, joining) ? t('This option is {limit}.', { limit: limitText(o) }) : o.basis === 'age' && (people < 1 || people > pax) ? (people < 1 ? t('Choose how many people.') : t('That is more people than your booking has.')) : sv.askDate && !d.date ? t('Choose a date.') : transfer && (!d.airport.trim() || (both && !d.airport2.trim())) ? t('Choose the airport.') : transfer && (!d.time || (both && !d.time2)) ? t('Enter the time.') : transfer && (!d.flight.trim() || (both && !d.flight2.trim())) ? t('Enter the flight number.') : ''
+  const need = !o ? t('Choose one option first.') : o.basis !== 'unit' && joining > 0 && !paxFits(o, joining) ? t('This option is {limit}.', { limit: limitText(o) }) : o.basis === 'age' && (people < 1 || people > pax) ? (people < 1 ? t('Choose how many people.') : t('That is more people than your booking has.')) : sv.askDate && !d.date ? t('Choose a date.') : ''
   const base = o ? (o.basis === 'age' ? ageTotal(pricedBands(o, people, d.counts), d.counts) * (o.perWay ? d.ways : 1) : optionTotal(o, o.basis === 'person' ? d.persons : pax, d.qty, d.ways)) : 0
   const fees = o ? transferFees(sv, o, { time: d.time, foreignIds: d.foreignIds }) : []
   const upTotal = chosenUps.reduce((n, x) => n + optionTotal(x, x.basis === 'person' ? d.persons : pax, d.ups[x.id], d.upWays[x.id] ?? 2), 0)
@@ -255,8 +255,8 @@ function ExtraForm({ service: sv, pax, dates, onAdd }: { service: Service; pax: 
   )
   const dateSel = (value: string, on: (v: string) => void, label = t('Date')) => <label className="input-label">{label}<select value={value} onChange={(e) => on(e.target.value)}>{dates.map((x) => <option key={x} value={x}>{fmtWeekday(x)}{x === dates[0] ? ` · ${t('check-in')}` : x === dates[dates.length - 1] ? ` · ${t('check-out')}` : ''}</option>)}</select></label>
   const airportField = (value: string, on: (v: string) => void) => sv.airports.length
-    ? <label className="input-label">{t('Airport')}<select required value={value} onChange={(e) => on(e.target.value)}><option value="">{t('Choose…')}</option>{sv.airports.map((a) => <option key={a}>{a}</option>)}</select></label>
-    : <label className="input-label">{t('Airport')}<input required value={value} maxLength={40} onChange={(e) => on(e.target.value)} /></label>
+    ? <label className="input-label">{t('Airport')}<select value={value} onChange={(e) => on(e.target.value)}><option value="">{t('Choose…')}</option>{sv.airports.map((a) => <option key={a}>{a}</option>)}</select></label>
+    : <label className="input-label">{t('Airport')}<input value={value} maxLength={40} onChange={(e) => on(e.target.value)} /></label>
   const num = (label: string, key: 'adults' | 'kids45' | 'kids3' | 'foreignIds') => <label className="input-label">{label}<input type="number" inputMode="numeric" min={0} max={50} value={d[key]} onChange={(e) => set({ [key]: Math.max(0, Math.min(50, Math.round(Number(e.target.value) || 0))) } as Partial<Draft>)} /></label>
   const stepper = (label: string, value: number, min: number, max: number, on: (n: number) => void) => (
     <label className="input-label">{label}
@@ -321,21 +321,22 @@ function ExtraForm({ service: sv, pax, dates, onAdd }: { service: Service; pax: 
           {o.perWay && waysPick(`${t('Trip')}`, d.ways, (w) => set({ ways: w }))}
           {transfer ? (
             <>
+              <p className="from-booking__note extra-optional">{t('Flight details are optional. Add them now if you have them, or send them in the chat: we confirm everything with you there.')}</p>
               <fieldset className="extra-leg"><legend>{o.leg === 'departure' ? t('Departure (return flight)') : t('Arrival')}</legend>
                 <div className="extra-fields">
                   {airportField(d.airport, (v) => set({ airport: v }))}
-                  <label className="input-label">{t('Flight #')}<input required value={d.flight} maxLength={20} onChange={(e) => set({ flight: e.target.value })} /></label>
+                  <label className="input-label">{t('Flight #')}<input value={d.flight} maxLength={20} onChange={(e) => set({ flight: e.target.value })} /></label>
                   {dateSel(d.date, (v) => set({ date: v }))}
-                  <label className="input-label">{t('Time')}<input required type="time" value={d.time} onChange={(e) => set({ time: e.target.value })} /></label>
+                  <label className="input-label">{t('Time')}<input type="time" value={d.time} onChange={(e) => set({ time: e.target.value })} /></label>
                 </div>
               </fieldset>
               {both && (
                 <fieldset className="extra-leg"><legend>{t('Departure (return flight)')}</legend>
                   <div className="extra-fields">
                     {airportField(d.airport2, (v) => set({ airport2: v }))}
-                    <label className="input-label">{t('Flight #')}<input required value={d.flight2} maxLength={20} onChange={(e) => set({ flight2: e.target.value })} /></label>
+                    <label className="input-label">{t('Flight #')}<input value={d.flight2} maxLength={20} onChange={(e) => set({ flight2: e.target.value })} /></label>
                     {dateSel(d.date2, (v) => set({ date2: v }))}
-                    <label className="input-label">{t('Time')}<input required type="time" value={d.time2} onChange={(e) => set({ time2: e.target.value })} /></label>
+                    <label className="input-label">{t('Time')}<input type="time" value={d.time2} onChange={(e) => set({ time2: e.target.value })} /></label>
                   </div>
                 </fieldset>
               )}

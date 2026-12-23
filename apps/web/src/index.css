@@ -2330,3 +2330,5 @@ html[data-tour] .pkg-bubble { display: none; }
 .pkg-stay__name:hover, .pkg-stay__name:focus-visible { text-decoration: underline; text-underline-offset: 3px; }
 .pkg-bar .pkg-bar__warn { color: #b45309; font-weight: 600; }
 .pkg-stay .package-choices { max-width: 640px; }
+.from-booking__note { margin: 6px 0 4px; font-size: .86rem; color: var(--ink-600); }
+.extra-optional { margin: 0 0 8px; }

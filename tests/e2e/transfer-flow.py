@@ -79,10 +79,12 @@ with sync_playwright() as p:
     card.locator('.extra-opt', has_text='Caticlan One way (Arrival)').click(); pg.wait_for_timeout(200)
     check('2 people pay the 1-2 people price each', 'Adds ₱1,400' in card.inner_text().replace('\n', ' '), card.inner_text()[-200:])
     card.get_by_label('Time', exact=True).fill('19:30'); pg.wait_for_timeout(200)
-    check('Add waits for airport, time and flight number', card.get_by_role('button', name='Add to my stay').is_disabled() and 'airport' in card.locator('.extra-foot').inner_text().lower())
+    check('flight details are optional: Add works without the airport, flight number or contact, and the form says so', not card.get_by_role('button', name='Add to my stay').is_disabled() and 'Flight details are optional' in card.inner_text() and 'only asked for in the chat' in card.inner_text())
     card.get_by_label('Airport', exact=True).fill('Caticlan Airport'); pg.wait_for_timeout(100)
     fl = card.get_by_label(re.compile('^Flight #')); fl.click(); pg.keyboard.type('5J 111', delay=60); pg.wait_for_timeout(200)
     check('typing in a field keeps the cursor there, one key after another', fl.input_value() == '5J 111' and pg.evaluate("document.activeElement && document.activeElement.closest('.extra-leg') !== null"))
+    ob = card.get_by_role('button', name='Add contact details (optional)')
+    if ob.count(): ob.click(); pg.wait_for_timeout(150)
     nm = card.get_by_label('Lead guest name')
     if nm.count():
         nm.click(); pg.keyboard.type('Ana Cruz', delay=60); pg.wait_for_timeout(200)

@@ -108,7 +108,7 @@ with sync_playwright() as p:
     check('the Add button waits for an option', card.get_by_role('button', name='Add to my stay').is_disabled())
     card.get_by_label('Round trip').check()
     check('the form says who the booking form details are', 'From your booking' in card.inner_text())
-    check('Add waits for the airport', card.get_by_role('button', name='Add to my stay').is_disabled())
+    check('Add does not wait for the airport: details are optional', not card.get_by_role('button', name='Add to my stay').is_disabled())
     legs = card.locator('.extra-leg')
     check('a round trip shows arrival, return and travellers', legs.count() == 3 and 'Arrival' in legs.nth(0).inner_text() and 'Departure' in legs.nth(1).inner_text() and 'Who is travelling' in legs.nth(2).inner_text())
     legs.nth(0).get_by_label('Airport').select_option('Kalibo Airport'); legs.nth(0).get_by_label(re.compile('^Flight #')).fill('Z2 100'); legs.nth(0).get_by_label('Time', exact=True).fill('09:00')
