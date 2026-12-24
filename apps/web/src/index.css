@@ -2519,20 +2519,20 @@ body:has(.calendar-popover, .guest-popover) .site-header { z-index: 0; }
 /* the phone menu: a panel from the right; every page has its own colour (from the logo), shown as a tinted pill behind the icon that fills in on the page you are on */
 .mobile-menu-backdrop { display: none; }
 @media (max-width: 780px) {
-  .mobile-menu-backdrop { position: fixed; inset: 0; z-index: 140; display: flex; justify-content: flex-end; background: rgba(13, 19, 33, .45); animation: menu-fade .2s ease; }
-  .mobile-menu { position: relative; width: min(84vw, 320px); height: 100%; overflow-y: auto; display: flex; flex-direction: column; gap: 6px; padding: 64px 14px calc(18px + env(safe-area-inset-bottom)); background: #fff; box-shadow: -10px 0 30px rgba(13, 19, 33, .2); animation: menu-in .25s ease; }
-  .mobile-menu__close { position: absolute; top: 12px; right: 12px; }
-  .mobile-menu > button[data-tab] { --tc: var(--ocean-600); display: flex; align-items: center; gap: 14px; min-height: 52px; padding: 6px 10px; border: 0; border-radius: 14px; background: transparent; color: var(--ink-900, #0d1321); font: inherit; font-size: 1.02rem; font-weight: 700; text-align: left; cursor: pointer; -webkit-tap-highlight-color: transparent; }
+  .mobile-menu-backdrop { position: fixed; inset: 0; z-index: 140; display: flex; justify-content: flex-end; align-items: flex-start; background: rgba(13, 19, 33, .45); animation: menu-fade .2s ease; }
+  .mobile-menu { position: relative; width: min(78vw, 280px); max-height: 100%; overflow-y: auto; display: flex; flex-direction: column; gap: 2px; padding: 52px 10px 12px; background: #fff; border-radius: 0 0 0 20px; box-shadow: -10px 0 30px rgba(13, 19, 33, .2); animation: menu-in .25s ease; }
+  .mobile-menu__close { position: absolute; top: 6px; right: 8px; }
+  .mobile-menu > button[data-tab] { --tc: var(--ocean-600); display: flex; align-items: center; gap: 12px; min-height: 46px; padding: 3px 8px; border: 0; border-radius: 14px; background: transparent; color: var(--ink-900, #0d1321); font: inherit; font-size: .98rem; font-weight: 700; text-align: left; cursor: pointer; -webkit-tap-highlight-color: transparent; }
   .mobile-menu > button[data-tab='rooms'] { --tc: #2c78b4; }
   .mobile-menu > button[data-tab='packages'] { --tc: #d98a00; }
   .mobile-menu > button[data-tab='transfers'] { --tc: #c74a50; }
   .mobile-menu > button[data-tab='activities'] { --tc: #1e8e5a; }
   .mobile-menu > button[data-tab='explore'] { --tc: #1f3a6e; }
-  .mobile-menu__icon { display: inline-grid; place-items: center; width: 40px; height: 40px; border-radius: 12px; color: var(--tc); background: color-mix(in srgb, var(--tc) 13%, #fff); }
-  .mobile-menu__icon svg { width: 22px; height: 22px; }
+  .mobile-menu__icon { display: inline-grid; place-items: center; width: 34px; height: 34px; border-radius: 10px; color: var(--tc); background: color-mix(in srgb, var(--tc) 13%, #fff); }
+  .mobile-menu__icon svg { width: 20px; height: 20px; }
   .mobile-menu > button[data-tab].on { background: color-mix(in srgb, var(--tc) 9%, #fff); }
   .mobile-menu > button[data-tab].on .mobile-menu__icon { background: var(--tc); color: #fff; box-shadow: 0 4px 10px color-mix(in srgb, var(--tc) 40%, transparent); }
-  .mobile-menu__msg { margin-top: auto; justify-content: center; }
+  .mobile-menu__msg { margin-top: 8px; justify-content: center; }
   html.menu-open { overflow: hidden; }
   @keyframes menu-in { from { transform: translateX(30px); opacity: 0; } }
   @keyframes menu-fade { from { opacity: 0; } }
