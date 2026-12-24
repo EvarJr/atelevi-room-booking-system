@@ -2417,3 +2417,12 @@ body:has(.calendar-popover) .mobile-sticky, body:has(.guest-popover) .mobile-sti
 .pkg-value__scroll { max-height: 70vh; overflow: auto; }
 .pkg-frame.is-full .pkg-value__scroll { max-height: none; }
 .pkg-value td.is-pick { background: #fff; }
+
+/* the header guide button pulses now and then (a short glow every few seconds) so guests notice it */
+@keyframes guide-pulse {
+  0%, 70%, 100% { background: transparent; box-shadow: 0 0 0 0 rgba(246, 184, 26, 0); color: inherit; transform: none; }
+  78% { background: #fdecb3; box-shadow: 0 0 0 6px rgba(246, 184, 26, .35); color: var(--ocean-700); transform: scale(1.08); }
+  88% { background: #fdecb3; box-shadow: 0 0 0 10px rgba(246, 184, 26, 0); color: var(--ocean-700); transform: scale(1); }
+}
+.mobile-guide { border-radius: 999px; animation: guide-pulse 4s ease-in-out infinite; }
+@media (prefers-reduced-motion: reduce) { .mobile-guide { animation: none; background: #fdecb3; color: var(--ocean-700); } }
