@@ -2510,3 +2510,8 @@ body:has(.calendar-popover, .guest-popover) .site-header { z-index: 0; }
 .review-page .panel-head { margin-bottom: 18px; }
 .review-page .panel-head h2 { margin: 0; }
 .review-page .price-panel .price-note { margin-bottom: 16px; }
+
+/* the price card stays in view while scrolling: it sticks just below the header and scrolls inside itself when the screen is short */
+@media (min-width: 781px) {
+  .review-page .price-panel { top: calc(var(--header-h, 64px) + 16px); max-height: calc(100vh - var(--header-h, 64px) - 32px); overflow-y: auto; overscroll-behavior: contain; }
+}
