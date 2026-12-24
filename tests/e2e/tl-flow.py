@@ -59,7 +59,7 @@ with sync_playwright() as p:
     pg.goto(B + '/#/privacy'); pg.wait_for_selector('.doc-page'); check('privacy page is in Tagalog', 'Patakaran sa privacy' in pg.inner_text('.doc-page'))
     # a phone: the switch fits in the header
     pg.set_viewport_size({'width': 360, 'height': 800}); pg.goto(B + '/#/'); pg.wait_for_selector('.site-header'); pg.wait_for_timeout(300)
-    box = pg.locator('.lang-switch').first.bounding_box(); menu = pg.locator('.menu-button').bounding_box()
+    box = pg.locator('.lang-switch').first.bounding_box(); menu = pg.locator('.mobile-msg').bounding_box()
     check('the switch is visible on a phone, inside the screen and clear of the menu button', box and menu and box['x'] >= 0 and box['x'] + box['width'] <= menu['x'] + 1 and not pg.evaluate('document.documentElement.scrollWidth>document.documentElement.clientWidth'), f'{box} {menu}')
     pg.screenshot(path='/tmp/tl360.png')
     # staff stay in English

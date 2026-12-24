@@ -1,7 +1,7 @@
 import { useEffect, useState, type ReactNode } from 'react'
-import { ArrowRight, BedDouble, Compass, ConciergeBell, Home, Menu, MessageCircle, PackageOpen, ShieldCheck, X } from 'lucide-react'
+import { ArrowRight, BedDouble, Compass, Home, Luggage, MessageCircle, Sailboat, ShieldCheck } from 'lucide-react'
 import { app, services, trackVisit } from '../state'
-import { Brand, Button, go, usePath } from '../ui'
+import { Brand, go, usePath } from '../ui'
 import { messengerLink } from './message'
 import { t } from '../i18n'
 import { LangSwitch } from '../i18n/LangSwitch'
@@ -9,15 +9,43 @@ import { useStaffMode } from './useStaffMode'
 import { PackageBubble } from './PackageBubble'
 import { TourHost } from './Tour'
 
+/**
+ * Whether the bottom tabs are out of the way: while scrolling down (they come back on the first scroll up, near the top or at the end),
+ * and always while the guest is reviewing a booking. The state is also written on <html> so the bars that sit above the tabs can drop to the edge.
+ */
+function useTabsHidden(forced: boolean) {
+  const [away, setAway] = useState(false)
+  useEffect(() => {
+    let last = window.scrollY
+    const on = () => {
+      const y = window.scrollY, dy = y - last, end = y + window.innerHeight >= document.documentElement.scrollHeight - 40
+      if (y < 80 || end || dy < -6) setAway(false); else if (dy > 6) setAway(true)
+      last = y
+    }
+    window.addEventListener('scroll', on, { passive: true }); return () => window.removeEventListener('scroll', on)
+  }, [])
+  useEffect(() => { setAway(false) }, [forced])
+  const hidden = forced || away
+  useEffect(() => { document.documentElement.classList.toggle('tabs-off', hidden); return () => document.documentElement.classList.remove('tabs-off') }, [hidden])
+  return hidden
+}
+
 export function GuestShell({ children, showOffer = false }: { children: ReactNode; showOffer?: boolean }) {
   const st = app.use(), cat = services.use(), staff = useStaffMode()
   // these pages only appear in the menu once there is something to show on them
   const hasServices = cat.services.length > 0, hasPackages = (cat.bundles ?? []).length > 0
   const path = usePath()
-  const [open, setOpen] = useState(false)
   useEffect(() => { trackVisit() }, [])
-  const nav = (p: string) => { setOpen(false); go(p) }
+  const tabsHidden = useTabsHidden(path === '/review')
   const link = messengerLink(st.hotel.messengerPage)
+  // phones: the five places a guest goes, along the bottom edge (a page appears here once it has something to show)
+  const tabs = [
+    { to: '/', on: path === '/', icon: <Home />, label: t('Home') },
+    { to: '/rooms', on: path === '/rooms' || path === '/results', icon: <BedDouble />, label: t('Rooms') },
+    ...(hasPackages ? [{ to: '/packages', on: path === '/packages' || path === '/package', icon: <Luggage />, label: t('Packages') }] : []),
+    ...(hasServices ? [{ to: '/services', on: path === '/services', icon: <Sailboat />, label: t('Activities') }] : []),
+    { to: '/explore', on: path === '/explore', icon: <Compass />, label: t('Explore') },
+  ]
   return (
     <>
       <a className="skip-link" href="#main-content">{t('Skip to main content')}</a>
@@ -48,26 +76,15 @@ export function GuestShell({ children, showOffer = false }: { children: ReactNod
           <div className="header-actions">
             <LangSwitch />
             <a className="button button--ghost desktop-only" aria-label={t('Contact on Messenger')} href={link} target="_blank" rel="noreferrer"><MessageCircle size={18} /> <span className="msg-label">{t('Contact on Messenger')}</span></a>
-            <Button variant="ghost" className="menu-button" onClick={() => setOpen(true)}><Menu size={22} /></Button>
+            <a className="icon-button mobile-msg" aria-label={t('Contact on Messenger')} href={link} target="_blank" rel="noreferrer"><MessageCircle size={22} /></a>
           </div>
         </div>
       </header>
-      {open && (
-        <div className="drawer-backdrop" onClick={() => setOpen(false)}>
-          <aside className="mobile-drawer" onClick={(e) => e.stopPropagation()} aria-label={t('Menu')}>
-            <div className="drawer-head"><Brand name={st.hotel.name} /><button className="icon-button" aria-label={t('Close menu')} onClick={() => setOpen(false)}><X /></button></div>
-            <button onClick={() => nav('/')}><Home /> {t('Home')}</button>
-            <button onClick={() => nav('/rooms')}><BedDouble /> {t('Rooms')}</button>
-            {hasPackages && <button onClick={() => nav('/packages')}><PackageOpen /> {t('Tour Packages')}</button>}
-            {hasServices && <button onClick={() => nav('/services')}><ConciergeBell /> {t('Transfer & Activities')}</button>}
-            <button onClick={() => nav('/explore')}><Compass /> {t('Explore the hotel')}</button>
-            <div className="drawer-lang"><LangSwitch /></div>
-            <div className="drawer-foot"><MessageCircle /> {t('Questions? Chat with our friendly staff.')}</div>
-          </aside>
-        </div>
-      )}
       {showOffer && st.hotel.bannerOn && <div className="maintenance-strip">{t(st.hotel.bannerText)} <button onClick={() => go('/rooms')}>{t('See rooms')} <ArrowRight size={14} /></button></div>}
       <div id="main-content">{children}</div>
+      <nav className={`guest-tabs${tabsHidden ? ' guest-tabs--hidden' : ''}`} aria-label={t('Bottom navigation')}>
+        {tabs.map((x) => <button key={x.to} type="button" className={x.on ? 'on' : ''} aria-current={x.on ? 'page' : undefined} onClick={() => go(x.to)}>{x.icon}<span>{x.label}</span></button>)}
+      </nav>
       <PackageBubble />
       <TourHost />
       <footer>

@@ -67,7 +67,7 @@
 .desktop-nav { display: flex; align-items: center; gap: 28px; }
 .desktop-nav button, .header-actions button { border: 0; background: transparent; font-size: .875rem; font-weight: 700; cursor: pointer; }
 .header-actions { display: flex; align-items: center; gap: 4px; }
-.menu-button { display: none; }
+.mobile-msg { display: none; }
 .maintenance-strip { min-height: 36px; background: var(--sand-100); color: var(--ink-900); text-align: center; padding: 7px 16px; font-size: .78rem; font-weight: 700; }
 .maintenance-strip button { border: 0; background: transparent; color: var(--ocean-700); display: inline-flex; align-items: center; gap: 4px; font-weight: 800; }
 .hero { min-height: 520px; background: linear-gradient(90deg, rgba(13, 19, 33, .82), rgba(13, 19, 33, .42) 60%, rgba(13,19,33,.04)), url('/assets/boracay-hero.jpg') center/cover; color: var(--white); display: flex; align-items: center; }
@@ -163,11 +163,8 @@ footer .brand__mark { background: var(--white); color: var(--ocean-700); }
 .surface-switcher button { color: var(--white); border: 0; background: transparent; padding: 9px 13px; border-radius: var(--pill); font-size: .68rem; font-weight: 700; cursor: pointer; }
 .surface-switcher button:hover { background: var(--ocean-600); }
 .drawer-backdrop, .detail-backdrop { position: fixed; inset: 0; z-index: 95; background: rgba(13,19,33,.45); }
-.mobile-drawer, .detail-drawer { margin-left: auto; height: 100%; background: var(--white); box-shadow: var(--shadow-lg); padding: 20px; }
-.mobile-drawer { width: min(340px, 90vw); }
+.detail-drawer { margin-left: auto; height: 100%; background: var(--white); box-shadow: var(--shadow-lg); padding: 20px; }
 .drawer-head { display: flex; align-items: center; justify-content: space-between; margin-bottom: 24px; }
-.mobile-drawer > button { width: 100%; min-height: 52px; display: flex; align-items: center; gap: 12px; border: 0; border-bottom: 1px solid var(--line); background: transparent; font-weight: 700; text-align: left; }
-.drawer-foot { margin-top: 24px; padding: 16px; background: var(--ocean-50); border-radius: var(--radius-sm); color: var(--ocean-700); font-size: .78rem; display: flex; gap: 10px; }
 .results-page { min-height: 100vh; background: #faf8f0; padding-bottom: 60px; }
 .summary-bar { background: var(--white); border-bottom: 1px solid var(--line); position: sticky; top: 0; z-index: 9; box-shadow: var(--shadow-sm); }
 .summary-bar .container { min-height: 72px; display: flex; align-items: center; gap: 28px; }
@@ -421,7 +418,6 @@ footer .brand__mark { background: var(--white); color: var(--ocean-700); }
 
 @media (max-width: 780px) {
   .desktop-nav, .desktop-only { display: none; }
-  .menu-button { display: grid; }
   .hero { min-height: 480px; align-items: start; padding-top: 70px; background-position: 62% center; }
   .hero__content { padding-bottom: 120px; }
   .hero p { font-size: .93rem; max-width: 90%; }
@@ -1487,7 +1483,6 @@ body:has(.gt-row--drag) { cursor: grabbing; user-select: none; }
 .lang-switch button.on { background: var(--ocean-700); color: #fff; }
 .lang-switch button:focus-visible { outline: 2px solid var(--ocean-700); outline-offset: 2px; }
 .header-actions { gap: 8px; }
-.drawer-lang { margin: 10px 0 4px; }
 @media (max-width: 480px) { .lang-switch > svg { display: none; } .lang-switch button { min-width: 32px; padding: 0 8px; font-size: 12px; } }
 
 .extra-hint { display: block; margin-top: 2px; font-size: .75rem; color: var(--ink-600); }
@@ -2378,3 +2373,25 @@ body:has(.calendar-popover) .mobile-sticky, body:has(.guest-popover) .mobile-sti
 .tour-fab { touch-action: none; cursor: grab; -webkit-user-select: none; user-select: none; }
 .tour-fab:active { cursor: grabbing; }
 .tour-fab--moved { animation: none; }
+
+/* phones: the five main pages as a bottom bar (the burger menu is gone); the Messenger icon takes its place at the top */
+.guest-tabs { display: none; }
+@media (max-width: 780px) {
+  :root { --tabs-h: 62px; --nav-offset: calc(var(--tabs-h) + env(safe-area-inset-bottom)); }
+  html.tabs-off, html:has(.modal-backdrop, .calendar-popover, .guest-popover, .pkg-frame.is-full) { --nav-offset: 0px; }
+  .mobile-msg { display: inline-grid; }
+  body { padding-bottom: calc(var(--tabs-h) + env(safe-area-inset-bottom)); }
+  .guest-tabs { position: fixed; z-index: 85; left: 0; right: 0; bottom: 0; display: grid; grid-auto-flow: column; grid-auto-columns: 1fr; background: rgba(255, 255, 255, .98); border-top: 1px solid var(--line); box-shadow: 0 -6px 20px rgba(16, 104, 128, .08); padding-bottom: env(safe-area-inset-bottom); transition: transform .25s ease; }
+  .guest-tabs--hidden { transform: translateY(105%); }
+  .guest-tabs button { display: grid; justify-items: center; align-content: center; gap: 3px; min-height: var(--tabs-h); padding: 6px 2px; border: 0; background: transparent; color: var(--ink-600); font: inherit; font-size: .7rem; font-weight: 700; line-height: 1.1; cursor: pointer; -webkit-tap-highlight-color: transparent; }
+  .guest-tabs button svg { width: 24px; height: 24px; stroke-width: 1.9; }
+  .guest-tabs button.on { color: var(--ocean-700); }
+  .guest-tabs button.on svg { stroke-width: 2.4; }
+  .guest-tabs button.on span { box-shadow: inset 0 -2px 0 var(--ocean-700); }
+  body:has(.modal-backdrop, .calendar-popover, .guest-popover, .pkg-frame.is-full) .guest-tabs { display: none; }
+  /* everything that sits on the bottom edge rides on top of the tabs, and drops to the edge when they slide away */
+  .mobile-sticky, .selection-tray, .svc-sticky, .package-proceed { bottom: var(--nav-offset); transition: bottom .25s ease, transform .25s ease, opacity .25s ease; }
+  .tour-fab:not(.tour-fab--moved) { bottom: calc(var(--nav-offset) + 76px); }
+  .pkg-bubble { bottom: calc(var(--nav-offset) + 76px); }
+  .toast { bottom: calc(var(--nav-offset) + 24px); }
+}
