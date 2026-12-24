@@ -386,6 +386,14 @@ describe('deleting a room', () => {
   })
 })
 
+describe('how many extra persons and kids a room can take', () => {
+  const room = (maxExtra: number, maxKids?: number) => ({ settings: { version: 1, rooms: [{ id: 'r1', capacity: 10, maxExtra, extraFee: 500, ...(maxKids === undefined ? {} : { maxKids }), rates: { 1: 1000, 2: 1100, 3: 1200, 4: 1300, 5: 1400, 6: 1500, 7: 1600, 8: 1700, 9: 1800, 10: 1900 } }], seasons: [], kidRules: [], stayRules: [], promos: [], charges: [] }, note: 'x' })
+  it('allows more than ten, up to thirty', () => {
+    expect(settingsBody(room(25, 20), ['r1']).settings.rooms[0]).toMatchObject({ maxExtra: 25, maxKids: 20 })
+    expect(() => settingsBody(room(31), ['r1'])).toThrow(); expect(() => settingsBody(room(2, 31), ['r1'])).toThrow()
+  })
+})
+
 describe('price lists that start at a minimum number of guests', () => {
   const room = (rates: Record<number, number>) => ({ settings: { version: 1, rooms: [{ id: 'r1', capacity: 4, maxExtra: 0, extraFee: 0, rates }], seasons: [], kidRules: [], stayRules: [], promos: [], charges: [] }, note: 'x' })
   it('accepts 2..4 and refuses a gap or a missing top count', () => {
@@ -396,11 +404,11 @@ describe('price lists that start at a minimum number of guests', () => {
 })
 
 describe('most kids per room', () => {
-  it('is optional, kept when given, and limited to 0..10', () => {
+  it('is optional, kept when given, and limited to 0..30', () => {
     const body = (maxKids?: number) => ({ settings: { version: 1, rooms: [{ id: 'r1', capacity: 2, maxExtra: 0, extraFee: 0, ...(maxKids === undefined ? {} : { maxKids }), rates: { 1: 1000, 2: 1500 } }], seasons: [], kidRules: [], stayRules: [], promos: [], charges: [] }, note: 'x' })
     expect(settingsBody(body(), ['r1']).settings.rooms[0].maxKids).toBeUndefined()
     expect(settingsBody(body(2), ['r1']).settings.rooms[0].maxKids).toBe(2)
-    expect(() => settingsBody(body(11), ['r1'])).toThrow()
+    expect(() => settingsBody(body(31), ['r1'])).toThrow()
   })
 })
 

@@ -434,7 +434,7 @@ export function unitsBody(b: unknown): string[] {
 }
 export function newRoomBody(b: unknown) {
   const o = obj(b, 'body'); only(o, ['name', 'capacity', 'maxExtra', 'extraFee', 'rate', 'sheetName'])
-  const capacity = int(o.capacity, 'capacity', 1, 20), maxExtra = int(o.maxExtra, 'maxExtra', 0, 10)
+  const capacity = int(o.capacity, 'capacity', 1, 20), maxExtra = int(o.maxExtra, 'maxExtra', 0, 30)
   return { name: text(o.name, 'name', 80)!, capacity, maxExtra, extraFee: maxExtra ? int(o.extraFee, 'extraFee', 0, 10_000_000) : 0, rate: int(o.rate, 'rate', 1, 10_000_000), sheetName: text(o.sheetName, 'sheetName', 80, true) ?? '' }
 }
 
@@ -532,7 +532,7 @@ export function settingsBody(b: unknown, roomIds: string[]): { settings: Setting
     const first = Math.min(...Object.keys(rates).map(Number), capacity + 1)
     if (first > capacity) throw new BadRequest(`rooms[${i}].rates`, `missing the price for ${capacity} guest${capacity > 1 ? 's' : ''}`)
     for (let n = first; n <= capacity; n++) if (!rates[n]) throw new BadRequest(`rooms[${i}].rates`, `missing the price for ${n} guest${n > 1 ? 's' : ''}`)
-    return { id, capacity, maxExtra: int(x.maxExtra, 'maxExtra', 0, 10), extraFee: int(x.extraFee, 'extraFee', 0, 10_000_000), ...(x.maxKids == null ? {} : { maxKids: int(x.maxKids, 'maxKids', 0, 10) }), ...(x.units == null || (x.units as unknown[]).length === 0 ? {} : { units: arr(x.units, 'units', 30).map((u, j) => { const uid = text(u, `units[${j}]`, 40)!; if (!roomIds.includes(uid) || uid === id) throw new BadRequest(`rooms[${i}].units`, 'unknown room'); return uid }) }), rates }
+    return { id, capacity, maxExtra: int(x.maxExtra, 'maxExtra', 0, 30), extraFee: int(x.extraFee, 'extraFee', 0, 10_000_000), ...(x.maxKids == null ? {} : { maxKids: int(x.maxKids, 'maxKids', 0, 30) }), ...(x.units == null || (x.units as unknown[]).length === 0 ? {} : { units: arr(x.units, 'units', 30).map((u, j) => { const uid = text(u, `units[${j}]`, 40)!; if (!roomIds.includes(uid) || uid === id) throw new BadRequest(`rooms[${i}].units`, 'unknown room'); return uid }) }), rates }
   })
   if (new Set(rooms.map((r) => r.id)).size !== rooms.length) throw new BadRequest('rooms', 'a room is listed twice')
   // an identical unit belongs to one listing only, and is not a priced listing itself

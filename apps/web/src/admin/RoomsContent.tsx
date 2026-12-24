@@ -264,7 +264,7 @@ function AddRoom({ onClose, onAdded }: { onClose: () => void; onAdded: (id: stri
       <form className="form-grid" onSubmit={(e) => { e.preventDefault(); void submit() }}>
         <Field label="Room name"><input value={f.name} maxLength={80} autoFocus onChange={(e) => setF({ ...f, name: e.target.value })} placeholder="For example: Garden Suite" /></Field>
         <Field label="Sleeps"><input type="number" min={1} max={20} value={f.capacity} onChange={num('capacity', 1, 20)} /></Field>
-        <Field label="Extra persons allowed" hint="Beyond the number it sleeps. Use 0 for none."><input type="number" min={0} max={10} value={f.maxExtra} onChange={num('maxExtra', 0, 10)} /></Field>
+        <Field label="Extra persons allowed" hint="Beyond the number it sleeps. Use 0 for none."><input type="number" min={0} max={30} value={f.maxExtra} onChange={num('maxExtra', 0, 30)} /></Field>
         {f.maxExtra > 0 && <Field label="Fee per extra person (₱)"><input type="number" min={0} value={f.extraFee} onChange={num('extraFee', 0, 10_000_000)} /></Field>}
         <Field label="Price per night (₱)" hint="One price for any number of guests. You can set a price per guest count in Pricing."><input type="number" min={1} value={f.rate} onChange={num('rate', 1, 10_000_000)} /></Field>
         <Field label="Name in your spreadsheet" hint="How this room is written in the Room column. Leave empty to use the room name."><input value={f.sheetName} maxLength={80} onChange={(e) => setF({ ...f, sheetName: e.target.value })} placeholder={f.name || 'Same as the room name'} /></Field>
