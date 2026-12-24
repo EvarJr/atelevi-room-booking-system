@@ -2587,3 +2587,11 @@ body:has(.calendar-popover, .guest-popover) .site-header { z-index: 0; }
 @media (min-width: 781px) {
   .selection-tray { max-height: calc(100vh - 168px - 16px); overflow-y: auto; overscroll-behavior: contain; scrollbar-gutter: stable; }
 }
+
+/* Phone: the open selection scrolls inside its sheet (it follows the real screen height, browser bars included),
+   and on every screen the Review button stays in reach at the bottom while the rooms scroll. */
+@media (max-width: 780px) {
+  .selection-tray { max-height: 78dvh; overscroll-behavior: contain; }
+  .selection-tray--expanded .tray-detail { max-height: none; overflow: visible; }
+}
+.selection-tray .tour-review { position: sticky; bottom: 0; z-index: 1; box-shadow: 0 -10px 12px -6px var(--white); }
