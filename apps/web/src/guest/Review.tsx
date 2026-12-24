@@ -7,7 +7,7 @@ import { ArrowLeft, ArrowRight, Check, Clock3, MessageCircle, ShieldCheck, Spark
 import { services, app, packageShare, packageView, grandTotal, checkSelection, contactOf, contactProblem, guestRoomName, leadRoom, nightsOf, patchSearch, pricing, search, sendInquiry, type Check as CheckResult } from '../state'
 import { fmtRange, fmtWeekday, toDay } from '@atelevi/domain/dates'
 import { describeExtra, howWithFees } from '@atelevi/domain/services'
-import { Button, Modal, Notice, Photo, go, peso, toast } from '../ui'
+import { Button, Modal, Notice, Photo, go, goBack, peso, toast } from '../ui'
 import { useSend } from './useSend'
 import { useStaffMode } from './useStaffMode'
 import { buildMessage, messengerLink, whatsappLink, isPlaceholderPage } from './message'
@@ -65,7 +65,7 @@ export function ReviewPage() {
   return (
     <main className="review-page">
       <div className="container narrow">
-        <button className="back-link" onClick={() => go('/results')}><ArrowLeft /> {t('Back to rooms')}</button>
+        <button className="back-link" onClick={() => goBack('/results')}><ArrowLeft /> {t('Back')}</button>
         <div className="stepper"><span className="done"><Check /> {t('Dates and guests')}</span><i /><span className="done"><Check /> {t('Rooms')}</span><i /><span className="active"><b>3</b> {t('Review and send')}</span></div>
         <div className="review-heading"><span className="eyebrow">{t('One last look')}</span><h1>{t('Everything ready?')}</h1><p>{t('Review your stay before we prepare your Messenger inquiry.')}</p></div>
         <div className="review-layout">

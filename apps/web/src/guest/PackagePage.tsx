@@ -4,7 +4,7 @@ import { addDays, fmtRange, fromDay, todayIso, toDay } from '@atelevi/domain/dat
 import { BundleOffering, cheapestChoices, choicesOf, dn, packageNights } from '@atelevi/domain/bundles'
 import type { RoomSelection } from '@atelevi/domain/types'
 import { app, availability, bundleOf, checkSelection, chooseRooms, leadRoom, packageShare, packageView, patchSearch, pricing, search, services, suggestSplit, visibleRooms } from '../state'
-import { Button, Notice, Photo, glideToDates, go, peso, slowScrollTo, useReloadOn } from '../ui'
+import { Button, Notice, Photo, glideToDates, go, goBack, peso, slowScrollTo, useReloadOn } from '../ui'
 import { SearchPanel } from './SearchPanel'
 import { RoomDetail } from './RoomDetail'
 import { PackageChoices, choicesDone } from './PackageChoices'
@@ -107,7 +107,7 @@ export function PackagePage() {
   return (
     <main className="package-page">
       <div className="container">
-        <button type="button" className="link-btn package-back" onClick={() => go('/packages')}><ArrowLeft size={16} aria-hidden /> {t('All packages')}</button>
+        <button type="button" className="link-btn package-back" onClick={() => goBack('/packages')}><ArrowLeft size={16} aria-hidden /> {t('Back')}</button>
         <section className="package-hero">
           {b.photo ? <div className="package-hero__photo"><PackagePhoto b={b} ratio="4 / 3" alt={b.name} /></div> : <div className="package-hero__photo package-hero__photo--none"><PackageOpen aria-hidden /></div>}
           <div className="package-hero__body">

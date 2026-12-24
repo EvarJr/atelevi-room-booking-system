@@ -42,7 +42,7 @@ with sync_playwright() as p:
     check('the activities page lists only activities', names() == ['Tours'] and g.evaluate('location.hash') == '#/activities', str(names()))
     g.goto(B + '/#/services'); g.wait_for_timeout(700)
     check('the old services address leads to a page with something on it', g.evaluate('location.hash') in ('#/transfers', '#/activities'))
-    g.goto(B + '/#/transfers'); g.wait_for_selector('.offer-card--service'); g.get_by_role('button', name='Request services', exact=True).click(); g.wait_for_selector('.review-page'); g.get_by_role('button', name='Back to services').click(); g.wait_for_timeout(400)
+    g.goto(B + '/#/transfers'); g.wait_for_selector('.offer-card--service'); g.get_by_role('button', name='Request services', exact=True).click(); g.wait_for_selector('.review-page'); g.get_by_role('button', name='Back').click(); g.wait_for_timeout(400)
     check('Back to services returns to the page the guest came from', g.evaluate('location.hash') == '#/transfers', g.evaluate('location.hash'))
     put('/api/admin/services', {'services': [SERVICES['services'][1]]})
     g.goto(B + '/#/transfers'); g.reload(); g.wait_for_timeout(900)

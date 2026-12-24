@@ -8,7 +8,7 @@ import { addDays, fmtWeekday, todayIso } from '@atelevi/domain/dates'
 import { describeExtra, howWithFees } from '@atelevi/domain/services'
 import { REQUEST_LIMITS } from '@atelevi/domain/servicerequest'
 import { packageShare, app, checkRequest, contactOf, contactProblem, grandTotal, packageView, patchSearch, search, services } from '../state'
-import { Button, Modal, Notice, go, peso, toast } from '../ui'
+import { Button, Modal, Notice, go, goBack, peso, toast } from '../ui'
 import { guestsText, t } from '../i18n'
 import { buildMessage, isPlaceholderPage, messengerLink, whatsappLink } from './message'
 import { copyText } from './Sent'
@@ -70,7 +70,7 @@ export function RequestPage() {
   return (
     <main className="review-page">
       <div className="container narrow">
-        <button className="back-link" onClick={() => go(servicesBack.path || firstServicesPath(services.get()))}><ArrowLeft /> {t('Back to services')}</button>
+        <button className="back-link" onClick={() => goBack(servicesBack.path || firstServicesPath(services.get()))}><ArrowLeft /> {t('Back')}</button>
         <div className="review-heading"><h1>{t('Request services')}</h1><p>{t('No room needed. Choose the days, who is coming and what you want. We reply in Messenger to confirm.')}</p></div>
         <div className="review-layout">
           <div>

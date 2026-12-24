@@ -3,7 +3,7 @@ import { useMemo, useState } from 'react'
 import { ArrowLeft, ArrowRight, BedDouble, Check, ChevronUp, CircleHelp, Clock3, Minus, Plus, Sparkles, Users } from 'lucide-react'
 import { app, availability, booking, changeSameRoom, checkSelection, chooseRooms, guestRoomName, leadRoom, nightsOf, patchSearch, pricing, removeRoom, sameRoom, search, suggestSplit, toggleRoom, visibleRooms } from '../state'
 import { fmtRange, fromDay, toDay } from '@atelevi/domain/dates'
-import { Button, Notice, Photo, go, peso, useReloadOn } from '../ui'
+import { Button, Notice, Photo, go, goBack, peso, useReloadOn } from '../ui'
 import { SearchPanel } from './SearchPanel'
 import { RoomDetail } from './RoomDetail'
 import { SplitStay } from './SplitStay'
@@ -111,7 +111,7 @@ export function ResultsPage() {
   return (
     <main className="results-page">
       <div className="summary-bar summary-bar--search"><div className="container">
-        <button aria-label={t('Back to all rooms')} onClick={() => go('/rooms')}><ArrowLeft /></button>
+        <button aria-label={t('Back')} onClick={() => goBack('/rooms')}><ArrowLeft /></button>
         <SearchPanel compact deferred />
       </div></div>
 

@@ -11,7 +11,15 @@ export const peso = (value: number) => `₱${value.toLocaleString('en-PH')}`
 if (typeof window !== 'undefined' && !window.location.hash && ['/rooms', '/services', '/transfers', '/activities', '/packages', '/explore'].includes(window.location.pathname.replace(/\/+$/, ''))) window.history.replaceState(null, '', '/#' + window.location.pathname.replace(/\/+$/, ''))
 const readHash = () => (window.location.hash.replace(/^#/, '') || '/')
 const route = createStore<string>(readHash())
-if (typeof window !== 'undefined') window.addEventListener('hashchange', () => route.set(readHash()))
+// the pages the guest has been through, so Back and X can return to where they came from (and fall back to a sensible page after a shared link)
+const trail: string[] = [readHash()]
+if (typeof window !== 'undefined') window.addEventListener('hashchange', () => {
+  const p = readHash()
+  if (trail.length > 1 && trail[trail.length - 2] === p) trail.pop(); else if (trail[trail.length - 1] !== p) trail.push(p)
+  route.set(p)
+})
+/** Back / X: return to the page the guest came from; with no earlier page (a shared link, a refresh) go to `fallback`. */
+export const goBack = (fallback: string) => { if (trail.length > 1) { window.history.back(); window.scrollTo({ top: 0 }) } else go(fallback) }
 export const usePath = () => route.use()
 export const go = (path: string) => {
   if (readHash() === path) { window.scrollTo({ top: 0 }); return }
