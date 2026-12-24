@@ -10,27 +10,19 @@ import { LangSwitch } from '../i18n/LangSwitch'
 import { useStaffMode } from './useStaffMode'
 import { PackageBubble } from './PackageBubble'
 import { TourHost, GuideHeaderButton } from './Tour'
+import { MobileMenu } from './MobileMenu'
 
-/**
- * Whether the bottom tabs are out of the way: while scrolling down (they come back on the first scroll up, near the top or at the end),
- * and always while the guest is reviewing a booking. The state is also written on <html> so the bars that sit above the tabs can drop to the edge.
- */
-function useTabsHidden(forced: boolean) {
-  const [away, setAway] = useState(false)
+/** Phones: the top header slides away while scrolling down and comes back on the first scroll up, near the top or at the end. The state is written on <html> for the CSS. */
+function useHeaderAway() {
   useEffect(() => {
-    let last = window.scrollY
+    let last = window.scrollY, away = false
     const on = () => {
       const y = window.scrollY, dy = y - last, end = y + window.innerHeight >= document.documentElement.scrollHeight - 40
-      if (y < 80 || end || dy < -6) setAway(false); else if (dy > 6) setAway(true)
-      last = y
+      if (y < 80 || end || dy < -6) away = false; else if (dy > 6) away = true
+      document.documentElement.classList.toggle('header-off', away); last = y
     }
-    window.addEventListener('scroll', on, { passive: true }); return () => window.removeEventListener('scroll', on)
+    window.addEventListener('scroll', on, { passive: true }); return () => { window.removeEventListener('scroll', on); document.documentElement.classList.remove('header-off') }
   }, [])
-  useEffect(() => { setAway(false) }, [forced])
-  const hidden = forced || away
-  useEffect(() => { document.documentElement.classList.toggle('header-off', away); return () => document.documentElement.classList.remove('header-off') }, [away])
-  useEffect(() => { document.documentElement.classList.toggle('tabs-off', hidden); return () => document.documentElement.classList.remove('tabs-off') }, [hidden])
-  return hidden
 }
 
 export function GuestShell({ children, showOffer = false }: { children: ReactNode; showOffer?: boolean }) {
@@ -39,9 +31,9 @@ export function GuestShell({ children, showOffer = false }: { children: ReactNod
   const hasTransfers = cat.services.some((s) => groupOf(s.kind) === 'transfer'), hasActivities = cat.services.some((s) => groupOf(s.kind) === 'activity'), hasPackages = (cat.bundles ?? []).length > 0
   const path = usePath()
   useEffect(() => { trackVisit() }, [])
-  const tabsHidden = useTabsHidden(path === '/review')
+  useHeaderAway()
   const link = messengerLink(st.hotel.messengerPage)
-  // phones: the five places a guest goes, along the bottom edge (a page appears here once it has something to show)
+  // phones: every page a guest goes to, in the burger menu (a page appears here once it has something to show)
   const tabs = [
     { to: '/', on: path === '/', icon: <Home />, label: t('Home') },
     { to: '/rooms', on: path === '/rooms' || path === '/results', icon: <BedDouble />, label: t('Rooms') },
@@ -83,14 +75,12 @@ export function GuestShell({ children, showOffer = false }: { children: ReactNod
             <a className="button button--ghost desktop-only" aria-label={t('Contact on Messenger')} href={link} target="_blank" rel="noreferrer"><MessageCircle size={18} /> <span className="msg-label">{t('Contact on Messenger')}</span></a>
             <GuideHeaderButton />
             <a className="icon-button mobile-msg" aria-label={t('Contact on Messenger')} href={link} target="_blank" rel="noreferrer"><MessageCircle size={22} /></a>
+            <MobileMenu tabs={tabs} messengerLink={link} />
           </div>
         </div>
       </header>
       {showOffer && st.hotel.bannerOn && <div className="maintenance-strip">{t(st.hotel.bannerText)} <button onClick={() => go('/rooms')}>{t('See rooms')} <ArrowRight size={14} /></button></div>}
       <div id="main-content">{children}</div>
-      <nav className={`guest-tabs${tabsHidden ? ' guest-tabs--hidden' : ''}`} aria-label={t('Bottom navigation')}>
-        {tabs.map((x) => <button key={x.to} type="button" data-tab={x.to.slice(1) || 'home'} className={x.on ? 'on' : ''} aria-current={x.on ? 'page' : undefined} onClick={() => go(x.to)}>{x.icon}<span>{x.label}</span></button>)}
-      </nav>
       <PackageBubble />
       <TourHost />
       <footer>

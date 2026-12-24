@@ -2377,29 +2377,21 @@ body:has(.calendar-popover) .mobile-sticky, body:has(.guest-popover) .mobile-sti
 .tour-fab:active { cursor: grabbing; }
 .tour-fab--moved { animation: none; }
 
-/* phones: the five main pages as a bottom bar (the burger menu is gone); the Messenger icon takes its place at the top */
-.guest-tabs { display: none; }
+/* phones: the burger button in the header opens the list of pages; the Messenger icon sits next to it */
+.mobile-burger { display: none; }
 @media (max-width: 780px) {
-  :root { --tabs-h: 62px; --nav-offset: calc(var(--tabs-h) + env(safe-area-inset-bottom)); }
-  html.tabs-off, html:has(.modal-backdrop, .calendar-popover, .guest-popover, .pkg-frame.is-full) { --nav-offset: 0px; }
+  :root { --nav-offset: env(safe-area-inset-bottom); }
   .mobile-msg { display: inline-grid; }
-  body { padding-bottom: calc(var(--tabs-h) + env(safe-area-inset-bottom)); }
-  .guest-tabs { position: fixed; z-index: 85; left: 0; right: 0; bottom: 0; display: grid; grid-auto-flow: column; grid-auto-columns: 1fr; background: rgba(255, 255, 255, .98); border-top: 1px solid var(--line); box-shadow: 0 -6px 20px rgba(16, 104, 128, .08); padding-bottom: env(safe-area-inset-bottom); transition: transform .25s ease; }
-  .guest-tabs--hidden { transform: translateY(105%); }
-  .guest-tabs button { display: grid; justify-items: center; align-content: center; gap: 3px; min-height: var(--tabs-h); padding: 6px 2px; border: 0; background: transparent; color: var(--ink-600); font: inherit; font-size: .7rem; font-weight: 700; line-height: 1.1; cursor: pointer; -webkit-tap-highlight-color: transparent; }
-  .guest-tabs button svg { width: 24px; height: 24px; stroke-width: 1.9; }
-  .guest-tabs button.on { color: var(--ocean-700); }
-  .guest-tabs button.on svg { stroke-width: 2.4; }
-  .guest-tabs button.on span { box-shadow: inset 0 -2px 0 var(--ocean-700); }
-  body:has(.modal-backdrop, .calendar-popover, .guest-popover, .pkg-frame.is-full) .guest-tabs { display: none; }
-  /* everything that sits on the bottom edge rides on top of the tabs, and drops to the edge when they slide away */
+  .mobile-burger { display: inline-grid; }
+  body { padding-bottom: env(safe-area-inset-bottom); }
+  /* everything that sits on the bottom edge */
   .mobile-sticky, .selection-tray, .svc-sticky, .package-proceed { bottom: var(--nav-offset); transition: bottom .25s ease, transform .25s ease, opacity .25s ease; }
   .tour-fab:not(.tour-fab--moved) { bottom: calc(var(--nav-offset) + 76px); }
   .pkg-bubble { bottom: calc(var(--nav-offset) + 76px); }
   .toast { bottom: calc(var(--nav-offset) + 24px); }
 }
 
-/* the Transfers tab: a van with a small boat on its corner */
+/* the Transfers entry: a van with a small boat on its corner */
 .tab-icon { position: relative; display: inline-grid; }
 .tab-icon--combo > svg:last-child { position: absolute; right: -9px; top: -5px; width: 14px !important; height: 14px !important; padding: 1px; border-radius: 50%; background: #fff; stroke-width: 2.4 !important; }
 .home-svc-links { display: flex; flex-wrap: wrap; gap: 6px 14px; }
@@ -2524,25 +2516,30 @@ body:has(.calendar-popover, .guest-popover) .site-header { z-index: 0; }
 .promo-row .button { flex: none; min-height: 50px; height: auto; padding: 0 26px; border-radius: 10px; font-size: 1rem; font-weight: 700; }
 @media (max-width: 380px) { .promo-row { flex-wrap: wrap; } .promo-row .button { flex: 1 1 100%; } }
 
-/* phone bottom bar: every tab has its own colour (from the logo), shown as a tinted pill behind the icon that fills in on the page you are on */
+/* the phone menu: a panel from the right; every page has its own colour (from the logo), shown as a tinted pill behind the icon that fills in on the page you are on */
+.mobile-menu-backdrop { display: none; }
 @media (max-width: 780px) {
-  .guest-tabs button { --tc: var(--ocean-600); }
-  .guest-tabs button[data-tab='rooms'] { --tc: #2c78b4; }
-  .guest-tabs button[data-tab='packages'] { --tc: #d98a00; }
-  .guest-tabs button[data-tab='transfers'] { --tc: #c74a50; }
-  .guest-tabs button[data-tab='activities'] { --tc: #1e8e5a; }
-  .guest-tabs button[data-tab='explore'] { --tc: #1f3a6e; }
-  .guest-tabs button { color: var(--ink-600); }
-  .guest-tabs button > svg, .guest-tabs button > .tab-icon { box-sizing: content-box; padding: 4px 14px; border-radius: 999px; color: var(--tc); background: color-mix(in srgb, var(--tc) 13%, #fff); transition: background .2s, color .2s, transform .2s; }
-  .guest-tabs button > .tab-icon { padding: 4px 10px; }
-  .guest-tabs button > .tab-icon svg { color: inherit; }
-  .guest-tabs button.on { color: var(--tc); }
-  .guest-tabs button.on > svg, .guest-tabs button.on > .tab-icon { background: var(--tc); color: #fff; transform: translateY(-1px); box-shadow: 0 4px 10px color-mix(in srgb, var(--tc) 40%, transparent); }
-  .guest-tabs button.on span { box-shadow: inset 0 -2px 0 var(--tc); }
-  .guest-tabs button { gap: 2px; }
+  .mobile-menu-backdrop { position: fixed; inset: 0; z-index: 140; display: flex; justify-content: flex-end; background: rgba(13, 19, 33, .45); animation: menu-fade .2s ease; }
+  .mobile-menu { position: relative; width: min(84vw, 320px); height: 100%; overflow-y: auto; display: flex; flex-direction: column; gap: 6px; padding: 64px 14px calc(18px + env(safe-area-inset-bottom)); background: #fff; box-shadow: -10px 0 30px rgba(13, 19, 33, .2); animation: menu-in .25s ease; }
+  .mobile-menu__close { position: absolute; top: 12px; right: 12px; }
+  .mobile-menu > button[data-tab] { --tc: var(--ocean-600); display: flex; align-items: center; gap: 14px; min-height: 52px; padding: 6px 10px; border: 0; border-radius: 14px; background: transparent; color: var(--ink-900, #0d1321); font: inherit; font-size: 1.02rem; font-weight: 700; text-align: left; cursor: pointer; -webkit-tap-highlight-color: transparent; }
+  .mobile-menu > button[data-tab='rooms'] { --tc: #2c78b4; }
+  .mobile-menu > button[data-tab='packages'] { --tc: #d98a00; }
+  .mobile-menu > button[data-tab='transfers'] { --tc: #c74a50; }
+  .mobile-menu > button[data-tab='activities'] { --tc: #1e8e5a; }
+  .mobile-menu > button[data-tab='explore'] { --tc: #1f3a6e; }
+  .mobile-menu__icon { display: inline-grid; place-items: center; width: 40px; height: 40px; border-radius: 12px; color: var(--tc); background: color-mix(in srgb, var(--tc) 13%, #fff); }
+  .mobile-menu__icon svg { width: 22px; height: 22px; }
+  .mobile-menu > button[data-tab].on { background: color-mix(in srgb, var(--tc) 9%, #fff); }
+  .mobile-menu > button[data-tab].on .mobile-menu__icon { background: var(--tc); color: #fff; box-shadow: 0 4px 10px color-mix(in srgb, var(--tc) 40%, transparent); }
+  .mobile-menu__msg { margin-top: auto; justify-content: center; }
+  html.menu-open { overflow: hidden; }
+  @keyframes menu-in { from { transform: translateX(30px); opacity: 0; } }
+  @keyframes menu-fade { from { opacity: 0; } }
+  @media (prefers-reduced-motion: reduce) { .mobile-menu, .mobile-menu-backdrop { animation: none; } }
 }
 
-/* phones: the top header slides away while scrolling down (like the bottom bar) and returns on the way up */
+/* phones: the top header slides away while scrolling down and returns on the way up */
 @media (max-width: 780px) {
   .site-header { transition: transform .25s ease; }
   html.header-off .site-header { transform: translateY(-105%); }
