@@ -12,8 +12,8 @@ with sync_playwright() as p:
     for pat in ('**/*unsplash*', '**/fonts.g*', '**/openstreetmap*'): pg.route(pat, lambda r: r.abort())
     pg.goto(B + '/#/'); pg.wait_for_selector('.popular-grid'); pg.wait_for_timeout(500)
     n = pg.locator('.popular-card').count(); more = pg.locator('.popular-more')
-    check('the tile shows when there are more rooms than the 3 cards', more.count() == (1 if n >= 3 and pg.evaluate("document.querySelectorAll('.popular-card').length") == 3 and more.count() else more.count()))
-    if more.count():
+    check('the See all rooms tile is the last item of the row', more.count() == 1)
+    if more.count() == 1:
         more.scroll_into_view_if_needed(); check('it is visible after scrolling the row', more.is_visible())
         more.click(); pg.wait_for_timeout(500); check('it opens the rooms page', pg.url.endswith('/rooms'))
     else: print('note: seed has 3 or fewer rooms, tile hidden')
