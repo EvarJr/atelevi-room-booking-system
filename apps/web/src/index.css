@@ -2515,3 +2515,8 @@ body:has(.calendar-popover, .guest-popover) .site-header { z-index: 0; }
 @media (min-width: 781px) {
   .review-page .price-panel { top: calc(var(--header-h, 64px) + 16px); max-height: calc(100vh - var(--header-h, 64px) - 32px); overflow-y: auto; overscroll-behavior: contain; }
 }
+
+/* the promo Apply button matches the fields beside it: same height, same corners, same text size */
+.promo-row { flex-wrap: nowrap; align-items: stretch; }
+.promo-row .button { flex: none; min-height: 50px; height: auto; padding: 0 26px; border-radius: 10px; font-size: 1rem; font-weight: 700; }
+@media (max-width: 380px) { .promo-row { flex-wrap: wrap; } .promo-row .button { flex: 1 1 100%; } }
