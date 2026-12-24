@@ -6,7 +6,7 @@ export type { PoolRoom }
 /** A set of exactly N rooms that holds the whole party, with the guests shared out and the real total. */
 export interface RoomSet { ids: string[]; split: Search['split']; total: number; extraBeds: number; cheapest: boolean; comfiest: boolean }
 
-const MAX_ROOMS = 4, LOOK_AT = 300   // a safety limit; every pairing a hotel can make is far below it
+export const MAX_ROOMS = 6, LOOK_AT = 300   // a safety limit; every pairing a hotel can make is far below it
 
 /**
  * Every pairing of exactly `n` rooms that is free for the whole stay and holds the whole party, cheapest first.

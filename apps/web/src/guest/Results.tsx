@@ -10,7 +10,7 @@ import { RoomDetail } from './RoomDetail'
 import { SplitStay } from './SplitStay'
 import { RoomPriceLines } from './RoomPriceLines'
 import { holdingSets } from '@atelevi/domain/pairings'
-import { suggestRoomSets } from './roomSets'
+import { MAX_ROOMS, suggestRoomSets } from './roomSets'
 import { extraText, guestsCount, guestsText, kidsText, nightsText, roomsText, t } from '../i18n'
 
 export function ResultsPage() {
@@ -93,12 +93,14 @@ export function ResultsPage() {
   // the rooms free for the whole stay, as a pool for pairings
   const pool = cards.filter((c) => c.status.status === 'available' && c.solo.ok).map((c) => ({ id: c.info.id, cap: c.room.capacity, max: c.maxHere, kidsFit: c.kidsFit, price: c.solo.ok ? c.solo.total : 1e9, free: av.freeUnits(c.info.id, ci, co) }))
   // the fewest rooms that can hold the party, counted from what is free on these dates (1 when a single room holds everyone; 2 when nothing free can hold them, so the guest is told so)
-  const need = anyFitsAlone ? 1 : [2, 3, 4].find((n) => n <= s.adults && holdingSets(pool.filter((r) => r.kidsFit || s.kids.length === 0), n, s.adults).length > 0) ?? (s.adults > 1 ? 2 : 1)
+  const need = anyFitsAlone ? 1 : Array.from({ length: MAX_ROOMS - 1 }, (_, i) => i + 2).find((n) => n <= s.adults && holdingSets(pool.filter((r) => r.kidsFit || s.kids.length === 0), n, s.adults).length > 0) ?? (s.adults > 1 ? 2 : 1)
   // the guest asks for more rooms in the search box; never fewer than the party needs
   const roomsWanted = Math.max(s.rooms, need)
   // with two or more rooms the guest picks one listed pairing: the sets of exactly that many rooms that are free all stay and hold everyone
   const roomSets = roomsWanted >= 2 ? suggestRoomSets(st, s, pool, roomsWanted) : []
   const freeRooms = pool.length   // rooms free for the whole stay
+  // every guest all the free rooms can sleep together, extra persons included
+  const freeSleeps = pool.reduce((n, r) => n + r.max * Math.max(1, r.free?.length ?? 1), 0)
   const pairingsOnly = roomsWanted >= 2 && roomSets.length > 0
   const check = checkSelection(st, s)
   const selCount = s.selected.length
@@ -175,7 +177,7 @@ export function ResultsPage() {
                     )
                   })}
                 </div>
-              </> : <p className="muted-note">{freeRooms > 0 ? t('Only {rooms} available on your dates. Lower the number of rooms in the search above, or try other dates.', { rooms: roomsText(freeRooms) }) : t('No rooms are available on your dates. Try other dates.')}</p>}
+              </> : freeSleeps < s.adults ? <p className="muted-note">{t('All the rooms free on your dates sleep {n} guests in total, so we cannot hold {guests} in one booking. Try other dates, or message us and we will help arrange your group.', { n: freeSleeps, guests: guestsText(s.adults, s.kids) })}</p> : <p className="muted-note">{freeRooms > 0 ? t('Only {rooms} available on your dates. Lower the number of rooms in the search above, or try other dates.', { rooms: roomsText(freeRooms) }) : t('No rooms are available on your dates. Try other dates.')}</p>}
             </section>
           )}
           {!pairingsOnly && shown.length === 0 && (
