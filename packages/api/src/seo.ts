@@ -96,6 +96,7 @@ export function renderHtml(html: string, path: string, d: SeoData): string {
     .replace(/<title>[\s\S]*?<\/title>/, `<title>${title}</title>`)
     .replace(/<meta name="description"[^>]*>/, `<meta name="description" content="${desc}" />`)
     .replace(/<meta property="og:url"[^>]*>\s*/, '')
+    .replace(/<meta property="og:site_name"[^>]*>/, `<meta property="og:site_name" content="${esc(d.name)}" />`)
     .replace('</head>', `    ${head}\n  </head>`)
     .replace('<div id="root"></div>', `<div id="root"></div>\n    <noscript>${summaryHtml(d)}</noscript>`)
 }
