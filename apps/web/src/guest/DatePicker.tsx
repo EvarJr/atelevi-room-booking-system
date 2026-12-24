@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useRef, useState } from 'react'
+import { useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react'
 import { ChevronLeft, ChevronRight, X } from 'lucide-react'
 import { app, availability, booking, search, visibleRooms } from '../state'
 import { splitOptions } from '@atelevi/domain/split'
@@ -16,6 +16,10 @@ export function DatePicker({ checkIn, checkOut, onApply, onClose, finishRef, roo
   const today = todayIso()
   const [a, setA] = useState(checkIn), [b, setB] = useState(checkOut)
   const [view, setView] = useState(monthStart(checkIn >= today ? checkIn : today))
+  // months slide in from the side they came from; the box keeps the height of the tallest month seen so the popup does not jump
+  const dir = useRef(0), monthsEl = useRef<HTMLDivElement>(null), tallest = useRef(0)
+  const flip = (by: number) => { dir.current = by; setView(nextMonth(view, by)) }
+  useLayoutEffect(() => { const el = monthsEl.current; if (!el) return; el.style.minHeight = ''; tallest.current = Math.max(tallest.current, el.offsetHeight); el.style.minHeight = `${tallest.current}px` }, [view])
   const rooms = visibleRooms(st).filter((r) => !roomId || r.id === roomId)
   const root = useRef<HTMLDivElement>(null)
   const av = useMemo(() => availability(st), [st])
@@ -115,10 +119,10 @@ export function DatePicker({ checkIn, checkOut, onApply, onClose, finishRef, roo
         <button className="icon-button" aria-label={t('Close')} onClick={finish}><X size={19} /></button>
       </div>
       <div className="dp-nav">
-        <button type="button" className="icon-button" aria-label={t('Previous month')} disabled={view <= monthStart(today)} onClick={() => setView(nextMonth(view, -1))}><ChevronLeft /></button>
-        <button type="button" className="icon-button" aria-label={t('Next month')} disabled={view >= monthStart(addDays(today, 540))} onClick={() => setView(nextMonth(view, 1))}><ChevronRight /></button>
+        <button type="button" className="icon-button" aria-label={t('Previous month')} disabled={view <= monthStart(today)} onClick={() => flip(-1)}><ChevronLeft /></button>
+        <button type="button" className="icon-button" aria-label={t('Next month')} disabled={view >= monthStart(addDays(today, 540))} onClick={() => flip(1)}><ChevronRight /></button>
       </div>
-      <div className="dp-months">{month(view)}<div className="dp-second">{month(nextMonth(view, 1))}</div></div>
+      <div className={`dp-months${dir.current ? (dir.current > 0 ? ' dp-months--next' : ' dp-months--prev') : ''}`} key={view} ref={monthsEl}>{month(view)}<div className="dp-second">{month(nextMonth(view, 1))}</div></div>
       <div className="legend">{!roomId && <span><i className="legend-partial" /> {t('Some rooms booked')}</span>}{cfg.on && !roomId && <span><i className="legend-move" /> {t('Needs a room change')}</span>}<span><i className="legend-booked" /> {roomId ? t('Booked') : t('All rooms booked')}</span><span><i className="legend-selected" /> {t('Your stay')}</span></div>
       {needsMove && <p className="dp-move"><b>{t('You will change rooms during this stay.')}</b> {t('No single room is free for all these nights, so we will show you the rooms to move between. Days marked with a dot need a room change.')}</p>}
       {short && <p className="dp-warn">{t('These dates need at least {n} nights.', { n: minAll })}</p>}

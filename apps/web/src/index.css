@@ -2445,3 +2445,10 @@ body:has(.calendar-popover, .guest-popover) .site-header { z-index: 0; }
   .popular-more strong { font-size: 1.05rem; }
   .popular-more small { color: var(--ink-600); }
 }
+
+/* turning the calendar page: the new month slides in gently from the side it came from */
+@keyframes dp-in-next { from { opacity: 0; transform: translateX(28px); } to { opacity: 1; transform: none; } }
+@keyframes dp-in-prev { from { opacity: 0; transform: translateX(-28px); } to { opacity: 1; transform: none; } }
+.dp-months--next { animation: dp-in-next .28s cubic-bezier(.22, .8, .3, 1) both; }
+.dp-months--prev { animation: dp-in-prev .28s cubic-bezier(.22, .8, .3, 1) both; }
+@media (prefers-reduced-motion: reduce) { .dp-months--next, .dp-months--prev { animation: none; } }
