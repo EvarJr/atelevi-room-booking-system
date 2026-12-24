@@ -1,4 +1,5 @@
 import { useEffect, useState, type ReactNode } from 'react'
+import { PAY_ONLINE_SITE } from '@atelevi/domain/brand'
 import { ArrowRight, BedDouble, Compass, Home, Luggage, MessageCircle, Sailboat, ShieldCheck, Van } from 'lucide-react'
 import { groupOf } from '@atelevi/domain/services'
 import { app, services, trackVisit } from '../state'
@@ -98,6 +99,7 @@ export function GuestShell({ children, showOffer = false }: { children: ReactNod
           <p>{st.hotel.address}</p>
           <button onClick={() => go('/privacy')}>{t('Privacy policy')}</button>
           <a className="button button--secondary" href={link} target="_blank" rel="noreferrer"><MessageCircle size={17} /> {t('Contact on Messenger')}</a>
+          <p className="footer-sister">{t('Want to pay online right away for tours and transfers?')} <a href={PAY_ONLINE_SITE.url} target="_blank" rel="noreferrer">{PAY_ONLINE_SITE.host}</a></p>
         </div>
       </footer>
     </>

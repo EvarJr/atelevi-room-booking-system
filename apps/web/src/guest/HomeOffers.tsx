@@ -61,7 +61,7 @@ export function HomePackages() {
       </div>
       <div className={`home-pkg-grid${list.length === 1 ? ' home-pkg-grid--one' : ''}`}>{list.map((b) => <HomePackageCard key={b.id} b={b} />)}</div>
       <Proof />
-      <p className="home-offers__note">{t('Fixed prices. Nothing is charged on this site. We confirm everything in chat.')}</p>
+      <p className="home-offers__note">{t('Fixed prices. No online payment on this site. We confirm everything in chat.')}</p>
     </div></section>
   )
 }

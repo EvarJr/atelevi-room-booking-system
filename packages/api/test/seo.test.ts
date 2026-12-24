@@ -14,10 +14,10 @@ beforeEach(async () => {
 describe('what search engines and AI assistants read', () => {
   it('puts the page title, description, address and hotel facts into the app html', async () => {
     const d = await loadSeo(repo, 'https://atelevi.com'), out = renderHtml(HTML, '/rooms', d)
-    expect(out).toContain('<title>Rooms and prices · Atelevi Guest House</title>'); expect(out).toContain('rel="canonical" href="https://atelevi.com/rooms"')
+    expect(out).toContain('<title>Rooms and prices · Atelevi Travel &amp; Tours Services</title>'); expect(out).toContain('rel="canonical" href="https://atelevi.com/rooms"')
     expect(out).toContain('<noscript>'); expect(out).toContain('Twin Room'); expect(out).toContain('from ₱1,500 a night')
     const ld = JSON.parse(out.match(/<script type="application\/ld\+json">([\s\S]*?)<\/script>/)![1])
-    const hotel = ld['@graph'][0]; expect(hotel['@type']).toContain('Hotel'); expect(hotel.sameAs).toEqual(['https://www.facebook.com/AteLevi.Tours']); expect(hotel.telephone).toBe('+639308190255')
+    const hotel = ld['@graph'][0]; expect(hotel['@type']).toContain('Hotel'); expect(hotel.sameAs).toEqual(['https://www.facebook.com/AteLevi.Tours', 'https://atelevitraveltours.com/']); expect(hotel.telephone).toBe('+639308190255')
     expect(hotel.containsPlace[0].name).toBe('Twin Room'); expect(hotel.hasOfferCatalog.itemListElement[0].itemOffered.name).toBe('Airport transfer')
     expect((out.match(/<title>/g) ?? []).length).toBe(1)
   })
@@ -27,9 +27,15 @@ describe('what search engines and AI assistants read', () => {
     expect(Object.keys(d.listing)).toEqual(['/'])
     const home = renderHtml(HTML, '/', d), rooms = renderHtml(HTML, '/rooms', d)
     expect(home).toContain('<title>Atelevi · Boracay stays and tours</title>'); expect(home).toContain('name="description" content="Book rooms and tours at White Beach."'); expect(home).toContain('og:title" content="Atelevi · Boracay stays and tours"')
-    expect(rooms).toContain('<title>Rooms and prices · Atelevi Guest House</title>')
+    expect(rooms).toContain('<title>Rooms and prices · Atelevi Travel &amp; Tours Services</title>')
     await repo.putSetting('search_listing', { '/': { title: 'Only a title' } }, null as never)
-    expect(renderHtml(HTML, '/', await loadSeo(repo, 'https://atelevi.com'))).toMatch(/name="description" content="Atelevi Guest House helps you plan/)
+    expect(renderHtml(HTML, '/', await loadSeo(repo, 'https://atelevi.com'))).toMatch(/name="description" content="See every Atelevi offer in one place/)
+  })
+  it('tells search engines and assistants about the sister website and that nothing is paid online here', async () => {
+    const d = await loadSeo(repo, 'https://atelevi.com'), out = renderHtml(HTML, '/', d)
+    const ld = JSON.parse(out.match(/<script type="application\/ld\+json">([\s\S]*?)<\/script>/)![1])
+    expect(ld['@graph'][0].sameAs).toContain('https://atelevitraveltours.com/')
+    expect(llmsTxt(d)).toContain('no online payment on this site'); expect(llmsTxt(d)).toContain('https://atelevitraveltours.com/')
   })
   it('gives the Explore page its own address, FAQ data and a large share picture', async () => {
     await repo.putSetting('site', { name: 'Atelevi Guest House', heroImage: '/hero.jpg', explore: { faq: { items: [{ q: 'Do I pay online?', a: 'No. Staff confirm on Messenger.' }] } } }, null as never)
@@ -46,7 +52,7 @@ describe('what search engines and AI assistants read', () => {
     const map = await (await get('/sitemap.xml'))!.text(); expect(map).toContain('<loc>https://atelevi.com/rooms</loc>'); expect(map).toContain('/transfers'); expect(map).not.toContain('/activities'); expect(map).not.toContain('/packages')
     expect(await (await get('/llms.txt'))!.text()).toContain('Twin Room')
     expect(await get('/assets/app.js')).toBeNull(); expect(await get('/api/rooms')).toBeNull()
-    expect((await (await get('/'))!.text())).toContain('Atelevi Guest House')
+    expect((await (await get('/'))!.text())).toContain('Atelevi Travel & Tours Services')
   })
   it('sends the plain app when the facts cannot be read, and never includes anything about guests', async () => {
     const down = async () => { throw new Error('db down') }

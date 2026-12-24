@@ -69,7 +69,7 @@ export function HomePage() {
             <ol>
               <li><b>1</b><div><strong>{t('Pick your dates and rooms')}</strong><span>{t('See availability and the full price first.')}</span></div></li>
               <li><b>2</b><div><strong>{t('Send your inquiry')}</strong><span>{t('We prepare your Messenger message.')}</span></div></li>
-              <li><b>3</b><div><strong>{t('Staff confirms by chat')}</strong><span>{t('Nothing is charged on this site.')}</span></div></li>
+              <li><b>3</b><div><strong>{t('Staff confirms by chat')}</strong><span>{t('No online payment on this site.')}</span></div></li>
             </ol>
           </div>
         </section>

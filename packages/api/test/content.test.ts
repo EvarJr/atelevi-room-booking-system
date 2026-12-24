@@ -143,7 +143,7 @@ describe('room details', () => {
   })
   it('lets a super admin write the Google title and description, and nobody else', async () => {
     const got = await (await call('GET', '/api/admin/search-listing')).json() as any
-    expect(got.listing).toEqual({}); expect(got.auto['/'].title).toContain('Boracay'); expect(got.limits.title).toBe(70)
+    expect(got.listing).toEqual({}); expect(got.auto['/'].title).toContain('Rooms, Tours & Transfers'); expect(got.limits.title).toBe(70)
     expect((await call('PUT', '/api/admin/search-listing', { listing: { '/': { title: ' My title ', description: 'My text' }, '/rooms': { title: '', description: '' } } })).status).toBe(200)
     expect(((await (await call('GET', '/api/admin/search-listing')).json()) as any).listing).toEqual({ '/': { title: 'My title', description: 'My text' } })
     expect((await call('PUT', '/api/admin/search-listing', { listing: { '/secret': { title: 'x' } } })).status).toBe(400)

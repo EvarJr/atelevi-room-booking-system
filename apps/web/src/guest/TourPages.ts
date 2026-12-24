@@ -70,7 +70,7 @@ const SECTION_HINTS: [string, () => string][] = [
   ['.highlights', () => t('Why guests like staying with us.')],
   ['.home-offers', () => t('Packages and services you can book. Tap one to see what is included and the price.')],
   ['.reviews', () => t('What past guests say about their stay.')],
-  ['.how-grid', () => t('How booking works: pick your dates, send your inquiry, and staff confirm by chat. Nothing is charged on this site.')],
+  ['.how-grid', () => t('How booking works: pick your dates, send your inquiry, and staff confirm by chat. No online payment on this site.')],
   ['.faq', () => t('Answers to common questions. Tap a question to open it.')],
   ['.popular-grid', () => t('Some of our rooms with the starting price per night. Tap one, or See all rooms, to choose your dates.')],
   ['.amenity-grid', () => t('What you get with your stay.')],
