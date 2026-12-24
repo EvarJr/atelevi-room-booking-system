@@ -276,7 +276,7 @@ function AddRoom({ onClose, onAdded }: { onClose: () => void; onAdded: (id: stri
 }
 
 /** Ready-made tag colours: a name for screen readers and the colour itself. */
-const BADGE_COLORS: [string, string][] = [['Neon green', '#39ff14'], ['Cyan', '#00e5ff'], ['Yellow', '#fff200'], ['Orange', '#ff8a1f'], ['Hot pink', '#ff2bd6'], ['Coral red', '#ff4d5a'], ['Violet', '#a78bfa'], ['White', '#ffffff']]
+const BADGE_COLORS: [string, string][] = [['Deep teal', '#0f5f73'], ['Navy', '#1f3a6e'], ['Forest green', '#2f6b4f'], ['Bronze', '#a8742a'], ['Plum', '#6b3f69'], ['Charcoal', '#2b2f36']]
 
 /**
  * Deleting a room. When open inquiries still include it, the server says so and this asks which room should take them over,
@@ -510,9 +510,9 @@ function RoomEditor({ id, onClose, onCopied }: { id: string; onClose: () => void
               {f.badge?.trim() && <div className="badge-color">
                 <span className="badge-color__label">Colour</span>
                 <span className="badge-color__swatches">
-                  <button type="button" className={`badge-swatch badge-swatch--std${!f.badgeColor ? ' on' : ''}`} style={{ background: '#00f7c8' }} aria-label="Standard blue-green mint" aria-pressed={!f.badgeColor} onClick={() => setF({ ...f, badgeColor: undefined })} />
+                  <button type="button" className={`badge-swatch badge-swatch--std${!f.badgeColor ? ' on' : ''}`} style={{ background: '#fff' }} aria-label="Standard white" aria-pressed={!f.badgeColor} onClick={() => setF({ ...f, badgeColor: undefined })} />
                   {BADGE_COLORS.map(([name, hex]) => <button type="button" key={hex} className={`badge-swatch${f.badgeColor === hex ? ' on' : ''}`} style={{ background: hex }} aria-label={name} title={name} aria-pressed={f.badgeColor === hex} onClick={() => setF({ ...f, badgeColor: hex })} />)}
-                  <label className="badge-swatch badge-swatch--custom" title="Choose any colour" aria-label="Choose any colour"><input type="color" value={f.badgeColor ?? '#00f7c8'} onChange={(e) => setF({ ...f, badgeColor: e.target.value })} /></label>
+                  <label className="badge-swatch badge-swatch--custom" title="Choose any colour" aria-label="Choose any colour"><input type="color" value={f.badgeColor ?? '#0f5f73'} onChange={(e) => setF({ ...f, badgeColor: e.target.value })} /></label>
                 </span>
                 <span className="badge-preview" aria-hidden><RoomBadge text={f.badge} color={f.badgeColor} /></span>
               </div>}
