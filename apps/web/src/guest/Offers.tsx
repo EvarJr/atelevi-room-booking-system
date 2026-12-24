@@ -207,14 +207,20 @@ function PackageValue({ b, onPick }: { b: Bundle; /** the guest tapped one price
   const { start, grid } = packageTable(st, cat, s, b), names = new Map(st.rooms.map((r) => [r.id, r.name]))
   const cell = (nights: number, roomId: string) => grid.cells.find((c) => c.nights === nights && c.roomId === roomId)
   if (!grid.cells.length) return null
+  // one column per kind of room: identical rooms (same name, guests and prices) show once, fewest guests first
+  const seen = new Set<string>()
+  const cols = grid.rooms.filter((r) => grid.cells.some((c) => c.roomId === r.id)).filter((r) => {
+    const sig = [names.get(r.id) ?? r.id, r.guests, ...grid.nights.map((n) => cell(n, r.id)?.total ?? '-')].join('|')
+    return seen.has(sig) ? false : (seen.add(sig), true)
+  }).sort((a, b2) => a.guests - b2.guests)
   return (
     <div className="pkg-value">
       <FullFrame cls="pkg-value"><table>
         <caption>{t('Package value: the room, plus the services in it')}</caption>
-        <thead><tr><th scope="col">{t('Stay')}</th>{grid.rooms.filter((r) => grid.cells.some((c) => c.roomId === r.id)).map((r) => <th scope="col" key={r.id}>{names.get(r.id) ?? r.id}<small>{r.guests === 1 ? t('1 guest') : t('{n} guests', { n: r.guests })}</small></th>)}</tr></thead>
+        <thead><tr><th scope="col">{t('Stay')}</th>{cols.map((r) => <th scope="col" key={r.id}>{names.get(r.id) ?? r.id}<small>{r.guests === 1 ? t('1 guest') : t('{n} guests', { n: r.guests })}</small></th>)}</tr></thead>
         <tbody>{grid.nights.map((n) => (
           <tr key={n}><th scope="row">{dn(n)}</th>
-            {grid.rooms.filter((r) => grid.cells.some((c) => c.roomId === r.id)).map((r) => { const c = cell(n, r.id); return (
+            {cols.map((r) => { const c = cell(n, r.id); return (
               <td key={r.id} className={c ? 'is-pick' : undefined}>{c ? <button type="button" className="pkg-cell" aria-label={t('{room}, {stay}: see open dates', { room: names.get(r.id) ?? r.id, stay: dn(n) })} onClick={() => onPick(r.id, n, r.guests)}><b>{peso(c.total)}</b>{c.saving > 0 && <><s>{peso(c.worth)}</s><em>{t('Save {amount} ({percent}%)', { amount: peso(c.saving), percent: c.percent })}</em></>}{c.guests > 1 && <small>{t('{amount} per person', { amount: peso(c.perPerson) })}</small>}</button> : <span aria-label={t('Not available')}>–</span>}</td>
             ) })}
           </tr>
