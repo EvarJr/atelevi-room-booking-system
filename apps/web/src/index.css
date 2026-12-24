@@ -2435,3 +2435,13 @@ body:has(.calendar-popover) .mobile-sticky, body:has(.guest-popover) .mobile-sti
 /* while a picker is open the header goes behind it, so the dimmed backdrop covers the header too */
 body:has(.calendar-popover, .guest-popover) .site-header { z-index: 0; }
 @media (max-width: 540px) { .dp-nav { top: 64px; } }
+
+/* phones: the last tile of the rooms row opens the full list, since the row only shows some rooms */
+.popular-more { display: none; }
+@media (max-width: 780px) {
+  .popular-grid:has(.popular-more) { grid-template-columns: none; grid-auto-flow: column; grid-auto-columns: minmax(270px, 1fr); }
+  .popular-more { display: grid; place-content: center; justify-items: center; gap: 6px; min-width: 150px; padding: 20px; border: 1px dashed var(--ocean-600); border-radius: var(--radius); background: #f3fafb; color: var(--ocean-700); font: inherit; cursor: pointer; text-align: center; }
+  .popular-more span { display: grid; place-items: center; width: 52px; height: 52px; border-radius: 50%; background: var(--ocean-700); color: #fff; }
+  .popular-more strong { font-size: 1.05rem; }
+  .popular-more small { color: var(--ink-600); }
+}

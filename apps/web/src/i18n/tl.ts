@@ -554,6 +554,7 @@ export const TL: Record<string, string> = {
   "Island hopping, water and land activities and more. Book them on their own, or add them when you book a room.": "Island hopping, mga aktibidad sa tubig at sa lupa, at iba pa. I-book nang mag-isa, o idagdag kapag nag-book ka ng kuwarto.",
   "Airport and jetty transfers. Tap Request this on the one you want, and choose the details.": "Mga transfer sa airport at pantalan. I-tap ang Request this sa gusto mo, at piliin ang mga detalye.",
   "Tours, boat trips and activities. Tap Request this on the one you want, and choose the details.": "Mga tour, boat trip at aktibidad. I-tap ang Request this sa gusto mo, at piliin ang mga detalye.",
+  "{n} rooms to choose from": "{n} kuwarto na mapagpipilian",
   "Tour of this page": "Libot sa pahinang ito",
   "Back to the guide": "Balik sa gabay",
   "There is nothing to point at on this page yet.": "Wala pang maituturo sa pahinang ito.",

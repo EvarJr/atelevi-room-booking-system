@@ -56,6 +56,7 @@ export function HomePage() {
                 </div>
               </article>
             ))}
+            {rooms.length > 3 && <button type="button" className="popular-more" onClick={() => go('/rooms')}><span><ArrowRight size={22} aria-hidden /></span><strong>{t('See all rooms')}</strong><small>{t('{n} rooms to choose from', { n: rooms.length })}</small></button>}
           </div>
         </div></section>
         <HomeServices />
