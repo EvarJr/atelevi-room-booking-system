@@ -33,7 +33,7 @@ describe('what search engines and AI assistants read', () => {
   it('serves robots, sitemap and llms.txt, and leaves every other address alone', async () => {
     const get = async (p: string) => seoReply(repo, new URL('https://atelevi.com' + p), '2026-12-16', async () => new Response(HTML))
     expect(await (await get('/robots.txt'))!.text()).toContain('Sitemap: https://atelevi.com/sitemap.xml')
-    const map = await (await get('/sitemap.xml'))!.text(); expect(map).toContain('<loc>https://atelevi.com/rooms</loc>'); expect(map).toContain('/services'); expect(map).not.toContain('/packages')
+    const map = await (await get('/sitemap.xml'))!.text(); expect(map).toContain('<loc>https://atelevi.com/rooms</loc>'); expect(map).toContain('/transfers'); expect(map).not.toContain('/activities'); expect(map).not.toContain('/packages')
     expect(await (await get('/llms.txt'))!.text()).toContain('Twin Room')
     expect(await get('/assets/app.js')).toBeNull(); expect(await get('/api/rooms')).toBeNull()
     expect((await (await get('/'))!.text())).toContain('Atelevi Guest House')

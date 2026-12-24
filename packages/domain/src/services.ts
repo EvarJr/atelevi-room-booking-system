@@ -24,6 +24,11 @@ export interface FeeLine { label: string; amount: number }
 export const SERVICE_KINDS = ['transfer', 'activity', 'other'] as const
 export type ServiceKind = (typeof SERVICE_KINDS)[number]
 
+/** The two guest pages the services are split over: airport and jetty transfers on one, everything else (tours, boats, activities) on the other. */
+export type ServiceGroup = 'transfer' | 'activity'
+export const groupOf = (kind: ServiceKind): ServiceGroup => (kind === 'transfer' ? 'transfer' : 'activity')
+export const GROUP_PATH: Record<ServiceGroup, string> = { transfer: '/transfers', activity: '/activities' }
+
 /** One way to buy a service. `includes` filled in makes it a package (for example three activities for one price). */
 /** Transfers only: which trip an option is. 'both' asks for the arrival and the return flight. */
 export type TransferLeg = 'arrival' | 'departure' | 'both'

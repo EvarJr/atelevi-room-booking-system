@@ -8,7 +8,7 @@ export const peso = (value: number) => `₱${value.toLocaleString('en-PH')}`
 
 // ---------- hash router: works on any static host and keeps the browser Back button honest ----------
 // a search result or shared link can be a plain address like /rooms: the app keeps its pages after the # (so the staff pages and old links keep working)
-if (typeof window !== 'undefined' && !window.location.hash && ['/rooms', '/services', '/packages', '/explore'].includes(window.location.pathname.replace(/\/+$/, ''))) window.history.replaceState(null, '', '/#' + window.location.pathname.replace(/\/+$/, ''))
+if (typeof window !== 'undefined' && !window.location.hash && ['/rooms', '/services', '/transfers', '/activities', '/packages', '/explore'].includes(window.location.pathname.replace(/\/+$/, ''))) window.history.replaceState(null, '', '/#' + window.location.pathname.replace(/\/+$/, ''))
 const readHash = () => (window.location.hash.replace(/^#/, '') || '/')
 const route = createStore<string>(readHash())
 if (typeof window !== 'undefined') window.addEventListener('hashchange', () => route.set(readHash()))

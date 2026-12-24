@@ -1,3 +1,4 @@
+import { firstServicesPath, servicesBack } from './servicePages'
 import { PackageShareLines } from './PackageShareLines'
 import { useEffect } from 'react'
 import { choicesOf } from '@atelevi/domain/bundles'
@@ -69,7 +70,7 @@ export function RequestPage() {
   return (
     <main className="review-page">
       <div className="container narrow">
-        <button className="back-link" onClick={() => go('/services')}><ArrowLeft /> {t('Back to services')}</button>
+        <button className="back-link" onClick={() => go(servicesBack.path || firstServicesPath(services.get()))}><ArrowLeft /> {t('Back to services')}</button>
         <div className="review-heading"><h1>{t('Request services')}</h1><p>{t('No room needed. Choose the days, who is coming and what you want. We reply in Messenger to confirm.')}</p></div>
         <div className="review-layout">
           <div>

@@ -7,6 +7,8 @@ import { BundleOffering, choicesOf, dn, offerParts, packageGrid, type Bundle } f
 import { fromPrice, KIND_ICON, priceText } from './Extras'
 import { app, availability, chooseRooms, leadRoom, patchSearch, pricing, search, services, visibleRooms } from '../state'
 import { startRequest } from './Request'
+import { GROUP_PATH, groupOf, type ServiceGroup } from '@atelevi/domain/services'
+import { firstServicesPath, servicesBack } from './servicePages'
 import { RoomDetail } from './RoomDetail'
 import { PackageChoices, choicesDone } from './PackageChoices'
 import { Button, Modal, Photo, glideToDates, go, peso, useReloadOn } from '../ui'
@@ -55,18 +57,34 @@ const STEPS = [
 ] as const
 
 /** Everything else we offer besides rooms: transfers, activities and the like. Guests can ask for them on their own, or add them when they book a room. */
-export function ServicesPage() {
-  const cat = services.use(), list = cat.bundles ?? []
+/** The old single services address: it sends the guest to the page that has something on it. */
+export function ServicesRedirect() {
+  const cat = services.use()
+  useEffect(() => { go(firstServicesPath(cat)) }, [cat.services.length])   // eslint-disable-line react-hooks/exhaustive-deps
+  return null
+}
+
+/** What each of the two services pages says at the top. */
+const GROUP_COPY: Record<ServiceGroup, { kicker: string; title: string; text: string }> = {
+  transfer: { kicker: 'Airport, jetty and hotel pickups', title: 'From the airport to your room, no stress.', text: 'We meet you at the airport or jetty and take you to the island. Book a transfer on its own, or add it when you book a room.' },
+  activity: { kicker: 'Water & Land Activities (Packages with discounts)', title: 'Make the most of your Boracay days.', text: 'Island hopping, water and land activities and more. Book them on their own, or add them when you book a room.' },
+}
+
+export function ServicesPage({ group }: { group: ServiceGroup }) {
+  const all = services.use(), list = all.bundles ?? [], copy = GROUP_COPY[group]
+  const cat = { ...all, services: all.services.filter((sv) => groupOf(sv.kind) === group) }
   const best = list[0]
   const lowest = Math.min(...cat.services.map(fromPrice).filter((n) => n > 0), Infinity)
+  useEffect(() => { servicesBack.path = GROUP_PATH[group] }, [group])
+  useEffect(() => { if (all.services.length > 0 && cat.services.length === 0) go(firstServicesPath(all)) }, [all.services.length, cat.services.length])   // eslint-disable-line react-hooks/exhaustive-deps
   return (
     <main className="offers-page svc-page">
       <section className="svc-hero">
         <div className="container svc-hero__in">
           <div>
-            <span className="svc-hero__kicker">{t('Transfer and Water & Land Activities (Packages with discounts)')}</span>
-            <h1>{t('Your Boracay trip, sorted before you land.')}</h1>
-            <p>{t('Airport pickups, island activities and more. Book them on their own, or add them when you book a room.')}</p>
+            <span className="svc-hero__kicker">{t(copy.kicker)}</span>
+            <h1>{t(copy.title)}</h1>
+            <p>{t(copy.text)}</p>
             <div className="svc-hero__cta">
               <Button onClick={() => startRequest()}>{t('Request services')}</Button>
               <Button variant="secondary" onClick={() => go('/rooms')}>{t('Add to a room')}</Button>

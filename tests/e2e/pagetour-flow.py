@@ -83,7 +83,7 @@ with sync_playwright() as p:
     c.close()
 
     # ---- the other pages
-    for path, sel, word in [('/packages', '.offers-grid', 'Packages'), ('/services', '.svc-grid-modern', 'Transfers, tours'), ('/explore', '.explore', 'Atelevi')]:
+    for path, sel, word in [('/packages', '.offers-grid', 'Packages'), ('/transfers', '.svc-grid-modern', 'Airport and jetty transfers'), ('/explore', '.explore', 'Atelevi')]:
         c, pg = guest(); pg.goto(B + '/#' + path); pg.wait_for_selector(sel); pg.wait_for_selector('.tour-card', timeout=5000)
         btn(pg, 'Proceed').click(); wait_text(pg, 'What would you like') or True
         if btn(pg, 'Tour this page').count() == 0: pg.wait_for_timeout(300)

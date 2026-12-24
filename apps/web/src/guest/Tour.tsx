@@ -1,9 +1,10 @@
 import { useCallback, useEffect, useLayoutEffect, useRef, useState } from 'react'
 import { createPortal } from 'react-dom'
 import { CircleHelp, X } from 'lucide-react'
-import { app, bundleOf, checkSelection, search, type Search } from '../state'
+import { app, bundleOf, checkSelection, search, services, type Search } from '../state'
 import { choicesDone } from './PackageChoices'
 import { pageStops } from './TourPages'
+import { firstServicesPath, isServicesPath, SERVICE_PATHS } from './servicePages'
 import { roomsText } from '../i18n'
 import { go, usePath } from '../ui'
 import { t } from '../i18n'
@@ -45,7 +46,7 @@ const topicStep = (choose: (t: Track) => void, tourPage: () => void): TourStep =
   actions: [
     { label: () => t('Book a room'), run: () => choose('rooms') },
     { label: () => t('Book a package'), run: () => { choose('package'); go('/packages') } },
-    { label: () => t('Request services'), run: () => { choose('services'); go('/services') } },
+    { label: () => t('Request services'), run: () => { choose('services'); go(firstServicesPath(services.get())) } },
     { label: () => t('Tour this page'), run: tourPage },
   ],
   focus: () => ({ el: null, text: t('What would you like to do? Book a room, a package (room + transfer or activity, at a saving), services only (no room), or a tour of this page.') }),
@@ -120,7 +121,7 @@ const PACKAGE: TourStep[] = [
 ]
 
 const SERVICES: TourStep[] = [
-  { id: 'pick', routes: ['/services'], done: ({ path }) => path !== '/services', focus: () => ({ el: q('[data-tour="services"]'), text: t('Tap Request this on a service you want. Not sure? Tap Request services at the top.') }) },
+  { id: 'pick', routes: SERVICE_PATHS, done: ({ path }) => !isServicesPath(path), focus: () => ({ el: q('[data-tour="services"]'), text: t('Tap Request this on a service you want. Not sure? Tap Request services at the top.') }) },
   { id: 'when', routes: ['/request'], proceed: true, done: ({ seen }) => seen.includes('when'), focus: () => ({ el: q('[data-tour="reqwhen"]'), text: t('Set the first and last day, how many adults are coming, and the age of each kid. Then tap Proceed.') }) },
   {
     id: 'choice', routes: ['/request'], done: ({ s }) => { const b = bundleOf(s); return !b || choicesDone(b, s.bundleChoices) },
@@ -134,12 +135,12 @@ const SERVICES: TourStep[] = [
 /** Which path the guest is on, when the page says so (a package page is a package; the request page is services). Home and the others do not say: the guest is asked. */
 function trackOf(path: string, s: Search): Track | null {
   if (path === '/packages' || path === '/package') return 'package'
-  if (path === '/services' || path === '/request') return 'services'
+  if (isServicesPath(path) || path === '/request') return 'services'
   if ((path === '/results' || path === '/review') && s.bundleId && !s.noRoom) return 'package'
   if (path === '/results' || path === '/review') return 'rooms'
   return null
 }
-const place = (route: string) => (route === '/results' ? t('the rooms list') : route === '/review' ? t('the review page') : route === '/package' ? t('the package page') : route === '/packages' ? t('the packages page') : route === '/services' ? t('the services page') : route === '/request' ? t('the request page') : t('the home page'))
+const place = (route: string) => (route === '/results' ? t('the rooms list') : route === '/review' ? t('the review page') : route === '/package' ? t('the package page') : route === '/packages' ? t('the packages page') : isServicesPath(route) ? t('the services page') : route === '/request' ? t('the request page') : t('the home page'))
 
 const PAD = 8
 

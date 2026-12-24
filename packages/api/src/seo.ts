@@ -1,18 +1,18 @@
 // What search engines and AI assistants read: real page titles, structured data about the hotel, a sitemap, robots and a plain summary.
 // Only public facts are used: the same things guests see on the site. Never a guest, an inquiry or anything staff-only.
-import { fromPrice, guestCatalog, DEFAULT_CATALOG, type Catalog } from '@atelevi/domain/services'
+import { fromPrice, groupOf, guestCatalog, DEFAULT_CATALOG, GROUP_PATH, type Catalog, type ServiceGroup } from '@atelevi/domain/services'
 import { guestBundles, readBundles } from '@atelevi/domain/bundles'
 import type { Repository } from './repository'
 
 export interface SeoRoom { id: string; name: string; tagline: string; description: string; capacity: number; maxExtra: number; bed: string; size: string; amenities: string[]; from: number; photo: string }
-export interface SeoService { name: string; tagline: string; description: string; from: number }
+export interface SeoService { group: ServiceGroup; name: string; tagline: string; description: string; from: number }
 export interface SeoData {
   origin: string; name: string; tagline: string; address: string; facebook: string; messenger: string; whatsapp: string; geo: { lat: number; lng: number } | null; logo: string; /** the big picture at the top of the home page, for link previews */ hero: string; faq: { q: string; a: string }[]
   rooms: SeoRoom[]; services: SeoService[]; packages: { name: string; tagline: string }[]
 }
 
 /** The pages that have their own address. Each is the guest page of the same name. */
-export const SEO_PATHS = ['/', '/rooms', '/services', '/packages', '/explore'] as const
+export const SEO_PATHS = ['/', '/rooms', '/transfers', '/activities', '/packages', '/explore'] as const
 export const isSeoPath = (p: string) => (SEO_PATHS as readonly string[]).includes(p)
 
 const peso = (n: number) => '₱' + Math.round(n).toLocaleString('en-US')
@@ -39,15 +39,18 @@ export async function loadSeo(repo: Repository, origin: string): Promise<SeoData
       const c = content.find((x) => x.id === r.id), pr = prices.settings.rooms.find((x) => x.id === r.id), rates = pr ? Object.values(pr.rates).filter((n) => n > 0) : []
       return { id: r.id, name: r.name, tagline: c?.tagline ?? '', description: clip(c?.description || r.description || '', 400), capacity: r.capacity, maxExtra: r.maxExtra, bed: c?.bed ?? '', size: c?.size ?? '', amenities: (c?.amenities ?? []).slice(0, 12), from: rates.length ? Math.min(...rates) : 0, photo: abs(origin, c?.photos?.[0] ?? '') }
     }),
-    services: guest.services.map((s) => ({ name: s.name, tagline: s.tagline, description: clip(s.description, 300), from: fromPrice(s) })),
+    services: guest.services.map((s) => ({ group: groupOf(s.kind), name: s.name, tagline: s.tagline, description: clip(s.description, 300), from: fromPrice(s) })),
     packages: guestBundles(readBundles(packs), guest).map((b) => ({ name: b.name, tagline: b.tagline })),
   }
 }
 
+const names = (d: SeoData, g: ServiceGroup) => d.services.filter((s) => s.group === g).map((s) => s.name).slice(0, 4).join(', ')
+
 const PAGES: Record<string, { title: (d: SeoData) => string; description: (d: SeoData) => string }> = {
   '/': { title: (d) => `${d.name} · Boracay`, description: (d) => `${d.name} helps you plan your Boracay vacation: rooms, airport transfers, island tours and activities at fixed prices, with a local team assisting you from booking to arrival.` },
   '/rooms': { title: (d) => `Rooms and prices · ${d.name}`, description: (d) => `${d.rooms.length} room${d.rooms.length === 1 ? '' : 's'} at ${d.name}, Boracay${d.rooms.some((r) => r.from) ? `, from ${peso(Math.min(...d.rooms.filter((r) => r.from).map((r) => r.from)))} a night` : ''}. Pick your dates, see the real price, and our team assists you in chat.` },
-  '/services': { title: (d) => `Airport transfers and island activities · ${d.name}`, description: (d) => `${d.services.map((s) => s.name).slice(0, 4).join(', ') || 'Transfers and activities'} in Boracay. Fixed prices, and our local team assists you every step, with nothing charged until we confirm.` },
+  '/transfers': { title: (d) => `Airport and jetty transfers · ${d.name}`, description: (d) => `${names(d, 'transfer') || 'Transfers'} in Boracay. Fixed prices, and our local team assists you every step, with nothing charged until we confirm.` },
+  '/activities': { title: (d) => `Island tours and activities · ${d.name}`, description: (d) => `${names(d, 'activity') || 'Tours and activities'} in Boracay. Fixed prices, and our local team assists you every step, with nothing charged until we confirm.` },
   '/explore': { title: (d) => `About, location and answers · ${d.name}`, description: (d) => `${d.name}${d.address ? `, ${d.address}` : ', Boracay'}: what is included in your stay, where we are, and answers to common questions about booking.` },
   '/packages': { title: (d) => `Packages · ${d.name}`, description: (d) => `${d.packages.map((p) => p.name).slice(0, 4).join(', ') || 'Stay and service packages'}: rooms, transfers and activities in one Boracay vacation package, planned and assisted by our local team.` },
 }
@@ -74,7 +77,7 @@ export function summaryHtml(d: SeoData): string {
     `<h1>${esc(d.name)}, Boracay</h1><p>${esc(d.tagline)}</p>`,
     d.address ? `<p>Address: ${esc(d.address)}</p>` : '',
     d.rooms.length ? `<h2>Rooms</h2><ul>${d.rooms.map((r) => li(`<a href="/rooms">${esc(r.name)}</a>: sleeps ${r.capacity}${r.maxExtra ? ` (up to ${r.capacity + r.maxExtra} with extra persons)` : ''}${r.bed ? `, ${esc(r.bed)}` : ''}${r.from ? `, from ${peso(r.from)} a night` : ''}. ${esc(r.tagline || r.description)}${r.amenities.length ? ` Amenities: ${esc(r.amenities.join(', '))}.` : ''}`)).join('')}</ul>` : '',
-    d.services.length ? `<h2>Transfers and activities</h2><ul>${d.services.map((s) => li(`<a href="/services">${esc(s.name)}</a>${s.from ? `: from ${peso(s.from)}` : ''}. ${esc(s.tagline || s.description)}`)).join('')}</ul>` : '',
+    d.services.length ? `<h2>Transfers and activities</h2><ul>${d.services.map((s) => li(`<a href="${GROUP_PATH[s.group]}">${esc(s.name)}</a>${s.from ? `: from ${peso(s.from)}` : ''}. ${esc(s.tagline || s.description)}`)).join('')}</ul>` : '',
     d.packages.length ? `<h2>Packages</h2><ul>${d.packages.map((p) => li(`<a href="/packages">${esc(p.name)}</a>. ${esc(p.tagline)}`)).join('')}</ul>` : '',
     d.faq.length ? `<h2>Questions</h2><dl>${d.faq.map((x) => `<dt>${esc(x.q)}</dt><dd>${esc(x.a)}</dd>`).join('')}</dl>` : '',
     `<h2>How to book</h2><p>Choose your dates on the website and see the real price, then send your inquiry in Messenger${d.facebook ? ` (${esc(d.facebook)})` : ''}. Nothing is charged until we confirm with you.</p>`,
@@ -100,7 +103,7 @@ export function renderHtml(html: string, path: string, d: SeoData): string {
 export const robotsTxt = (origin: string) => `User-agent: *\nAllow: /\nDisallow: /api/\nDisallow: /auth/\n\nSitemap: ${origin}/sitemap.xml\n`
 
 export function sitemapXml(d: SeoData, today: string): string {
-  const paths = ['/', '/rooms', ...(d.services.length ? ['/services'] : []), ...(d.packages.length ? ['/packages'] : []), '/explore']
+  const paths = ['/', '/rooms', ...(['transfer', 'activity'] as const).filter((g) => d.services.some((s) => s.group === g)).map((g) => GROUP_PATH[g]), ...(d.packages.length ? ['/packages'] : []), '/explore']
   return `<?xml version="1.0" encoding="UTF-8"?>\n<urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9">\n${paths.map((p) => `  <url><loc>${d.origin}${p === '/' ? '/' : p}</loc><lastmod>${today}</lastmod></url>`).join('\n')}\n</urlset>\n`
 }
 
@@ -108,7 +111,7 @@ export function sitemapXml(d: SeoData, today: string): string {
 export function llmsTxt(d: SeoData): string {
   const lines = [`# ${d.name}`, '', `> Travel agency in Boracay. We assist guests with their vacation: rooms, airport transfers, island tours and activities. ${d.tagline}`, '', d.address ? `Location: ${d.address}, Boracay, Philippines.` : 'Location: Boracay Island, Malay, Aklan, Philippines.', '']
   if (d.rooms.length) lines.push('## Rooms', ...d.rooms.map((r) => `- [${r.name}](${d.origin}/rooms): sleeps ${r.capacity}${r.bed ? `, ${r.bed}` : ''}${r.from ? `, from ${peso(r.from)} a night` : ''}. ${r.tagline || r.description}`), '')
-  if (d.services.length) lines.push('## Transfers and activities', ...d.services.map((s) => `- [${s.name}](${d.origin}/services)${s.from ? `: from ${peso(s.from)}` : ''}. ${s.tagline || s.description}`), '')
+  if (d.services.length) lines.push('## Transfers and activities', ...d.services.map((s) => `- [${s.name}](${d.origin}${GROUP_PATH[s.group]})${s.from ? `: from ${peso(s.from)}` : ''}. ${s.tagline || s.description}`), '')
   if (d.packages.length) lines.push('## Packages', ...d.packages.map((p) => `- [${p.name}](${d.origin}/packages): ${p.tagline}`), '')
   lines.push('## How to book', `Pick dates on ${d.origin}/ to see the real price, then send the inquiry in Messenger${d.facebook ? ` (${d.facebook})` : ''}. Prices are fixed and nothing is charged until staff confirm.`, '')
   return lines.join('\n')

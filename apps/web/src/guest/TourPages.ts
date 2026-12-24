@@ -45,8 +45,11 @@ export const PAGE_STOPS: Record<string, PageStop[]> = {
     { sel: '[data-tour="pkgrooms"]', text: () => t('The rooms that are free for your whole stay with this package. Tap Select room on the one you want.') },
     { sel: '[data-tour="pkgproceed"]', text: () => t('Your package total. When the rooms are chosen, tap Proceed.') },
   ],
-  '/services': [
-    { sel: '[data-tour="services"]', text: () => t('Transfers, tours and activities. Tap Request this on the one you want, and choose the details.') },
+  '/transfers': [
+    { sel: '[data-tour="services"]', text: () => t('Airport and jetty transfers. Tap Request this on the one you want, and choose the details.') },
+  ],
+  '/activities': [
+    { sel: '[data-tour="services"]', text: () => t('Tours, boat trips and activities. Tap Request this on the one you want, and choose the details.') },
   ],
   '/request': [
     { sel: '[data-tour="reqwhen"]', text: () => t('When and who: the first and last day, the adults, and the age of each kid.') },

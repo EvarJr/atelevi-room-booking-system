@@ -7,6 +7,7 @@ import { Button, Photo, go, peso } from '../ui'
 import { fromPrice, KIND_ICON } from './Extras'
 import { badge, choosePackage, nextOpen, PackagePhoto, packageFrom } from './Offers'
 import { startRequest } from './Request'
+import { GROUP_PATH, groupOf } from '@atelevi/domain/services'
 import { t } from '../i18n'
 
 const MAX_PACKAGES = 3, MAX_SERVICES = 4, MAX_QUOTE = 150
@@ -73,7 +74,7 @@ export function HomeServices() {
     <section className="band band--sand home-offers" aria-labelledby="home-svc-h"><div className="section container">
       <div className="section-heading">
         <div><span className="eyebrow">{t('Atelevi Travel & Tours')}</span><h2 id="home-svc-h">{t('Transfer and Water & Land Activities (Packages with discounts)')}</h2><p>{t('Airport pickups, island hopping and more. Add them to your stay or book them on their own, at a fixed price.')}</p></div>
-        <Button variant="ghost" onClick={() => go('/services')}>{t('See all services')} <ArrowRight size={17} /></Button>
+        <div className="home-svc-links">{(['transfer', 'activity'] as const).filter((g) => cat.services.some((x) => groupOf(x.kind) === g)).map((g) => <Button key={g} variant="ghost" onClick={() => go(GROUP_PATH[g])}>{g === 'transfer' ? t('See transfers') : t('See activities')} <ArrowRight size={17} /></Button>)}</div>
       </div>
       <ul className="home-svc-list">
         {list.map((sv) => { const Icon = KIND_ICON[sv.kind], from = fromPrice(sv); return (

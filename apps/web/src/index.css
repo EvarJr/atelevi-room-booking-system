@@ -2395,3 +2395,8 @@ body:has(.calendar-popover) .mobile-sticky, body:has(.guest-popover) .mobile-sti
   .pkg-bubble { bottom: calc(var(--nav-offset) + 76px); }
   .toast { bottom: calc(var(--nav-offset) + 24px); }
 }
+
+/* the Transfers tab: a van with a small boat on its corner */
+.tab-icon { position: relative; display: inline-grid; }
+.tab-icon--combo > svg:last-child { position: absolute; right: -9px; top: -5px; width: 14px !important; height: 14px !important; padding: 1px; border-radius: 50%; background: #fff; stroke-width: 2.4 !important; }
+.home-svc-links { display: flex; flex-wrap: wrap; gap: 6px 14px; }

@@ -1,5 +1,6 @@
 import { useEffect, useState, type ReactNode } from 'react'
-import { ArrowRight, BedDouble, Compass, Home, Luggage, MessageCircle, Sailboat, ShieldCheck } from 'lucide-react'
+import { ArrowRight, BedDouble, Compass, Home, Luggage, MessageCircle, Sailboat, ShieldCheck, Van } from 'lucide-react'
+import { groupOf } from '@atelevi/domain/services'
 import { app, services, trackVisit } from '../state'
 import { Brand, go, usePath } from '../ui'
 import { messengerLink } from './message'
@@ -33,7 +34,7 @@ function useTabsHidden(forced: boolean) {
 export function GuestShell({ children, showOffer = false }: { children: ReactNode; showOffer?: boolean }) {
   const st = app.use(), cat = services.use(), staff = useStaffMode()
   // these pages only appear in the menu once there is something to show on them
-  const hasServices = cat.services.length > 0, hasPackages = (cat.bundles ?? []).length > 0
+  const hasTransfers = cat.services.some((s) => groupOf(s.kind) === 'transfer'), hasActivities = cat.services.some((s) => groupOf(s.kind) === 'activity'), hasPackages = (cat.bundles ?? []).length > 0
   const path = usePath()
   useEffect(() => { trackVisit() }, [])
   const tabsHidden = useTabsHidden(path === '/review')
@@ -43,7 +44,8 @@ export function GuestShell({ children, showOffer = false }: { children: ReactNod
     { to: '/', on: path === '/', icon: <Home />, label: t('Home') },
     { to: '/rooms', on: path === '/rooms' || path === '/results', icon: <BedDouble />, label: t('Rooms') },
     ...(hasPackages ? [{ to: '/packages', on: path === '/packages' || path === '/package', icon: <Luggage />, label: t('Packages') }] : []),
-    ...(hasServices ? [{ to: '/services', on: path === '/services', icon: <Sailboat />, label: t('Activities') }] : []),
+    ...(hasTransfers ? [{ to: '/transfers', on: path === '/transfers', icon: <span className="tab-icon tab-icon--combo"><Van /><Sailboat /></span>, label: t('Transfers') }] : []),
+    ...(hasActivities ? [{ to: '/activities', on: path === '/activities', icon: <Sailboat />, label: t('Activities') }] : []),
     { to: '/explore', on: path === '/explore', icon: <Compass />, label: t('Explore') },
   ]
   return (
@@ -70,7 +72,8 @@ export function GuestShell({ children, showOffer = false }: { children: ReactNod
             <button className={path === '/' ? 'on' : ''} onClick={() => go('/')}>{t('Home')}</button>
             <button className={path === '/rooms' || path === '/results' ? 'on' : ''} onClick={() => go('/rooms')}>{t('Rooms')}</button>
             {hasPackages && <button className={path === '/packages' ? 'on' : ''} onClick={() => go('/packages')}>{t('Tour Packages')}</button>}
-            {hasServices && <button className={path === '/services' ? 'on' : ''} onClick={() => go('/services')}>{t('Transfer & Activities')}</button>}
+            {hasTransfers && <button className={path === '/transfers' ? 'on' : ''} onClick={() => go('/transfers')}>{t('Transfers')}</button>}
+            {hasActivities && <button className={path === '/activities' ? 'on' : ''} onClick={() => go('/activities')}>{t('Activities')}</button>}
             <button className={path === '/explore' ? 'on' : ''} onClick={() => go('/explore')}>{t('Explore')}</button>
           </nav>
           <div className="header-actions">

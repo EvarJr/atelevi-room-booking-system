@@ -32,7 +32,7 @@ with sync_playwright() as p:
     check('the package has no stay in it', len(b) == 1 and [i['type'] for i in b[0]['items']] == ['service'], str(b))
     # ---- guest: no dates search, no room
     pg = page(); pg.on('pageerror', lambda e: errs.append(str(e)))
-    pg.goto(B + '/#/services'); pg.wait_for_selector('.offer-card')
+    pg.goto(B + '/#/transfers'); pg.wait_for_selector('.offer-card')
     pg.get_by_role('button', name='Request this').click(); pg.wait_for_selector('text=When and who'); pg.wait_for_timeout(400)
     check('Request this opens that service\'s choices straight away', pg.locator('.svc-sheet').count() == 1 and 'Arrival pickup' in pg.locator('.svc-sheet').inner_text())
     pg.keyboard.press('Escape'); pg.wait_for_timeout(200)
@@ -71,7 +71,7 @@ with sync_playwright() as p:
     row = get('/__test/inquiries')[-1]
     check('the saving is stored', row['rooms'] == [] and row['quote']['extras']['adjustments'][0]['amount'] == -200, str(row)[:300])
     # ---- going to the rooms starts a normal booking again
-    pg.goto(B + '/#/services'); pg.get_by_role('button', name="Request services", exact=True).click(); pg.wait_for_selector('text=When and who')
+    pg.goto(B + '/#/transfers'); pg.get_by_role('button', name="Request services", exact=True).click(); pg.wait_for_selector('text=When and who')
     pg.goto(B + '/#/rooms'); pg.wait_for_timeout(1200)
     check('the room pages are a normal booking again', 'Request services' not in pg.inner_text('body') and pg.evaluate("JSON.parse(sessionStorage.getItem('atelevi-search-v1')||'{}').noRoom") in (False, None))
     check('no script errors', not errs, str(errs))
