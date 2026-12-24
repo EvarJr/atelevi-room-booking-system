@@ -1,7 +1,8 @@
 import { warmTurnstile } from './Turnstile'
+import { CapacityAlert } from './CapacityAlert'
 import { useEffect, useRef, useState } from 'react'
 import { CalendarDays, CalendarCheck, ChevronDown, CircleHelp, Search, ShieldCheck, Sparkles, Users, X } from 'lucide-react'
-import { app, clampRooms, minRooms, patchSearch, search, type Search as SearchState } from '../state'
+import { app, clampRooms, minRooms, patchSearch, raisedAfter, search, type Search as SearchState } from '../state'
 import { fmtWeekday, nightsBetween } from '@atelevi/domain/dates'
 import { Button, Counter, go, withLoading } from '../ui'
 import { DatePicker } from './DatePicker'
@@ -9,8 +10,8 @@ import { refreshAvailability } from '../live'
 import { guestsText, nightsText, roomsText, t } from '../i18n'
 
 export { guestsText }
-type Stay = Pick<SearchState, 'checkIn' | 'checkOut' | 'adults' | 'kids' | 'rooms'>
-const stayOf = (x: SearchState): Stay => ({ checkIn: x.checkIn, checkOut: x.checkOut, adults: x.adults, kids: x.kids, rooms: x.rooms })
+type Stay = Pick<SearchState, 'checkIn' | 'checkOut' | 'adults' | 'kids' | 'rooms' | 'raisedFrom'>
+const stayOf = (x: SearchState): Stay => ({ checkIn: x.checkIn, checkOut: x.checkOut, adults: x.adults, kids: x.kids, rooms: x.rooms, raisedFrom: x.raisedFrom ?? 0 })
 const MAX_ADULTS = 100, MAX_KIDS = 30
 
 /** Bring the list of rooms to the top of the screen (used after Search rooms, so the guest lands on the choosing part). */
@@ -62,7 +63,7 @@ export function SearchPanel({ compact = false, onDone, hideSubmit = false, apply
   const stamp = JSON.stringify(stayOf(live))
   useEffect(() => { setD(stayOf(live)) }, [stamp]) // the page changed the stay itself (an open date, a chip): follow it
   const s = deferred ? { ...live, ...d } : live
-  const edit = (p: Partial<Stay>) => !deferred ? patchSearch({ ...p, selected: [], split: {} }) : setD((prev) => { const n = { ...prev, ...p }; return { ...n, rooms: clampRooms(app.get(), n.adults, n.rooms) } })
+  const edit = (p: Partial<Stay>) => !deferred ? patchSearch({ ...p, selected: [], split: {} }) : setD((prev) => { const n = { ...prev, ...p }; return { ...n, rooms: clampRooms(app.get(), n.adults, n.rooms), raisedFrom: raisedAfter(prev.raisedFrom ?? 0, p, n) } })
   const [dateOpen, setDateOpen] = useState(false)
   const [want, setWant] = useState<{ step: 'in' | 'out'; n: number }>({ step: 'in', n: 0 })
   const [draft, setDraft] = useState({ a: '', b: '' }) // what is picked in the open calendar, shown in the boxes straight away
@@ -165,6 +166,7 @@ export function SearchPanel({ compact = false, onDone, hideSubmit = false, apply
         <div className="guest-popover popover" data-tour="guestbox" role="dialog" aria-label={t('Who is staying?')}>
           <div className="popover__head"><strong>{t('Who is staying?')}</strong><button className="icon-button" aria-label={t('Close')} onClick={closeGuests}><X size={19} /></button></div>
           {!hideRooms && <Counter label={t('Rooms')} hint={s.rooms > 1 ? t('We will suggest the best rooms') : t('How many rooms do you need?')} value={s.rooms} min={minRooms(app.get(), s.adults)} max={Math.min(6, Math.max(1, s.adults))} setValue={(n) => edit({ rooms: n })} />}
+          <CapacityAlert asked={s.raisedFrom ?? 0} rooms={s.rooms} adults={s.adults} kids={s.kids} small />
           <Counter label={t('Adults')} hint={t('Age 18 and up')} value={s.adults} min={1} max={MAX_ADULTS} setValue={(n) => edit({ adults: n })} />
           <Counter label={t('Kids')} hint={t('Age 0 to 17')} value={s.kids.length} max={MAX_KIDS} setValue={setKids} />
           {s.kids.map((age, i) => (

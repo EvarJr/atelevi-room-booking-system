@@ -72,6 +72,8 @@ export interface Search {
   checkIn: string; checkOut: string; adults: number; kids: number[]; promo: string
   /** How many rooms the guest wants (at least what the party needs, at most one per adult). */
   rooms: number
+  /** When the guest asked for fewer rooms than the group needs and we raised it: how many they asked for (so a red note can say so). 0 = nothing was raised. */
+  raisedFrom?: number
   selected: string[]; split: Record<string, { adults: number; extra: number }>
   /** Room by room booking: the pieces the guest has chosen so far (each room for its own nights, one slot per requested room). Empty = the normal booking. */
   chain: RoomSelection[]
@@ -111,9 +113,17 @@ export function minRooms(st: AppState, adults: number): number {
   return big > 0 ? Math.max(1, Math.ceil(adults / big)) : 1
 }
 export const clampRooms = (st: AppState, adults: number, rooms: number) => Math.min(Math.max(1, adults), Math.max(minRooms(st, adults), Math.floor(rooms) || 1))
+/** How many rooms the guest asked for when that is fewer than the group needs (0 when it is enough). Changing only the guests keeps the number they first asked for, so adding adults one by one does not hide the note. */
+export function raisedAfter(prev: number, p: { adults?: number; rooms?: number }, next: { adults: number; rooms: number }, st: AppState = app.get()): number {
+  const asked = Math.floor(next.rooms) || 1
+  if ('rooms' in p) return clampRooms(st, next.adults, next.rooms) > asked ? asked : 0
+  if ('adults' in p) { const base = prev > 0 ? prev : asked; return minRooms(st, next.adults) > base ? base : 0 }
+  return prev > 0 && minRooms(st, next.adults) > prev ? prev : 0
+}
 export const patchSearch = (p: Partial<Search>) => search.set((s) => {
   const next = { ...s, ...p, ...(!('chain' in p) && (['checkIn', 'checkOut', 'adults', 'kids', 'rooms'] as const).some((k) => k in p) ? { chain: [] } : {}) }
-  return { ...next, rooms: clampRooms(app.get(), next.adults, next.rooms) }
+  const rooms = clampRooms(app.get(), next.adults, next.rooms)
+  return { ...next, rooms, raisedFrom: 'raisedFrom' in p ? (p.raisedFrom ?? 0) : raisedAfter(s.raisedFrom ?? 0, p, next) }
 })
 
 // ---------- derived ----------

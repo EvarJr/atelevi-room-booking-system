@@ -1,4 +1,5 @@
 import { useEffect, useMemo, useState } from 'react'
+import { CapacityAlert } from './CapacityAlert'
 import { holdingSets, type PoolRoom } from '@atelevi/domain/pairings'
 import { ArrowLeft, ArrowRight, Check, CalendarDays, Clock3, PackageOpen, Users } from 'lucide-react'
 import { addDays, fmtRange, fromDay, todayIso, toDay } from '@atelevi/domain/dates'
@@ -85,14 +86,14 @@ export function PackagePage() {
     const pool: PoolRoom[] = cards.filter((c) => c.open).map((c) => ({ id: c.info.id, cap: c.room.capacity, max: c.room.capacity + c.room.maxExtra, kidsFit: true, price: 0, free: av.freeUnits(c.info.id, ci, co) }))
     // every room in a set must be needed: without the smallest one the group would no longer fit. A setup with several free identical rooms may be used more than once.
     const needed = (g: PoolRoom[]) => g.reduce((n, r) => n + r.max, 0) - Math.min(...g.map((r) => r.max)) < s.adults
-    let sets = holdingSets(pool, 2, s.adults).filter(needed)
-    if (!sets.length && s.adults >= 3) sets = holdingSets(pool, 3, s.adults).filter(needed)
+    // the package has no number of rooms, so every way of combining two, three or four rooms is offered (the cheapest are listed)
+    const sets = [2, 3, 4].filter((n) => n <= s.adults).flatMap((n) => holdingSets(pool, n, s.adults).filter(needed))
     return sets.flatMap((g) => {
       const ids = g.map((r) => r.id), tryS = { ...s, bundleId: b.id, noRoom: false, bundleChoices: effective, selected: ids, split: suggestSplit(st, s.adults, ids) }
       const r = checkSelection(st, tryS); if (!r.ok) return []
       const v = packageView(tryS, r.selection, cat, { total: r.quote.total, discount: r.quote.discount }); if (v.missing.length) return []
       return [{ ids, split: tryS.split, share: packageShare(tryS, r.selection, st), cards: ids.map((id) => cards.find((c) => c.info.id === av.leadOf(id))!), total: r.quote.total + (v.extras?.total ?? 0), view: v }]
-    }).sort((a, z) => a.total - z.total).slice(0, 4)
+    }).sort((a, z) => a.total - z.total || a.ids.length - z.ids.length).slice(0, 8)
   })()
   // rooms too small for the group alone are not listed once the suggested pairings above cover them
   const shownRooms = combos.length > 0 ? shown.filter((c) => !(c.open && !c.holds)) : shown
@@ -131,6 +132,7 @@ export function PackagePage() {
           {hasDates && !nightsFit && <Notice tone="warning" title={t('Your dates are {n}', { n: dn(nights) })}>{t('This package is {nights}.', { nights: needs })}</Notice>}
         </section>
 
+        <CapacityAlert asked={s.raisedFrom ?? 0} rooms={s.rooms} adults={s.adults} kids={s.kids} />
         {hasChoice && <section className="package-dates panel" data-tour="pkgchoice"><h2>{t('Choose what is included')}</h2><PackageChoices bundle={b} /></section>}
 
         {combos.length > 0 && (

@@ -566,6 +566,8 @@ export const TL: Record<string, string> = {
   "View {name} full screen": "Tingnan ang {name} nang buong screen",
   "Fit to screen": "Ipasok sa screen",
   "Zoom in": "I-zoom",
+  "Capacity exceeded: {rooms} cannot hold {guests}.": "Lampas sa kapasidad: hindi kasya ang {guests} sa {rooms}.",
+  "We set {rooms} for your group. Add more rooms if you need more space.": "Naglagay kami ng {rooms} para sa grupo ninyo. Dagdagan ang kuwarto kung kailangan pa ng espasyo.",
   "Tour of this page": "Libot sa pahinang ito",
   "Back to the guide": "Balik sa gabay",
   "There is nothing to point at on this page yet.": "Wala pang maituturo sa pahinang ito.",

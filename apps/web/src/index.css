@@ -2571,3 +2571,12 @@ body:has(.calendar-popover, .guest-popover) .site-header { z-index: 0; }
 .photo-viewer__btn { position: absolute; top: 10px; width: 40px; height: 40px; display: grid; place-items: center; border: 0; border-radius: 50%; background: rgba(255, 255, 255, .16); color: #fff; cursor: pointer; z-index: 2; }
 .photo-viewer__close { right: 10px; }
 .photo-viewer__zoom { right: 60px; }
+
+/* the red note when the group does not fit the number of rooms asked for */
+.capacity-alert { display: flex; gap: 12px; align-items: flex-start; margin: 14px 0; padding: 14px 16px; border-radius: 12px; border: 2px solid #d12f2f; background: #fdecec; color: #8f1d1d; font-size: .92rem; line-height: 1.4; }
+.capacity-alert svg { flex: 0 0 auto; width: 22px; height: 22px; color: #d12f2f; margin-top: 1px; }
+.capacity-alert span { display: grid; gap: 3px; }
+.capacity-alert strong { color: #b01f1f; font-size: 1rem; }
+.capacity-alert--small { margin: 6px 0 10px; padding: 9px 11px; font-size: .78rem; gap: 9px; }
+.capacity-alert--small svg { width: 18px; height: 18px; }
+.capacity-alert--small strong { font-size: .82rem; }

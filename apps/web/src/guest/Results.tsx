@@ -1,4 +1,5 @@
 import { PackageBanner } from './Offers'
+import { CapacityAlert } from './CapacityAlert'
 import { useMemo, useState } from 'react'
 import { ArrowLeft, ArrowRight, BedDouble, Check, ChevronUp, CircleHelp, Clock3, Minus, Plus, Sparkles, Users } from 'lucide-react'
 import { app, availability, booking, changeSameRoom, checkSelection, chooseRooms, guestRoomName, leadRoom, nightsOf, patchSearch, pricing, removeRoom, sameRoom, search, suggestSplit, toggleRoom, visibleRooms } from '../state'
@@ -137,6 +138,7 @@ export function ResultsPage() {
 
         <section className="room-list" data-tour="rooms" aria-label={t('Rooms')}>
           {cfg.on && !cards.some((c) => c.status.status === 'available') && <SplitStay />}
+          <CapacityAlert asked={s.raisedFrom ?? 0} rooms={s.rooms} adults={s.adults} kids={s.kids} />
           {s.rooms >= 2 && (
             <section className="package-combos best-fit" data-tour="bestfit" aria-label={t('Best fit for {rooms}', { rooms: roomsText(s.rooms) })}>
               <h2 className="package-rooms__title">{t('Best fit for {rooms}', { rooms: roomsText(s.rooms) })}</h2>
