@@ -2538,3 +2538,10 @@ body:has(.calendar-popover, .guest-popover) .site-header { z-index: 0; }
   .guest-tabs button.on span { box-shadow: inset 0 -2px 0 var(--tc); }
   .guest-tabs button { gap: 2px; }
 }
+
+/* phones: the top header slides away while scrolling down (like the bottom bar) and returns on the way up */
+@media (max-width: 780px) {
+  .site-header { transition: transform .25s ease; }
+  html.header-off .site-header { transform: translateY(-105%); }
+  html:has(.modal-backdrop, .calendar-popover, .guest-popover, .pkg-frame.is-full) .site-header { transform: none; }
+}

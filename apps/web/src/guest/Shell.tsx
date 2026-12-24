@@ -27,6 +27,7 @@ function useTabsHidden(forced: boolean) {
   }, [])
   useEffect(() => { setAway(false) }, [forced])
   const hidden = forced || away
+  useEffect(() => { document.documentElement.classList.toggle('header-off', away); return () => document.documentElement.classList.remove('header-off') }, [away])
   useEffect(() => { document.documentElement.classList.toggle('tabs-off', hidden); return () => document.documentElement.classList.remove('tabs-off') }, [hidden])
   return hidden
 }
