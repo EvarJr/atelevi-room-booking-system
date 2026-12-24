@@ -45,8 +45,6 @@ export interface BundleCheck {
   choices?: Record<string, string>
   adults: number; kidAges: number[]; pax: number
   catalog: Catalog
-  /** Maps one of several identical rooms to the room that stands for them all (the package lists that one). Without it every room stands for itself. */
-  lead?: (roomId: string) => string
 }
 
 export abstract class BundleItem<S extends BundleItemSpec = BundleItemSpec> {
@@ -94,8 +92,7 @@ class RoomItem extends BundleItem<RoomItemSpec> {
     if (!c.rooms.length) return 'Choose a room for this package'
     if (c.nights < lo || (hi > 0 && c.nights > hi)) return lo === hi ? `Stay exactly ${lo} night${lo === 1 ? '' : 's'}` : hi > 0 ? `Stay ${lo} to ${hi} nights` : `Stay at least ${lo} nights`
     if (this.spec.singleRoom && c.rooms.length > 1) return 'This package is for one room'
-    const lead = c.lead ?? ((id: string) => id)
-    if (roomIds.length && !c.rooms.every((r) => roomIds.includes(lead(r.roomId)))) return 'Pick only the rooms in this package'
+    if (roomIds.length && !c.rooms.every((r) => roomIds.includes(r.roomId))) return 'Pick only the rooms in this package'
     return null
   }
   worth(c: BundleCheck) { return c.roomTotal }
