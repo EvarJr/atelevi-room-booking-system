@@ -1,6 +1,6 @@
 import { PackageBanner } from './Offers'
 import { CapacityAlert } from './CapacityAlert'
-import { useMemo, useState } from 'react'
+import { useEffect, useMemo, useState } from 'react'
 import { ArrowLeft, ArrowRight, BedDouble, Check, ChevronUp, CircleHelp, Clock3, Minus, Plus, Sparkles, Users } from 'lucide-react'
 import { app, availability, booking, checkSelection, chooseRooms, guestRoomName, leadRoom, nightsOf, patchSearch, pricing, removeRoom, sameRoom, search, suggestSplit, toggleRoom, visibleRooms } from '../state'
 import { fmtRange, fromDay, toDay } from '@atelevi/domain/dates'
@@ -12,6 +12,12 @@ import { RoomPriceLines } from './RoomPriceLines'
 import { fewestRooms } from '@atelevi/domain/pairings'
 import { suggestRoomSets } from './roomSets'
 import { extraText, guestsCount, guestsText, kidsText, nightsText, roomsText, t } from '../i18n'
+
+/** The red capacity note counted rooms by the biggest room alone; once what is really free needs more, the search box shows the same number. */
+function SyncRooms({ raised, wanted, rooms }: { raised: number; wanted: number; rooms: number }) {
+  useEffect(() => { if (raised && wanted > rooms) patchSearch({ rooms: wanted, raisedFrom: raised }) }, [raised, wanted, rooms])
+  return null
+}
 
 export function ResultsPage() {
   const st = app.use(), s = search.use(), cfg = booking.use()
@@ -146,7 +152,8 @@ export function ResultsPage() {
 
         <section className="room-list" data-tour="rooms" aria-label={t('Rooms')}>
           {cfg.on && !cards.some((c) => c.status.status === 'available') && <SplitStay />}
-          <CapacityAlert asked={s.raisedFrom ?? 0} rooms={s.rooms} adults={s.adults} kids={s.kids} />
+          <SyncRooms raised={s.raisedFrom ?? 0} wanted={roomsWanted} rooms={s.rooms} />
+          <CapacityAlert asked={s.raisedFrom ?? 0} rooms={roomsWanted} adults={s.adults} kids={s.kids} />
           {roomsWanted >= 2 && (
             <section className="package-combos best-fit" data-tour="bestfit" aria-label={t('Best fit for {rooms}', { rooms: roomsText(roomsWanted) })}>
               <h2 className="package-rooms__title">{t('Best fit for {rooms}', { rooms: roomsText(roomsWanted) })}</h2>

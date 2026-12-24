@@ -62,6 +62,11 @@ with sync_playwright() as p:
     pg.evaluate("sessionStorage.setItem('atelevi-search-v1', JSON.stringify({checkIn:'2027-01-13',checkOut:'2027-01-15',adults:70,kids:[],rooms:1,guestsSeen:true}))")
     pg.goto(B + '/#/results'); pg.reload(); pg.wait_for_selector('.room-card'); pg.wait_for_timeout(800)
     check('70 guests: says the free rooms sleep fewer in total and offers no room to pick', re.search(r'sleep \d+ guests in total', pg.locator('.best-fit').inner_text()) is not None and pg.locator('.room-card .tour-select').count() == 0, pg.locator('.best-fit').inner_text()[:200])
+    # the red note counts the rooms really needed, not the biggest-room estimate
+    pg.evaluate("sessionStorage.setItem('atelevi-search-v1', JSON.stringify({checkIn:'2027-01-13',checkOut:'2027-01-15',adults:23,kids:[],rooms:1,raisedFrom:1,guestsSeen:true}))")
+    pg.goto(B + '/#/results'); pg.reload(); pg.wait_for_selector('.room-card'); pg.wait_for_timeout(800)
+    m = re.search(r'We set (\d+) rooms', pg.locator('.capacity-alert').first.inner_text()); h = re.search(r'Best fit for (\d+) rooms', pg.locator('.best-fit').inner_text())
+    check('the red note says the same number of rooms as the pairings listed', m is not None and h is not None and m.group(1) == h.group(1), (m and m.group(0), h and h.group(0)))
     br.close()
 print(f'{ok} passed, {bad} failed')
 for f in fails: print('FAIL', f)
