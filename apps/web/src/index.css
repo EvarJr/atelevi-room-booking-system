@@ -2595,3 +2595,10 @@ body:has(.calendar-popover, .guest-popover) .site-header { z-index: 0; }
   .selection-tray--expanded .tray-detail { max-height: none; overflow: visible; }
 }
 .selection-tray .tour-review { position: sticky; bottom: 0; z-index: 1; box-shadow: 0 -10px 12px -6px var(--white); }
+
+/* Phone: the send button stays at the bottom of the screen on the review page, so the guest sees it right away */
+@media (max-width: 780px) {
+  .send-bar { position: fixed; left: 0; right: 0; bottom: var(--nav-offset, 0px); z-index: 12; padding: 10px 16px calc(10px + env(safe-area-inset-bottom)); background: var(--white); border-top: 1px solid var(--line); box-shadow: 0 -8px 24px rgba(13, 19, 33, .12); }
+  .send-bar .button { width: 100%; }
+  .review-page { padding-bottom: calc(96px + env(safe-area-inset-bottom)); }
+}
