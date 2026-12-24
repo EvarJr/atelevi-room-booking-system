@@ -1,22 +1,12 @@
+import { holdingSets, type PoolRoom } from '@atelevi/domain/pairings'
 import { checkSelection, suggestSplit, type AppState, type Search } from '../state'
 
-/** One room that is free for the whole stay, as the room finder sees it. */
-export interface PoolRoom { id: string; /** places before extra persons */ cap: number; /** places with every extra person */ max: number; kidsFit: boolean; /** what this room costs alone for the stay (to rank sets before pricing them) */ price: number }
+export type { PoolRoom }
+
 /** A set of exactly N rooms that holds the whole party, with the guests shared out and the real total. */
 export interface RoomSet { ids: string[]; split: Search['split']; total: number; extraBeds: number; cheapest: boolean; comfiest: boolean }
 
 const MAX_ROOMS = 4, LOOK_AT = 300   // a safety limit; every pairing a hotel can make is far below it
-
-/** Every way to take `n` rooms from `pool` that can hold `adults` (each room needs an adult). Cheap arithmetic only; nothing is priced here. */
-function holdingSets(pool: PoolRoom[], n: number, adults: number): PoolRoom[][] {
-  const out: PoolRoom[][] = []
-  const walk = (from: number, got: PoolRoom[]) => {
-    if (got.length === n) { if (got.reduce((x, r) => x + r.max, 0) >= adults) out.push(got.slice()); return }
-    for (let i = from; i < pool.length; i++) { got.push(pool[i]); walk(i + 1, got); got.pop() }
-  }
-  walk(0, [])
-  return out
-}
 
 /**
  * Every pairing of exactly `n` rooms that is free for the whole stay and holds the whole party, cheapest first.

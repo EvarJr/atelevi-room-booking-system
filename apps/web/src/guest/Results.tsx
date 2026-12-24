@@ -89,7 +89,7 @@ export function ResultsPage() {
     })
 
   // the guest asked for several rooms: the sets of exactly that many rooms that are free all stay and hold everyone
-  const roomSets = s.rooms >= 2 ? suggestRoomSets(st, s, cards.filter((c) => c.status.status === 'available' && c.solo.ok).map((c) => ({ id: c.info.id, cap: c.room.capacity, max: c.maxHere, kidsFit: c.kidsFit, price: c.solo.ok ? c.solo.total : 1e9 })), s.rooms) : []
+  const roomSets = s.rooms >= 2 ? suggestRoomSets(st, s, cards.filter((c) => c.status.status === 'available' && c.solo.ok).map((c) => ({ id: c.info.id, cap: c.room.capacity, max: c.maxHere, kidsFit: c.kidsFit, price: c.solo.ok ? c.solo.total : 1e9, free: av.freeUnits(c.info.id, ci, co) })), s.rooms) : []
   // with several rooms asked for, rooms are chosen as a pairing above; the single Select room button only returns when no pairing exists
   const freeRooms = cards.filter((c) => c.status.status === 'available' && c.solo.ok).length   // rooms free for the whole stay
   const pairingsOnly = s.rooms >= 2 && roomSets.length > 0
@@ -148,10 +148,10 @@ export function ResultsPage() {
                     const tags = [c.comfiest && t('Most comfortable'), c.cheapest && t('Lowest price')].filter(Boolean) as string[]
                     return (
                       <article className={`room-card package-room package-combo${on ? ' room-card--selected' : ''}`} key={c.ids.join('+')}>
-                        <div className="package-combo__rooms" style={{ ["--n" as string]: c.ids.length }}>{c.ids.map((id, i) => { const info = st.rooms.find((r) => r.id === id)!, here = c.split[id]; return (
+                        <div className="package-combo__rooms" style={{ ["--n" as string]: c.ids.length }}>{c.ids.map((id, i) => { const info = st.rooms.find((r) => r.id === av.leadOf(id))!, here = c.split[id]; return (
                           <div className="package-combo__item" key={id}>
                             {i > 0 && <span className="package-combo__plus" aria-hidden>+</span>}
-                            <button type="button" className="package-combo__room" onClick={() => setDetail(id)} aria-label={t('See details of {name}', { name: info.name })}>
+                            <button type="button" className="package-combo__room" onClick={() => setDetail(info.id)} aria-label={t('See details of {name}', { name: info.name })}>
                               <span className="package-combo__photo"><Photo src={info.photos[0]} focus={info.focus?.[0]} alt={t('{name} room', { name: info.name })} /></span>
                               <strong>{info.name}</strong>
                               <small>{here ? guestsCount(here.adults + here.extra) : ''}</small>

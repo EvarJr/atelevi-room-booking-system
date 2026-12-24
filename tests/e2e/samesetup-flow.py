@@ -1,0 +1,34 @@
+"""Best fit pairings can use the same room setup several times when identical rooms are free (three Standard Singles)."""
+import _en  # noqa
+from playwright.sync_api import sync_playwright
+B = 'http://localhost:4180'; ok = fail = 0
+def check(n, c, x=''):
+    global ok, fail
+    if c: ok += 1
+    else: fail += 1; print('FAIL', n, x)
+with sync_playwright() as p:
+    br = p.chromium.launch(); sctx = br.new_context(viewport={'width': 1280, 'height': 900}); errs = []
+    def page(c):
+        x = c.new_page(); x.route('**/*unsplash*', lambda r: r.abort()); x.route('**/fonts.g*', lambda r: r.abort()); x.route('**/openstreetmap*', lambda r: r.abort()); x.on('pageerror', lambda e: errs.append(str(e))); return x
+    st = page(sctx); st.goto(B + '/#/staff'); st.get_by_role('link', name='Continue with Google').click(); st.wait_for_selector('text=Sign out', timeout=8000)
+    status = st.evaluate("async () => (await fetch('/api/admin/rooms/single/units', { method: 'PUT', headers: { 'content-type': 'application/json', 'x-atelevi': '1' }, body: JSON.stringify({ units: ['twin', 'access'] }) })).status")
+    check('three identical Standard Singles saved', status == 200, str(status))
+    g = page(br.new_context(viewport={'width': 1280, 'height': 900}))
+    g.goto(B + '/#/'); g.wait_for_selector('.search-panel')
+    def to_jan():
+        for _ in range(40):
+            if g.locator('.dp-title').first.inner_text() == 'January 2027': return
+            g.get_by_role('button', name='Next month').click(); g.wait_for_timeout(80)
+    g.get_by_role('button', name='Check-in').click(); g.wait_for_selector('.calendar-popover'); g.wait_for_timeout(400); to_jan()
+    for d in ('2027-01-13', '2027-01-15'): g.locator(f'.calendar-grid button[aria-label^="{d}"]').first.click()
+    g.get_by_role('button', name='Apply dates').click(); g.wait_for_timeout(300)
+    g.locator('[data-tour="guests"]').click()
+    for _ in range(1): g.get_by_role('button', name='Increase Adults').click()
+    for _ in range(2): g.get_by_role('button', name='Increase Rooms').click()
+    g.locator('.search-panel__heading h2').click(); g.wait_for_timeout(300)
+    g.get_by_role('button', name='Search rooms').click(); g.wait_for_selector('.package-combo', timeout=8000); g.wait_for_timeout(500)
+    sets = [[s.strip() for s in c.locator('.package-combo__room strong').all_inner_texts()] for c in g.locator('.package-combo').all()]
+    check('a pairing of three of the same room is suggested', any(len(s) == 3 and len(set(s)) == 1 for s in sets), str(sets))
+    check('pairings with different rooms are still suggested', any(len(set(s)) > 1 for s in sets), str(sets))
+    check('no script errors', not errs, str(errs)); br.close()
+print(f'{ok} passed, {fail} failed')
