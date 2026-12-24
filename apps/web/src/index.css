@@ -1084,7 +1084,8 @@ body { font-size: 1rem; }
 
 /* phones: a quick twitch every few seconds on the button that moves the guest forward, so it is easy to notice */
 @keyframes cta-twitch { 0%, 70%, 100% { transform: none; } 73% { transform: translateX(-5px) rotate(-1.2deg); } 76% { transform: translateX(5px) rotate(1.2deg); } 79% { transform: translateX(-4px) rotate(-.8deg); } 82% { transform: translateX(4px) rotate(.8deg); } 85% { transform: translateX(-2px); } 88% { transform: none; } }
-@media (max-width: 780px) { .cta-twitch:not(:disabled) { animation: cta-twitch 3.4s ease-in-out infinite, cta-glow 2.4s ease-in-out infinite; } }
+.cta-twitch:not(:disabled) { animation: cta-twitch 3.4s ease-in-out infinite, cta-glow 2.4s ease-in-out infinite; }
+.cta-twitch:not(:disabled):hover, .cta-twitch:not(:disabled):focus-visible { animation: none; }
 @media (prefers-reduced-motion: reduce) { .cta-twitch { animation: none !important; } }
 
 /* photo placement editor (staff) */
