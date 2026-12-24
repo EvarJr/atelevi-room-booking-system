@@ -2,13 +2,14 @@ import { PackageBanner } from './Offers'
 import { CapacityAlert } from './CapacityAlert'
 import { useMemo, useState } from 'react'
 import { ArrowLeft, ArrowRight, BedDouble, Check, ChevronUp, CircleHelp, Clock3, Minus, Plus, Sparkles, Users } from 'lucide-react'
-import { app, availability, booking, changeSameRoom, checkSelection, chooseRooms, guestRoomName, leadRoom, nightsOf, patchSearch, pricing, removeRoom, sameRoom, search, suggestSplit, toggleRoom, visibleRooms } from '../state'
+import { app, availability, booking, checkSelection, chooseRooms, guestRoomName, leadRoom, nightsOf, patchSearch, pricing, removeRoom, sameRoom, search, suggestSplit, toggleRoom, visibleRooms } from '../state'
 import { fmtRange, fromDay, toDay } from '@atelevi/domain/dates'
 import { Button, Notice, Photo, RoomBadge, go, goBack, peso, useReloadOn } from '../ui'
 import { SearchPanel } from './SearchPanel'
 import { RoomDetail } from './RoomDetail'
 import { SplitStay } from './SplitStay'
 import { RoomPriceLines } from './RoomPriceLines'
+import { holdingSets } from '@atelevi/domain/pairings'
 import { suggestRoomSets } from './roomSets'
 import { extraText, guestsCount, guestsText, kidsText, nightsText, roomsText, t } from '../i18n'
 
@@ -46,7 +47,7 @@ export function ResultsPage() {
   })
   const anyFitsAlone = cards.some((c) => c.status.status === 'available' && c.fitsAlone)
   // one room asked for: only rooms that hold the whole party (adults and kids) are shown; when none does, the group is helped to combine rooms
-  const fitOnly = s.rooms < 2 && anyFitsAlone
+  const fitOnly = anyFitsAlone && s.rooms < 2
   const nobody = (c: (typeof cards)[number]) => c.status.status !== 'available' || (!c.solo.ok && c.solo.reason === 'min-stay')
   // guests the picked rooms cannot hold at their normal size: the rooms below are ordered to cover them
   const pickedCap = cards.reduce((n, c) => n + c.room.capacity * sameRoom(st, s, c.info.id).picked.length, 0)
@@ -89,11 +90,16 @@ export function ResultsPage() {
       return s.selected.length ? byRest(a, b) : byFit(a, b)
     })
 
-  // the guest asked for several rooms: the sets of exactly that many rooms that are free all stay and hold everyone
-  const roomSets = s.rooms >= 2 ? suggestRoomSets(st, s, cards.filter((c) => c.status.status === 'available' && c.solo.ok).map((c) => ({ id: c.info.id, cap: c.room.capacity, max: c.maxHere, kidsFit: c.kidsFit, price: c.solo.ok ? c.solo.total : 1e9, free: av.freeUnits(c.info.id, ci, co) })), s.rooms) : []
-  // with several rooms asked for, rooms are chosen as a pairing above; the single Select room button only returns when no pairing exists
-  const freeRooms = cards.filter((c) => c.status.status === 'available' && c.solo.ok).length   // rooms free for the whole stay
-  const pairingsOnly = s.rooms >= 2 && roomSets.length > 0
+  // the rooms free for the whole stay, as a pool for pairings
+  const pool = cards.filter((c) => c.status.status === 'available' && c.solo.ok).map((c) => ({ id: c.info.id, cap: c.room.capacity, max: c.maxHere, kidsFit: c.kidsFit, price: c.solo.ok ? c.solo.total : 1e9, free: av.freeUnits(c.info.id, ci, co) }))
+  // the fewest rooms that can hold the party, counted from what is free on these dates (1 when a single room holds everyone; 2 when nothing free can hold them, so the guest is told so)
+  const need = anyFitsAlone ? 1 : [2, 3, 4].find((n) => n <= s.adults && holdingSets(pool.filter((r) => r.kidsFit || s.kids.length === 0), n, s.adults).length > 0) ?? (s.adults > 1 ? 2 : 1)
+  // the guest asks for more rooms in the search box; never fewer than the party needs
+  const roomsWanted = Math.max(s.rooms, need)
+  // with two or more rooms the guest picks one listed pairing: the sets of exactly that many rooms that are free all stay and hold everyone
+  const roomSets = roomsWanted >= 2 ? suggestRoomSets(st, s, pool, roomsWanted) : []
+  const freeRooms = pool.length   // rooms free for the whole stay
+  const pairingsOnly = roomsWanted >= 2 && roomSets.length > 0
   const check = checkSelection(st, s)
   const selCount = s.selected.length
   const placed = s.selected.reduce((n, id) => n + (s.split[id]?.adults ?? 0) + (s.split[id]?.extra ?? 0), 0)
@@ -139,9 +145,10 @@ export function ResultsPage() {
         <section className="room-list" data-tour="rooms" aria-label={t('Rooms')}>
           {cfg.on && !cards.some((c) => c.status.status === 'available') && <SplitStay />}
           <CapacityAlert asked={s.raisedFrom ?? 0} rooms={s.rooms} adults={s.adults} kids={s.kids} />
-          {s.rooms >= 2 && (
-            <section className="package-combos best-fit" data-tour="bestfit" aria-label={t('Best fit for {rooms}', { rooms: roomsText(s.rooms) })}>
-              <h2 className="package-rooms__title">{t('Best fit for {rooms}', { rooms: roomsText(s.rooms) })}</h2>
+          {roomsWanted >= 2 && (
+            <section className="package-combos best-fit" data-tour="bestfit" aria-label={t('Best fit for {rooms}', { rooms: roomsText(roomsWanted) })}>
+              <h2 className="package-rooms__title">{t('Best fit for {rooms}', { rooms: roomsText(roomsWanted) })}</h2>
+              {need > s.rooms && !s.raisedFrom && roomSets.length > 0 && <p className="muted-note">{t('Your group needs {rooms} on these dates. Choose one of the options below. To stay in more rooms, add rooms in the search above.', { rooms: roomsText(need) })}</p>}
               {roomSets.length ? <>
                 <p className="muted-note">{roomSets.length > 1 ? t('{n} ways to pair rooms that are free for your whole stay and hold your whole group, cheapest first. Tap Select these rooms on the pairing you like.', { n: roomSets.length }) : t('These rooms are free for your whole stay and hold your whole group. Tap Select these rooms on the pairing you like.')}</p>
                 <div className="package-rooms">
@@ -168,12 +175,9 @@ export function ResultsPage() {
                     )
                   })}
                 </div>
-              </> : <p className="muted-note">{freeRooms > 0 ? t('Only {rooms} available on your dates. You can still choose from them below, or try other dates.', { rooms: roomsText(freeRooms) }) : t('No rooms are available on your dates. Try other dates.')}</p>}
+              </> : <p className="muted-note">{freeRooms > 0 ? t('Only {rooms} available on your dates. Lower the number of rooms in the search above, or try other dates.', { rooms: roomsText(freeRooms) }) : t('No rooms are available on your dates. Try other dates.')}</p>}
             </section>
           )}
-          {!pairingsOnly && !anyFitsAlone && s.adults > 1 && <div className="group-banner"><Users /><div><strong>{t('Your group needs more than one room.')}</strong><span>{t('Select several rooms below. We will suggest how to split your guests, and you can change it.')}</span></div></div>}
-          {!pairingsOnly && s.rooms >= 2 && selCount > 0 && selCount !== s.rooms && <Notice tone="info" title={t('You asked for {rooms} and chose {chosen}.', { rooms: roomsText(s.rooms), chosen: selCount })} icon={<Users />}>{t('That is fine if it suits your group. Change the number of rooms in the search above if you want to start again.')}</Notice>}
-          {!pairingsOnly && s.selected.length > 0 && remaining > 0 && <div className="group-banner"><Users /><div><strong>{t('{guests} still need a room.', { guests: remaining === 1 ? t('1 more guest') : t('{n} more guests', { n: remaining }) })}</strong><span>{t('Rooms that can hold them are listed first, cheapest first.')}</span></div></div>}
           {!pairingsOnly && shown.length === 0 && (
             <div className="empty-state"><CircleHelp /><h3>{t('No rooms match these filters')}</h3><p>{t('Try switching off “Available only”, other dates, or message us on Messenger.')}</p><Button variant="secondary" onClick={() => { setOnlyFree(false); setLowFloor(false) }}>{t('Show every room')}</Button></div>
           )}
@@ -186,7 +190,7 @@ export function ResultsPage() {
             const forRest = !muted && !isSel && s.selected.length > 0 && remaining > 0 && kidsFit, restN = Math.max(1, Math.min(remaining, maxHere))
             const tag = muted || isSel ? '' : s.selected.length
               ? (remaining > 0 && c.kidsFit ? (coversRest(c) ? t('Fits your other {guests}', { guests: guestsCount(remaining) }) : t('Holds {n} of your other {m}', { n: c.maxHere, m: remaining })) : '')
-              : (fitRank(c) === 0 && s.adults > 0 ? (idx === 0 && sort === 'recommended' && s.rooms < 2 ? t('Best fit for your group') : t('Fits all {guests}', { guests: guestsCount(s.adults) })) : '')
+              : (fitRank(c) === 0 && s.adults > 0 ? (idx === 0 && sort === 'recommended' && roomsWanted < 2 ? t('Best fit for your group') : t('Fits all {guests}', { guests: guestsCount(s.adults) })) : '')
             return (
               <article key={info.id} className={`room-card ${muted ? 'room-card--muted' : ''} ${isSel ? 'room-card--selected' : ''}`}>
                 <div className="room-photo room-photo--click" onClick={() => setDetail(info.id)}><Photo src={info.photos[0]} focus={info.focus?.[0]} alt={t('{name} room', { name: info.name })} />{info.photos.length > 1 && <span>1 / {info.photos.length}</span>}{info.badge && <RoomBadge text={info.badge} color={info.badgeColor} />}{solo.ok && solo.promoName && !unavailable && <b>{solo.promoName}</b>}</div>
@@ -200,7 +204,7 @@ export function ResultsPage() {
                   {!muted && same.free > 1 && (
                     <div className="same-room">
                       <span>{t('{n} rooms like this are free for your dates', { n: same.free })}</span>
-                      {isSel && <span className="mini-stepper"><span>{t('Rooms')}</span><button aria-label={t('Fewer {name} rooms', { name: info.name })} disabled={same.picked.length <= 1} onClick={() => changeSameRoom(info.id, -1)}><Minus size={14} /></button><b>{same.picked.length}</b><button aria-label={t('Add one more {name}', { name: info.name })} disabled={same.picked.length >= same.free} onClick={() => changeSameRoom(info.id, 1)}><Plus size={14} /></button></span>}
+                      
                     </div>
                   )}
                   {status.status === 'booked' && <Notice tone="danger" title={t('Not available for these dates')} icon={<Clock3 />}>{t('Try other dates or another room.')}</Notice>}
@@ -230,7 +234,7 @@ export function ResultsPage() {
                       {status.status === 'partial'
                         ? <Button variant="secondary" onClick={() => useDates(status.free[0][0], status.free[0][1])}>{t('Use these dates')}</Button>
                         
-                        : pairingsOnly ? null : <Button className="tour-select" variant={isSel ? 'secondary' : 'primary'} disabled={unavailable || minStay > 0} onClick={() => toggleRoom(info.id)}>{isSel ? <><Check size={18} /> {t('Selected')}</> : t('Select room')}</Button>}
+                        : roomsWanted >= 2 ? null : <Button className="tour-select" variant={isSel ? 'secondary' : 'primary'} disabled={unavailable || minStay > 0} onClick={() => toggleRoom(info.id)}>{isSel ? <><Check size={18} /> {t('Selected')}</> : t('Select room')}</Button>}
                     </div>
                   </div>
                 </div>

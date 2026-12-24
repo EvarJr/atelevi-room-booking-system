@@ -232,7 +232,8 @@ export const toggleRoom = (roomId: string) => {
   const st = app.get(), s = search.get()
   const lead = availability(st).leadOf(roomId), av = availability(st)
   const on = s.selected.some((x) => av.leadOf(x) === lead)
-  const selected = on ? s.selected.filter((x) => av.leadOf(x) !== lead) : [...s.selected, roomId]
+  // one choice only: picking a room replaces what was picked (a bigger group picks one of the listed pairings instead)
+  const selected = on ? s.selected.filter((x) => av.leadOf(x) !== lead) : [roomId]
   patchSearch({ selected, split: suggestSplit(st, s.adults, selected) })
 }
 /** Remove exactly this picked room (one of several identical rooms keeps the others). */
