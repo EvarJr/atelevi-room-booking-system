@@ -30,5 +30,15 @@ with sync_playwright() as p:
     sets = [[s.strip() for s in c.locator('.package-combo__room strong').all_inner_texts()] for c in g.locator('.package-combo').all()]
     check('a pairing of three of the same room is suggested', any(len(s) == 3 and len(set(s)) == 1 for s in sets), str(sets))
     check('pairings with different rooms are still suggested', any(len(set(s)) > 1 for s in sets), str(sets))
+    # the package page does the same: a package that only includes the Standard Single still suggests three of them for three guests
+    st.evaluate("""async () => { const r = await (await fetch('/api/admin/bundles')).json(); const bundles = r.bundles.map((b) => ({ ...b, items: b.items.map((i) => i.type === 'room' ? { ...i, roomIds: ['single'] } : i) }));
+      await fetch('/api/admin/bundles', { method: 'PUT', headers: { 'content-type': 'application/json', 'x-atelevi': '1' }, body: JSON.stringify({ bundles }) }) }""")
+    pk = page(br.new_context(viewport={'width': 1280, 'height': 900}))
+    pk.goto(B + '/#/packages'); pk.evaluate("sessionStorage.setItem('atelevi-search-v1', JSON.stringify({checkIn:'2027-01-13',checkOut:'2027-01-15',adults:3,kids:[],rooms:1}))")
+    pk.reload(); pk.wait_for_selector('.offers-grid'); pk.get_by_role('button', name='Book this package').first.click(); pk.wait_for_selector('.package-page', timeout=8000); pk.wait_for_timeout(1500)
+    psets = [[s.strip() for s in c.locator('.package-combo__room strong').all_inner_texts()] for c in pk.locator('.package-combo').all()]
+    check('the package page suggests the same room more than once', any(len(s) >= 2 and len(set(s)) == 1 for s in psets), str(psets))
+    pk.locator('.package-combo').first.get_by_role('button', name='Select these rooms').click(); pk.wait_for_timeout(400)
+    check('choosing it selects every one of those rooms', pk.locator('.package-combo.room-card--selected').count() == 1 and 'Selected' in pk.locator('.package-combo').first.inner_text())
     check('no script errors', not errs, str(errs)); br.close()
 print(f'{ok} passed, {fail} failed')

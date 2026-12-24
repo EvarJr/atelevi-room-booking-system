@@ -210,7 +210,7 @@ export function createHandler(deps: Deps) {
         if (b.bundleId) {
           const g = party
           const r = applyBundle(readBundles(packs), b.bundleId, { checkIn: b.checkIn, checkOut: b.checkOut, nights: serviceOnly ? 0 : nightsOf(b.checkIn, b.checkOut), rooms: b.rooms, roomTotal: quote.total, promoDiscount: quote.discount,
-            lines: withExtras.extras?.lines ?? [], choices: b.bundleChoices, adults: g.adults + g.extra, kidAges: g.kids, pax: g.adults + g.extra + g.kids.length, catalog: guestCatalog(catalog!) }, withExtras.extras)
+            lines: withExtras.extras?.lines ?? [], choices: b.bundleChoices, adults: g.adults + g.extra, kidAges: g.kids, pax: g.adults + g.extra + g.kids.length, catalog: guestCatalog(catalog!), lead: (id) => settings.rooms.find((x) => x.id === id)?.id ?? settings.rooms.find((x) => x.units?.includes(id))?.id ?? id }, withExtras.extras)
           if (!r.ok) return err(422, 'bad-bundle', { reason: 'missing' in r ? r.missing : [r.reason], message: 'That package does not match your booking. Review it and try again.' })
           // the per-person split the page worked out is kept only when it really adds up to the package's price and matches who is coming
           const sh = b.bundleShare, bundle = readBundles(packs).find((x) => x.id === b.bundleId), all = r.extras.total + withExtras.total

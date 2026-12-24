@@ -163,6 +163,12 @@ describe('a group in a package', () => {
     const single = new BundleOffering({ ...base, items: base.items.map((i) => (i.type === 'room' ? { ...i, singleRoom: true } : i)) })
     expect(single.evaluate(ctx(two))).toMatchObject({ ok: false, missing: ['This package is for one room'] }); expect(single.evaluate(ctx()).ok).toBe(true)
   })
+  it('an identical room counts as the room the package lists', () => {
+    const only = new BundleOffering({ ...base, items: base.items.map((i) => (i.type === 'room' ? { ...i, roomIds: ['twin'] } : i)) })
+    const three = { rooms: [{ roomId: 'twin' }, { roomId: 'twin-b' }, { roomId: 'twin-c' }] }
+    expect(only.evaluate(ctx(three)).ok).toBe(false)
+    expect(only.evaluate({ ...ctx(three), lead: (id: string) => (id.startsWith('twin') ? 'twin' : id) }).ok).toBe(true)
+  })
   it('the saving per person counts every guest in every room', () => {
     const b: Bundle = { ...base, offer: { kind: 'none', value: 0 }, items: base.items.map((i) => (i.type === 'room' ? { ...i, perHead: 100 } : i)) }
     expect(new BundleOffering(b).evaluate(ctx({ rooms: [{ roomId: 'twin' }, { roomId: 'family' }], pax: 6, adults: 6 }))).toMatchObject({ ok: true, discount: 600 })

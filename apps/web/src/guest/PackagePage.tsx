@@ -1,4 +1,5 @@
 import { useEffect, useMemo, useState } from 'react'
+import { holdingSets, type PoolRoom } from '@atelevi/domain/pairings'
 import { ArrowLeft, ArrowRight, Check, CalendarDays, Clock3, PackageOpen, Users } from 'lucide-react'
 import { addDays, fmtRange, fromDay, todayIso, toDay } from '@atelevi/domain/dates'
 import { BundleOffering, cheapestChoices, choicesOf, dn, packageNights } from '@atelevi/domain/bundles'
@@ -80,21 +81,17 @@ export function PackagePage() {
   // rooms that are open for the dates but too small alone: the system pairs them (then threes) so the whole party fits, each room needed
   const combos = (() => {
     if (!hasDates || !nightsFit || s.adults < 2) return []
-    const pool = cards.filter((c) => c.open), cap = (c: (typeof cards)[number]) => c.room.capacity + c.room.maxExtra
-    const sets: (typeof cards)[] = []
-    for (let i = 0; i < pool.length; i++) for (let j = i + 1; j < pool.length; j++) {
-      const g = [pool[i], pool[j]], sum = g.reduce((n, c) => n + cap(c), 0)
-      if (sum >= s.adults && sum - Math.min(...g.map(cap)) < s.adults) sets.push(g)
-    }
-    if (!sets.length) for (let i = 0; i < pool.length; i++) for (let j = i + 1; j < pool.length; j++) for (let k = j + 1; k < pool.length; k++) {
-      const g = [pool[i], pool[j], pool[k]], sum = g.reduce((n, c) => n + cap(c), 0)
-      if (sum >= s.adults && sum - Math.min(...g.map(cap)) < s.adults && s.adults >= 3) sets.push(g)
-    }
+    const ci = toDay(s.checkIn), co = toDay(s.checkOut)
+    const pool: PoolRoom[] = cards.filter((c) => c.open).map((c) => ({ id: c.info.id, cap: c.room.capacity, max: c.room.capacity + c.room.maxExtra, kidsFit: true, price: 0, free: av.freeUnits(c.info.id, ci, co) }))
+    // every room in a set must be needed: without the smallest one the group would no longer fit. A setup with several free identical rooms may be used more than once.
+    const needed = (g: PoolRoom[]) => g.reduce((n, r) => n + r.max, 0) - Math.min(...g.map((r) => r.max)) < s.adults
+    let sets = holdingSets(pool, 2, s.adults).filter(needed)
+    if (!sets.length && s.adults >= 3) sets = holdingSets(pool, 3, s.adults).filter(needed)
     return sets.flatMap((g) => {
-      const ids = g.map((c) => c.info.id), tryS = { ...s, bundleId: b.id, noRoom: false, bundleChoices: effective, selected: ids, split: suggestSplit(st, s.adults, ids) }
+      const ids = g.map((r) => r.id), tryS = { ...s, bundleId: b.id, noRoom: false, bundleChoices: effective, selected: ids, split: suggestSplit(st, s.adults, ids) }
       const r = checkSelection(st, tryS); if (!r.ok) return []
       const v = packageView(tryS, r.selection, cat, { total: r.quote.total, discount: r.quote.discount }); if (v.missing.length) return []
-      return [{ ids, split: tryS.split, share: packageShare(tryS, r.selection, st), cards: g, total: r.quote.total + (v.extras?.total ?? 0), view: v }]
+      return [{ ids, split: tryS.split, share: packageShare(tryS, r.selection, st), cards: ids.map((id) => cards.find((c) => c.info.id === av.leadOf(id))!), total: r.quote.total + (v.extras?.total ?? 0), view: v }]
     }).sort((a, z) => a.total - z.total).slice(0, 4)
   })()
   // rooms too small for the group alone are not listed once the suggested pairings above cover them
@@ -142,11 +139,11 @@ export function PackagePage() {
             <p className="muted-note">{t('These rooms go together, so your whole group fits. Tap a room to see its details.')}</p>
             <div className="package-rooms">
               {combos.map((c) => {
-                const on = s.selected.length === c.ids.length && c.ids.every((id) => selectedIds.has(av.leadOf(id)))
+                const on = s.selected.length === c.ids.length && [...s.selected].sort().join() === [...c.ids].sort().join()
                 return (
                   <article className={`room-card package-room package-combo${on ? ' room-card--selected' : ''}`} key={c.ids.join('+')}>
-                    <div className="package-combo__rooms" style={{ ["--n" as string]: c.cards.length }}>{c.cards.map((x, i) => { const here = c.split[x.info.id]; return (
-                      <div className="package-combo__item" key={x.info.id}>
+                    <div className="package-combo__rooms" style={{ ["--n" as string]: c.cards.length }}>{c.cards.map((x, i) => { const here = c.split[c.ids[i]]; return (
+                      <div className="package-combo__item" key={c.ids[i]}>
                         {i > 0 && <span className="package-combo__plus" aria-hidden>+</span>}
                         <button type="button" className="package-combo__room" onClick={() => setDetail(x.info.id)} aria-label={t('See details of {name}', { name: x.info.name })}>
                           <span className="package-combo__photo"><Photo src={x.info.photos[0]} focus={x.info.focus?.[0]} alt={t('{name} room', { name: x.info.name })} /></span>
