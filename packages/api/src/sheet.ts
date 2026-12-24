@@ -10,9 +10,10 @@ export interface SheetConfig {
   textCounts: boolean           // writing without colour also means booked
   tabs: string                  // comma separated tab names; empty = every tab with a year in its name
   colors: string                // comma separated hex colours that mean booked; empty = any colour
+  parking: string               // comma separated sheet names that are only parking spots (e.g. Spare): never a guest room, never block anything
 }
 export interface SheetStatus {
-  at: number; ok: boolean; rows: number; applied: number; /** stays that came with guest details written in the sheet, out of all upcoming stays (for the calendar) */ detailed?: { withDetails: number; stays: number }; unmatched: string[]; bad: { line: number; reason: string }[]; error: string | null
+  /** stays waiting under a parking name such as Spare */ parked?: number; at: number; ok: boolean; rows: number; applied: number; /** stays that came with guest details written in the sheet, out of all upcoming stays (for the calendar) */ detailed?: { withDetails: number; stays: number }; unmatched: string[]; bad: { line: number; reason: string }[]; error: string | null
   /** every room the sheet lists, and the system room it matched (null = no room in the system yet) */
   sheetRooms: { name: string; roomId: string | null; also?: string[] }[]
   /** system rooms the sheet never mentions, so their dates are never closed. Only set when the sheet lists all its rooms. */
@@ -23,7 +24,7 @@ export interface SheetStatus {
 }
 /** One stay as written in the staff sheet, kept apart per family. Staff only: it carries the guest details written in the cells. */
 export interface SheetStay { roomId: string; checkIn: string; checkOut: string; note: string }
-export interface ParsedSheet { /** stays that already finished, kept for the owners' books only */ past: SheetStay[]; blocks: { roomId: string; checkIn: string; checkOut: string }[]; stays: SheetStay[]; rows: number; unmatched: string[]; bad: { line: number; reason: string }[]; seen: { name: string; roomId: string | null; also: string[] }[]; coverage: { from: string; to: string }[] }
+export interface ParsedSheet { /** stays that already finished, kept for the owners' books only */ past: SheetStay[]; blocks: { roomId: string; checkIn: string; checkOut: string }[]; stays: SheetStay[]; /** stays written under a parking name (Spare...) */ parked: number; rows: number; unmatched: string[]; bad: { line: number; reason: string }[]; seen: { name: string; roomId: string | null; also: string[] }[]; coverage: { from: string; to: string }[] }
 
 const rawKey = (s: string) => s.toLowerCase().replace(/[^a-z0-9]+/g, ' ').trim()
 /** "RM 2", "Rm2", "ROOM2", "Rooms 2" and "Room 2" are all the same room: "room 2". */
@@ -123,7 +124,7 @@ const HEAD = {
 }
 
 /** rooms: id and display name of every room; cfg.names maps a room id to the name used in the sheet. */
-export function parseSheet(csv: string, rooms: { id: string; name: string }[], cfg: Pick<SheetConfig, 'dateOrder' | 'names'>, today: string): ParsedSheet {
+export function parseSheet(csv: string, rooms: { id: string; name: string }[], cfg: Pick<SheetConfig, 'dateOrder' | 'names'> & { parking?: string }, today: string): ParsedSheet {
   const rows = csvRows(csv)
   const hi = rows.findIndex((r) => { const k = r.map(key); return HEAD.room.some((h) => k.includes(h)) && HEAD.in.some((h) => k.includes(h)) && HEAD.out.some((h) => k.includes(h)) })
   if (hi < 0) throw new Error('The first rows need the column names Room, Check-in and Check-out.')
@@ -131,7 +132,8 @@ export function parseSheet(csv: string, rooms: { id: string; name: string }[], c
   const col = (names: string[]) => head.findIndex((h) => names.includes(h))
   const cRoom = col(HEAD.room), cIn = col(HEAD.in), cOut = col(HEAD.out), cNote = col(HEAD.details)
   const match = makeMatcher(rooms, cfg.names)
-  const out: ParsedSheet = { past: [], blocks: [], stays: [], rows: 0, unmatched: [], bad: [], seen: [], coverage: [] }
+  const parkSet = new Set((cfg.parking ?? '').split(',').map((x) => norm(x)).filter(Boolean))
+  const out: ParsedSheet = { past: [], blocks: [], stays: [], parked: 0, rows: 0, unmatched: [], bad: [], seen: [], coverage: [] }
   const labels: string[] = [], seenKeys = new Set<string>()
   const register = (name: string) => { const k = norm(name); if (!seenKeys.has(k)) { seenKeys.add(k); labels.push(name) } }
   const per: Record<string, [string, string][]> = {}
@@ -139,6 +141,7 @@ export function parseSheet(csv: string, rooms: { id: string; name: string }[], c
     const r = rows[i]; const name = (r[cRoom] ?? '').trim(), a = (r[cIn] ?? '').trim(), b = (r[cOut] ?? '').trim()
     if (!name && !a && !b) continue
     if (name === '@covered') { const f = parseDate(a, cfg.dateOrder), t = parseDate(b, cfg.dateOrder); if (f && t && t > f) out.coverage.push({ from: f, to: t }); continue }
+    if (name && parkSet.has(norm(name))) { if (a || b) out.parked++; continue } // a parking spot (Spare...): the stay waits there, no guest room is blocked and nothing is flagged
     if (name && !a && !b) { register(name); continue } // a room listed with no dates: it exists in the sheet, nothing is booked
     out.rows++
     if (!name) { out.bad.push({ line: i + 1, reason: 'no room name' }); continue }
@@ -175,7 +178,7 @@ export async function keepPast<T extends { roomId: string; checkIn: string; chec
   if (grew) await repo.putSetting(key, [...m.values()].sort((a, b) => (a.checkOut < b.checkOut ? -1 : 1)).slice(-cap), null)
 }
 
-export const DEFAULT_SHEET: SheetConfig = { url: '', dateOrder: 'mdy', names: {}, checkout: 'night', textCounts: false, tabs: '', colors: '' }
+export const DEFAULT_SHEET: SheetConfig = { url: '', dateOrder: 'mdy', names: {}, checkout: 'night', textCounts: false, tabs: '', colors: '', parking: 'Spare' }
 // a published sheet tab, or the Apps Script web app that reads the staff calendar (docs/apps-script/availability-feed.gs)
 const GOOGLE = /^https:\/\/(docs\.google\.com\/(spreadsheets\/d\/e\/|spreadsheets\/d\/[A-Za-z0-9_-]+\/(pub|export|gviz))|script\.google\.com\/macros\/s\/[A-Za-z0-9_-]+\/exec(\?[A-Za-z0-9_=&%.-]*)?$)/
 
@@ -238,7 +241,7 @@ export async function syncSheet(repo: Repository, fetcher: typeof fetch, nowMs: 
     if (/^\s*<(!doctype|html)/i.test(text)) throw new Error('Google sent a web page, not the data. Publish the tab as CSV, or check the script link and key.')
     const rooms = await repo.roomNames()
     const parsed = parseSheet(text, rooms, cfg, todayIso)
-    status.rows = parsed.rows; status.unmatched = parsed.unmatched; status.bad = parsed.bad.slice(0, 20); status.sheetRooms = parsed.seen.slice(0, 200); status.coverage = parsed.coverage.slice(0, 40)
+    status.rows = parsed.rows; status.parked = parsed.parked; status.unmatched = parsed.unmatched; status.bad = parsed.bad.slice(0, 20); status.sheetRooms = parsed.seen.slice(0, 200); status.coverage = parsed.coverage.slice(0, 40)
     if (status.listsAllRooms) { const used = new Set(parsed.seen.map((x) => x.roomId)); status.missingInSheet = rooms.filter((r) => !used.has(r.id)) }
     // when switched on, the second spreadsheet's stays close dates for guests too (they join the sheet's blocks, merged per room)
     let blocks = parsed.blocks

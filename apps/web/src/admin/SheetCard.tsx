@@ -11,7 +11,7 @@ import { ApiError, staffApi, type SheetConfig, type SheetStatus } from '../lib/s
 import { Button, Modal, Notice, Switch, toast } from '../ui'
 import { Card, Field } from './kit'
 
-const EMPTY: SheetConfig = { url: '', dateOrder: 'mdy', names: {}, checkout: 'night', textCounts: false, tabs: '', colors: '' }
+const EMPTY: SheetConfig = { url: '', dateOrder: 'mdy', names: {}, checkout: 'night', textCounts: false, tabs: '', colors: '', parking: 'Spare' }
 const isScript = (u: string) => u.trim().startsWith('https://script.google.com/')
 
 const BUILDING = /\(\s*building\s*\d+\s*\)|\bbuilding\s*\d+\b/gi
@@ -196,6 +196,11 @@ export function SheetCard() {
         )}
 
         <div className="sheet-names">
+          <strong>Spare rooms (parking spots)</strong>
+          <Field label="Names in the sheet that are only a parking spot" hint="Separated by commas, for example Spare, Extra. Put a booking under one of these names in the sheet while you decide its real room. It is never shown to guests, never blocks any room, and is never flagged as unknown. Move it to a real room's row when you are ready."><input value={cfg.parking} maxLength={300} onChange={(e) => setCfg({ ...cfg, parking: e.target.value })} placeholder="Spare" /></Field>
+        </div>
+
+        <div className="sheet-names">
           <strong>Which room in the sheet each room is</strong>
           <p className="row-sub">Choose the room from your spreadsheet for each of these. "Same as the room's name" works when they are written the same.</p>
           {st.rooms.map((r) => (
@@ -212,7 +217,7 @@ export function SheetCard() {
         {status && (
           <div className="sheet-status" aria-live="polite">
             {status.ok
-              ? <Notice tone="info" title={`Connected. Last checked ${timeAgo(status.at)}.`}>{status.rows} row{status.rows === 1 ? '' : 's'} read; {status.applied} booked period{status.applied === 1 ? '' : 's'} now closed for guests.{status.detailed && (status.detailed.withDetails > 0 ? ` Guest details found for ${status.detailed.withDetails} of ${status.detailed.stays} upcoming stays (shown on the Google Calendar).` : ' No guest details found in the sheet yet: update the availability feed script (Details column) so the Google Calendar can show them.')}</Notice>
+              ? <Notice tone="info" title={`Connected. Last checked ${timeAgo(status.at)}.`}>{status.rows} row{status.rows === 1 ? '' : 's'} read;{(status.parked ?? 0) > 0 && ` ${status.parked} parked under a spare name (not blocking any room).`} {status.applied} booked period{status.applied === 1 ? '' : 's'} now closed for guests.{status.detailed && (status.detailed.withDetails > 0 ? ` Guest details found for ${status.detailed.withDetails} of ${status.detailed.stays} upcoming stays (shown on the Google Calendar).` : ' No guest details found in the sheet yet: update the availability feed script (Details column) so the Google Calendar can show them.')}</Notice>
               : <Notice tone="danger" title={status.error ?? 'The sheet could not be read.'}>The dates from the last good check are still in use. Last tried {timeAgo(status.at)}.</Notice>}
             {status.bad.length > 0 && <Notice tone="danger" title="Some rows could not be used">{status.bad.map((b) => `Row ${b.line}: ${b.reason}`).join('; ')}</Notice>}
           </div>

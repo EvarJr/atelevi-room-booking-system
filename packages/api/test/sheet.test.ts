@@ -27,6 +27,14 @@ describe('reading the sheet', () => {
     const r = parseSheet(csv(['Twin Room,2026-12-10,2026-12-12,x', 'family,12/20/2026,12/23/2026,', 'Rm 8,2026-12-24,2026-12-26,']), rooms, cfg, today)
     expect(r.blocks).toEqual([{ roomId: 'twin', checkIn: '2026-12-10', checkOut: '2026-12-12' }, { roomId: 'family', checkIn: '2026-12-20', checkOut: '2026-12-23' }, { roomId: 'barkada', checkIn: '2026-12-24', checkOut: '2026-12-26' }])
   })
+  it('a spare (parking) name holds a stay without blocking any room or being flagged', () => {
+    const r = parseSheet(csv(['Spare,2026-12-10,2026-12-12,parked', 'spare ,2026-12-15,2026-12-16,', 'Twin Room,2026-12-20,2026-12-22,x', 'Spare']), rooms, { ...cfg, parking: 'Spare, Extra' }, today)
+    expect(r.parked).toBe(2)
+    expect(r.blocks).toEqual([{ roomId: 'twin', checkIn: '2026-12-20', checkOut: '2026-12-22' }])
+    expect(r.unmatched).toEqual([])
+    const off = parseSheet(csv(['Spare,2026-12-10,2026-12-12,x']), rooms, { ...cfg, parking: '' }, today)
+    expect(off.parked).toBe(0); expect(off.unmatched).toEqual(['Spare'])
+  })
   it('merges overlapping and touching stays so the database never sees an overlap', () => {
     const r = parseSheet(csv(['Twin Room,2026-12-10,2026-12-14,', 'Twin Room,2026-12-12,2026-12-16,', 'Twin Room,2026-12-16,2026-12-18,', 'Twin Room,2026-12-20,2026-12-21,']), rooms, cfg, today)
     expect(r.blocks).toEqual([{ roomId: 'twin', checkIn: '2026-12-10', checkOut: '2026-12-18' }, { roomId: 'twin', checkIn: '2026-12-20', checkOut: '2026-12-21' }])
@@ -166,7 +174,7 @@ describe('a copied room is independent of its original', () => {
 })
 
 describe('scanColors', () => {
-  const cfg = { url: 'https://script.google.com/macros/s/AKfy/exec?key=abc', dateOrder: 'mdy', names: {}, checkout: 'night', textCounts: false, tabs: '', colors: 'ff9900' } as const
+  const cfg = { url: 'https://script.google.com/macros/s/AKfy/exec?key=abc', dateOrder: 'mdy', names: {}, checkout: 'night', textCounts: false, tabs: '', colors: 'ff9900', parking: '' } as const
   const reply = (body: string) => (async () => new Response(body)) as unknown as typeof fetch
   it('reads the colour list and asks the script with the key, never with the saved colours', async () => {
     let asked = ''

@@ -77,6 +77,7 @@ Staff often write the same room a little differently each month (`ROOM 1`, `ROOM
 You do not have to create new rooms if rooms already exist on the site (for example the sample ones). Choose which sheet room each one is:
 - **In the room's editor** (Rooms → Edit): *Room in your spreadsheet* lists the rooms found in the sheet. Pick one. It saves at once and re-checks the sheet. A sheet room already used by another room is greyed out.
 - **In the Room check list**: each sheet room with no room in the system has an *It is one of my rooms…* list. Pick the room.
+- **Spare rooms (parking spots)**: in the sheet card, *Spare rooms* lists names such as `Spare` (several allowed, separated by commas). A booking written under one of these names in the sheet is only parked: it is never shown to guests, never blocks any room and is never flagged as an unknown room. When you know its real room, change the name in the sheet. The card shows how many stays are parked.
 - **In the card**: *Which room in the sheet each room is*. "Type a different name…" is there for a spelling the list does not show.
 
 Pressing **Create the missing rooms** is only for sheet rooms that really are new.

@@ -455,7 +455,7 @@ export function gridBody(b: unknown) {
 }
 
 export function sheetBody(b: unknown) {
-  const o = obj(b, 'body'); only(o, ['url', 'dateOrder', 'names', 'checkout', 'textCounts', 'tabs', 'colors'])
+  const o = obj(b, 'body'); only(o, ['url', 'dateOrder', 'names', 'checkout', 'textCounts', 'tabs', 'colors', 'parking'])
   const url = text(o.url, 'url', 600, true) ?? ''
   if (url && !sheetUrlOk(url)) throw new BadRequest('url', 'Use the Publish to web link (https://docs.google.com/...) or your Apps Script web app link (https://script.google.com/...).')
   if (o.dateOrder !== 'mdy' && o.dateOrder !== 'dmy') throw new BadRequest('dateOrder', 'expected mdy or dmy')
@@ -466,7 +466,9 @@ export function sheetBody(b: unknown) {
   if (colors.some((c) => !/^[0-9a-fA-F]{6}$/.test(c))) throw new BadRequest('colors', 'Colours are written like ff9900, separated by commas.')
   const tabs = (text(o.tabs, 'tabs', 300, true) ?? '').split(',').map((t) => t.trim()).filter(Boolean)
   if (tabs.some((t) => /[&=#?%]/.test(t))) throw new BadRequest('tabs', 'Tab names cannot contain & = # ? %.')
-  return { url, dateOrder: o.dateOrder as 'mdy' | 'dmy', names, checkout: o.checkout as 'night' | 'leave', textCounts: bool(o.textCounts, 'textCounts'), tabs: tabs.join(','), colors: colors.join(',') }
+  const parking = (text(o.parking, 'parking', 300, true) ?? '').split(',').map((t) => t.trim()).filter(Boolean)
+  if (parking.length > 10 || parking.some((t) => t.length > 40)) throw new BadRequest('parking', 'Up to 10 names, each up to 40 characters.')
+  return { url, dateOrder: o.dateOrder as 'mdy' | 'dmy', names, checkout: o.checkout as 'night' | 'leave', textCounts: bool(o.textCounts, 'textCounts'), tabs: tabs.join(','), colors: colors.join(','), parking: parking.join(', ') }
 }
 
 export function imageBody(b: unknown) {

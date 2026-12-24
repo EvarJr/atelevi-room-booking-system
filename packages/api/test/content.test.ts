@@ -282,7 +282,7 @@ describe('adding a room', () => {
 
 describe('the availability sheet', () => {
   const url = 'https://docs.google.com/spreadsheets/d/e/2PACX-abc/pub?output=csv'
-  const opts = { checkout: 'night', textCounts: false, tabs: '', colors: '' }
+  const opts = { checkout: 'night', textCounts: false, tabs: '', colors: '', parking: '' }
   it('saves the link and room names, and only accepts a Google Sheets link', async () => {
     expect((await call('PUT', '/api/admin/sheet', { url, dateOrder: 'dmy', names: { twin: 'Rm 1' }, ...opts })).status).toBe(200)
     expect((await (await call('GET', '/api/admin/sheet')).json() as any).config).toEqual({ url, dateOrder: 'dmy', names: { twin: 'Rm 1' }, ...opts })
@@ -820,7 +820,7 @@ describe('room video', () => {
 
 describe('the master switch', () => {
   const sheetUrl = 'https://docs.google.com/spreadsheets/d/e/2PACX-abc/pub?output=csv', boardUrl = 'https://script.google.com/macros/s/AKboard/exec?key=abcdef123456'
-  const opts = { checkout: 'night', textCounts: false, tabs: '', colors: '' }
+  const opts = { checkout: 'night', textCounts: false, tabs: '', colors: '', parking: '' }
   it('needs the staff board first, freezes both sheets, and reads them again when switched off', async () => {
     await call('PUT', '/api/admin/sheet', { url: sheetUrl, dateOrder: 'dmy', names: { twin: 'Rm 1' }, ...opts })
     const refused = await call('PUT', '/api/admin/master', { on: true })
