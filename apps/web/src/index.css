@@ -2582,3 +2582,8 @@ body:has(.calendar-popover, .guest-popover) .site-header { z-index: 0; }
 .capacity-alert--small strong { font-size: .82rem; }
 
 .capacity-alert__actions { display: block; margin-top: 8px; }
+
+/* Desktop: a long selection (many rooms) scrolls inside its own card instead of running off the screen */
+@media (min-width: 781px) {
+  .selection-tray { max-height: calc(100vh - 168px - 16px); overflow-y: auto; overscroll-behavior: contain; scrollbar-gutter: stable; }
+}
