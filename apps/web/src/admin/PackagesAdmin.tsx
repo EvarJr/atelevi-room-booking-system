@@ -2,6 +2,7 @@ import { useEffect, useRef, useState } from 'react'
 import { ImagePlus, Move, Plus, Trash2 } from 'lucide-react'
 import { BUNDLE_LIMITS as L, BundleOffering, dn, type Bundle, type BundleItemSpec, type OfferKind } from '@atelevi/domain/bundles'
 import type { Catalog } from '@atelevi/domain/services'
+import type { RoomInfo } from '@atelevi/domain/types'
 import { ApiError, staffApi } from '../lib/staffApi'
 import { dropDraft, useDraft } from '../lib/drafts'
 import { app } from '../state'
@@ -68,7 +69,7 @@ function Editor({ saved, cat, onSaved, prices }: { saved: Bundle[]; cat: Catalog
   )
 }
 
-function Block({ b, cat, rooms, open, onToggle, onChange, onDelete }: { b: Bundle; cat: Catalog; rooms: { id: string; name: string }[]; open: boolean; onToggle: () => void; onChange: (p: Partial<Bundle>) => void; onDelete: () => void }) {
+function Block({ b, cat, rooms, open, onToggle, onChange, onDelete }: { b: Bundle; cat: Catalog; rooms: RoomInfo[]; open: boolean; onToggle: () => void; onChange: (p: Partial<Bundle>) => void; onDelete: () => void }) {
   const file = useRef<HTMLInputElement>(null), [sure, setSure] = useState(false), [place, setPlace] = useState(false)
   const stay = b.items.find((i) => i.type === 'room') as Extract<BundleItemSpec, { type: 'room' }> | undefined
   const choices = b.items.map((i, k) => ({ i, k })).filter((e): e is { i: Extract<BundleItemSpec, { type: 'choice' }>; k: number } => e.i.type === 'choice')
@@ -107,7 +108,20 @@ function Block({ b, cat, rooms, open, onToggle, onChange, onDelete }: { b: Bundl
               <Field label="Take off per person (optional)" hint="Pesos off for each guest because the stay is in this package. 0 = none."><input type="number" inputMode="numeric" min={0} step={50} value={stay.perHead ?? 0} onChange={(e) => setItem(b.items.indexOf(stay), { ...stay, perHead: Math.max(0, Math.min(L.value, Math.round(Number(e.target.value) || 0))) })} /></Field>
               <Switch checked={!!stay.singleRoom} onChange={(v) => setItem(b.items.indexOf(stay), { ...stay, singleRoom: v || undefined })} label="One room only (otherwise the system suggests rooms that go together for a group)" />
               <Field label="Which rooms" hint="Tick none to allow any room. A room you add later joins this list by itself.">
-                <div className="chip-row">{rooms.map((r) => <label key={r.id} className="chip-check"><input type="checkbox" checked={stay.roomIds.includes(r.id)} onChange={(e) => setItem(b.items.indexOf(stay), { ...stay, roomIds: e.target.checked ? [...stay.roomIds, r.id] : stay.roomIds.filter((x) => x !== r.id) })} /> {r.name}</label>)}</div>
+                <div className="room-pick">{rooms.map((r) => {
+                  const on = stay.roomIds.includes(r.id)
+                  const facts = [r.floor && `Floor ${r.floor}`, r.floorNote, r.bed, r.size && `${r.size} sqm`].filter(Boolean).join(' · ')
+                  return (
+                    <label key={r.id} className={`room-pick__item${on ? ' is-on' : ''}`}>
+                      <input type="checkbox" checked={on} onChange={(e) => setItem(b.items.indexOf(stay), { ...stay, roomIds: e.target.checked ? [...stay.roomIds, r.id] : stay.roomIds.filter((x) => x !== r.id) })} />
+                      <span className="room-pick__text">
+                        <strong>{r.name}{r.visible ? '' : ' (hidden)'}</strong>
+                        <small>{facts || 'No floor or bed details yet'}</small>
+                        <small className="room-pick__id">{r.id}</small>
+                      </span>
+                    </label>
+                  )
+                })}</div>
               </Field>
             </>}
           </div>
