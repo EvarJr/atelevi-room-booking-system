@@ -2452,3 +2452,12 @@ body:has(.calendar-popover, .guest-popover) .site-header { z-index: 0; }
 .dp-months--next { animation: dp-in-next .28s cubic-bezier(.22, .8, .3, 1) both; }
 .dp-months--prev { animation: dp-in-prev .28s cubic-bezier(.22, .8, .3, 1) both; }
 @media (prefers-reduced-motion: reduce) { .dp-months--next, .dp-months--prev { animation: none; } }
+
+/* cards arrive one after another: each settles into place from slightly smaller and softly blurred */
+@keyframes card-in { from { opacity: 0; transform: translateY(18px) scale(.96); filter: blur(5px); } to { opacity: 1; transform: none; filter: none; } }
+.room-card, .popular-card, .offer-card, .package-combo, .home-pkg, .package-room, .popular-more { animation: card-in .5s cubic-bezier(.22, .8, .3, 1) backwards; }
+:is(.rooms-grid, .room-list, .popular-grid, .offers-grid, .package-rooms, .package-combos, .home-pkg-grid) > :nth-child(2) { animation-delay: .07s; }
+:is(.rooms-grid, .room-list, .popular-grid, .offers-grid, .package-rooms, .package-combos, .home-pkg-grid) > :nth-child(3) { animation-delay: .14s; }
+:is(.rooms-grid, .room-list, .popular-grid, .offers-grid, .package-rooms, .package-combos, .home-pkg-grid) > :nth-child(4) { animation-delay: .21s; }
+:is(.rooms-grid, .room-list, .popular-grid, .offers-grid, .package-rooms, .package-combos, .home-pkg-grid) > :nth-child(n+5) { animation-delay: .28s; }
+@media (prefers-reduced-motion: reduce) { .room-card, .popular-card, .offer-card, .package-combo, .home-pkg, .package-room, .popular-more { animation: none; } }
