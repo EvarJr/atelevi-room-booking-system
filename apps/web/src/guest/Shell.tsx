@@ -87,7 +87,7 @@ export function GuestShell({ children, showOffer = false }: { children: ReactNod
       {showOffer && st.hotel.bannerOn && <div className="maintenance-strip">{t(st.hotel.bannerText)} <button onClick={() => go('/rooms')}>{t('See rooms')} <ArrowRight size={14} /></button></div>}
       <div id="main-content">{children}</div>
       <nav className={`guest-tabs${tabsHidden ? ' guest-tabs--hidden' : ''}`} aria-label={t('Bottom navigation')}>
-        {tabs.map((x) => <button key={x.to} type="button" className={x.on ? 'on' : ''} aria-current={x.on ? 'page' : undefined} onClick={() => go(x.to)}>{x.icon}<span>{x.label}</span></button>)}
+        {tabs.map((x) => <button key={x.to} type="button" data-tab={x.to.slice(1) || 'home'} className={x.on ? 'on' : ''} aria-current={x.on ? 'page' : undefined} onClick={() => go(x.to)}>{x.icon}<span>{x.label}</span></button>)}
       </nav>
       <PackageBubble />
       <TourHost />
