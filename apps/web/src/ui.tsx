@@ -1,5 +1,5 @@
 import { useEffect, useLayoutEffect, useRef, useState, type ReactNode } from 'react'
-import { Check, Minus, Plus, Waves, X } from 'lucide-react'
+import { Check, Flame, Minus, Plus, Sparkles, Star, Users, Waves, X } from 'lucide-react'
 import { createStore } from './lib/store'
 import { app } from './state'
 import { t } from './i18n'
@@ -186,3 +186,10 @@ export function Switch({ checked, onChange, label }: { checked: boolean; onChang
 }
 
 export const statusClass = (s: string) => `status status--${s.toLowerCase().replace(/ .*/, '')}`
+
+/** The small tag on a room photo (Popular choice, Family favorite...). It carries a matching icon so it reads at a glance, and is translated when the text is one the site knows. */
+const badgeIcon = (text: string) => /favou?rite|best value|top|recommend/i.test(text) ? Star : /group|barkada|family|big/i.test(text) ? Users : /popular|hot|best ?seller|trending/i.test(text) ? Flame : Sparkles
+export function RoomBadge({ text }: { text: string }) {
+  const Icon = badgeIcon(text)
+  return <em className="room-badge"><Icon size={13} aria-hidden /><span>{t(text)}</span></em>
+}

@@ -2,7 +2,7 @@ import { useMemo, useState } from 'react'
 import { BedDouble, Check, Minus, Plus, Users } from 'lucide-react'
 import { app, availability, checkSelection, patchSearch, planRoom, search, suggestSplit, visibleRooms, type Search } from '../state'
 import { fmtRange, fromDay, toDay } from '@atelevi/domain/dates'
-import { Button, Modal, Notice, Photo, go, peso } from '../ui'
+import { Button, Modal, Notice, Photo, RoomBadge, go, peso } from '../ui'
 import { SearchPanel, guestsText } from './SearchPanel'
 import { RoomDetail } from './RoomDetail'
 import { PackageBanner } from './Offers'
@@ -29,7 +29,7 @@ export function RoomsPage() {
           return (
             <article className="room-tile" key={r.id}>
               <button className="room-tile__open" onClick={() => setDetail(r.id)} aria-label={t('See details of {name}', { name: r.name })}>
-                <div className="room-photo"><Photo src={r.photos[0]} focus={r.focus?.[0]} alt={t('{name} room', { name: r.name })} />{r.photos.length > 1 && <span>1 / {r.photos.length}</span>}{r.badge && <em className="room-badge">{r.badge}</em>}</div>
+                <div className="room-photo"><Photo src={r.photos[0]} focus={r.focus?.[0]} alt={t('{name} room', { name: r.name })} />{r.photos.length > 1 && <span>1 / {r.photos.length}</span>}{r.badge && <RoomBadge text={r.badge} />}</div>
                 <div className="room-tile__body">
                   <div className="room-title"><h3>{r.name}</h3>{r.floorNote && <span>{r.floorNote}</span>}</div>
                   <p>{r.tagline}</p>

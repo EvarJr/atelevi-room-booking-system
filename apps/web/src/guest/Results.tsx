@@ -3,7 +3,7 @@ import { useMemo, useState } from 'react'
 import { ArrowLeft, ArrowRight, BedDouble, Check, ChevronUp, CircleHelp, Clock3, Minus, Plus, Sparkles, Users } from 'lucide-react'
 import { app, availability, booking, changeSameRoom, checkSelection, chooseRooms, guestRoomName, leadRoom, nightsOf, patchSearch, pricing, removeRoom, sameRoom, search, suggestSplit, toggleRoom, visibleRooms } from '../state'
 import { fmtRange, fromDay, toDay } from '@atelevi/domain/dates'
-import { Button, Notice, Photo, go, goBack, peso, useReloadOn } from '../ui'
+import { Button, Notice, Photo, RoomBadge, go, goBack, peso, useReloadOn } from '../ui'
 import { SearchPanel } from './SearchPanel'
 import { RoomDetail } from './RoomDetail'
 import { SplitStay } from './SplitStay'
@@ -187,7 +187,7 @@ export function ResultsPage() {
               : (fitRank(c) === 0 && s.adults > 0 ? (idx === 0 && sort === 'recommended' && s.rooms < 2 ? t('Best fit for your group') : t('Fits all {guests}', { guests: guestsCount(s.adults) })) : '')
             return (
               <article key={info.id} className={`room-card ${muted ? 'room-card--muted' : ''} ${isSel ? 'room-card--selected' : ''}`}>
-                <div className="room-photo room-photo--click" onClick={() => setDetail(info.id)}><Photo src={info.photos[0]} focus={info.focus?.[0]} alt={t('{name} room', { name: info.name })} />{info.photos.length > 1 && <span>1 / {info.photos.length}</span>}{info.badge && <em className="room-badge">{info.badge}</em>}{solo.ok && solo.promoName && !unavailable && <b>{solo.promoName}</b>}</div>
+                <div className="room-photo room-photo--click" onClick={() => setDetail(info.id)}><Photo src={info.photos[0]} focus={info.focus?.[0]} alt={t('{name} room', { name: info.name })} />{info.photos.length > 1 && <span>1 / {info.photos.length}</span>}{info.badge && <RoomBadge text={info.badge} />}{solo.ok && solo.promoName && !unavailable && <b>{solo.promoName}</b>}</div>
                 <div className="room-info">
                   <div>
                     {tag && <span className="fit-tag"><Check size={13} /> {tag}</span>}

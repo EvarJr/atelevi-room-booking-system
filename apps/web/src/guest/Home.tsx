@@ -2,7 +2,7 @@ import { useEffect, useState } from 'react'
 import { ArrowRight, ChevronDown, Palmtree, Users } from 'lucide-react'
 import { iconOf } from '../lib/highlightIcons'
 import { app, leadRoom, visibleRooms } from '../state'
-import { Button, Photo, go, peso } from '../ui'
+import { Button, Photo, RoomBadge, go, peso } from '../ui'
 import { SearchPanel } from './SearchPanel'
 import { t } from '../i18n'
 import { ReviewsSection } from './Reviews'
@@ -48,7 +48,7 @@ export function HomePage() {
             {rooms.slice(0, 3).map((room) => (
               <article className="popular-card popular-card--link" key={room.id} role="link" tabIndex={0} aria-label={t('{name}: see all rooms', { name: room.name })} onClick={() => go('/rooms')} onKeyDown={(e) => { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); go('/rooms') } }}>
                 <Photo src={room.photos[0]} focus={room.focus?.[0]} alt={room.name} />
-                {room.badge && <span className="room-badge">{room.badge}</span>}
+                {room.badge && <RoomBadge text={room.badge} />}
                 <div>
                   <h3>{room.name}</h3><p>{room.tagline}</p>
                   <small className="popular-meta"><Users size={14} aria-hidden /> {t('Sleeps {n}', { n: leadRoom(st, room.id)?.capacity ?? 2 })}</small>

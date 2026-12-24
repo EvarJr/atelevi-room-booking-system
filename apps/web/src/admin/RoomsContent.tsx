@@ -498,9 +498,10 @@ function RoomEditor({ id, onClose, onCopied }: { id: string; onClose: () => void
           <h3>Basic info</h3>
           <Field label="Room name"><input value={f.name} onChange={(e) => setF({ ...f, name: e.target.value })} /></Field>
           <Field label="Short line under the name"><input value={f.tagline} onChange={(e) => setF({ ...f, tagline: e.target.value })} /></Field>
-          <Field label="Badge" hint="A small tag guests see on the room, like Popular choice. Leave empty for none.">
+          <Field label="Badge" hint="A small tag on the room photo. Use it sparingly, for 2 or 3 rooms, so it still stands out. Keep it short (up to 24 characters) and use American spelling like the rest of the site (favorite). The common ones are translated to Tagalog automatically.">
             <div className="badge-pick"><input value={f.badge ?? ''} maxLength={24} placeholder="No badge" onChange={(e) => setF({ ...f, badge: e.target.value })} />
-              <span>{['Popular choice', 'Best value', 'Family favourite', 'New'].map((b) => <button type="button" key={b} className={f.badge === b ? 'active' : ''} onClick={() => setF({ ...f, badge: f.badge === b ? '' : b })}>{b}</button>)}</span></div>
+              {st.rooms.filter((x) => x.badge && x.id !== id).length >= 3 && <small className="badge-warn">{st.rooms.filter((x) => x.badge && x.id !== id).length} other rooms already have a badge. A badge on most rooms stops standing out.</small>}
+              <span>{['Popular choice', 'Best value', 'Family favorite', 'Best for groups', 'New'].map((b) => <button type="button" key={b} className={f.badge === b ? 'active' : ''} onClick={() => setF({ ...f, badge: f.badge === b ? '' : b })}>{b}</button>)}</span></div>
           </Field>
           <Field label="Room video link" hint={f.video?.trim() ? (videoOf(f.video) ? `Guests will see a play button. Plays from ${VIDEO_KIND_NAME[videoOf(f.video)!.kind]}.` : 'This link cannot be played. Use a YouTube, Vimeo or Facebook video link, or a direct .mp4 link.') : 'Optional. Paste a YouTube, Vimeo or Facebook video link, or a direct .mp4 link. Guests see a play button under the photos.'}><input value={f.video ?? ''} maxLength={400} inputMode="url" placeholder="https://youtu.be/..." aria-invalid={!!f.video?.trim() && !videoOf(f.video)} onChange={(e) => setF({ ...f, video: e.target.value })} /></Field>
           <Field label="Floor note" hint="Shown to guests, e.g. “Lower floor, easy access”"><input value={f.floorNote} onChange={(e) => setF({ ...f, floorNote: e.target.value })} /></Field>
