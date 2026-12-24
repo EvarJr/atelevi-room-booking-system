@@ -7,7 +7,7 @@ import type { Review } from '@atelevi/domain/reviews'
 import type { InquiryStatus, QuoteOk, RoomInfo, RoomSelection, Settings } from '@atelevi/domain/types'
 
 export class ApiError extends Error {
-  constructor(public status: number, public code: string, public data: { message?: string; triesLeft?: number }) { super(code) }
+  constructor(public status: number, public code: string, public data: { message?: string; triesLeft?: number; open?: number }) { super(code) }
   get text() { return this.data.message ?? (this.status === 429 ? 'Too many tries. Wait a minute and try again.' : 'Something went wrong. Try again.') }
 }
 
@@ -160,7 +160,7 @@ export const staffApi = {
   addRoom: (b: { name: string; capacity: number; maxExtra: number; extraFee: number; rate: number; sheetName: string }) => call<{ id: string }>('POST', '/api/admin/rooms', b),
   setUnits: (id: string, units: string[]) => call<{ ok: true }>('PUT', `/api/admin/rooms/${id}/units`, { units }),
   duplicateRoom: (id: string, asUnit = false, sheetNames?: string[]) => call<{ id: string; room: import('@atelevi/domain/types').RoomInfo; ids: string[]; rooms: import('@atelevi/domain/types').RoomInfo[] }>('POST', `/api/admin/rooms/${id}/duplicate`, asUnit ? { asUnit: true, ...(sheetNames?.length ? { sheetNames } : {}) } : undefined),
-  deleteRoom: (id: string) => call<{ ok: true; permanent?: boolean }>('DELETE', `/api/admin/rooms/${id}`),
+  deleteRoom: (id: string, moveTo?: string) => call<{ ok: true; permanent?: boolean }>('DELETE', `/api/admin/rooms/${id}`, moveTo ? { moveTo } : undefined),
   closures: () => call<{ closures: Closure[] }>('GET', '/api/admin/closures'),
   saveClosures: (closures: Closure[]) => call<{ ok: true }>('PUT', '/api/admin/closures', { closures }),
   roomMeta: () => call<{ meta: Record<string, { label: string; category: string }> }>('GET', '/api/admin/room-meta'),

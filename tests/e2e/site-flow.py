@@ -223,7 +223,9 @@ with sync_playwright() as p:
     row = lambda name: pg.locator(f'.gt-row:has-text("{name}")').first
     row('Twin Room').get_by_role('button', name='Edit').click(); pg.get_by_role('tab', name='Copy & delete').click(); pg.wait_for_selector('text=Delete this room')
     pg.get_by_role('button', name='Delete room').first.click(); pg.locator('.modal').get_by_role('button', name='Delete room').click(); pg.wait_for_timeout(1200)
-    check('a room with an open inquiry cannot be deleted', any(r['id'] == 'twin' for r in get('/api/rooms')['rooms']) and 'open inquir' in pg.inner_text('body'))
+    check('a room with an open inquiry cannot be deleted', any(r['id'] == 'twin' for r in get('/api/rooms')['rooms']) and 'open inquir' in pg.inner_text('body') and pg.locator('.modal select').count() == 1)
+    check('it offers to move those inquiries to another room', pg.locator('.modal').get_by_role('button', name='Move and delete room').count() == 1)
+    pg.locator('.modal').get_by_role('button', name='Cancel').click(); pg.wait_for_timeout(300)
     pg.locator('.drawer-head .icon-button').click(); pg.wait_for_timeout(300)
     row('Penthouse').get_by_role('button', name='Edit').click(); pg.get_by_role('tab', name='Copy & delete').click(); pg.wait_for_selector('text=Delete this room')
     pg.get_by_role('button', name='Delete room').first.click(); pg.locator('.modal').get_by_role('button', name='Delete room').click(); pg.wait_for_timeout(1500)

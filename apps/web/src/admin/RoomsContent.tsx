@@ -1,6 +1,6 @@
 import { ReviewsAdmin } from './ReviewsAdmin'
 import { videoOf, VIDEO_KIND_NAME } from '@atelevi/domain/video'
-import { Fragment, useEffect, useRef, useState } from 'react'
+import { Fragment, useEffect, useRef, useState, type ReactNode } from 'react'
 import { ArrowDown, ArrowLeft, ArrowRight, ArrowUp, Crop, Eye, GripVertical, ImagePlus, Star, Trash2, X } from 'lucide-react'
 import { app, LIVE, moveRoom, setHotel, updateRoom } from '../state'
 import { addIdenticalRooms, addRoom, deleteRoom, duplicateRoom, setUnits, uploadPicture } from '../lib/siteSync'
@@ -182,9 +182,9 @@ export function RoomsAdmin() {
   useEffect(() => { if (editing) writeDraft('rooms:editing', editing); else dropDraft('rooms:editing') }, [editing])
   return (
     <>
-      {gone && <Confirm title={`Delete ${gone.name}?`} danger confirmLabel="Delete room" onClose={() => setDeleting(null)} onConfirm={() => { const n = gone.name; deleteRoom(gone.id).then((perm) => toast(perm ? `${n} deleted for good` : `${n} deleted. Its old inquiries keep the name, so it stays archived in the database`)).catch((e) => toast(e instanceof ApiError ? e.text : 'Could not delete the room. Nothing was lost; try again.')).finally(() => setDeleting(null)) }}>
+      {gone && <DeleteRoom id={gone.id} onClose={() => setDeleting(null)} onDone={(perm) => toast(perm ? `${gone.name} deleted for good` : `${gone.name} deleted. Its old inquiries keep the name, so it stays archived in the database`)}>
         <p>{gone.name} is removed from its group of identical rooms and from the spreadsheet link. Old inquiries keep their record. This cannot be undone.</p>
-      </Confirm>}
+      </DeleteRoom>}
       {LIVE && <SheetAlert />}
       {LIVE && <GridAlert onOpen={() => setTab('sheet')} />}
       {LIVE && <SectionTabs label="Rooms sections" value={tab} onChange={setTab} tabs={[
@@ -268,6 +268,39 @@ function AddRoom({ onClose, onAdded }: { onClose: () => void; onAdded: (id: stri
         {error && <Notice tone="danger" title={error} />}
         <div className="sel-actions"><Button type="submit" disabled={!ok || busy}>{busy ? 'Adding…' : 'Add room'}</Button><Button variant="ghost" onClick={() => { dropDraft('add-room'); onClose() }} disabled={busy}>Cancel</Button></div>
       </form>
+    </Modal>
+  )
+}
+
+/**
+ * Deleting a room. When open inquiries still include it, the server says so and this asks which room should take them over,
+ * so a room whose sheet rows were already moved elsewhere can still be removed without editing each inquiry.
+ */
+function DeleteRoom({ id, children, onClose, onDone }: { id: string; children: ReactNode; onClose: () => void; onDone: (permanent: boolean) => void }) {
+  const st = app.use(), room = st.rooms.find((r) => r.id === id)
+  const others = st.rooms.filter((r) => r.id !== id), [open, setOpen] = useState(0), [target, setTarget] = useState(others[0]?.id ?? ''), [busy, setBusy] = useState(false), [error, setError] = useState('')
+  const run = async (moveTo?: string) => {
+    setBusy(true); setError('')
+    try { onDone(await deleteRoom(id, moveTo)); onClose() }
+    catch (e) {
+      if (e instanceof ApiError && e.code === 'in-use' && typeof e.data.open === 'number') setOpen(e.data.open)
+      else setError(e instanceof ApiError ? e.text : 'Could not delete the room. Nothing was lost; try again.')
+    } finally { setBusy(false) }
+  }
+  if (!room) return null
+  if (open > 0) return (
+    <Modal title={`Move the open inquiries from ${room.name}`} onClose={onClose}>
+      <p>{open} open inquir{open === 1 ? 'y' : 'ies'} (new, replied, positive or booked, with dates still ahead) still include {room.name}. Choose the room that takes {open === 1 ? 'it' : 'them'} over, then {room.name} is deleted. The guests and dates stay the same.</p>
+      <Field label="Move them to"><select value={target} onChange={(e) => setTarget(e.target.value)}>{others.map((r) => <option key={r.id} value={r.id}>{r.name}</option>)}</select></Field>
+      {error && <Notice tone="danger" title={error} />}
+      <div className="modal__foot"><Button variant="ghost" onClick={onClose} disabled={busy}>Cancel</Button><Button variant="danger" onClick={() => void run(target)} disabled={busy || !target}>{busy ? 'Moving…' : 'Move and delete room'}</Button></div>
+    </Modal>
+  )
+  return (
+    <Modal title={`Delete ${room.name}?`} onClose={onClose}>
+      {children}
+      {error && <Notice tone="danger" title={error} />}
+      <div className="modal__foot"><Button variant="ghost" onClick={onClose} disabled={busy}>Cancel</Button><Button variant="danger" onClick={() => void run()} disabled={busy}>{busy ? 'Deleting…' : 'Delete room'}</Button></div>
     </Modal>
   )
 }
@@ -524,9 +557,9 @@ function RoomEditor({ id, onClose, onCopied }: { id: string; onClose: () => void
         </section>
           </TabPanel>}
         </div>
-        {askDelete && <Confirm title={`Delete ${room.name}?`} danger confirmLabel="Delete room" onClose={() => setAskDelete(false)} onConfirm={() => { deleteRoom(id).then((gone) => { dropDraft(`room:${id}`, `room:${id}:amen`, `room:${id}:meta`); toast(gone ? 'Room deleted for good' : 'Room deleted. Its old inquiries keep the name, so it stays archived in the database'); onClose() }).catch((e) => toast(e instanceof ApiError ? e.text : 'Could not delete the room. Nothing was lost; try again.')) }}>
+        {askDelete && <DeleteRoom id={id} onClose={() => setAskDelete(false)} onDone={(perm) => { dropDraft(`room:${id}`, `room:${id}:amen`, `room:${id}:meta`); toast(perm ? 'Room deleted for good' : 'Room deleted. Its old inquiries keep the name, so it stays archived in the database'); onClose() }}>
           <p>{room.name} will disappear from the guest site, Pricing and the spreadsheet link. This cannot be undone.</p>
-        </Confirm>}
+        </DeleteRoom>}
         <div className="drawer-foot-bar"><Button variant="ghost" onClick={() => { dropDraft(`room:${id}`, `room:${id}:amen`, `room:${id}:meta`); onClose() }}>Cancel</Button><Button disabled={!dirty} onClick={save}>Save changes</Button></div>
         {place !== null && f.photos[place] && <PhotoPlacement src={f.photos[place]} name={`${f.name} photo ${place + 1}`} value={f.focus?.[place]} onClose={() => setPlace(null)} onSave={(v) => setF({ ...f, focus: f.photos.map((_, k) => (k === place ? v : f.focus?.[k] ?? null)) })} />}
         {rm !== null && <Confirm title="Delete this photo?" danger confirmLabel="Delete photo" onClose={() => setRm(null)} onConfirm={() => setF({ ...f, photos: f.photos.filter((_, j) => j !== rm), focus: f.photos.map((_, k) => f.focus?.[k] ?? null).filter((_, j) => j !== rm) })}><p>It is removed from the room when you press Save changes.</p></Confirm>}

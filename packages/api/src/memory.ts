@@ -25,6 +25,11 @@ export class MemoryRepository implements Repository {
   async roomInUse(id: string, today: string) {
     return this.inquiries.filter((i) => ['New', 'Replied', 'Quoted', 'Positive inquiry', 'Booked'].includes(i.status) && i.checkOut >= today && i.rooms.some((r) => r.roomId === id)).length
   }
+  async moveOpenInquiries(from: string, to: string, today: string) {
+    const hit = this.inquiries.filter((i) => ['New', 'Replied', 'Quoted', 'Positive inquiry', 'Booked'].includes(i.status) && i.checkOut >= today && i.rooms.some((r) => r.roomId === from))
+    for (const i of hit) for (const r of i.rooms) if (r.roomId === from) r.roomId = to
+    return hit.length
+  }
   async deleteRoom(id: string) { this.roomList = this.roomList.filter((r) => r.id !== id); return true }
   async addRoom(r: { id: string; name: string; capacity: number; maxExtra: number }) { this.roomList.push({ id: r.id, name: r.name, floorNote: null, description: null, capacity: r.capacity, maxExtra: r.maxExtra }) }
   async closedNights(from: string, to: string) { return this.blocks.filter((b) => b.checkIn < to && from < b.checkOut) }

@@ -350,6 +350,18 @@ describe('deleting a room', () => {
     await repo.setStatus(row.id, 'Lost', 'x'); await call('DELETE', '/api/admin/rooms/family')
     const last = await call('DELETE', '/api/admin/rooms/twin'); expect((await last.json() as any).error).toBe('last-room')
   })
+  it('can move the open inquiries to another room and then delete the room', async () => {
+    const quote = (await call('POST', '/api/quote', { checkIn: '2026-12-20', checkOut: '2026-12-22', rooms: [{ roomId: 'family', adults: 2 }] }, '').then((x) => x.json()) as any).quote
+    const row = await repo.createInquiry({ idempotencyKey: 'mv', refCode: 'BQ-MOV1', checkIn: '2026-12-20', checkOut: '2026-12-22', adults: 2, kids: [], rooms: [{ roomId: 'family', adults: 2 }], quote, priceVersion: 3 })
+    const busy = await call('DELETE', '/api/admin/rooms/family'); const info = await busy.json() as any
+    expect(busy.status).toBe(409); expect(info.error).toBe('in-use'); expect(info.open).toBe(1)
+    expect((await call('DELETE', '/api/admin/rooms/family', { moveTo: 'family' })).status).toBe(400)
+    expect((await call('DELETE', '/api/admin/rooms/family', { moveTo: 'nope-room' })).status).toBe(400)
+    const ok = await call('DELETE', '/api/admin/rooms/family', { moveTo: 'twin' }); expect(ok.status).toBe(200)
+    expect((await repo.rooms()).map((x) => x.id)).toEqual(['twin'])
+    expect((await repo.inquiryByKey('mv'))!.rooms.map((r) => r.roomId)).toEqual(['twin'])
+    void row
+  })
   it('is for super admins only', async () => {
     expect((await call('DELETE', '/api/admin/rooms/family', undefined, await adminCookie())).status).toBe(403)
     expect((await repo.rooms()).length).toBe(2)

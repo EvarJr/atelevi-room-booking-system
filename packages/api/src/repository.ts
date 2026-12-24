@@ -57,6 +57,8 @@ export interface Repository {
   replaceSheetBlocks(blocks: { roomId: string; checkIn: string; checkOut: string }[]): Promise<number>
   /** How many open inquiries (new, replied, positive or booked, not yet past) include this room. */
   roomInUse(id: string, today: string): Promise<number>
+  /** Points every open inquiry that includes room `from` at room `to` instead (so `from` can be deleted). Returns how many inquiries moved. */
+  moveOpenInquiries(from: string, to: string, today: string): Promise<number>
   /** Can the database keep a room for only some nights of a stay (migration 0011 applied)? Split stays are only switched on when it can. */
   splitReady(): Promise<boolean>
   /** Removes a room for good. Returns false when old inquiries still point at it: the row then stays, archived and hidden, so their history keeps its room. */

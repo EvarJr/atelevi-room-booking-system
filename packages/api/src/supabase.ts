@@ -80,6 +80,14 @@ export class SupabaseRepository implements Repository {
     const rows = await this.req(`inquiry_rooms?select=inquiry_id,inquiries!inner(status,check_out)&room_id=eq.${encodeURIComponent(id)}&inquiries.check_out=gte.${today}&inquiries.status=in.(${open})`) as unknown[]
     return rows.length
   }
+  async moveOpenInquiries(from: string, to: string, today: string) {
+    const open = ['New', 'Replied', 'Quoted', 'Positive inquiry', 'Booked'].map((x) => DB_STATUS[x as keyof typeof DB_STATUS]).join(',')
+    const rows = await this.req(`inquiry_rooms?select=inquiry_id,inquiries!inner(status,check_out)&room_id=eq.${encodeURIComponent(from)}&inquiries.check_out=gte.${today}&inquiries.status=in.(${open})`) as { inquiry_id: string }[]
+    const ids = [...new Set(rows.map((r) => r.inquiry_id))]
+    if (!ids.length) return 0
+    await this.req(`inquiry_rooms?room_id=eq.${encodeURIComponent(from)}&inquiry_id=in.(${ids.join(',')})`, { method: 'PATCH', headers: { 'content-type': 'application/json', prefer: 'return=minimal' }, body: JSON.stringify({ room_id: to }) })
+    return ids.length
+  }
   async deleteRoom(id: string) {
     const q = encodeURIComponent(id), del = { method: 'DELETE', headers: { prefer: 'return=minimal' } }
     try {

@@ -851,8 +851,17 @@ export function staffRoutes(deps: Deps, now: () => number) {
         const listingOf = (await repo.livePrices()).settings.rooms
         if (listingOf.find((r) => r.id === id)?.units?.length) return err(409, 'has-units', { message: 'This room stands for identical rooms. Remove them from its group first.' })
         if (all.length <= 1) return err(409, 'last-room', { message: 'This is the only room. Add another room before deleting it.' })
-        const open = await repo.roomInUse(id, todayIso(now()))
-        if (open > 0) return err(409, 'in-use', { message: `${open} open inquiry${open === 1 ? '' : ' inquiries'} (new, replied, positive or booked, with dates still ahead) include this room. Move ${open === 1 ? 'it' : 'them'} to Lost or Cancelled, or change the room in ${open === 1 ? 'it' : 'them'}, then delete the room.` })
+        // optional: move the open inquiries to another room first, so the room can go
+        const moveTo = await req.json().then((b: unknown) => (b && typeof b === 'object' ? (b as { moveTo?: unknown }).moveTo : undefined)).catch(() => undefined)
+        let open = await repo.roomInUse(id, todayIso(now()))
+        if (open > 0 && typeof moveTo === 'string') {
+          const target = all.find((r) => r.id === moveTo)
+          if (!target || target.id === id) return err(400, 'bad-target', { message: 'Choose another room to move them to.' })
+          try { await repo.moveOpenInquiries(id, target.id, todayIso(now())) } catch { return err(409, 'move-failed', { message: `The inquiries could not be moved to ${target.name}, probably because its dates are already taken there. Choose another room, or move them one by one.` }) }
+          await repo.audit(self.id, 'rooms.move-inquiries', room.name, { from: id, to: target.id, count: open })
+          open = await repo.roomInUse(id, todayIso(now()))
+        }
+        if (open > 0) return err(409, 'in-use', { open, message: `${open} open inquiry${open === 1 ? '' : ' inquiries'} (new, replied, positive or booked, with dates still ahead) include this room. Move ${open === 1 ? 'it' : 'them'} to Lost or Cancelled, or change the room in ${open === 1 ? 'it' : 'them'}, then delete the room.` })
         // Safe order: guests stop seeing the room first, the room row goes last. Every step can be repeated if one fails.
         const content = await repo.setting<Record<string, unknown>[]>('room_content', [])
         const mine = content.find((c) => c.id === id)
