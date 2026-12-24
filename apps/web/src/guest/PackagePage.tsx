@@ -1,7 +1,6 @@
-import { useEffect, useMemo, useState } from 'react'
-import { CapacityAlert } from './CapacityAlert'
+import { useEffect, useMemo, useRef, useState } from 'react'
 import { holdingSets, type PoolRoom } from '@atelevi/domain/pairings'
-import { ArrowLeft, ArrowRight, Check, CalendarDays, Clock3, PackageOpen, Users } from 'lucide-react'
+import { AlertTriangle, ArrowLeft, ArrowRight, Check, CalendarDays, Clock3, PackageOpen, Users } from 'lucide-react'
 import { addDays, fmtRange, fromDay, todayIso, toDay } from '@atelevi/domain/dates'
 import { BundleOffering, cheapestChoices, choicesOf, dn, packageNights } from '@atelevi/domain/bundles'
 import type { RoomSelection } from '@atelevi/domain/types'
@@ -34,7 +33,8 @@ export function PackagePage() {
   const [sort, setSort] = useState<'recommended' | 'price'>('recommended'), [onlyFree, setOnlyFree] = useState(true), [detail, setDetail] = useState<string | null>(null), [wanted, setWanted] = useState<string | null>(null)
   const stay = b?.items.find((i) => i.type === 'room')
   // a package that does not exist (any more), or one with no stay, has no page of its own
-  useEffect(() => { if (!b || !stay) go('/packages') }, [b, stay])
+  const leaving = useRef(false)   // the guest chose to leave the package: do not send them back to the package list when it is cleared
+  useEffect(() => { if (!leaving.current && (!b || !stay)) go('/packages') }, [b, stay])
   // coming from "Book this package": rest a moment on the top of the page, then glide down to the date picker
   useEffect(() => {
     if (!b || !glideToDates.pending) return
@@ -96,6 +96,9 @@ export function PackagePage() {
     }).sort((a, z) => a.total - z.total || a.ids.length - z.ids.length).slice(0, 8)
   })()
   // rooms too small for the group alone are not listed once the suggested pairings above cover them
+  // the group does not fit in the package's free rooms, alone or in pairings: say so plainly instead of leaving an empty list
+  const freeSleeps = cards.filter((c) => c.open).reduce((n, c) => n + (c.room.capacity + c.room.maxExtra) * Math.max(1, hasDates ? av.freeUnits(c.info.id, toDay(s.checkIn), toDay(s.checkOut)).length : 1), 0)
+  const noFit = hasDates && nightsFit && s.adults >= 2 && combos.length === 0 && !cards.some((c) => c.canSelect)
   const shownRooms = combos.length > 0 ? shown.filter((c) => !(c.open && !c.holds)) : shown
   const picks = s.selected.length ? checkSelection(st, { ...s, bundleId: b.id }) : null
   const total = picks?.ok ? packageView({ ...s, bundleId: b.id, noRoom: false, bundleChoices: effective }, picks.selection, cat, { total: picks.quote.total, discount: picks.quote.discount }) : null
@@ -132,7 +135,16 @@ export function PackagePage() {
           {hasDates && !nightsFit && <Notice tone="warning" title={t('Your dates are {n}', { n: dn(nights) })}>{t('This package is {nights}.', { nights: needs })}</Notice>}
         </section>
 
-        <CapacityAlert asked={s.raisedFrom ?? 0} rooms={s.rooms} adults={s.adults} kids={s.kids} />
+        {noFit && (
+          <div className="capacity-alert" role="alert" data-tour="pkgnofit">
+            <AlertTriangle aria-hidden />
+            <span>
+              <strong>{t('This package cannot hold {guests} on these dates.', { guests: guestsText(s.adults, s.kids) })}</strong>
+              {t('The package rooms that are free for your dates sleep {n} guests in total, including extra persons. Try other dates, or see every room for these dates and add more rooms.', { n: freeSleeps })}
+              <span className="capacity-alert__actions"><Button variant="secondary" onClick={() => { leaving.current = true; go('/results'); patchSearch({ bundleId: '', bundleChoices: {}, selected: [], split: {} }) }}>{t('See all rooms for these dates')}</Button></span>
+            </span>
+          </div>
+        )}
         {hasChoice && <section className="package-dates panel" data-tour="pkgchoice"><h2>{t('Choose what is included')}</h2><PackageChoices bundle={b} /></section>}
 
         {combos.length > 0 && (
@@ -194,7 +206,7 @@ export function PackagePage() {
                   <div className="room-price">
                     {priced
                       ? <div><small>{done || !hasChoice ? t('Package total') : t('From')} · {dn(nights)}</small><b>{peso(priced.total)}</b>{priced.view.saving > 0 && <em className="package-save">{t('You save {amount} ({percent}%)', { amount: peso(priced.view.saving), percent: priced.view.percent })}</em>}{priced.share && <PerHead share={priced.share} />}</div>
-                      : <div><small>{!hasDates ? t('Pick your dates to see the price') : !nightsFit ? t('Pick dates that suit this package') : open && !holds ? t('Too small for your group alone: see the suggested rooms above') : ''}</small></div>}
+                      : <div><small>{!hasDates ? t('Pick your dates to see the price') : !nightsFit ? t('Pick dates that suit this package') : open && !holds ? (combos.length ? t('Too small for your group alone: see the suggested rooms above') : t('Too small for your group')) : ''}</small></div>}
                     <span className="package-room__actions">
                       <button type="button" className="link-btn" onClick={() => setDetail(info.id)}>{t('Details')}</button>
                       <Button variant={isSel ? 'secondary' : 'primary'} disabled={datesOk && !canSelect} onClick={() => choose(info.id)}>{isSel ? <><Check size={18} /> {t('Selected')}</> : t('Select room')}</Button>

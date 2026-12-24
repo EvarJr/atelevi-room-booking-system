@@ -2580,3 +2580,5 @@ body:has(.calendar-popover, .guest-popover) .site-header { z-index: 0; }
 .capacity-alert--small { margin: 6px 0 10px; padding: 9px 11px; font-size: .78rem; gap: 9px; }
 .capacity-alert--small svg { width: 18px; height: 18px; }
 .capacity-alert--small strong { font-size: .82rem; }
+
+.capacity-alert__actions { display: block; margin-top: 8px; }
