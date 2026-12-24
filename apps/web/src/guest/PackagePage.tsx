@@ -1,5 +1,5 @@
 import { useEffect, useMemo, useRef, useState } from 'react'
-import { holdingSets, type PoolRoom } from '@atelevi/domain/pairings'
+import { fewestRooms, holdingSets, type PoolRoom } from '@atelevi/domain/pairings'
 import { AlertTriangle, ArrowLeft, ArrowRight, Check, CalendarDays, Clock3, PackageOpen, Users } from 'lucide-react'
 import { addDays, fmtRange, fromDay, todayIso, toDay } from '@atelevi/domain/dates'
 import { BundleOffering, cheapestChoices, choicesOf, dn, packageNights } from '@atelevi/domain/bundles'
@@ -87,7 +87,7 @@ export function PackagePage() {
     // every room in a set must be needed: without the smallest one the group would no longer fit. A setup with several free identical rooms may be used more than once.
     const needed = (g: PoolRoom[]) => g.reduce((n, r) => n + r.max, 0) - Math.min(...g.map((r) => r.max)) < s.adults
     // the package has no number of rooms, so every way of combining two, three or four rooms is offered (the cheapest are listed)
-    const sets = [2, 3, 4].filter((n) => n <= s.adults).flatMap((n) => holdingSets(pool, n, s.adults).filter(needed))
+    const sets = Array.from({ length: Math.max(4, fewestRooms(pool, s.adults) + 1) - 1 }, (_, i) => i + 2).filter((n) => n <= s.adults).flatMap((n) => holdingSets(pool, n, s.adults).filter(needed))
     return sets.flatMap((g) => {
       const ids = g.map((r) => r.id), tryS = { ...s, bundleId: b.id, noRoom: false, bundleChoices: effective, selected: ids, split: suggestSplit(st, s.adults, ids) }
       const r = checkSelection(st, tryS); if (!r.ok) return []

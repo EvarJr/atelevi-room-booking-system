@@ -9,8 +9,8 @@ import { SearchPanel } from './SearchPanel'
 import { RoomDetail } from './RoomDetail'
 import { SplitStay } from './SplitStay'
 import { RoomPriceLines } from './RoomPriceLines'
-import { holdingSets } from '@atelevi/domain/pairings'
-import { MAX_ROOMS, suggestRoomSets } from './roomSets'
+import { fewestRooms } from '@atelevi/domain/pairings'
+import { suggestRoomSets } from './roomSets'
 import { extraText, guestsCount, guestsText, kidsText, nightsText, roomsText, t } from '../i18n'
 
 export function ResultsPage() {
@@ -93,7 +93,7 @@ export function ResultsPage() {
   // the rooms free for the whole stay, as a pool for pairings
   const pool = cards.filter((c) => c.status.status === 'available' && c.solo.ok).map((c) => ({ id: c.info.id, cap: c.room.capacity, max: c.maxHere, kidsFit: c.kidsFit, price: c.solo.ok ? c.solo.total : 1e9, free: av.freeUnits(c.info.id, ci, co) }))
   // the fewest rooms that can hold the party, counted from what is free on these dates (1 when a single room holds everyone; 2 when nothing free can hold them, so the guest is told so)
-  const need = anyFitsAlone ? 1 : Array.from({ length: MAX_ROOMS - 1 }, (_, i) => i + 2).find((n) => n <= s.adults && holdingSets(pool.filter((r) => r.kidsFit || s.kids.length === 0), n, s.adults).length > 0) ?? (s.adults > 1 ? 2 : 1)
+  const need = anyFitsAlone ? 1 : Math.min(s.adults, fewestRooms(pool.filter((r) => r.kidsFit || s.kids.length === 0), s.adults)) || (s.adults > 1 ? 2 : 1)
   // the guest asks for more rooms in the search box; never fewer than the party needs
   const roomsWanted = Math.max(s.rooms, need)
   // with two or more rooms the guest picks one listed pairing: the sets of exactly that many rooms that are free all stay and hold everyone

@@ -6,14 +6,14 @@ export type { PoolRoom }
 /** A set of exactly N rooms that holds the whole party, with the guests shared out and the real total. */
 export interface RoomSet { ids: string[]; split: Search['split']; total: number; extraBeds: number; cheapest: boolean; comfiest: boolean }
 
-export const MAX_ROOMS = 6, LOOK_AT = 300   // a safety limit; every pairing a hotel can make is far below it
+const LOOK_AT = 300   // how many of the cheapest pairings are priced; there is no limit on the number of rooms
 
 /**
  * Every pairing of exactly `n` rooms that is free for the whole stay and holds the whole party, cheapest first.
  * Each pairing is priced by the same check the review page uses, so the total shown is the total charged.
  */
 export function suggestRoomSets(st: AppState, s: Search, pool: PoolRoom[], n: number): RoomSet[] {
-  if (n < 2 || n > MAX_ROOMS || n > s.adults) return []
+  if (n < 2 || n > s.adults) return []
   const sets = holdingSets(pool.filter((r) => r.kidsFit || s.kids.length === 0), n, s.adults)
   const cost = (g: PoolRoom[]) => g.reduce((x, r) => x + r.price, 0)
   const priced: RoomSet[] = []
