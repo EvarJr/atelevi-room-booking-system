@@ -9,6 +9,25 @@ export interface SeoService { group: ServiceGroup; name: string; tagline: string
 export interface SeoData {
   origin: string; name: string; tagline: string; address: string; facebook: string; messenger: string; whatsapp: string; geo: { lat: number; lng: number } | null; logo: string; /** the big picture at the top of the home page, for link previews */ hero: string; faq: { q: string; a: string }[]
   rooms: SeoRoom[]; services: SeoService[]; packages: { name: string; tagline: string }[]
+  /** What a super admin wrote for the Google result of a page. A missing or empty part is made automatically. */
+  listing: Listing
+}
+
+/** The title and description under which a page shows in Google, by page address. */
+export type Listing = Record<string, { title?: string; description?: string }>
+export const LISTING_LIMITS = { title: 70, description: 300 } as const
+
+/** Only the pages that exist, only text, trimmed and short; empty parts are dropped. */
+export function readListing(raw: unknown): Listing {
+  const out: Listing = {}
+  if (!raw || typeof raw !== 'object') return out
+  for (const path of SEO_PATHS) {
+    const v = (raw as Record<string, unknown>)[path]
+    if (!v || typeof v !== 'object') continue
+    const title = typeof (v as any).title === 'string' ? (v as any).title.trim().slice(0, LISTING_LIMITS.title) : '', description = typeof (v as any).description === 'string' ? (v as any).description.trim().slice(0, LISTING_LIMITS.description) : ''
+    if (title || description) out[path] = { ...(title ? { title } : {}), ...(description ? { description } : {}) }
+  }
+  return out
 }
 
 /** The pages that have their own address. Each is the guest page of the same name. */
@@ -21,10 +40,10 @@ const clip = (s: string, n: number) => (s.length > n ? s.slice(0, n - 1).trimEnd
 const abs = (origin: string, u: string) => (!u ? '' : /^https?:\/\//.test(u) ? u : origin + (u.startsWith('/') ? u : '/' + u))
 
 export async function loadSeo(repo: Repository, origin: string): Promise<SeoData> {
-  const [site, contact, content, cat, packs, prices, rooms] = await Promise.all([
+  const [site, contact, content, cat, packs, prices, rooms, listing] = await Promise.all([
     repo.setting<{ name?: string; tagline?: string; address?: string; logo?: string; heroImage?: string; blocks?: { faq?: boolean }; explore?: { faq?: { items?: { q?: string; a?: string }[] } } } | null>('site', null), repo.setting<{ messenger?: string; whatsapp?: string; map?: { show?: boolean; lat?: number; lng?: number } }>('contact', {}),
     repo.setting<{ id: string; tagline?: string; description?: string; bed?: string; size?: string; amenities?: string[]; photos?: string[]; visible?: boolean }[]>('room_content', []),
-    repo.setting<Catalog>('services', DEFAULT_CATALOG), repo.setting('bundles', []), repo.livePrices(), repo.rooms(),
+    repo.setting<Catalog>('services', DEFAULT_CATALOG), repo.setting('bundles', []), repo.livePrices(), repo.rooms(), repo.setting<unknown>('search_listing', {}),
   ])
   const hide = new Set(content.filter((c) => c.visible === false).map((c) => c.id))
   const messenger = typeof contact.messenger === 'string' && /^[A-Za-z0-9.\-_]{3,80}$/.test(contact.messenger.trim()) ? contact.messenger.trim() : ''
@@ -41,6 +60,7 @@ export async function loadSeo(repo: Repository, origin: string): Promise<SeoData
     }),
     services: guest.services.map((s) => ({ group: groupOf(s.kind), name: s.name, tagline: s.tagline, description: clip(s.description, 300), from: fromPrice(s) })),
     packages: guestBundles(readBundles(packs), guest).map((b) => ({ name: b.name, tagline: b.tagline })),
+    listing: readListing(listing),
   }
 }
 
@@ -84,9 +104,16 @@ export function summaryHtml(d: SeoData): string {
   ].join('')
 }
 
+/** What Google shows for a page when nobody wrote it by hand. */
+export function autoListing(path: string, d: SeoData): { title: string; description: string } {
+  const page = PAGES[path] ?? PAGES['/']
+  return { title: page.title(d), description: clip(page.description(d), LISTING_LIMITS.description) }
+}
+
 /** The page's own title, description, address and facts, put into the app's HTML before it is sent. */
 export function renderHtml(html: string, path: string, d: SeoData): string {
-  const page = PAGES[path] ?? PAGES['/'], title = esc(page.title(d)), desc = esc(clip(page.description(d), 300)), url = d.origin + (path === '/' ? '/' : path)
+  const auto = autoListing(path, d), mine = d.listing[path] ?? {}
+  const title = esc(mine.title || auto.title), desc = esc(clip(mine.description || auto.description, LISTING_LIMITS.description)), url = d.origin + (path === '/' ? '/' : path)
   const head = [
     `<link rel="canonical" href="${url}" />`, `<meta property="og:title" content="${title}" />`, `<meta property="og:description" content="${desc}" />`, `<meta property="og:url" content="${url}" />`,
     d.hero || d.logo ? `<meta property="og:image" content="${esc(d.hero || d.logo)}" />` : '', `<meta property="og:locale" content="en_PH" />`, `<meta name="twitter:card" content="${d.hero ? 'summary_large_image' : 'summary'}" />`,

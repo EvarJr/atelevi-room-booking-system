@@ -141,6 +141,15 @@ describe('room details', () => {
     expect((await put([{ x: 'a', y: 1 }])).status).toBe(400)
     expect((await put([{ x: 1, y: 1, bad: 1 }])).status).toBe(400)
   })
+  it('lets a super admin write the Google title and description, and nobody else', async () => {
+    const got = await (await call('GET', '/api/admin/search-listing')).json() as any
+    expect(got.listing).toEqual({}); expect(got.auto['/'].title).toContain('Boracay'); expect(got.limits.title).toBe(70)
+    expect((await call('PUT', '/api/admin/search-listing', { listing: { '/': { title: ' My title ', description: 'My text' }, '/rooms': { title: '', description: '' } } })).status).toBe(200)
+    expect(((await (await call('GET', '/api/admin/search-listing')).json()) as any).listing).toEqual({ '/': { title: 'My title', description: 'My text' } })
+    expect((await call('PUT', '/api/admin/search-listing', { listing: { '/secret': { title: 'x' } } })).status).toBe(400)
+    expect((await call('PUT', '/api/admin/search-listing', { listing: { '/': { title: 'x'.repeat(71) } } })).status).toBe(400)
+    expect((await call('PUT', '/api/admin/search-listing', { listing: { '/': { title: 5 } } })).status).toBe(400)
+  })
   it('keeps a badge colour as #rrggbb and rejects anything else', async () => {
     const site = async () => (await (await call('GET', '/api/site', undefined, '')).json() as any).rooms
     expect((await call('PUT', '/api/admin/rooms', { rooms: [{ ...room, badge: 'New', badgeColor: '#FF2BD6' }] })).status).toBe(200)

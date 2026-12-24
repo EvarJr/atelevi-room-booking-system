@@ -808,3 +808,12 @@ html.staff-dark.staff-ui .sidebar img, html.staff-dark.staff-ui .pl-bar-s img { 
 .sheet-colors__list span:last-child { display: grid; min-width: 0; }
 .sheet-colors__list small { color: var(--muted, #667); overflow-wrap: anywhere; }
 .sheet-colors__chip { display: block; width: 44px; height: 32px; flex: none; border-radius: 8px; border: 1px solid rgba(0,0,0,.2); }
+
+/* the Google search card */
+.listing-tabs { display: flex; flex-wrap: wrap; gap: 6px; margin-bottom: 12px; }
+.listing-tab { border: 1px solid var(--c-line, #d6dde6); background: #fff; border-radius: 999px; padding: 6px 14px; font: inherit; font-size: .85rem; cursor: pointer; }
+.listing-tab.on { background: var(--ocean-700, #12627a); border-color: var(--ocean-700, #12627a); color: #fff; }
+.listing-preview { display: flex; flex-direction: column; gap: 3px; background: #fff; border: 1px solid var(--c-line, #d6dde6); border-radius: 12px; padding: 14px 16px; margin-bottom: 14px; font-family: Arial, sans-serif; }
+.listing-preview__host { color: #202124; font-size: .8rem; }
+.listing-preview__title { color: #1a0dab; font-size: 1.2rem; line-height: 1.3; }
+.listing-preview__text { color: #4d5156; font-size: .88rem; line-height: 1.58; }

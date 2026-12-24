@@ -21,6 +21,16 @@ describe('what search engines and AI assistants read', () => {
     expect(hotel.containsPlace[0].name).toBe('Twin Room'); expect(hotel.hasOfferCatalog.itemListElement[0].itemOffered.name).toBe('Airport transfer')
     expect((out.match(/<title>/g) ?? []).length).toBe(1)
   })
+  it('uses the title and description a super admin wrote, and keeps the automatic text for the rest', async () => {
+    await repo.putSetting('search_listing', { '/': { title: 'Atelevi · Boracay stays and tours', description: 'Book rooms and tours at White Beach.' }, '/nope': { title: 'x' }, '/rooms': { title: '   ' } }, null as never)
+    const d = await loadSeo(repo, 'https://atelevi.com')
+    expect(Object.keys(d.listing)).toEqual(['/'])
+    const home = renderHtml(HTML, '/', d), rooms = renderHtml(HTML, '/rooms', d)
+    expect(home).toContain('<title>Atelevi · Boracay stays and tours</title>'); expect(home).toContain('name="description" content="Book rooms and tours at White Beach."'); expect(home).toContain('og:title" content="Atelevi · Boracay stays and tours"')
+    expect(rooms).toContain('<title>Rooms and prices · Atelevi Guest House</title>')
+    await repo.putSetting('search_listing', { '/': { title: 'Only a title' } }, null as never)
+    expect(renderHtml(HTML, '/', await loadSeo(repo, 'https://atelevi.com'))).toMatch(/name="description" content="Atelevi Guest House helps you plan/)
+  })
   it('gives the Explore page its own address, FAQ data and a large share picture', async () => {
     await repo.putSetting('site', { name: 'Atelevi Guest House', heroImage: '/hero.jpg', explore: { faq: { items: [{ q: 'Do I pay online?', a: 'No. Staff confirm on Messenger.' }] } } }, null as never)
     const d = await loadSeo(repo, 'https://atelevi.com'), out = renderHtml(HTML, '/explore', d)

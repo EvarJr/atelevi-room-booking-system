@@ -1,4 +1,5 @@
 import { OPTION_FIELDS, SERVICE_FIELDS } from '@atelevi/domain/services'
+import { SEO_PATHS, LISTING_LIMITS } from './seo'
 import { REVIEW_LIMITS as RL, type Review } from '@atelevi/domain/reviews'
 import { videoOf } from '@atelevi/domain/video'
 import { AREAS, DEFAULT_GRANTS, isJob, JOBS, type Grants, type Job } from '@atelevi/domain/roles'
@@ -159,6 +160,20 @@ export function servicesBody(b: unknown): Catalog {
 export function sheetWriteBody(b: unknown) {
   const o = obj(b, 'body'); only(o, ['on'])
   return { on: bool(o.on, 'on') }
+}
+
+/** The Google title and description of each guest page. Empty means automatic. */
+export function listingBody(b: unknown) {
+  const o = obj(b, 'body'); only(o, ['listing'])
+  const l = obj(o.listing, 'listing'); only(l, [...SEO_PATHS])
+  const out: Record<string, { title: string; description: string }> = {}
+  for (const path of SEO_PATHS) {
+    if (l[path] === undefined) continue
+    const e = obj(l[path], path); only(e, ['title', 'description'])
+    const title = text(e.title, `${path}.title`, LISTING_LIMITS.title, true)?.trim() ?? '', description = text(e.description, `${path}.description`, LISTING_LIMITS.description, true)?.trim() ?? ''
+    if (title || description) out[path] = { title, description }
+  }
+  return out
 }
 
 export function splitBody(b: unknown) {

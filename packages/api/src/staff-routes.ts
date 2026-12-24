@@ -18,7 +18,7 @@ import { isStayKey, LEDGER_CAP, readLedger, salesByMonth } from '@atelevi/domain
 import { readCapital } from '@atelevi/domain/finance'
 import { readBundles } from '@atelevi/domain/bundles'
 import { readReviews } from '@atelevi/domain/reviews'
-import { reviewsBody, bundlesBody, body, BadRequest, rolesBody, hideBody, bookingPaymentBody, bookingPriceBody, manualBookingBody, moneyCheckBody, capitalBody, paymentBody, zReadingBody, cleanBody, cleanersBody, stockAdjustBody, stockEditBody, stockItemBody, expenseBody, expenseListsBody, formatsBody, boardBody, gridBody, moveBody, servicesBody, splitBody, sheetWriteBody, googleBody, imageBody, inquiryListQuery, loginBody, maintenanceBody, meBody, passwordBody, personCreateBody, newRoomBody, closuresBody, roomMetaBody, unitsBody, roomContentBody, selectionBody, assignRoomsBody, messengerNameBody, bookedByBody, settingsBody, sheetBody, siteBody, personPatchBody, resendBody, verifyBody } from './validate'
+import { reviewsBody, bundlesBody, body, BadRequest, rolesBody, hideBody, bookingPaymentBody, bookingPriceBody, manualBookingBody, moneyCheckBody, capitalBody, paymentBody, zReadingBody, cleanBody, cleanersBody, stockAdjustBody, stockEditBody, stockItemBody, expenseBody, expenseListsBody, formatsBody, boardBody, gridBody, moveBody, servicesBody, splitBody, listingBody, sheetWriteBody, googleBody, imageBody, inquiryListQuery, loginBody, maintenanceBody, meBody, passwordBody, personCreateBody, newRoomBody, closuresBody, roomMetaBody, unitsBody, roomContentBody, selectionBody, assignRoomsBody, messengerNameBody, bookedByBody, settingsBody, sheetBody, siteBody, personPatchBody, resendBody, verifyBody } from './validate'
 import { clearCookie, CODE_MINUTES, CODE_TRIES, codeHash, hasEmail, LOCK_MINUTES, LOCK_TRIES, maskEmail, newCode, passwordProblem, placeholderEmail, randomToken, safeEqual, sessionCookie, SESSION_HOURS, sha256, shownEmail } from './staff'
 import { AvailabilityService } from '@atelevi/domain/availability'
 import { PricingService } from '@atelevi/domain/pricing'
@@ -26,6 +26,7 @@ import type { BookedMap, InquiryStatus, RoomSelection, Settings } from '@atelevi
 import { toDay, todayIso } from '@atelevi/domain/dates'
 import { DEFAULT_CATALOG, repriceExtras, type Catalog } from '@atelevi/domain/services'
 import { readSplit, SPLIT_DEFAULT } from '@atelevi/domain/split'
+import { loadSeo, autoListing, readListing, SEO_PATHS, LISTING_LIMITS } from './seo'
 import { checkAvailability } from './availability-check'
 import { DEFAULT_SHEET, scanColors, syncSheet, type SheetConfig, type SheetStatus } from './sheet'
 import { runBackup, type BackupStatus } from './backup'
@@ -573,6 +574,16 @@ export function staffRoutes(deps: Deps, now: () => number) {
         await repo.putSetting('contact', b.contact, self.id)
         await repo.audit(self.id, 'site.edit', 'Hotel details, contact and map')
         return json({ ok: true })
+      }
+      // how each guest page shows in Google: a title and a description, or nothing to keep the automatic ones
+      if (path === '/api/admin/search-listing' && req.method === 'GET') {
+        const d = await loadSeo(repo, new URL(req.url).origin)
+        return json({ listing: d.listing, auto: Object.fromEntries(SEO_PATHS.map((p) => [p, autoListing(p, d)])), limits: LISTING_LIMITS, host: new URL(req.url).host })
+      }
+      if (path === '/api/admin/search-listing' && req.method === 'PUT') {
+        const listing = readListing(listingBody(await body(req))); await repo.putSetting('search_listing', listing, self.id)
+        await repo.audit(self.id, 'seo.edit', 'Google title and description', { pages: Object.keys(listing) })
+        return json({ ok: true, listing })
       }
       // room by room booking (split stays): on or off, and the shortest stay in one room
       if (path === '/api/admin/split' && req.method === 'GET') return json({ split: readSplit(await repo.setting('split_stay', SPLIT_DEFAULT)), ready: await repo.splitReady() })
