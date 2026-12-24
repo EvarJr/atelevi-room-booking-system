@@ -2461,3 +2461,52 @@ body:has(.calendar-popover, .guest-popover) .site-header { z-index: 0; }
 :is(.rooms-grid, .room-list, .popular-grid, .offers-grid, .package-rooms, .package-combos, .home-pkg-grid) > :nth-child(4) { animation-delay: .21s; }
 :is(.rooms-grid, .room-list, .popular-grid, .offers-grid, .package-rooms, .package-combos, .home-pkg-grid) > :nth-child(n+5) { animation-delay: .28s; }
 @media (prefers-reduced-motion: reduce) { .room-card, .popular-card, .offer-card, .package-combo, .home-pkg, .package-room, .popular-more { animation: none; } }
+
+/* ---- Review and Request pages: a sea-to-sand backdrop, a heading on the water, and raised white cards ---- */
+.review-page { position: relative; isolation: isolate; background: #f6f1e3 radial-gradient(rgba(16, 104, 128, .07) 1.2px, transparent 1.6px) 0 0 / 22px 22px; }
+.review-page::before {
+  content: ''; position: absolute; inset: 0 0 auto 0; height: 410px; z-index: -1; pointer-events: none;
+  background: radial-gradient(480px 240px at 84% 12%, rgba(244, 169, 25, .5), transparent 70%), radial-gradient(520px 300px at 8% 90%, rgba(255, 255, 255, .12), transparent 70%), linear-gradient(168deg, var(--ocean-700), var(--ocean-600) 72%);
+  -webkit-mask: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 1440 70' preserveAspectRatio='none'%3E%3Cpath d='M0 0h1440v28c-130 34-250 44-370 26S830 4 600 12 230 54 0 34z'/%3E%3C/svg%3E") bottom / 100% 72px no-repeat, linear-gradient(#000, #000) top / 100% calc(100% - 71px) no-repeat;
+          mask: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 1440 70' preserveAspectRatio='none'%3E%3Cpath d='M0 0h1440v28c-130 34-250 44-370 26S830 4 600 12 230 54 0 34z'/%3E%3C/svg%3E") bottom / 100% 72px no-repeat, linear-gradient(#000, #000) top / 100% calc(100% - 71px) no-repeat;
+}
+.review-page .back-link { color: rgba(255, 255, 255, .92); }
+.review-page .back-link:hover { color: #fff; }
+.review-page .stepper { color: rgba(255, 255, 255, .85); margin-bottom: 34px; }
+.review-page .stepper span > svg, .review-page .stepper span > b { background: var(--sun-500); color: var(--ink-900); }
+.review-page .stepper .active { color: #fff; }
+.review-page .stepper .active b { background: #fff; color: var(--ocean-700); }
+.review-page .stepper i { background: rgba(255, 255, 255, .35); }
+.review-page .review-heading { margin-bottom: 40px; }
+.review-page .review-heading .eyebrow { color: var(--sun-500); }
+.review-page .review-heading h1 { color: #fff; text-shadow: 0 2px 18px rgba(11, 79, 99, .35); }
+.review-page .review-heading p { color: rgba(255, 255, 255, .88); }
+
+.review-page .panel { background: #fff; border: 1px solid rgba(232, 229, 218, .9); border-radius: 20px; padding: 26px; box-shadow: 0 1px 2px rgba(13, 19, 33, .04), 0 12px 32px rgba(11, 79, 99, .09); }
+.review-page .panel h2 { display: flex; align-items: center; gap: 10px; }
+.review-page .panel > h2::before, .review-page .panel-head h2::before { content: ''; width: 5px; height: 1.1em; border-radius: 3px; background: linear-gradient(var(--sun-500), var(--sun-600)); flex: none; }
+.review-page .panel-head button { padding: 6px 14px; border-radius: 999px; background: var(--ocean-50); }
+.review-page .panel-head button:hover { background: #d6e9ee; }
+
+/* the dates read like a boarding pass: two ends, a dashed fold between them */
+.review-page .stay-dates { position: relative; padding: 18px 22px; border-radius: 16px; background: linear-gradient(120deg, var(--sun-100), #fffaf0 60%); border: 1px solid var(--sand-300); }
+.review-page .stay-dates > svg { width: 38px; height: 38px; padding: 9px; border-radius: 50%; background: var(--ocean-600); color: #fff; box-shadow: 0 6px 14px rgba(16, 104, 128, .3); }
+.review-page .stay-dates strong { font-size: 1.12rem; color: var(--ink-900); }
+.review-page .stay-dates small { text-transform: none; letter-spacing: .02em; font-weight: 700; color: var(--sun-700); }
+.review-page .stay-sub { margin-top: 12px; color: var(--ink-600); font-weight: 600; }
+.review-page .chosen-room { background: #fffdf7; border-radius: 14px; transition: box-shadow .2s, transform .2s; }
+.review-page .chosen-room:hover { box-shadow: var(--shadow-sm); transform: translateY(-1px); }
+
+.review-page .price-panel { border-top: 5px solid var(--sun-500); background: linear-gradient(180deg, #fff, #fffdf8); }
+.review-page .price-panel > h2::before { display: none; }
+.review-page .total-line { margin-top: 4px; border-top: 2px dashed var(--sand-300); }
+.review-page .total-line strong { font-size: 2rem; }
+.review-page .price-panel .button--primary { min-height: 52px; font-size: 1rem; box-shadow: 0 10px 22px rgba(16, 104, 128, .28); }
+
+@media (max-width: 780px) {
+  .review-page::before { height: 360px; }
+  .review-page .panel { padding: 20px; border-radius: 18px; }
+}
+.review-page .panel-head { margin-bottom: 18px; }
+.review-page .panel-head h2 { margin: 0; }
+.review-page .price-panel .price-note { margin-bottom: 16px; }
