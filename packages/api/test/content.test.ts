@@ -274,6 +274,14 @@ describe("changing what a guest picked", () => {
 
 describe('adding a room', () => {
   const room = { name: 'Garden Suite', capacity: 3, maxExtra: 1, extraFee: 350, rate: 2200 }
+  it('joins every package that lists its rooms one by one, and leaves a package that allows any room alone', async () => {
+    const pk = (id: string, roomIds: string[]) => ({ id, name: id, tagline: '', description: '', photo: '', visible: true, stackable: false, items: [{ type: 'room', minNights: 1, maxNights: 0, roomIds }], offers: [] })
+    await repo.putSetting('bundles', [pk('picky', ['twin']), pk('any', [])], 'x')
+    const id = ((await (await call('POST', '/api/admin/rooms', room)).json()) as any).id
+    const after = await repo.setting<any[]>('bundles', [])
+    expect(after.find((b) => b.id === 'picky').items[0].roomIds).toEqual(['twin', id])
+    expect(after.find((b) => b.id === 'any').items[0].roomIds).toEqual([])
+  })
   it('creates the room hidden, priced and live, without touching other unpublished price edits', async () => {
     await repo.saveDraft({ ...settings, seasons: [] } as Settings, 'x')
     const r = await call('POST', '/api/admin/rooms', { ...room, sheetName: 'Garden' }); expect(r.status).toBe(201)

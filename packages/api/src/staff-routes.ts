@@ -1,6 +1,6 @@
 // Everything staff do: sign in, change their own details, look at inquiries, and (super admins) manage people.
 import type { Closure } from './closures'
-import { ProfileTaken, type Profile } from './repository'
+import { ProfileTaken, type Profile, type Repository } from './repository'
 import { canEditInquiry, LOCKED } from './inquiry-access'
 import { groupOf, Preflight, roomsToChoose } from './preflight'
 import { readFormats } from '@atelevi/domain/formats'
@@ -65,6 +65,20 @@ function withoutRoom(s: Settings, id: string): Settings {
     seasons: s.seasons.map((x) => { const { [id]: _a, ...rates } = x.rates ?? {}; const { [id]: _b, ...extraFee } = x.extraFee ?? {}; return { ...x, ...(x.rates ? { rates } : {}), ...(x.extraFee ? { extraFee } : {}) } }),
     promos: s.promos.map((p) => { if (!p.rooms?.includes(id)) return p; const rooms = p.rooms.filter((r) => r !== id); return rooms.length ? { ...p, rooms } : { ...p, rooms, active: false } }),
   }
+}
+
+/** A new room joins every package that lists its rooms one by one (a package that allows any room already has it). The room is hidden from guests until staff show it. Returns how many packages it was added to. */
+async function addRoomToPackages(repo: Repository, roomId: string, by: string | null): Promise<number> {
+  const raw = await repo.setting<{ items?: { type?: string; roomIds?: string[] }[] }[]>('bundles', [])
+  let n = 0
+  const next = raw.map((b) => {
+    let touched = false
+    const items = (b.items ?? []).map((i) => (i.type === 'room' && i.roomIds?.length && !i.roomIds.includes(roomId) ? (touched = true, { ...i, roomIds: [...i.roomIds, roomId] }) : i))
+    if (touched) n++
+    return touched ? { ...b, items } : b
+  })
+  if (n) await repo.putSetting('bundles', next, by)
+  return n
 }
 
 export function staffRoutes(deps: Deps, now: () => number) {
@@ -776,7 +790,8 @@ export function staffRoutes(deps: Deps, now: () => number) {
         await repo.publishPrices({ ...live.settings, rooms: [...live.settings.rooms, entry] }, `Added room: ${b.name}`, self.id) // goes live now; other unpublished price edits stay in the draft
         if (draft) await repo.saveDraft({ ...draft, rooms: draft.rooms.some((r) => r.id === id) ? draft.rooms : [...draft.rooms, entry] }, self.id)
         if (b.sheetName && b.sheetName !== b.name) { const cfg = await repo.setting<Partial<SheetConfig>>('sheet', {}); await repo.putSetting('sheet', { ...DEFAULT_SHEET, ...cfg, names: { ...(cfg.names ?? {}), [id]: b.sheetName } }, self.id) }
-        await repo.audit(self.id, 'rooms.add', b.name, { id })
+        const inPackages = await addRoomToPackages(repo, id, self.id)
+        await repo.audit(self.id, 'rooms.add', b.name, { id, packages: inPackages })
         return json({ id }, 201)
       }
 
@@ -822,7 +837,8 @@ export function staffRoutes(deps: Deps, now: () => number) {
           }
           if (leadOf(live.settings)) await repo.publishPrices(withCopy(live.settings), asUnit ? `Added identical room: ${name}` : `Copied room: ${src.name}`, self.id)
           if (draft) await repo.saveDraft(withCopy(draft), self.id)
-          await repo.audit(self.id, 'rooms.duplicate', name, { id, from, asUnit })
+          const inPackages = asUnit ? 0 : await addRoomToPackages(repo, id, self.id)
+          await repo.audit(self.id, 'rooms.duplicate', name, { id, from, asUnit, packages: inPackages })
           if (label) { const cfg = await repo.setting<Partial<SheetConfig>>('sheet', {}); await repo.putSetting('sheet', { ...DEFAULT_SHEET, ...cfg, names: { ...(cfg.names ?? {}), [id]: label } }, self.id) }
           made.push({ id, room: copy })
         }
