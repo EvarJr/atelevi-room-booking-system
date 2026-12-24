@@ -17,7 +17,7 @@ import { ConflictsCard, MovesCard } from './Conflicts'
 import { BoardCard } from './BoardCard'
 import { MasterCard } from './MasterCard'
 import type { PhotoFocus, RoomInfo } from '@atelevi/domain/types'
-import { Brand, Button, Modal, Notice, Photo, Switch, go, peso, toast } from '../ui'
+import { Brand, Button, Modal, Notice, Photo, RoomBadge, Switch, go, peso, toast } from '../ui'
 import { FormatsCard } from './FormatsCard'
 import { PhotoPlacement } from './PhotoPlacement'
 import { buildMessage, isPlaceholderPage, messengerLink } from '../guest/message'
@@ -272,6 +272,9 @@ function AddRoom({ onClose, onAdded }: { onClose: () => void; onAdded: (id: stri
   )
 }
 
+/** Ready-made tag colours: a name for screen readers and the colour itself. */
+const BADGE_COLORS: [string, string][] = [['Neon green', '#39ff14'], ['Cyan', '#00e5ff'], ['Yellow', '#fff200'], ['Orange', '#ff8a1f'], ['Hot pink', '#ff2bd6'], ['Coral red', '#ff4d5a'], ['Violet', '#a78bfa'], ['White', '#ffffff']]
+
 /**
  * Deleting a room. When open inquiries still include it, the server says so and this asks which room should take them over,
  * so a room whose sheet rows were already moved elsewhere can still be removed without editing each inquiry.
@@ -470,7 +473,7 @@ function RoomEditor({ id, onClose, onCopied }: { id: string; onClose: () => void
   }
   const save = () => {
     if (f.video?.trim() && !videoOf(f.video)) { toast('The video link cannot be played. Fix it or clear it first.'); return }
-    updateRoom(id, { name: f.name.trim() || room.name, tagline: f.tagline, floorNote: f.floorNote, badge: f.badge?.trim() || undefined, video: f.video?.trim() || undefined, description: f.description, bed: f.bed, size: f.size, amenities: amen.split(',').map((s) => s.trim()).filter(Boolean), photos: f.photos, focus: f.focus }, 'Details and photos')
+    updateRoom(id, { name: f.name.trim() || room.name, tagline: f.tagline, floorNote: f.floorNote, badge: f.badge?.trim() || undefined, badgeColor: f.badge?.trim() && f.badgeColor ? f.badgeColor : undefined, video: f.video?.trim() || undefined, description: f.description, bed: f.bed, size: f.size, amenities: amen.split(',').map((s) => s.trim()).filter(Boolean), photos: f.photos, focus: f.focus }, 'Details and photos')
     if (m.label !== (allMeta[id]?.label ?? '') || m.category !== (allMeta[id]?.category ?? '')) saveRoomMeta(id, m).catch(() => toast('The label and category could not be saved. Try again.'))
     dropDraft(`room:${id}`, `room:${id}:amen`, `room:${id}:meta`); toast('Room saved. Guests see it now.'); onClose()
   }
@@ -501,6 +504,15 @@ function RoomEditor({ id, onClose, onCopied }: { id: string; onClose: () => void
           <Field label="Badge" hint="A small tag on the room photo. Use it sparingly, for 2 or 3 rooms, so it still stands out. Keep it short (up to 24 characters) and use American spelling like the rest of the site (favorite). The common ones are translated to Tagalog automatically.">
             <div className="badge-pick"><input value={f.badge ?? ''} maxLength={24} placeholder="No badge" onChange={(e) => setF({ ...f, badge: e.target.value })} />
               {st.rooms.filter((x) => x.badge && x.id !== id).length >= 3 && <small className="badge-warn">{st.rooms.filter((x) => x.badge && x.id !== id).length} other rooms already have a badge. A badge on most rooms stops standing out.</small>}
+              {f.badge?.trim() && <div className="badge-color">
+                <span className="badge-color__label">Colour</span>
+                <span className="badge-color__swatches">
+                  <button type="button" className={`badge-swatch badge-swatch--std${!f.badgeColor ? ' on' : ''}`} style={{ background: '#00f7c8' }} aria-label="Standard blue-green mint" aria-pressed={!f.badgeColor} onClick={() => setF({ ...f, badgeColor: undefined })} />
+                  {BADGE_COLORS.map(([name, hex]) => <button type="button" key={hex} className={`badge-swatch${f.badgeColor === hex ? ' on' : ''}`} style={{ background: hex }} aria-label={name} title={name} aria-pressed={f.badgeColor === hex} onClick={() => setF({ ...f, badgeColor: hex })} />)}
+                  <label className="badge-swatch badge-swatch--custom" title="Choose any colour" aria-label="Choose any colour"><input type="color" value={f.badgeColor ?? '#00f7c8'} onChange={(e) => setF({ ...f, badgeColor: e.target.value })} /></label>
+                </span>
+                <span className="badge-preview" aria-hidden><RoomBadge text={f.badge} color={f.badgeColor} /></span>
+              </div>}
               <span>{['Popular choice', 'Best value', 'Family favorite', 'Best for groups', 'New'].map((b) => <button type="button" key={b} className={f.badge === b ? 'active' : ''} onClick={() => setF({ ...f, badge: f.badge === b ? '' : b })}>{b}</button>)}</span></div>
           </Field>
           <Field label="Room video link" hint={f.video?.trim() ? (videoOf(f.video) ? `Guests will see a play button. Plays from ${VIDEO_KIND_NAME[videoOf(f.video)!.kind]}.` : 'This link cannot be played. Use a YouTube, Vimeo or Facebook video link, or a direct .mp4 link.') : 'Optional. Paste a YouTube, Vimeo or Facebook video link, or a direct .mp4 link. Guests see a play button under the photos.'}><input value={f.video ?? ''} maxLength={400} inputMode="url" placeholder="https://youtu.be/..." aria-invalid={!!f.video?.trim() && !videoOf(f.video)} onChange={(e) => setF({ ...f, video: e.target.value })} /></Field>

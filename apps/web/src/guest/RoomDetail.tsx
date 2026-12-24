@@ -3,7 +3,7 @@ import { BedDouble, Check, ChevronLeft, ChevronRight, Play, Ruler, Users } from 
 import { videoOf } from '@atelevi/domain/video'
 import { app, bookedMap } from '../state'
 import { fmtRange, fromDay, todayIso, toDay } from '@atelevi/domain/dates'
-import { Button, Modal, Photo, peso } from '../ui'
+import { Button, Modal, Photo, badgeVars, peso } from '../ui'
 import { guestsCount, kidsText, t } from '../i18n'
 
 export function RoomDetail({ roomId, selected = false, onSelect, onBook, onClose, hidePrice = false }: { roomId: string; selected?: boolean; onSelect?: () => void; onBook?: () => void; onClose: () => void; /** inside a package the room's own nightly price is not shown: the package price is the price */ hidePrice?: boolean }) {
@@ -40,7 +40,7 @@ export function RoomDetail({ roomId, selected = false, onSelect, onBook, onClose
       <RoomVideo link={info.video} name={info.name} />
       <div className="detail-cols">
         <div>
-          {(info.floorNote || info.badge) && <p className="detail-tag">{info.badge && <span className="badge-chip">{t(info.badge)}</span>}{info.floorNote}</p>}
+          {(info.floorNote || info.badge) && <p className="detail-tag">{info.badge && <span className="badge-chip" style={badgeVars(info.badgeColor)}>{t(info.badge)}</span>}{info.floorNote}</p>}
           <p>{info.description}</p>
           <div className="room-meta detail-meta">
             <span><BedDouble size={16} /> {info.bed}</span><span><Ruler size={16} /> {info.size}</span>

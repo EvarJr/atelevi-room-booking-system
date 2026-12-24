@@ -187,7 +187,7 @@ export function ResultsPage() {
               : (fitRank(c) === 0 && s.adults > 0 ? (idx === 0 && sort === 'recommended' && s.rooms < 2 ? t('Best fit for your group') : t('Fits all {guests}', { guests: guestsCount(s.adults) })) : '')
             return (
               <article key={info.id} className={`room-card ${muted ? 'room-card--muted' : ''} ${isSel ? 'room-card--selected' : ''}`}>
-                <div className="room-photo room-photo--click" onClick={() => setDetail(info.id)}><Photo src={info.photos[0]} focus={info.focus?.[0]} alt={t('{name} room', { name: info.name })} />{info.photos.length > 1 && <span>1 / {info.photos.length}</span>}{info.badge && <RoomBadge text={info.badge} />}{solo.ok && solo.promoName && !unavailable && <b>{solo.promoName}</b>}</div>
+                <div className="room-photo room-photo--click" onClick={() => setDetail(info.id)}><Photo src={info.photos[0]} focus={info.focus?.[0]} alt={t('{name} room', { name: info.name })} />{info.photos.length > 1 && <span>1 / {info.photos.length}</span>}{info.badge && <RoomBadge text={info.badge} color={info.badgeColor} />}{solo.ok && solo.promoName && !unavailable && <b>{solo.promoName}</b>}</div>
                 <div className="room-info">
                   <div>
                     {tag && <span className="fit-tag"><Check size={13} /> {tag}</span>}

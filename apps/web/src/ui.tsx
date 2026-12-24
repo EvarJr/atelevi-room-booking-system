@@ -1,4 +1,4 @@
-import { useEffect, useLayoutEffect, useRef, useState, type ReactNode } from 'react'
+import { useEffect, useLayoutEffect, useRef, useState, type CSSProperties, type ReactNode } from 'react'
 import { Check, Flame, Minus, Plus, Sparkles, Star, Users, Waves, X } from 'lucide-react'
 import { createStore } from './lib/store'
 import { app } from './state'
@@ -189,7 +189,15 @@ export const statusClass = (s: string) => `status status--${s.toLowerCase().repl
 
 /** The small tag on a room photo (Popular choice, Family favorite...). It carries a matching icon so it reads at a glance, and is translated when the text is one the site knows. */
 const badgeIcon = (text: string) => /favou?rite|best value|top|recommend/i.test(text) ? Star : /group|barkada|family|big/i.test(text) ? Users : /popular|hot|best ?seller|trending/i.test(text) ? Flame : Sparkles
-export function RoomBadge({ text }: { text: string }) {
+/** Style variables for a tag of the given colour: the fill (a little see-through), readable text (dark on light colours, white on dark ones) and the glow. */
+export function badgeVars(hex?: string): CSSProperties | undefined {
+  if (!hex || !/^#[0-9a-f]{6}$/i.test(hex)) return undefined
+  const n = parseInt(hex.slice(1), 16), r = n >> 16, g = (n >> 8) & 255, b = n & 255
+  const lum = (0.299 * r + 0.587 * g + 0.114 * b) / 255
+  const dark = `rgb(${Math.round(r * .18)}, ${Math.round(g * .18)}, ${Math.round(b * .18)})`
+  return { ['--bb' as string]: `rgba(${r}, ${g}, ${b}, .9)`, ['--bt' as string]: lum > 0.5 ? dark : '#fff', ['--bglow' as string]: `rgba(${r}, ${g}, ${b}, .45)` }
+}
+export function RoomBadge({ text, color }: { text: string; color?: string }) {
   const Icon = badgeIcon(text)
-  return <em className="room-badge"><Icon size={13} aria-hidden /><span>{t(text)}</span></em>
+  return <em className="room-badge" style={badgeVars(color)}><Icon size={13} aria-hidden /><span>{t(text)}</span></em>
 }

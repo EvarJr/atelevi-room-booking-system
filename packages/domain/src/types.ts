@@ -52,6 +52,8 @@ export interface RoomInfo {
   amenities: string[]; photos: string[]; visible: boolean; bed: string; size: string
   /** Short tag guests see on the room, such as Popular choice. Empty means none. */
   badge?: string
+  /** Colour of that tag as #rrggbb. Empty means the standard blue-green mint. */
+  badgeColor?: string
   /** A link to a video of the room (YouTube, Vimeo, Facebook or a direct .mp4). Empty or missing means none. */
   video?: string
   /** Same order as photos; null or missing means centred. Staff set this per photo. */
