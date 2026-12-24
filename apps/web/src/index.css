@@ -1293,7 +1293,7 @@ body:has(.gt-row--drag) { cursor: grabbing; user-select: none; }
 .badge-pick button { padding: 5px 11px; border-radius: var(--pill); border: 1px solid var(--line, #d8e0e3); background: #fff; font-size: .78rem; font-weight: 700; cursor: pointer; }
 .badge-pick button.active { background: var(--ocean-600); border-color: var(--ocean-600); color: #fff; }
 /* the badge guests see, on the room photo (top right) */
-.room-photo .room-badge, .popular-card .room-badge { position: absolute; top: 10px; right: 10px; z-index: 2; padding: 4px 10px; border-radius: var(--pill); background: #39ff14; color: #052e0b; border: 1.5px solid #fff; font-size: .72rem; font-weight: 800; box-shadow: 0 0 0 1px rgba(5, 46, 11, .25), 0 3px 12px rgba(0, 0, 0, .3), 0 0 14px rgba(57, 255, 20, .55); }
+.room-photo .room-badge, .popular-card .room-badge { position: absolute; top: 10px; right: 10px; z-index: 2; padding: 4px 10px; border-radius: var(--pill); background: #00f7c8; color: #00332b; border: 1.5px solid #fff; font-size: .72rem; font-weight: 800; box-shadow: 0 0 0 1px rgba(0, 51, 43, .25), 0 3px 12px rgba(0, 0, 0, .3), 0 0 14px rgba(0, 247, 200, .55); }
 .popular-card { position: relative; }
 .room-badge { font-style: normal; }
 .detail-tag .badge-chip { margin: 0 8px 0 0; }
