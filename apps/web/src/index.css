@@ -2426,3 +2426,12 @@ body:has(.calendar-popover) .mobile-sticky, body:has(.guest-popover) .mobile-sti
 }
 .mobile-guide { border-radius: 999px; animation: guide-pulse 4s ease-in-out infinite; }
 @media (prefers-reduced-motion: reduce) { .mobile-guide { animation: none; background: #fdecb3; color: var(--ocean-700); } }
+
+/* phones: the calendar and guest pickers sit in the middle of the screen, above the header, and always fit what is visible */
+@media (max-width: 780px) {
+  .calendar-popover, .guest-popover { z-index: 120; max-height: calc(100dvh - 24px); overflow-y: auto; overscroll-behavior: contain; }
+  .calendar-popover { padding-top: 14px; padding-bottom: calc(14px + env(safe-area-inset-bottom)); }
+}
+/* while a picker is open the header goes behind it, so the dimmed backdrop covers the header too */
+body:has(.calendar-popover, .guest-popover) .site-header { z-index: 0; }
+@media (max-width: 540px) { .dp-nav { top: 64px; } }
