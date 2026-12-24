@@ -295,7 +295,7 @@ export function picksOf(s: Stay, sel: RoomSelection[], cat: Catalog = services.g
 }
 const bundleCheck = (s: Stay, sel: RoomSelection[], cat: Catalog, room = { total: 0, discount: 0 }): BundleCheck => {
   const g = partyOf(s, sel)
-  return { checkIn: s.checkIn, checkOut: s.checkOut, nights: s.noRoom ? 0 : stayNights(s.checkIn, s.checkOut), rooms: s.noRoom ? [] : sel, roomTotal: room.total, promoDiscount: room.discount, lines: [], choices: s.bundleChoices, adults: g.adults + g.extra, kidAges: g.kids, pax: partyPax(s, sel), catalog: cat }
+  return { checkIn: s.checkIn, checkOut: s.checkOut, nights: s.noRoom ? 0 : stayNights(s.checkIn, s.checkOut), rooms: s.noRoom ? [] : sel, roomTotal: room.total, promoDiscount: room.discount, lines: [], choices: s.bundleChoices, adults: g.adults + g.extra, kidAges: g.kids, pax: partyPax(s, sel), catalog: cat, lead: (id) => leadRoom(app.get(), id)?.id ?? id }
 }
 /** The guest's extras and package, priced with the same code the server uses. A pick that no longer fits (the dates changed, a service was hidden) is left out.
  *  `room` is the room price (after any promo), which a package needs to work out its saving. `missing` says why the chosen package does not fit yet. */
