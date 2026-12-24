@@ -574,6 +574,7 @@ export const TL: Record<string, string> = {
   "Too small for your group": "Masyadong maliit para sa grupo ninyo",
   "Your group needs {rooms} on these dates. Choose one of the options below. To stay in more rooms, add rooms in the search above.": "Kailangan ng group ninyo ng {rooms} sa mga petsang ito. Pumili ng isa sa mga opsyon sa ibaba. Kung gusto ninyo ng mas maraming kuwarto, dagdagan ang kuwarto sa search sa itaas.",
   "All the rooms free on your dates sleep {n} guests in total, so we cannot hold {guests} in one booking. Try other dates, or message us and we will help arrange your group.": "Ang lahat ng kuwartong libre sa mga petsa ninyo ay kasya ang {n} bisita sa kabuuan, kaya hindi namin mapapaunlakan ang {guests} sa iisang booking. Subukan ang ibang petsa, o mag-message sa amin at tutulungan namin ang group ninyo.",
+  "Tap the button below to send your inquiry": "Pindutin ang button sa ibaba para ipadala ang inquiry ninyo",
   "Tour of this page": "Libot sa pahinang ito",
   "Back to the guide": "Balik sa gabay",
   "There is nothing to point at on this page yet.": "Wala pang maituturo sa pahinang ito.",

@@ -2602,3 +2602,13 @@ body:has(.calendar-popover, .guest-popover) .site-header { z-index: 0; }
   .send-bar .button { width: 100%; }
   .review-page { padding-bottom: calc(96px + env(safe-area-inset-bottom)); }
 }
+
+/* Phone review page: the page ends at the price card (no footer below it) with a bouncing arrow pointing at the Send button */
+.send-hint { display: none; }
+@media (max-width: 780px) {
+  body:has(.review-page) footer { display: none; }
+  .send-hint { display: flex; align-items: center; justify-content: center; gap: 8px; margin: 4px 0 0; font-size: .82rem; font-weight: 700; color: var(--ocean-700, #0f5f73); }
+  .send-hint svg { animation: send-hint-bounce 1.2s ease-in-out infinite; }
+}
+@keyframes send-hint-bounce { 0%, 100% { transform: translateY(-2px); } 50% { transform: translateY(3px); } }
+@media (prefers-reduced-motion: reduce) { .send-hint svg { animation: none; } }

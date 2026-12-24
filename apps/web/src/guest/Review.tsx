@@ -3,7 +3,7 @@ import { PackageChoices } from './PackageChoices'
 import { PackageShareLines } from './PackageShareLines'
 import { RoomPriceLines } from './RoomPriceLines'
 import { lazy, Suspense, useEffect, useState } from 'react'
-import { ArrowLeft, ArrowRight, Check, Clock3, MessageCircle, ShieldCheck, Sparkles } from 'lucide-react'
+import { ArrowDown, ArrowLeft, ArrowRight, Check, Clock3, MessageCircle, ShieldCheck, Sparkles } from 'lucide-react'
 import { services, app, packageShare, packageView, grandTotal, checkSelection, contactOf, contactProblem, guestRoomName, leadRoom, nightsOf, patchSearch, pricing, search, sendInquiry, type Check as CheckResult } from '../state'
 import { fmtRange, fmtWeekday, toDay } from '@atelevi/domain/dates'
 import { describeExtra, howWithFees } from '@atelevi/domain/services'
@@ -160,6 +160,7 @@ export function ReviewPage() {
               <Button className="cta-twitch tour-send" disabled={busy || waiting != null} onClick={() => send(grand)}><MessageCircle size={19} /> {busy || waiting != null ? t('Sending…') : staff ? 'Guest confirmed: save the inquiry' : t('Send inquiry on Messenger')}</Button>
             </div>
             <small className="center-note">{staff ? 'Only do this once the guest has confirmed. It saves the inquiry so you can mark it Booked.' : t('Nothing is charged. Your message will be ready to send.')}</small>
+            {!staff && <p className="send-hint" aria-hidden><ArrowDown size={18} /> {t('Tap the button below to send your inquiry')} <ArrowDown size={18} /></p>}
           </aside>
         </div>
       </div>

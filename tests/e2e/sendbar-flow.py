@@ -18,7 +18,7 @@ with sync_playwright() as p:
     check('the send button is on screen without scrolling', box is not None and box['y'] + box['height'] <= 760 and box['y'] >= 0, str(box))
     pg.evaluate("window.scrollTo(0, document.body.scrollHeight)"); pg.wait_for_timeout(300)
     b2 = pg.locator('.tour-send').bounding_box(); note = pg.locator('.center-note').bounding_box()
-    check('still in place at the bottom of the page, and the note below it is not hidden', b2 is not None and abs(b2['y'] - box['y']) < 2 and note is not None and note['y'] + note['height'] <= b2['y'] + 1, str((b2, note)))
+    check('still in place at the bottom of the page, and the note and arrow above it are not hidden', b2 is not None and abs(b2['y'] - box['y']) < 2 and note is not None and note['y'] + note['height'] <= b2['y'] + 1 and pg.locator('.send-hint').is_visible() and pg.locator('footer').count() == 0 or not pg.locator('footer').is_visible(), str((b2, note)))
     check('no page errors', not errs, str(errs[:3]))
     br.close()
 print(f'{ok} passed, {fail} failed')
