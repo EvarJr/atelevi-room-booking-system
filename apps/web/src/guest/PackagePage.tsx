@@ -97,6 +97,8 @@ export function PackagePage() {
       return [{ ids, split: tryS.split, share: packageShare(tryS, r.selection, st), cards: g, total: r.quote.total + (v.extras?.total ?? 0), view: v }]
     }).sort((a, z) => a.total - z.total).slice(0, 4)
   })()
+  // rooms too small for the group alone are not listed once the suggested pairings above cover them
+  const shownRooms = combos.length > 0 ? shown.filter((c) => !(c.open && !c.holds)) : shown
   const picks = s.selected.length ? checkSelection(st, { ...s, bundleId: b.id }) : null
   const total = picks?.ok ? packageView({ ...s, bundleId: b.id, noRoom: false, bundleChoices: effective }, picks.selection, cat, { total: picks.quote.total, discount: picks.quote.discount }) : null
   const share = picks?.ok ? packageShare({ ...s, bundleId: b.id, noRoom: false, bundleChoices: effective }, picks.selection, st) : null
@@ -171,9 +173,9 @@ export function PackagePage() {
             <label className="package-only"><input type="checkbox" checked={onlyFree} onChange={(e) => setOnlyFree(e.target.checked)} /> {t('Available only')}</label>
           </div>
         </div>
-        {shown.length === 0 && <p className="muted-note">{cards.length ? t('No rooms match. Try other dates, or switch off “Available only”.') : t('No rooms are open for this package right now. Message us and we will help.')}</p>}
+        {shownRooms.length === 0 && <p className="muted-note">{cards.length ? t('No rooms match. Try other dates, or switch off “Available only”.') : t('No rooms are open for this package right now. Message us and we will help.')}</p>}
         <div className="package-rooms" data-tour="pkgrooms">
-          {shown.map(({ info, room, free, priced, why, holds, open, canSelect }) => {
+          {shownRooms.map(({ info, room, free, priced, why, holds, open, canSelect }) => {
             const isSel = selectedIds.has(av.leadOf(info.id))
             return (
               <article className={`room-card package-room${isSel ? ' room-card--selected' : ''}${open && !holds ? ' package-room--small' : ''}`} key={info.id}>
