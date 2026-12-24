@@ -1,4 +1,5 @@
 import { useEffect, useState, type ReactNode } from 'react'
+import { PhotoViewer } from './PhotoViewer'
 import { createPortal } from 'react-dom'
 import { Check, Maximize2, MessageCircle, Minimize2, PackageOpen, Tag, Wallet } from 'lucide-react'
 import { addDays, fmtRange, fromDay, todayIso, toDay } from '@atelevi/domain/dates'
@@ -392,8 +393,14 @@ function PackageStay({ b, pick, onBack, onBook }: { b: Bundle; pick: { roomId: s
 
 /** A package's picture in the shape the super admin chose (the card default is wide). */
 export function PackagePhoto({ b, ratio = '16 / 9', alt }: { b: Bundle; ratio?: string; alt: string }) {
-  const whole = b.photoRatio === 'whole'
-  return <div className={`pkg-photo${whole ? ' is-whole' : ''}`} style={whole ? undefined : { aspectRatio: b.photoRatio || ratio }}><Photo src={b.photo} alt={alt} focus={b.photoFocus} /></div>
+  const whole = b.photoRatio === 'whole', [big, setBig] = useState(false)
+  return (
+    <div className={`pkg-photo${whole ? ' is-whole' : ''}`} style={whole ? undefined : { aspectRatio: b.photoRatio || ratio }}>
+      <Photo src={b.photo} alt={alt} focus={b.photoFocus} />
+      {b.photo && <button type="button" className="pkg-photo__zoom" aria-label={t('View {name} full screen', { name: alt })} onClick={(e) => { e.stopPropagation(); setBig(true) }}><Maximize2 size={16} /></button>}
+      {big && b.photo && <PhotoViewer src={b.photo} alt={alt} onClose={() => setBig(false)} />}
+    </div>
+  )
 }
 
 /** Packages: a stay with services at a saving, ready to book. The price table opens full screen when the guest taps the package. */
