@@ -3,7 +3,7 @@ import { createStore } from './lib/store'
 import { addDays, todayIso, toDay } from '@atelevi/domain/dates'
 import type { BookedMap, RoomInfo } from '@atelevi/domain/types'
 import { getClosed, getContact, getSite, getPrices, getRooms, MaintenanceError, type ApiRoom } from './lib/api'
-import { app, LIVE, loadBooking, loadServices } from './state'
+import { app, LIVE, NAME_KEY, loadBooking, loadServices } from './state'
 import { withExploreDefaults } from '@atelevi/domain/explore'
 import { seedRooms } from './data/seed'
 
@@ -61,7 +61,7 @@ export async function loadLive() {
     // contact details set by a super admin win over the build settings; a failure here must never block booking
     getContact().then((c) => app.set((st) => ({ ...st, hotel: { ...st.hotel, messengerPage: c.messenger ?? st.hotel.messengerPage, whatsapp: c.whatsapp ?? st.hotel.whatsapp, map: c.map ? { show: true, lat: c.map.lat, lng: c.map.lng } : { ...st.hotel.map, show: false } } }))).catch(() => {})
     // what a super admin wrote about the hotel and its rooms; a failure here must never block booking either
-    getSite().then((c) => app.set((st) => ({
+    getSite().then((c) => { try { if (c.hotel?.name) localStorage.setItem(NAME_KEY, c.hotel.name) } catch { /* private mode: the default shows next time */ } return c }).then((c) => app.set((st) => ({
       ...st,
       hotel: c.hotel ? { ...st.hotel, ...c.hotel, explore: withExploreDefaults(c.hotel.explore), blocks: { ...st.hotel.blocks, ...c.hotel.blocks } } : st.hotel,
       // the saved order (set by dragging in Rooms) is the order guests see; rooms never saved yet keep their place after the saved ones

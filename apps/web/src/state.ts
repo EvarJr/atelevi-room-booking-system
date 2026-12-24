@@ -39,10 +39,14 @@ export interface AppState {
   readNotes: string[]
 }
 
+/** The hotel name from the guest's last visit, so the loading screen shows the same name as the site. */
+export const NAME_KEY = 'atelevi.hotelName'
+const savedName = () => { try { return (localStorage.getItem(NAME_KEY) ?? '').slice(0, 80) || null } catch { return null } }
+
 const fresh = (): AppState => {
   const s = seedSettings()
   return {
-    hotel: { name: LIVE ? 'Atelevi Guest House' : 'Boracay Rooms', tagline: 'Comfortable rooms, honest prices, and friendly local help, a short walk from White Beach.', messengerPage: LIVE ? PAGE : 'YOUR.FACEBOOK.PAGE', whatsapp: LIVE ? WHATSAPP : '', bannerOn: !LIVE, logo: '/assets/atelevi-logo.png', heroImage: '', highlights: DEFAULT_HIGHLIGHTS.map((x) => ({ ...x })), explore: structuredClone(DEFAULT_EXPLORE), bannerText: 'Save 10% on stays from November to March', address: 'Station 2, Boracay Island, Malay, Aklan', map: { show: !LIVE, lat: 11.9615, lng: 121.9243 }, blocks: { story: true, amenities: true, location: true, dining: true, activities: true, tips: true, rules: true } },
+    hotel: { name: LIVE ? savedName() ?? 'Atelevi Guest House' : 'Boracay Rooms', tagline: 'Comfortable rooms, honest prices, and friendly local help, a short walk from White Beach.', messengerPage: LIVE ? PAGE : 'YOUR.FACEBOOK.PAGE', whatsapp: LIVE ? WHATSAPP : '', bannerOn: !LIVE, logo: '/assets/atelevi-logo.png', heroImage: '', highlights: DEFAULT_HIGHLIGHTS.map((x) => ({ ...x })), explore: structuredClone(DEFAULT_EXPLORE), bannerText: 'Save 10% on stays from November to March', address: 'Station 2, Boracay Island, Malay, Aklan', map: { show: !LIVE, lat: 11.9615, lng: 121.9243 }, blocks: { story: true, amenities: true, location: true, dining: true, activities: true, tips: true, rules: true } },
     rooms: seedRooms(),
     published: s,
     draft: JSON.parse(JSON.stringify(s)),
