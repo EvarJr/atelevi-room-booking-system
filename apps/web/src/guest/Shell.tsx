@@ -8,7 +8,7 @@ import { t } from '../i18n'
 import { LangSwitch } from '../i18n/LangSwitch'
 import { useStaffMode } from './useStaffMode'
 import { PackageBubble } from './PackageBubble'
-import { TourHost } from './Tour'
+import { TourHost, GuideHeaderButton } from './Tour'
 
 /**
  * Whether the bottom tabs are out of the way: while scrolling down (they come back on the first scroll up, near the top or at the end),
@@ -79,6 +79,7 @@ export function GuestShell({ children, showOffer = false }: { children: ReactNod
           <div className="header-actions">
             <LangSwitch />
             <a className="button button--ghost desktop-only" aria-label={t('Contact on Messenger')} href={link} target="_blank" rel="noreferrer"><MessageCircle size={18} /> <span className="msg-label">{t('Contact on Messenger')}</span></a>
+            <GuideHeaderButton />
             <a className="icon-button mobile-msg" aria-label={t('Contact on Messenger')} href={link} target="_blank" rel="noreferrer"><MessageCircle size={22} /></a>
           </div>
         </div>

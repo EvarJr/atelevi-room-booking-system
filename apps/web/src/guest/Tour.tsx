@@ -281,6 +281,7 @@ function Overlay({ v, onExit, onSkip, onProceed, onPage, onPageMove }: { v: View
 }
 
 /** The Guide me button (on every guest page) and the guide itself. */
+export const OPEN_GUIDE = 'atelevi:open-guide'
 const FAB_KEY = 'atelevi.guidePos'
 const readPos = (): { x: number; y: number } | null => { try { const v = JSON.parse(localStorage.getItem(FAB_KEY) ?? 'null'); return v && Number.isFinite(v.x) && Number.isFinite(v.y) ? v : null } catch { return null } }
 
@@ -313,6 +314,13 @@ function GuideButton({ onOpen, blink }: { onOpen: () => void; blink: boolean }) 
   )
 }
 
+/** The Guide button in the phone header, next to the Messenger icon. It tells the guide (TourHost) to open. */
+export function GuideHeaderButton() {
+  const staff = useStaffMode(), st = app.use()
+  if (staff || st.session) return null
+  return <button type="button" className="icon-button mobile-guide" aria-label={t('Guide me through booking')} onClick={() => window.dispatchEvent(new Event(OPEN_GUIDE))}><CircleHelp size={22} aria-hidden /></button>
+}
+
 export function TourHost() {
   const [on, setOn] = useState(false), [skipped, setSkipped] = useState<string[]>([]), [seen, setSeen] = useState<string[]>([]), [topic, setTopic] = useState<Track | null>(null), [page, setPage] = useState<{ path: string; i: number } | null>(null), [left, setLeft] = useState(false) // left: the guest closed the guide, so its button blinks
   const staff = useStaffMode(), st = app.use()
@@ -328,6 +336,10 @@ export function TourHost() {
     const id = window.setTimeout(() => { if (!location.hash.includes('/sent')) setOn(true) }, 1200)
     return () => window.clearTimeout(id)
   }, [staff, st.session])
+  useEffect(() => { // the phone header button
+    const open = () => { setSkipped([]); setSeen([]); setTopic(null); setPage(null); setLeft(false); setOn(true) }
+    window.addEventListener(OPEN_GUIDE, open); return () => window.removeEventListener(OPEN_GUIDE, open)
+  }, [])
   useEffect(() => {
     if (!on) return
     const key = (e: KeyboardEvent) => { if (e.key === 'Escape' && !/^(INPUT|TEXTAREA|SELECT)$/.test((e.target as HTMLElement)?.tagName ?? '')) { setOn(false); setLeft(true) } }

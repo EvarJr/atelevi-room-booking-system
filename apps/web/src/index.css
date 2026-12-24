@@ -2400,3 +2400,20 @@ body:has(.calendar-popover) .mobile-sticky, body:has(.guest-popover) .mobile-sti
 .tab-icon { position: relative; display: inline-grid; }
 .tab-icon--combo > svg:last-child { position: absolute; right: -9px; top: -5px; width: 14px !important; height: 14px !important; padding: 1px; border-radius: 50%; background: #fff; stroke-width: 2.4 !important; }
 .home-svc-links { display: flex; flex-wrap: wrap; gap: 6px 14px; }
+
+/* phones: the guide lives in the header beside the Messenger icon, so no round button floats over the page */
+.mobile-guide { display: none; }
+@media (max-width: 780px) {
+  .mobile-guide { display: inline-grid; }
+  .tour-fab { display: none; }
+}
+
+/* package price table: the Stay column and the guest-count row stay in place while scrolling */
+.pkg-value table { border-collapse: separate; border-spacing: 0; }
+.pkg-value thead th { position: sticky; top: 0; z-index: 3; background: var(--ocean-700); }
+.pkg-value thead th:first-child, .pkg-value tbody th { position: sticky; left: 0; z-index: 2; border-right: 1px solid var(--line); }
+.pkg-value thead th:first-child { z-index: 4; border-right-color: rgba(255, 255, 255, .25); }
+.pkg-value tbody th { background: var(--sand-100); }
+.pkg-value__scroll { max-height: 70vh; overflow: auto; }
+.pkg-frame.is-full .pkg-value__scroll { max-height: none; }
+.pkg-value td.is-pick { background: #fff; }
