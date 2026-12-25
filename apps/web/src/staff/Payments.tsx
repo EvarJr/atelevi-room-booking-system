@@ -147,8 +147,8 @@ export function StaffBalances() {
     hidden: (x) => !!x.r.hidden, unpriced: (x) => x.r.totalCents == null, unverified: (x) => !x.v && x.p > 0, over: (x) => x.r.totalCents != null && x.s === 'over',
   }
   const base = all.filter((x) => !x.r.hidden), hiddenRows = all.filter((x) => x.r.hidden)
-  const months = [...new Set(base.map((x) => x.r.from.slice(0, 7)))].sort().reverse(), needle = q.trim().toLowerCase()
-  const list = (filter === 'hidden' ? hiddenRows : base).filter((x) => test[filter](x) && (!month || x.r.from.startsWith(month)) && (!src || x.r.source === src) && (!needle || `${x.r.ref} ${x.guest} ${x.staff} ${x.r.rooms.join(' ')}`.toLowerCase().includes(needle)))
+  const months = [...new Set(base.map((x) => x.r.from.slice(0, 7)))].sort(), needle = q.trim().toLowerCase()
+  const list = (filter === 'hidden' ? hiddenRows : base).filter((x) => test[filter](x) && (!month || x.r.from.startsWith(month)) && (!src || x.r.source === src) && (!needle || `${x.r.ref} ${x.guest} ${x.staff} ${x.r.rooms.join(' ')}`.toLowerCase().includes(needle))).sort((a, b) => a.r.from.localeCompare(b.r.from) || a.r.to.localeCompare(b.r.to)) // earliest stay first
   const sum = (a: Row[]) => ({ n: a.length, t: a.reduce((n, x) => n + x.t, 0), p: a.reduce((n, x) => n + x.p, 0) })
   const tot = sum(base), shown = sum(list), count = (f: Filter) => base.filter(test[f]).length
   const byStaff = [...new Set(base.map((x) => x.staff))].map((name) => ({ name, ...sum(base.filter((x) => x.staff === name)) })).sort((a, b) => b.t - a.t)
@@ -192,7 +192,7 @@ export function StaffBalances() {
         <Card title="Add a booking by hand" sub="For a walk-in, a direct booking or an old one that is on no sheet. It appears on the calendar and in the totals.">
           {!canPrice ? null : adding ? <AddBookingRecord rooms={data.rooms} onSaved={() => { setAdding(false); void load() }} /> : <Button variant="secondary" onClick={() => setAdding(true)}><Plus size={15} /> Add a booking</Button>}
         </Card>
-        <Card title="Every booking" sub="Newest stay first. Enter the price for sheet bookings, record what was received, then verify it against the cash, GCash or bank record.">
+        <Card title="Every booking" sub="Earliest stay first. Enter the price for sheet bookings, record what was received, then verify it against the cash, GCash or bank record.">
           <div className="pay-form">
             <Field label="Search"><input value={q} onChange={(e) => setQ(e.target.value)} placeholder="Guest, reference, room or staff" /></Field>
             <Field label="Check-in month"><select value={month} onChange={(e) => setMonth(e.target.value)}><option value="">All months</option>{months.map((m) => <option key={m} value={m}>{new Date(m + '-01T00:00:00').toLocaleDateString('en-PH', { month: 'long', year: 'numeric' })}</option>)}</select></Field>
