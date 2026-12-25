@@ -200,6 +200,7 @@ export function StaffBalances() {
             <Field label="Show"><select value={filter} onChange={(e) => setFilter(e.target.value as Filter)}><option value="all">All bookings</option><option value="owing">Owing</option><option value="unpriced">No price entered</option><option value="late">Stayed, still owing</option><option value="soon">Arriving in 3 days, owing</option><option value="unverified">Not verified</option><option value="over">Overpaid</option>{hiddenRows.length > 0 && <option value="hidden">Hidden ({hiddenRows.length})</option>}</select></Field>
           </div>
           <div className="pay-sum"><span>Showing <strong>{shown.n}</strong></span><span>Sold <strong>{money(shown.t)}</strong></span><span>Received <strong>{money(shown.p)}</strong></span><span>Owed <strong>{money(Math.max(0, shown.t - shown.p))}</strong></span></div>
+          <div className="bal-scroll" tabIndex={0} aria-label="Bookings list">
           {list.map((x) => (
             <div className="bal-item" key={x.r.id}>
               <div className="pay-row">
@@ -234,6 +235,7 @@ export function StaffBalances() {
           ))}
           <datalist id="bal-methods">{methods.map((m) => <option key={m} value={m} />)}</datalist>
           {list.length === 0 && <p className="row-sub">Nothing matches.</p>}
+          </div>
         </Card>
       </>)}
     </div>
