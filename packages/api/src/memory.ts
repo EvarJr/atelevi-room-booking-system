@@ -21,6 +21,7 @@ export class MemoryRepository implements Repository {
     this.blocks = [...this.blocks.filter((b) => (b as { source?: string }).source !== 'sheet'), ...blocks.map((b) => ({ ...b, source: 'sheet' }))]
     return blocks.length
   }
+  async dbUsage() { return { bytes: 12 * 1024 * 1024, tables: [{ name: 'inquiries', bytes: 8 * 1024 * 1024, rows: 1200 }, { name: 'audit_log', bytes: 3 * 1024 * 1024, rows: 9000 }] } }
   async splitReady() { return true }
   async interest(from: string, to: string, sinceMs: number) {
     const out: Record<string, number> = {}

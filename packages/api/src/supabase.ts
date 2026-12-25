@@ -74,6 +74,13 @@ export class SupabaseRepository implements Repository {
     const n = await this.req('rpc/replace_sheet_blocks', { method: 'POST', body: JSON.stringify({ p: blocks.map((b) => ({ room_id: b.roomId, check_in: b.checkIn, check_out: b.checkOut })) }) })
     return Number(n) || 0
   }
+  async dbUsage() {
+    try {
+      const r = await this.req('rpc/db_usage', { method: 'POST', body: '{}' }) as { bytes: number | string; tables: { name: string; bytes: number | string; rows: number | string }[] } | null
+      if (!r || r.bytes == null) return null
+      return { bytes: Number(r.bytes), tables: (r.tables ?? []).map((t) => ({ name: String(t.name), bytes: Number(t.bytes), rows: Number(t.rows) })) }
+    } catch { return null }
+  }
   async splitReady() { try { await this.req('inquiry_rooms?select=stay_from&limit=1'); return true } catch { return false } }
   async interest(from: string, to: string, sinceMs: number) {
     const open = ['New', 'Replied', 'Quoted', 'Positive inquiry'].map((x) => DB_STATUS[x as keyof typeof DB_STATUS]).join(',')

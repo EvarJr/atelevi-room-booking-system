@@ -28,6 +28,7 @@ import { DEFAULT_CATALOG, repriceExtras, type Catalog } from '@atelevi/domain/se
 import { readSplit, SPLIT_DEFAULT } from '@atelevi/domain/split'
 import { loadSeo, autoListing, readListing, SEO_PATHS, LISTING_LIMITS } from './seo'
 import { checkAvailability } from './availability-check'
+import { readDbUsage } from './db-usage'
 import { DEFAULT_SHEET, scanColors, syncSheet, type SheetConfig, type SheetStatus } from './sheet'
 import { runBackup, type BackupStatus } from './backup'
 import { syncSheetWrites, type SheetWriteSettings, type SheetWriteStatus } from './sheetwrite'
@@ -934,6 +935,9 @@ export function staffRoutes(deps: Deps, now: () => number) {
         await repo.audit(self.id, 'closures.edit', 'Closed dates', { on: list.filter((c) => c.on).map((c) => `${c.from}..${c.to}`) })
         return json({ ok: true })
       }
+
+      // how full the free database is (owners only: not on any job's list)
+      if (path === '/api/admin/db-usage' && req.method === 'GET') return json(await readDbUsage(repo, todayIso(now())))
 
       // double-check one stretch of dates: what guests are told for every room, and why
       if (path === '/api/admin/availability-check' && req.method === 'GET') {

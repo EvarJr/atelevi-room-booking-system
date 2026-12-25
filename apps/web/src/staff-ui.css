@@ -834,3 +834,9 @@ html.staff-dark.staff-ui .sidebar img, html.staff-dark.staff-ui .pl-bar-s img { 
 .inq-table{max-height:calc(100vh - 330px);min-height:300px;overflow-y:auto;overscroll-behavior:contain}
 .inq-table .table-head{position:sticky;top:0;z-index:2;background:var(--surface,#fff)}
 @media(max-width:780px){.inq-table{max-height:calc(100dvh - 260px);min-height:260px}}
+/* Free space (database size) card */
+.db-use__head{font-size:1.05rem;margin-bottom:8px}.db-use__head span{color:var(--ink-600,#555);font-size:.9rem}
+.db-use__bar{height:12px;border-radius:99px;background:#e8ebf0;overflow:hidden;margin-bottom:10px}.db-use__bar i{display:block;height:100%;border-radius:99px;background:#2f9e6b}
+.db-use__bar--warn i{background:#e0a21b}.db-use__bar--bad i{background:#d64545}
+.db-use__tables{margin-top:12px;display:grid;gap:6px}.db-use__row{display:grid;grid-template-columns:minmax(120px,1fr) minmax(60px,2fr) 70px;gap:10px;align-items:center;font-size:.9rem}
+.db-use__row small{display:block;color:var(--ink-600,#666);font-size:.76rem}.db-use__row i{display:block;height:8px;border-radius:99px;background:#7b8aa6}.db-use__row b{text-align:right;font-weight:600}

@@ -169,6 +169,7 @@ export const staffApi = {
   saveRoomMeta: (id: string, m: { label: string; category: string; off?: boolean }) => call<{ ok: true }>('PUT', `/api/admin/room-meta/${id}`, m),
   sheet: () => call<{ config: SheetConfig; status: SheetStatus | null }>('GET', '/api/admin/sheet'),
   saveSheet: (c: SheetConfig) => call<{ ok: true }>('PUT', '/api/admin/sheet', c),
+  dbUsage: () => call<DbUsage>('GET', '/api/admin/db-usage'),
   availabilityCheck: (from: string, to: string) => call<AvailabilityCheck>('GET', `/api/admin/availability-check?from=${from}&to=${to}`),
   sheetColors: () => call<{ colors: { hex: string; count: number; room: string; date: string; text: string }[] }>('POST', '/api/admin/sheet/colors', {}),
   syncSheet: () => call<{ status: SheetStatus | null }>('POST', '/api/admin/sheet/sync', {}),
@@ -213,6 +214,9 @@ export interface MasterInfo {
 export interface PlanStay { id: string; roomId: string; was?: string; from: string; to: string; who: string; text: string; pax: number | null; src: 'site' | 'sheet' | 'grid' | 'board'; also: string[]; ref: string; inquiryId: string | null; datesLocked: boolean; finished: boolean; readOnly: boolean }
 export interface PlannerData { today: string; /** the earliest day a change can touch */ editFrom: string; floor: string; rooms: { id: string; name: string; category: string | null; fits: number | null }[]; stays: PlanStay[] }
 export interface PlannerDone { ok: true; text: string; id: string | null; before: { roomId: string; from: string; to: string } | null; editId: string | null; restore: { roomId: string; from: string; to: string; text: string } | null }
+
+/** How full the free database is. */
+export interface DbUsage { available: boolean; usedBytes: number; limitBytes: number; percent: number; level: 'ok' | 'warn' | 'bad'; tables: { name: string; bytes: number; rows: number }[]; perDayBytes: number | null; daysLeft: number | null; history: { day: string; bytes: number }[] }
 
 /** Why each room is free or taken for some dates, as guests are told. */
 export interface AvailabilityCheck {

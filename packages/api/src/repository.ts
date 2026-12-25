@@ -97,6 +97,8 @@ export interface Repository {
   updateSelection(id: string, input: { checkIn: string; checkOut: string; rooms: RoomSelection[]; adults: number; kids: number[]; quote: QuoteOk; priceVersion: number }, actorId: string, note: string): Promise<'ok' | 'booked' | null>
 
   // content a super admin edits: settings, pictures and prices
+  /** Size of the database and its biggest tables, or null when the usage function is not installed yet (migration 0015). */
+  dbUsage(): Promise<{ bytes: number; tables: { name: string; bytes: number; rows: number }[] } | null>
   putSetting(key: string, value: unknown, actorId: string | null): Promise<void>
   putImage(img: { id: string; mime: string; data: string }, actorId: string): Promise<void>
   getImage(id: string): Promise<{ mime: string; data: string } | null>

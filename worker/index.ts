@@ -1,6 +1,6 @@
 // Cloudflare Worker entry. Only /api/* runs this code; every other request is served straight from the built site
 // (see wrangler.toml). All the logic lives in @atelevi/api.
-import { jobsAt, seoReply, backupIfDue, createHandler, memoryLimiter, scriptMailer, sessionAuth, SupabaseRepository, supabaseIdentity, syncSheet, sharedCollector, syncBoard, syncCalendar, syncSheetWrites, syncGrid, refreshConflicts, turnstileVerifier } from '@atelevi/api'
+import { jobsAt, seoReply, backupIfDue, recordDbUsage, createHandler, memoryLimiter, scriptMailer, sessionAuth, SupabaseRepository, supabaseIdentity, syncSheet, sharedCollector, syncBoard, syncCalendar, syncSheetWrites, syncGrid, refreshConflicts, turnstileVerifier } from '@atelevi/api'
 import { todayIso } from '@atelevi/domain/dates'
 
 interface Env {
@@ -59,6 +59,6 @@ export default {
     // the second spreadsheet is read, then collisions between the site and both sheets are looked for (one after the other: the second reads what the first kept)
     if (due.includes('grid')) run('conflicts', () => syncGrid(repo, fetch, now, today).then(() => refreshConflicts(repo, now, today)))
     // once a night (03:00 Philippine time): a readable copy of the data into the private backup sheet
-    if (due.includes('backup')) run('backup', () => backupIfDue(repo, backupTarget(env), now))
+    if (due.includes('backup')) run('backup', () => backupIfDue(repo, backupTarget(env), now).then(() => recordDbUsage(repo, today)))
   },
 }

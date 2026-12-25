@@ -171,6 +171,14 @@ describe('creating and managing admins (super admin only)', () => {
     expect((await addAdmin(cookie, { username: 'joy2' })).r.status).toBe(409)
     expect((await addAdmin(cookie, { username: 'joy3', email: 'JOY@example.com' })).r.status).toBe(409)
   })
+  it('shows the database size to owners only, with a forecast', async () => {
+    const cookie = await signInSuper()
+    const r = await call('GET', '/api/admin/db-usage', undefined, cookie)
+    expect(r.status).toBe(200)
+    const j = await r.json() as any
+    expect(j.available).toBe(true); expect(j.limitBytes).toBe(500 * 1024 * 1024); expect(j.level).toBe('ok'); expect(j.tables[0].name).toBe('inquiries')
+    expect((await call('GET', '/api/admin/db-usage')).status).toBe(401)
+  })
   it('does not leave a sign-in account behind when the profile cannot be saved', async () => {
     const cookie = await signInSuper(); await addAdmin(cookie)
     await addAdmin(cookie, { username: 'joy', email: 'new@example.com' })

@@ -4,6 +4,7 @@ import { app } from '../state'
 import { go, Button, Switch } from '../ui'
 import { Card, Field } from '../admin/kit'
 import { AvailabilityCard } from '../admin/AvailabilityCard'
+import { DbUsageCard } from '../admin/DbUsageCard'
 import { BackupCard, CalendarCard } from '../admin/People'
 import { staffApi, type LogRow } from '../lib/staffApi'
 import { timeAgo, todayIso } from '@atelevi/domain/dates'
@@ -22,6 +23,7 @@ export function StaffMaintenance() {
         <Field label="Expected back (optional)" hint="A date, like 2026-12-20"><input value={eta} onChange={(e) => setEta(e.target.value)} onBlur={() => put({ eta: /^\d{4}-\d{2}-\d{2}$/.test(eta) ? eta : '' })} placeholder="2026-12-20" /></Field>
         <Button variant="secondary" onClick={() => go('/')}><Eye size={16} /> Preview as guest</Button>
       </Card>
+      <DbUsageCard />
       <AvailabilityCard />
       <CalendarCard />
       <BackupCard />
