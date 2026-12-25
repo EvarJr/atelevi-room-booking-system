@@ -64,14 +64,15 @@ export function sessionAuth(repo: Repository, now: () => number = Date.now) {
   }
 }
 
-const COMMON = ['password', 'qwerty', '123456', '12345678', 'letmein', 'welcome', 'atelevi', 'boracay', 'iloveyou', 'admin']
-/** Returns what is wrong with a password, or null if it is fine. */
+/** Only the very worst passwords, matched whole. Everything else is the person's own choice (a longer phrase is suggested in the form, never forced). */
+const COMMON = new Set(['password', 'password1', 'password123', 'qwertyuiop', 'qwerty123', '12345678', '123456789', '1234567890', '11111111', 'letmein1', 'iloveyou', 'admin123', 'welcome1', 'atelevi123', 'boracay123'])
+export const PASSWORD_MIN = 8
+/** Returns what is wrong with a password, or null if it is fine. No mix-of-characters rule: a length floor, a few blocked passwords, not the username. */
 export function passwordProblem(pw: string, username: string): string | null {
-  if (pw.length < 10) return 'Use at least 10 characters.'
+  if (pw.length < PASSWORD_MIN) return `Use at least ${PASSWORD_MIN} characters.`
   if (new TextEncoder().encode(pw).length > 72) return 'Use at most 72 characters.'
   const low = pw.toLowerCase()
-  if (username && low.includes(username.toLowerCase())) return 'The password should not contain the username.'
-  if (COMMON.some((c) => low.includes(c))) return 'That password is too easy to guess. Try a few unrelated words.'
-  if (new Set(pw).size < 5) return 'Use a mix of different characters.'
+  if (username && username.length >= 3 && low.includes(username.toLowerCase())) return 'The password should not contain the username.'
+  if (COMMON.has(low) || new Set(pw).size < 3) return 'That password is one of the first ones anyone tries. Pick another.'
   return null
 }

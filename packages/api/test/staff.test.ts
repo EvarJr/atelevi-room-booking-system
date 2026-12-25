@@ -165,7 +165,7 @@ describe('creating and managing admins (super admin only)', () => {
   })
   it('rejects weak passwords, repeated usernames and repeated emails', async () => {
     const cookie = await signInSuper()
-    for (const password of ['short', 'joyjoyjoyjoy1', 'password12345', 'aaaaaaaaaaaa']) expect((await addAdmin(cookie, { password })).r.status).toBe(400)
+    for (const password of ['short7!', 'joyjoyjoyjoy1', 'password123', 'aaaaaaaaaaaa']) expect((await addAdmin(cookie, { password })).r.status).toBe(400)
     await addAdmin(cookie)
     expect((await addAdmin(cookie, { email: 'other@example.com' })).r.status).toBe(409)
     expect((await addAdmin(cookie, { username: 'joy2' })).r.status).toBe(409)

@@ -18,11 +18,11 @@ function PasswordForm({ onDone }: { onDone: () => void }) {
   return (
     <form className="modal-stack" onSubmit={(e) => { e.preventDefault(); void save() }}>
       <Field label="Current password"><input type={type} value={cur} onChange={(e) => setCur(e.target.value)} autoComplete="current-password" /></Field>
-      <Field label="New password" hint="At least 10 characters. Three or four unrelated words work well."><input type={type} value={next} onChange={(e) => setNext(e.target.value)} autoComplete="new-password" /></Field>
+      <Field label="New password" hint="At least 8 characters. You decide. A short phrase of a few words is easy to remember and hard to guess."><input type={type} value={next} onChange={(e) => setNext(e.target.value)} autoComplete="new-password" /></Field>
       <Field label="New password again"><input type={type} value={again} onChange={(e) => setAgain(e.target.value)} autoComplete="new-password" /></Field>
       <label className="check-row"><input type="checkbox" checked={show} onChange={(e) => setShow(e.target.checked)} /> Show passwords</label>
       {error && <p className="field-error" role="alert">{error}</p>}
-      <Button type="submit" disabled={busy || !cur || next.length < 10}>{busy ? 'Saving…' : 'Change password'}</Button>
+      <Button type="submit" disabled={busy || !cur || next.length < 8}>{busy ? 'Saving…' : 'Change password'}</Button>
     </form>
   )
 }
