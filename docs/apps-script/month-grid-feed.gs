@@ -7,7 +7,7 @@
  * SET UP: see docs/SECOND-SHEET.md. Change SECRET below first. Put this script inside the second spreadsheet (Extensions > Apps Script),
  * or put it anywhere and fill in SOURCE_SHEET_ID.
  */
-var SCRIPT_VERSION = 'grid-2026-12-12-b'; // shown in the ?debug=1 page
+var SCRIPT_VERSION = 'grid-2026-12-25-a'; // shown in the ?debug=1 page
 
 var CONFIG = {
   SECRET: 'CHANGE-THIS-TO-A-LONG-RANDOM-TEXT',
@@ -120,6 +120,9 @@ function feedLines_(res) {
   return ['Date,Text'].concat(rows.map(function (row) { return row.map(csvCell_).join(','); }));
 }
 
+/** What the hourly mirror timer did last (only there when mirror-setup.gs is pasted below and has run). */
+function mirrorStatus_() { try { return JSON.parse(PropertiesService.getScriptProperties().getProperty('mirror') || 'null'); } catch (e) { return null; } }
+
 function doGet(e) {
   var p = (e && e.parameter) || {};
   if (!CONFIG.SECRET || CONFIG.SECRET.indexOf('CHANGE-THIS') === 0 || p.key !== CONFIG.SECRET) return ContentService.createTextOutput('forbidden');
@@ -128,7 +131,7 @@ function doGet(e) {
   var hit = cacheKey && cache.get(cacheKey); if (hit) return ContentService.createTextOutput(hit).setMimeType(ContentService.MimeType.CSV);
   var res;
   try { res = build_(tabs); } catch (err) { return ContentService.createTextOutput('error: ' + (err && err.message ? err.message : err)); }
-  if (p.debug) return ContentService.createTextOutput(JSON.stringify({ version: SCRIPT_VERSION, source: res.source, tabs: res.tabs, months: res.months, days: res.days.length, sample: res.days.slice(0, 3) }, null, 1)).setMimeType(ContentService.MimeType.TEXT);
+  if (p.debug) return ContentService.createTextOutput(JSON.stringify({ version: SCRIPT_VERSION, source: res.source, tabs: res.tabs, months: res.months, days: res.days.length, sample: res.days.slice(0, 3), mirror: mirrorStatus_() }, null, 1)).setMimeType(ContentService.MimeType.TEXT);
   var body = feedLines_(res).join('\n'); try { cache.put(cacheKey, body, 45); } catch (err) {}
   return ContentService.createTextOutput(body).setMimeType(ContentService.MimeType.CSV);
 }

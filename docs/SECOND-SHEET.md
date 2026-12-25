@@ -46,3 +46,13 @@ A guest written on following days in the same room is one stay.
 - *This is not the month-grid script*: the link is the other (availability) script.
 - *Read, but 0 days*: open the link with `&debug=1`. If `months` is empty the page titles were not found: each month needs a cell with just the month and year, like `December 2026`, above a row of day numbers.
 - Every stay is a day too long or too short: change "The last day a guest is written in the boxes is".
+
+## Keeping the mirror up to date by itself
+
+If the second sheet is a **mirror** (a separate spreadsheet whose tabs hold `IMPORTRANGE` copies of the original), `docs/apps-script/mirror-setup.gs` builds and repairs those tabs on a timer, so nobody runs anything by hand.
+
+1. In the mirror spreadsheet's Apps Script, paste `mirror-setup.gs` **below** the rest of `month-grid-feed.gs`. Check `SOURCE_ID` and `FIRST` at the top.
+2. Pick `setupMirror` and press **Run** once. Allow the permissions. This also starts the hourly timer.
+3. Deploy a **new version** of the web app (the feed script changed a little: its `?debug=1` page now shows what the timer did last).
+
+Every hour it makes missing month tabs (up to 12 months ahead), fixes a formula that points at the wrong range, and **clears and rebuilds** any tab that holds a typed or pasted copy or shows an error. The original is never changed. Set `REPAIR` to `false` to only report such tabs instead. `removeMirrorTimer` stops it.
