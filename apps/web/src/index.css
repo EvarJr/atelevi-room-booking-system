@@ -2613,3 +2613,9 @@ body:has(.calendar-popover, .guest-popover) .site-header { z-index: 0; }
 }
 @keyframes send-hint-bounce { 0%, 100% { transform: translateY(-2px); } 50% { transform: translateY(3px); } }
 @media (prefers-reduced-motion: reduce) { .send-hint svg { animation: none; } }
+
+/* Pet friendly rooms: a small tag on the room, and the pet policy in its details */
+.pet-chip { color: var(--ocean-700); font-weight: 600; }
+.pet-policy { margin-top: 18px; padding: 14px 16px; border-radius: var(--radius-sm, 12px); background: color-mix(in srgb, var(--sun-500, #f5a623) 12%, var(--white)); border: 1px solid color-mix(in srgb, var(--sun-500, #f5a623) 35%, var(--white)); }
+.pet-policy h3 { display: flex; align-items: center; gap: 8px; margin: 0 0 8px; }
+.pet-policy ul { margin: 0; padding-left: 20px; display: grid; gap: 4px; font-size: .9rem; }

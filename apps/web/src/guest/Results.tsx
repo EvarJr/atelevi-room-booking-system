@@ -1,7 +1,7 @@
 import { PackageBanner } from './Offers'
 import { CapacityAlert } from './CapacityAlert'
 import { useEffect, useMemo, useState } from 'react'
-import { ArrowLeft, ArrowRight, BedDouble, Check, ChevronUp, CircleHelp, Clock3, Minus, Plus, Sparkles, Users } from 'lucide-react'
+import { ArrowLeft, ArrowRight, BedDouble, Check, ChevronUp, CircleHelp, Clock3, Minus, Plus, Sparkles, Users, PawPrint } from 'lucide-react'
 import { app, availability, booking, checkSelection, chooseRooms, guestRoomName, leadRoom, nightsOf, patchSearch, pricing, removeRoom, sameRoom, search, suggestSplit, toggleRoom, visibleRooms } from '../state'
 import { fmtRange, fromDay, toDay } from '@atelevi/domain/dates'
 import { Button, Notice, Photo, RoomBadge, go, goBack, peso, useReloadOn } from '../ui'
@@ -208,7 +208,7 @@ export function ResultsPage() {
                     {tag && <span className="fit-tag"><Check size={13} /> {tag}</span>}
                     <button className="room-title room-title--click" onClick={() => setDetail(info.id)} aria-label={t('See details of {name}', { name: info.name })}><h3>{info.name}</h3>{info.floorNote && <span>{info.floorNote}</span>}</button>
                     <p>{info.tagline}</p>
-                    <div className="room-meta"><span><Users size={16} /> {t('Sleeps {n}', { n: room.capacity })}</span>{room.maxExtra > 0 && <span><BedDouble size={16} /> {t('Up to {n} extra', { n: room.maxExtra })}</span>}</div>
+                    <div className="room-meta"><span><Users size={16} /> {t('Sleeps {n}', { n: room.capacity })}</span>{room.maxExtra > 0 && <span><BedDouble size={16} /> {t('Up to {n} extra', { n: room.maxExtra })}</span>}{info.pets && <span className="pet-chip"><PawPrint size={16} /> {t('Pets welcome')}</span>}</div>
                   </div>
                   {!muted && same.free > 1 && (
                     <div className="same-room">

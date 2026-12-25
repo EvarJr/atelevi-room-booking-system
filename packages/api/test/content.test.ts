@@ -150,6 +150,14 @@ describe('room details', () => {
     expect((await call('PUT', '/api/admin/search-listing', { listing: { '/': { title: 'x'.repeat(71) } } })).status).toBe(400)
     expect((await call('PUT', '/api/admin/search-listing', { listing: { '/': { title: 5 } } })).status).toBe(400)
   })
+  it('keeps which rooms take pets, and only true is stored', async () => {
+    const site = async () => (await (await call('GET', '/api/site', undefined, '')).json() as any).rooms
+    expect((await call('PUT', '/api/admin/rooms', { rooms: [{ ...room, pets: true }] })).status).toBe(200)
+    expect((await site())[0].pets).toBe(true)
+    expect((await call('PUT', '/api/admin/rooms', { rooms: [{ ...room, pets: false }] })).status).toBe(200)
+    expect((await site())[0].pets).toBeUndefined()
+    expect((await call('PUT', '/api/admin/rooms', { rooms: [{ ...room, pets: 'yes' }] })).status).toBe(400)
+  })
   it('keeps a badge colour as #rrggbb and rejects anything else', async () => {
     const site = async () => (await (await call('GET', '/api/site', undefined, '')).json() as any).rooms
     expect((await call('PUT', '/api/admin/rooms', { rooms: [{ ...room, badge: 'New', badgeColor: '#FF2BD6' }] })).status).toBe(200)

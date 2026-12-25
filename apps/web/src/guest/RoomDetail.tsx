@@ -1,7 +1,8 @@
 import { useRef, useState } from 'react'
-import { BedDouble, Check, ChevronLeft, ChevronRight, Play, Ruler, Users } from 'lucide-react'
+import { BedDouble, Check, ChevronLeft, ChevronRight, PawPrint, Play, Ruler, Users } from 'lucide-react'
 import { videoOf } from '@atelevi/domain/video'
 import { app, bookedMap } from '../state'
+import { withExploreDefaults } from '@atelevi/domain/explore'
 import { fmtRange, fromDay, todayIso, toDay } from '@atelevi/domain/dates'
 import { Button, Modal, Photo, badgeVars, peso } from '../ui'
 import { guestsCount, kidsText, t } from '../i18n'
@@ -9,6 +10,7 @@ import { guestsCount, kidsText, t } from '../i18n'
 export function RoomDetail({ roomId, selected = false, onSelect, onBook, onClose, hidePrice = false }: { roomId: string; selected?: boolean; onSelect?: () => void; onBook?: () => void; onClose: () => void; /** inside a package the room's own nightly price is not shown: the package price is the price */ hidePrice?: boolean }) {
   const st = app.use()
   const info = st.rooms.find((r) => r.id === roomId)!
+  const pets = withExploreDefaults(st.hotel.explore).pets
   const price = st.published.rooms.find((r) => r.id === roomId)!
   const [i, setI] = useState(0), touch = useRef<number | null>(null)
   const today = toDay(todayIso())
@@ -48,6 +50,12 @@ export function RoomDetail({ roomId, selected = false, onSelect, onBook, onClose
           </div>
           <h3>{t('What is included')}</h3>
           <ul className="amenity-list">{info.amenities.map((a) => <li key={a}><Check size={15} /> {a}</li>)}</ul>
+          {info.pets && pets.items.length > 0 && (
+            <section className="pet-policy" aria-label={pets.title}>
+              <h3><PawPrint size={18} /> {pets.title}</h3>
+              <ul>{pets.items.map((x, i) => <li key={i}>{x}</li>)}</ul>
+            </section>
+          )}
         </div>
         <div>
           {!hidePrice && <>

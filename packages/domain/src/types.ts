@@ -54,6 +54,8 @@ export interface RoomInfo {
   badge?: string
   /** Colour of that tag as #rrggbb. Empty means the standard blue-green mint. */
   badgeColor?: string
+  /** Pets are welcome in this room. Guests then see the pet policy on it. */
+  pets?: boolean
   /** A link to a video of the room (YouTube, Vimeo, Facebook or a direct .mp4). Empty or missing means none. */
   video?: string
   /** Same order as photos; null or missing means centred. Staff set this per photo. */

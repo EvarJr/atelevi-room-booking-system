@@ -1,5 +1,5 @@
 import { useMemo, useState } from 'react'
-import { BedDouble, Check, Minus, Plus, Users } from 'lucide-react'
+import { BedDouble, Check, Minus, Plus, Users, PawPrint } from 'lucide-react'
 import { app, availability, checkSelection, patchSearch, planRoom, search, suggestSplit, visibleRooms, type Search } from '../state'
 import { fmtRange, fromDay, toDay } from '@atelevi/domain/dates'
 import { Button, Modal, Notice, Photo, RoomBadge, go, peso } from '../ui'
@@ -33,7 +33,7 @@ export function RoomsPage() {
                 <div className="room-tile__body">
                   <div className="room-title"><h3>{r.name}</h3>{r.floorNote && <span>{r.floorNote}</span>}</div>
                   <p>{r.tagline}</p>
-                  <div className="room-meta"><span><Users size={16} /> {t('Sleeps {n}', { n: p.capacity })}</span><span><BedDouble size={16} /> {r.bed}</span></div>
+                  <div className="room-meta"><span><Users size={16} /> {t('Sleeps {n}', { n: p.capacity })}</span><span><BedDouble size={16} /> {r.bed}</span>{r.pets && <span className="pet-chip"><PawPrint size={16} /> {t('Pets welcome')}</span>}</div>
                   <strong className="room-tile__price">{t('From')} {peso(from(r.id))} <small>{t('/ night')}</small></strong>
                 </div>
               </button>

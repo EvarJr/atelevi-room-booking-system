@@ -361,12 +361,12 @@ const picture = (v: unknown, field: string) => {
 const num = (v: unknown, field: string, min: number, max: number) => { if (typeof v !== 'number' || !Number.isFinite(v) || v < min || v > max) throw new BadRequest(field, `expected a number from ${min} to ${max}`); return v }
 
 function exploreBody(v: unknown) {
-  const e = obj(v, 'explore'); only(e, ['heroEyebrow', 'heroTitle', 'heroText', 'heroButton', 'story', 'amenities', 'location', 'dining', 'activities', 'tips', 'rules', 'faq'])
+  const e = obj(v, 'explore'); only(e, ['heroEyebrow', 'heroTitle', 'heroText', 'heroButton', 'story', 'amenities', 'location', 'dining', 'activities', 'tips', 'rules', 'pets', 'faq'])
   const items = (x: unknown, f: string) => arr(x, f, L.items).map((s, i) => text(s, `${f}[${i}]`, L.item)!)
   const chips = (x: unknown, f: string) => arr(x, f, L.chips).map((c, i) => { const o = obj(c, `${f}[${i}]`); only(o, ['icon', 'text']); if (typeof o.icon !== 'string' || !(HIGHLIGHT_ICONS as readonly string[]).includes(o.icon)) throw new BadRequest(`${f}[${i}].icon`, 'pick an icon from the list'); return { icon: o.icon, text: text(o.text, `${f}[${i}].text`, L.chip)! } })
   const sec = <K extends string>(x: unknown, f: string, keys: K[]) => { const o = obj(x, f); only(o, ['title', ...keys]); return o }
   const story = sec(e.story, 'story', ['text']), am = sec(e.amenities, 'amenities', ['items']), lo = sec(e.location, 'location', ['chips']), di = sec(e.dining, 'dining', ['text', 'chips'])
-  const ac = sec(e.activities, 'activities', ['items']), ti = sec(e.tips, 'tips', ['items']), ru = sec(e.rules, 'rules', ['items'])
+  const ac = sec(e.activities, 'activities', ['items']), ti = sec(e.tips, 'tips', ['items']), ru = sec(e.rules, 'rules', ['items']), pe = sec(e.pets ?? DEFAULT_EXPLORE.pets, 'pets', ['items'])
   const fq = obj(e.faq ?? DEFAULT_EXPLORE.faq, 'faq'); only(fq, ['eyebrow', 'title', 'items'])
   const title = (o: Record<string, unknown>, f: string) => text(o.title, `${f}.title`, L.title)!
   return {
@@ -378,6 +378,7 @@ function exploreBody(v: unknown) {
     activities: { title: title(ac, 'activities'), items: items(ac.items, 'activities.items') },
     tips: { title: title(ti, 'tips'), items: items(ti.items, 'tips.items') },
     rules: { title: title(ru, 'rules'), items: items(ru.items, 'rules.items') },
+    pets: { title: title(pe, 'pets'), items: items(pe.items, 'pets.items') },
     faq: { eyebrow: text(fq.eyebrow, 'faq.eyebrow', L.title, true) ?? '', title: text(fq.title, 'faq.title', L.title)!, items: arr(fq.items, 'faq.items', L.faq).map((x, i) => { const o = obj(x, `faq.items[${i}]`); only(o, ['q', 'a']); return { q: text(o.q, `faq.items[${i}].q`, L.item)!, a: text(o.a, `faq.items[${i}].a`, L.answer)! } }) },
   }
 }
@@ -411,7 +412,7 @@ const videoLink = (v: unknown): string | null => { if (v === undefined || v === 
 export function roomContentBody(b: unknown) {
   const o = obj(b, 'body'); only(o, ['rooms'])
   return arr(o.rooms, 'rooms', 40).map((r, i) => {
-    const x = obj(r, `rooms[${i}]`); only(x, ['id', 'name', 'tagline', 'floor', 'floorNote', 'description', 'amenities', 'photos', 'focus', 'visible', 'bed', 'size', 'badge', 'badgeColor', 'video'])
+    const x = obj(r, `rooms[${i}]`); only(x, ['id', 'name', 'tagline', 'floor', 'floorNote', 'description', 'amenities', 'photos', 'focus', 'visible', 'bed', 'size', 'badge', 'badgeColor', 'pets', 'video'])
     const pics = arr(x.photos, 'photos', 20).map((p, j) => ({ p: picture(p, `photos[${j}]`), j })).filter((e) => e.p)
     const fx = x.focus === undefined ? [] : arr(x.focus, 'focus', 20)
     const pct = (v: unknown, f: string, lo: number, hi: number) => { if (typeof v !== 'number' || !Number.isFinite(v)) throw new BadRequest(f, 'expected a number'); return Math.round(Math.min(hi, Math.max(lo, v)) * 100) / 100 }
@@ -422,6 +423,7 @@ export function roomContentBody(b: unknown) {
       amenities: arr(x.amenities, 'amenities', 40).map((a, j) => text(a, `amenities[${j}]`, 60)!),
       photos: pics.map((e) => e.p), ...(focus.some(Boolean) ? { focus } : {}), ...(videoLink(x.video) ? { video: videoLink(x.video)! } : {}), ...(text(x.badge, 'badge', 24, true)?.trim() ? { badge: text(x.badge, 'badge', 24, true)!.trim() } : {}),
       ...(badgeColor(x.badgeColor) ? { badgeColor: badgeColor(x.badgeColor)! } : {}),
+      ...(x.pets === undefined ? {} : bool(x.pets, 'pets') ? { pets: true } : {}),
     }
   })
 }

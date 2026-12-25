@@ -34,7 +34,7 @@ export function ExploreEditor({ section = 'explore' }: { section?: 'explore' | '
   const hotel = app.use().hotel, saved = hotel.explore
   const home = section === 'home'
   const [raw, setX] = useDraft<Explore>('content:explore', saved)
-  const x = withExploreDefaults(raw) // an unsaved edit from an older version can be missing newer parts
+  const x = { ...withExploreDefaults(raw), pets: withExploreDefaults(saved).pets } // an unsaved edit from an older version can be missing newer parts; the pet policy is edited in Rooms → Pets, never here
   const dirty = JSON.stringify(x) !== JSON.stringify(saved)
   const emptyItem = (list: string[]) => list.some((s) => !s.trim())
   const emptyChip = (list: Chip[]) => list.some((c) => !c.text.trim())

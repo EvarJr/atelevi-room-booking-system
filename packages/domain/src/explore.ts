@@ -11,6 +11,8 @@ export interface Explore {
   activities: { title: string; items: string[] }
   tips: { title: string; items: string[] }
   rules: { title: string; items: string[] }
+  /** Shown on every room marked pet friendly (which rooms is set per room, in the Pets tab of Rooms). */
+  pets: { title: string; items: string[] }
   /** The questions and answers at the bottom of the home page. */
   faq: { eyebrow: string; title: string; items: { q: string; a: string }[] }
 }
@@ -24,6 +26,7 @@ export const DEFAULT_EXPLORE: Explore = {
   dining: { title: 'Eat nearby', text: 'Breakfast spots, grilled seafood and late-night noodles are all within a short walk. Ask us for our favourites.', chips: [{ icon: 'utensils', text: 'Breakfast 5 min' }, { icon: 'utensils', text: 'Seafood 8 min' }] },
   activities: { title: 'Things to do', items: ['Island hopping', 'Sunset sailing', 'Snorkelling', 'Paddle boarding', 'Puka Shell beach', 'Sunset at White Beach'] },
   tips: { title: 'Good to know', items: ['Check-in from 2:00 PM, check-out before 11:00 AM.', 'The ferry from Caticlan runs through the day; message us your arrival time.', 'Pack light: some paths are sandy.'] },
+  pets: { title: 'Pet policy', items: ['Dogs and cats are welcome in the rooms marked pet friendly.', 'Send us your pet\'s vaccination card and vet health certificate before you arrive.', 'Keep your pet leashed or in a carrier in shared areas, and never leave it alone in the room.', 'Clean up after your pet. Any damage is the owner\'s responsibility.'] },
   rules: { title: 'House rules', items: ['Quiet hours from 10:00 PM.', 'No smoking inside rooms.', 'Visitors are welcome in the lobby only.'] },
   faq: { eyebrow: 'Good to know', title: 'Before you pack', items: [
     { q: 'Do I pay online?', a: 'No. Send an inquiry and our staff will confirm everything with you on Messenger.' },
