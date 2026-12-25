@@ -158,6 +158,12 @@ export function createHandler(deps: Deps) {
       if (req.method === 'GET' && path === '/api/reviews') return json({ reviews: guestReviews(readReviews(await repo.setting('reviews', []))).map(({ text, label, month }) => ({ text, label, month })) }, 200, 'public, max-age=60')
       if (req.method === 'GET' && path === '/api/prices') { const p = await repo.livePrices(); return json(p, 200, 'public, max-age=60') }
 
+      if (req.method === 'GET' && path === '/api/interest') {
+        const from = dateParam(url.searchParams.get('from'), 'from'), to = dateParam(url.searchParams.get('to'), 'to')
+        if (to <= from || toDay(to) - toDay(from) > 60) throw new BadRequest('to', 'range must be between 1 and 60 days')
+        // only how many asked for each room in the last 7 days: never who, never which inquiry
+        return json({ rooms: await repo.interest(from, to, now() - 7 * 86_400_000) }, 200, 'public, max-age=60')
+      }
       if (req.method === 'GET' && path === '/api/availability') {
         const from = dateParam(url.searchParams.get('from'), 'from'), to = dateParam(url.searchParams.get('to'), 'to')
         if (to <= from || toDay(to) - toDay(from) > 600) throw new BadRequest('to', 'range must be between 1 and 600 days')

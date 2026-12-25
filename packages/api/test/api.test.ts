@@ -111,6 +111,16 @@ describe('sending an inquiry', () => {
     expect(repo.inquiries).toHaveLength(1)
     expect(repo.inquiries[0]).toMatchObject({ priceVersion: 3, status: 'New', request: 'Lower floor please', adults: 2 })
   })
+  it('tells other guests only how many asked for a room on overlapping dates this week, never who', async () => {
+    await call('POST', '/api/inquiries', body({ request: 'secret name Juan' }))
+    const r = await call('GET', '/api/interest?from=2026-12-11&to=2026-12-13')
+    expect(r.status).toBe(200)
+    const text = await r.text()
+    expect(JSON.parse(text)).toEqual({ rooms: { twin: 1 } })
+    expect(text).not.toMatch(/Juan|BQ-/)
+    expect(await (await call('GET', '/api/interest?from=2026-12-12&to=2026-12-14')).json()).toEqual({ rooms: {} })   // the stay ends the morning of the 12th
+    expect((await call('GET', '/api/interest?from=2026-12-11&to=2027-06-13')).status).toBe(400)
+  })
   it('a double tap returns the same inquiry', async () => {
     const b = body(); const a = await (await call('POST', '/api/inquiries', b)).json(); const c = await (await call('POST', '/api/inquiries', b)).json()
     expect(c.refCode).toBe(a.refCode); expect(c.replayed).toBe(true); expect(repo.inquiries).toHaveLength(1)

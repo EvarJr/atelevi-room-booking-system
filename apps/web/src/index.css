@@ -2619,3 +2619,7 @@ body:has(.calendar-popover, .guest-popover) .site-header { z-index: 0; }
 .pet-policy { margin-top: 18px; padding: 14px 16px; border-radius: var(--radius-sm, 12px); background: color-mix(in srgb, var(--sun-500, #f5a623) 12%, var(--white)); border: 1px solid color-mix(in srgb, var(--sun-500, #f5a623) 35%, var(--white)); }
 .pet-policy h3 { display: flex; align-items: center; gap: 8px; margin: 0 0 8px; }
 .pet-policy ul { margin: 0; padding-left: 20px; display: grid; gap: 4px; font-size: .9rem; }
+
+/* Quiet social proof: how many other guests asked about the same room and dates this week (a count only, never a name) */
+.interest-note { display: flex; align-items: center; gap: 6px; margin: 6px 0 0; font-size: .78rem; font-weight: 600; color: var(--warning, #9a5b00); }
+.interest-note svg { flex: none; }

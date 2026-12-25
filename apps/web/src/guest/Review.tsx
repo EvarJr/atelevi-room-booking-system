@@ -3,7 +3,7 @@ import { PackageChoices } from './PackageChoices'
 import { PackageShareLines } from './PackageShareLines'
 import { RoomPriceLines } from './RoomPriceLines'
 import { lazy, Suspense, useEffect, useState } from 'react'
-import { ArrowDown, ArrowLeft, ArrowRight, Check, Clock3, MessageCircle, ShieldCheck, Sparkles } from 'lucide-react'
+import { ArrowDown, ArrowLeft, ArrowRight, Check, Clock3, Eye, MessageCircle, ShieldCheck, Sparkles } from 'lucide-react'
 import { services, app, packageShare, packageView, grandTotal, checkSelection, contactOf, contactProblem, guestRoomName, leadRoom, nightsOf, patchSearch, pricing, search, sendInquiry, type Check as CheckResult } from '../state'
 import { fmtRange, fmtWeekday, toDay } from '@atelevi/domain/dates'
 import { describeExtra, howWithFees } from '@atelevi/domain/services'
@@ -15,6 +15,7 @@ import { copyText } from './Sent'
 import { adultsText, extraText, guestsText, kidsText, nightsText, roomsText, t } from '../i18n'
 import { groupRoom } from '../lib/quotation'
 import { ExtrasPanel, clock } from './Extras'
+import { useInterest } from './useInterest'
 
 const StaffQuote = lazy(() => import('../staff/StaffQuote'))
 
@@ -23,6 +24,7 @@ export function ReviewPage() {
   const st = app.use(), s = search.use()
   const check = checkSelection(st, s)
   const nights = nightsOf(s)
+  const asked = useInterest(s.checkIn, s.checkOut)
   const [codeMsg, setCodeMsg] = useState<{ tone: 'success' | 'danger' | 'info'; text: string } | null>(null)
   const roomName = (id: string) => guestRoomName(st, id)
   const formProblem = contactProblem(s)
@@ -146,6 +148,7 @@ export function ReviewPage() {
             </>}
             <div className="total-line"><span>{t('Total')}</span><strong>{peso(grand)}</strong></div>
             {seasons.map((x) => <p className="season-note" key={x.id}><Sparkles size={14} /> {t('{name} (+{percent}%) applies to {dates}.', { name: x.name, percent: x.percent ?? 0, dates: fmtRange(x.start, x.end) })}</p>)}
+            {!staff && s.selected.some((id) => asked(id) > 0) && <p className="interest-note"><Eye size={14} /> {t('Guests asked about these dates this week. A room is only kept once our team confirms, so send your inquiry soon.')}</p>}
             <p className="price-note"><ShieldCheck /> {t('This is the real price from our current rates. Staff confirm it when they reply.')}</p>
             <input className="hp" name="website" tabIndex={-1} autoComplete="off" aria-hidden="true" value={trap} onChange={(e) => setTrap(e.target.value)} />
             <div ref={bot.box} className="bot-check" />

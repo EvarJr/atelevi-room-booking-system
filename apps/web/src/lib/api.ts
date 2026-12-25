@@ -33,6 +33,8 @@ export const getFormats = () => read<Formats>('/api/formats')
 export const getServices = () => read<Catalog>('/api/services')
 export const getReviews = () => read<{ reviews: { text: string; label: string; month: string }[] }>('/api/reviews').then((r) => r.reviews)
 export const getPrices = () => read<{ version: number; settings: Settings }>('/api/prices')
+/** How many guests asked about each room for nights inside these dates in the last week. Counts only. */
+export const getInterest = (from: string, to: string) => read<{ rooms: Record<string, number> }>(`/api/interest?from=${from}&to=${to}`).then((r) => r.rooms)
 export const getClosed = (from: string, to: string) => read<{ closed: ApiClosed[] }>(`/api/availability?from=${from}&to=${to}`).then((r) => r.closed)
 
 export async function postInquiry(body: InquiryRequest): Promise<InquiryReply> {

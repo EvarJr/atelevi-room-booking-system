@@ -55,6 +55,8 @@ export interface Repository {
   roomNames(): Promise<{ id: string; name: string }[]>
   /** Replaces every closed night that came from the sheet, all at once. Returns how many blocks are now stored. */
   replaceSheetBlocks(blocks: { roomId: string; checkIn: string; checkOut: string }[]): Promise<number>
+  /** How many different inquiries (still open, not booked yet) were sent since `sinceMs` for nights inside [from, to), per room. Counts only: never who asked. */
+  interest(from: string, to: string, sinceMs: number): Promise<Record<string, number>>
   /** How many open inquiries (new, replied, positive or booked, not yet past) include this room. */
   roomInUse(id: string, today: string): Promise<number>
   /** Points every open inquiry that includes room `from` at room `to` instead (so `from` can be deleted). Returns how many inquiries moved. */

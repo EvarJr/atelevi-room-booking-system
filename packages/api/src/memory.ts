@@ -22,6 +22,14 @@ export class MemoryRepository implements Repository {
     return blocks.length
   }
   async splitReady() { return true }
+  async interest(from: string, to: string, sinceMs: number) {
+    const out: Record<string, number> = {}
+    for (const i of this.inquiries) {
+      if (!['New', 'Replied', 'Quoted', 'Positive inquiry'].includes(i.status) || i.createdAt < sinceMs || !(i.checkIn < to && from < i.checkOut)) continue
+      for (const id of new Set(i.rooms.map((r) => r.roomId))) out[id] = (out[id] ?? 0) + 1
+    }
+    return out
+  }
   async roomInUse(id: string, today: string) {
     return this.inquiries.filter((i) => ['New', 'Replied', 'Quoted', 'Positive inquiry', 'Booked'].includes(i.status) && i.checkOut >= today && i.rooms.some((r) => r.roomId === id)).length
   }

@@ -75,6 +75,13 @@ export class SupabaseRepository implements Repository {
     return Number(n) || 0
   }
   async splitReady() { try { await this.req('inquiry_rooms?select=stay_from&limit=1'); return true } catch { return false } }
+  async interest(from: string, to: string, sinceMs: number) {
+    const open = ['New', 'Replied', 'Quoted', 'Positive inquiry'].map((x) => DB_STATUS[x as keyof typeof DB_STATUS]).join(',')
+    const rows = await this.req(`inquiry_rooms?select=room_id,inquiry_id,inquiries!inner(status,check_in,check_out,created_at)&inquiries.check_in=lt.${to}&inquiries.check_out=gt.${from}&inquiries.created_at=gte.${new Date(sinceMs).toISOString()}&inquiries.status=in.(${open})`) as { room_id: string; inquiry_id: string }[]
+    const seen = new Set<string>(), out: Record<string, number> = {}
+    for (const r of rows) { const k = r.room_id + '/' + r.inquiry_id; if (seen.has(k)) continue; seen.add(k); out[r.room_id] = (out[r.room_id] ?? 0) + 1 }
+    return out
+  }
   async roomInUse(id: string, today: string) {
     const open = ['New', 'Replied', 'Quoted', 'Positive inquiry', 'Booked'].map((x) => DB_STATUS[x as keyof typeof DB_STATUS]).join(',')
     const rows = await this.req(`inquiry_rooms?select=inquiry_id,inquiries!inner(status,check_out)&room_id=eq.${encodeURIComponent(id)}&inquiries.check_out=gte.${today}&inquiries.status=in.(${open})`) as unknown[]
