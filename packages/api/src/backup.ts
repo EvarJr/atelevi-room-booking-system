@@ -32,14 +32,14 @@ export async function collectBackup(repo: Repository, nowMs: number): Promise<Ba
   // inquiries, newest first, in pages
   const inquiries = []
   for (let before: number | undefined; inquiries.length < 5000;) {
-    const page = await repo.listInquiries({ limit: 500, before })
+    const page = await repo.listInquiries({ limit: 500, before, allHotels: true })
     inquiries.push(...page)
     if (page.length < 500) break
     before = page[page.length - 1].createdAt
   }
-  const inq = tab('Inquiries', ['Reference', 'Received (PH time)', 'Status', 'Check-in', 'Check-out', 'Nights', 'Adults', 'Kids (ages)', 'Rooms', 'Total (₱)', 'Promo', 'Guest request', 'Guest Messenger name', 'Price version'],
+  const inq = tab('Inquiries', ['Reference', 'Received (PH time)', 'Status', 'Check-in', 'Check-out', 'Nights', 'Adults', 'Kids (ages)', 'Rooms', 'Total (₱)', 'Promo', 'Guest request', 'Guest Messenger name', 'Price version', 'Hotel'],
     inquiries.map((i) => [i.refCode, manilaStamp(i.createdAt), i.status, i.checkIn, i.checkOut, i.quote.nights, i.adults, i.kids.join(', '),
-      i.selection.map((r) => `${nm(r.roomId)} (${r.adults}${r.extra ? `+${r.extra}` : ''})`).join('; '), i.total, i.promoCode ?? '', i.request ?? '', i.messengerName ?? '', i.quote.settingsVersion]))
+      i.selection.map((r) => `${nm(r.roomId)} (${r.adults}${r.extra ? `+${r.extra}` : ''})`).join('; '), i.total, i.promoCode ?? '', i.request ?? '', i.messengerName ?? '', i.quote.settingsVersion, i.hotelId ?? 'atelevi']))
 
   const { version, settings } = await repo.livePrices()
   const content = await repo.setting<Room[]>('room_content', [])
@@ -66,7 +66,10 @@ export async function collectBackup(repo: Repository, nowMs: number): Promise<Ba
   const log = tab('Change log', ['Time (PH time)', 'Who', 'Action', 'Target', 'Detail'],
     (await repo.listAudit(500)).map((a) => [manilaStamp(a.at), a.by ?? '', a.action, a.target ?? '', a.detail == null ? '' : JSON.stringify(a.detail)]))
   const info = tab('Backup info', ['What', 'Value'], [['Backed up at (PH time)', manilaStamp(nowMs)], ['Inquiries', inquiries.length], ['Rooms', ids.length], ['Live price version', version], ['Note', 'A readable copy for the owners. The Rates and Prices tabs hold the live prices.']])
-  return [info, inq, rooms, rates, prices, settingsTab, people, log]
+  // the hotels (no contacts or private notes: those stay in the database)
+  const hotelsTab = tab('Hotels', ['Hotel id', 'Name', 'Area', 'Mode', 'Markup %', 'Markup ₱ per night', 'Shown to guests'],
+    (await repo.hotels()).map((h) => [h.id, h.name, h.area, h.mode === 'live' ? 'Live' : 'On request', h.markupPct, h.markupFixed, h.active ? 'yes' : 'no']))
+  return [info, inq, rooms, rates, prices, settingsTab, people, log, hotelsTab]
 }
 
 /** Send one tab; the script replaces that tab's contents. */

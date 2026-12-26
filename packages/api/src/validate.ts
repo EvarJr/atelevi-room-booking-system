@@ -357,7 +357,7 @@ export function inquiryListQuery(q: URLSearchParams) {
   const limit = q.get('limit') == null ? 50 : int(Number(q.get('limit')), 'limit', 1, 100)
   const before = q.get('before') == null ? undefined : int(Number(q.get('before')), 'before', 1, 9_999_999_999_999)
   const search = (q.get('q') ?? '').slice(0, 40)
-  return { status: (status as InquiryStatus | null) ?? undefined, limit, before, search: search || undefined }
+  return { status: (status as InquiryStatus | null) ?? undefined, limit, before, search: search || undefined, allHotels: q.get('all') === '1' }
 }
 
 // ---------- content a super admin edits ----------

@@ -1,3 +1,5 @@
+import { chosenHotel, switchHotel } from '../lib/hotel'
+import { DEFAULT_HOTEL } from '@atelevi/domain/hotels'
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { AlertTriangle, ChevronLeft, ChevronRight, Clock, Copy, DoorOpen, PlaneLanding, RefreshCw, Search, UserCheck, X } from 'lucide-react'
 import type { InquiryStatus } from '@atelevi/domain/types'
@@ -27,6 +29,10 @@ const STATUSES: InquiryStatus[] = ['New', 'Replied', 'Quoted', 'Positive inquiry
 
 export function StaffInquiries() {
   const st = app.use()
+  const [hotels, setHotels] = useState<{ id: string; name: string }[]>([]), [allHotels, setAllHotels] = useState(false)
+  const here = chosenHotel() || DEFAULT_HOTEL
+  useEffect(() => { staffApi.multiHotel().then((m) => (m.on ? staffApi.hotels().then((r) => setHotels(r.hotels.map((h) => ({ id: h.id, name: h.name })))) : undefined)).catch(() => undefined) }, [])
+  const hotelName = (id?: string) => hotels.find((h) => h.id === id)?.name ?? id ?? ''
   const [status, setStatus] = useState(''), [q, setQ] = useState(''), [rows, setRows] = useState<InquiryRow[]>([])
   const [next, setNext] = useState<number | null>(null), [loading, setLoading] = useState(true), [error, setError] = useState('')
   const [open, setOpen] = useState<string | null>(() => {
@@ -44,14 +50,14 @@ export function StaffInquiries() {
     const my = ++seq.current
     setLoading(true); setError('')
     try {
-      const r = await staffApi.inquiries({ status, q, before: more ? next ?? undefined : undefined })
+      const r = await staffApi.inquiries({ status, q, all: allHotels, before: more ? next ?? undefined : undefined })
       if (my !== seq.current) return
       setRows((prev) => (more ? [...prev, ...r.inquiries] : r.inquiries)); setNext(r.next)
     } catch (e) { if (my === seq.current) setError(e instanceof ApiError ? e.text : 'Could not load inquiries.') } finally { if (my === seq.current) setLoading(false) }
-  }, [status, q, next])
+  }, [status, q, next, allHotels])
 
   // reload when a filter changes (after a short pause while typing), and quietly every minute
-  useEffect(() => { const t = setTimeout(() => void load(false), q ? 300 : 0); return () => clearTimeout(t) }, [status, q]) // eslint-disable-line react-hooks/exhaustive-deps
+  useEffect(() => { const t = setTimeout(() => void load(false), q ? 300 : 0); return () => clearTimeout(t) }, [status, q, allHotels]) // eslint-disable-line react-hooks/exhaustive-deps
   useEffect(() => { const t = setInterval(() => { if (!document.hidden && !open) void load(false) }, 60_000); return () => clearInterval(t) }, [load, open])
 
   const need = needRoom.use(), sum = inboxSummary.use(), [onlyRoom, setOnlyRoom] = useState(false)
@@ -88,6 +94,11 @@ export function StaffInquiries() {
               <button className={status === '' ? 'active' : ''} aria-pressed={status === ''} onClick={() => setStatus('')}>All</button>
               {STATUSES.map((s) => <button key={s} className={status === s ? 'active' : ''} aria-pressed={status === s} onClick={() => setStatus(status === s ? '' : s)}>{s}{!!sum.counts[s] && <b className="chip-count">{sum.counts[s]}</b>}</button>)}
             </div></div>
+          {hotels.length > 1 && <div className="inq-filter"><span id="f-hotel">Hotel</span>
+            <div className="chip-filters" role="group" aria-labelledby="f-hotel">
+              <button className={!allHotels ? 'active' : ''} aria-pressed={!allHotels} onClick={() => setAllHotels(false)}>{hotelName(here)}</button>
+              <button className={allHotels ? 'active' : ''} aria-pressed={allHotels} onClick={() => setAllHotels(true)}>All hotels</button>
+            </div></div>}
           <div className="inq-filter"><span id="f-recv">Received</span>
             <div className="chip-filters" role="group" aria-labelledby="f-recv">
               {([['', 'Any time'], ['today', 'Today'], ['7', 'Last 7 days'], ['30', 'Last 30 days']] as const).map(([v, label]) => <button key={v} className={recv === v ? 'active' : ''} aria-pressed={recv === v} onClick={() => setRecv(v)}>{label}</button>)}
@@ -97,8 +108,8 @@ export function StaffInquiries() {
       <div className="table-card inq-table">
         <div className="table-head"><span>Reference</span><span>Stay</span><span>Rooms</span><span>Total</span><span>Status</span><span>Received</span></div>
         {shown.map((i) => (
-          <button className="table-row" key={i.id} onClick={() => setOpen(i.id)}>
-            <span><strong>{i.refCode}</strong>{i.messengerName && <small className="row-sub messenger-name">{i.messengerName}</small>}{!!i.roomsToChoose && <small className="row-sub need-room-tag"><DoorOpen size={12} /> Choose room</small>}{i.bookedByName && <small className="row-sub booked-by-tag"><UserCheck size={12} /> {i.bookedByName}</small>}</span>
+          <button className="table-row" key={i.id} onClick={() => { if (i.hotelId && i.hotelId !== here) { try { sessionStorage.setItem(OPEN_ONCE, i.id) } catch { /* private mode */ } switchHotel(i.hotelId === DEFAULT_HOTEL ? '' : i.hotelId) } else setOpen(i.id) }}>
+            <span><strong>{i.refCode}</strong>{allHotels && <small className="row-sub hotel-tag">{hotelName(i.hotelId)}</small>}{i.messengerName && <small className="row-sub messenger-name">{i.messengerName}</small>}{!!i.roomsToChoose && <small className="row-sub need-room-tag"><DoorOpen size={12} /> Choose room</small>}{i.bookedByName && <small className="row-sub booked-by-tag"><UserCheck size={12} /> {i.bookedByName}</small>}</span>
             <span>{fmtRange(i.checkIn, i.checkOut)}{!['Lost', 'Cancelled'].includes(i.status) && i.checkOut >= today && <small className="row-sub row-when">Arrives {whenIs(i.checkIn, today)}</small>}<small className="row-sub">{i.quote.nights} night{i.quote.nights > 1 ? 's' : ''}, {i.adults} adult{i.adults > 1 ? 's' : ''}{i.kids.length ? `, ${i.kids.length} kid${i.kids.length > 1 ? 's' : ''}` : ''}</small></span>
             <span>{i.rooms.length ? i.rooms.map((r) => roomName(r.roomId)).join(i.rooms.some((r) => r.from) ? ' → ' : ', ') : <em className="services-only-tag">Services only</em>}</span>
             <span><strong>{peso(i.total + (i.quote.extras?.total ?? 0))}</strong>{i.quote.extras && i.quote.extras.lines.length > 0 && <small className="row-sub">+ {i.quote.extras.lines.length} extra{i.quote.extras.lines.length > 1 ? 's' : ''}</small>}</span>

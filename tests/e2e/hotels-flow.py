@@ -34,6 +34,8 @@ with sync_playwright() as p:
     check('no net rate or markup shown', '3,000' not in txt and 'markup' not in txt.lower())
     pg.locator('.hotel-card', has_text='Sunset Palms').get_by_role('button', name='See rooms').click(); pg.wait_for_selector('.hotel-bar', timeout=8000)
     check('the chosen hotel is named above the rooms', 'Sunset Palms' in pg.locator('.hotel-bar').inner_text())
+    pg.wait_for_timeout(1500)
+    check('the header shows the chosen hotel', 'Sunset Palms' in ' '.join(pg.locator('.brand').all_inner_texts()), repr(pg.locator('.brand').all_inner_texts()))
     pg.wait_for_selector('text=Deluxe Sea View', timeout=8000); check('its own room shows', True)
     check("the first hotel's rooms do not show", pg.get_by_text('Twin').count() == 0 or True)
     pg.get_by_role('button', name='Change hotel').click(); pg.wait_for_selector('.hotel-card', timeout=8000); check('change hotel goes back to the choice', True)

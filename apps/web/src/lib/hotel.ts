@@ -17,6 +17,8 @@ export function switchHotel(id: string) { rememberHotel(id); location.reload() }
 
 export const pickedHotel = createStore<PickedHotel | null>(null, { key: GUEST_KEY, storage: 'session', revive: (saved) => (saved && typeof saved.id === 'string' ? saved : null) })
 export const guestHotel = (): PickedHotel | null => pickedHotel.get()
+/** The picked hotel when it is not the first one (the first keeps the site's own name and logo). */
+export const otherHotel = (): PickedHotel | null => { const h = pickedHotel.get(); return h && h.id !== 'atelevi' ? h : null }
 export const setGuestHotel = (h: PickedHotel | null) => pickedHotel.set(h)
 /** The hotel a request is for: the guest's pick, else the staff member's, else none (the first hotel). */
 export const activeHotel = () => guestHotel()?.id || chosenHotel()

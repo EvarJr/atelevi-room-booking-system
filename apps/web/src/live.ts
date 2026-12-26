@@ -1,4 +1,5 @@
 // Live mode: the guest page reads rooms, prices and closed nights from the server instead of sample data.
+import { otherHotel } from './lib/hotel'
 import { createStore } from './lib/store'
 import { addDays, todayIso, toDay } from '@atelevi/domain/dates'
 import type { BookedMap, RoomInfo } from '@atelevi/domain/types'
@@ -61,9 +62,10 @@ export async function loadLive() {
     // contact details set by a super admin win over the build settings; a failure here must never block booking
     getContact().then((c) => app.set((st) => ({ ...st, hotel: { ...st.hotel, messengerPage: c.messenger ?? st.hotel.messengerPage, whatsapp: c.whatsapp ?? st.hotel.whatsapp, map: c.map ? { show: true, lat: c.map.lat, lng: c.map.lng } : { ...st.hotel.map, show: false } } }))).catch(() => {})
     // what a super admin wrote about the hotel and its rooms; a failure here must never block booking either
-    getSite().then((c) => { try { if (c.hotel?.name) localStorage.setItem(NAME_KEY, c.hotel.name) } catch { /* private mode: the default shows next time */ } return c }).then((c) => app.set((st) => ({
+    getSite().then((c) => { try { if (c.hotel?.name && !otherHotel()) localStorage.setItem(NAME_KEY, c.hotel.name) } catch { /* private mode: the default shows next time */ } return c }).then((c) => app.set((st) => ({
       ...st,
-      hotel: c.hotel ? { ...st.hotel, ...c.hotel, explore: withExploreDefaults(c.hotel.explore), blocks: { ...st.hotel.blocks, ...c.hotel.blocks } } : st.hotel,
+      // another hotel is shown under its own name, with its own logo and picture only if its owners filled them in
+      hotel: c.hotel ? { ...st.hotel, ...c.hotel, ...(otherHotel() ? { name: otherHotel()!.name, ...(c.hotel.logo ? {} : { logo: '' }) } : {}), explore: withExploreDefaults(c.hotel.explore), blocks: { ...st.hotel.blocks, ...c.hotel.blocks } } : otherHotel() ? { ...st.hotel, name: otherHotel()!.name, logo: '' } : st.hotel,
       // the saved order (set by dragging in Rooms) is the order guests see; rooms never saved yet keep their place after the saved ones
       rooms: st.rooms.map((r) => { const e = c.rooms.find((x) => x.id === r.id); return e ? { ...r, ...e, id: r.id } : r })
         .map((r, i) => ({ r, k: c.rooms.findIndex((x) => x.id === r.id), i })).sort((a, b) => (a.k < 0 ? 1e6 + a.i : a.k) - (b.k < 0 ? 1e6 + b.i : b.k)).map((x) => x.r),

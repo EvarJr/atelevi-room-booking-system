@@ -52,7 +52,14 @@ export default {
     if (!due.includes('calendar') && calendarTarget(env) && (await calendarNeedsRetry(repo).catch(() => false))) due = ['sheet', 'calendar']
     const run = (name: string, work: () => Promise<unknown>) => ctx.waitUntil(work().catch((e) => console.error(name, e instanceof Error ? e.message : e)))
     const collect = sharedCollector(repo) // the calendar and the staff board need the same merged picture: read once
-    if (due.includes('sheet')) run('sheet sync', () => syncSheet(repo, fetch, now, today))
+    if (due.includes('sheet')) {
+      run('sheet sync', () => syncSheet(repo, fetch, now, today))
+      // other hotels that keep their own availability sheet: each reads its own link (a hotel with no link does nothing). Only while several hotels is on.
+      run('hotel sheets', async () => {
+        if ((await repo.setting<{ on?: boolean }>('multi_hotel', { on: false })).on !== true) return
+        for (const h of await repo.hotels()) if (h.active && h.mode === 'live' && h.id !== repo.hotelId) await syncSheet(repo.forHotel(h.id), fetch, now, today).catch((e) => console.error('sheet sync', h.id, e instanceof Error ? e.message : e))
+      })
+    }
     // booked rooms into Google Calendar (does nothing when nothing changed)
     if (due.includes('calendar')) run('calendar sync', () => syncCalendar(repo, calendarTarget(env), now, today, fetch, false, collect))
     // the staff board spreadsheet (all bookings, merged, with collisions noted); does nothing when nothing changed

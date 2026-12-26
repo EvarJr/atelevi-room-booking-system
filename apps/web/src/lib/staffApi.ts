@@ -27,6 +27,8 @@ export interface StaffUser { id: string; name: string; username: string; email: 
 export interface Person { id: string; name: string; username: string; email: string; role: 'admin' | 'super'; job: import('@atelevi/domain/roles').Job | null; google?: boolean; active: boolean; mustChangePassword: boolean; lastSignIn: number | null; locked: boolean; signIn: string }
 export interface PreflightItem { id: string; level: 'ok' | 'warn' | 'block'; label: string; detail: string }
 export interface InquiryRow {
+  /** Which hotel this inquiry is for. */
+  hotelId?: string
   id: string; refCode: string; status: InquiryStatus; checkIn: string; checkOut: string; adults: number; kids: number[]
   rooms: { roomId: string; adults: number; from?: string; to?: string }[]; selection: RoomSelection[]; total: number; request: string | null; createdAt: number; promoCode: string | null; quote: QuoteOk
   /** Written by staff to remember the guest. Never shown to guests. */
@@ -99,8 +101,8 @@ export const staffApi = {
   logout: () => call<{ ok: true }>('POST', '/api/staff/logout', {}),
   editMe: (patch: { displayName?: string; username?: string }) => call<{ user: StaffUser }>('PATCH', '/api/staff/me', patch),
   changePassword: (current: string, next: string) => call<{ ok: true }>('POST', '/api/staff/password', { current, next }),
-  inquiries: (q: { status?: string; q?: string; before?: number }) => {
-    const p = new URLSearchParams(); if (q.status) p.set('status', q.status); if (q.q) p.set('q', q.q); if (q.before) p.set('before', String(q.before)); p.set('limit', '30')
+  inquiries: (q: { status?: string; q?: string; before?: number; all?: boolean }) => {
+    const p = new URLSearchParams(); if (q.all) p.set('all', '1'); if (q.status) p.set('status', q.status); if (q.q) p.set('q', q.q); if (q.before) p.set('before', String(q.before)); p.set('limit', '30')
     return call<{ inquiries: InquiryRow[]; next: number | null }>('GET', `/api/staff/inquiries?${p}`)
   },
   inquiry: (id: string) => call<{ inquiry: InquiryRow; events: InquiryEvent[] }>('GET', `/api/staff/inquiries/${id}`),

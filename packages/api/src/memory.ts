@@ -167,7 +167,12 @@ export class MemoryRepository implements Repository {
     this.auditLog.push({ actorId, action: 'inquiry.booked-by', target: id, detail: { profileId } } as never)
     return true
   }
-  async listInquiries(q: InquiryQuery) {
+  async listInquiries(q: InquiryQuery): Promise<InquiryView[]> {
+    if (q.allHotels) {
+      const root = this.root, repos: MemoryRepository[] = [root, ...root.children.values()]
+      const all = (await Promise.all(repos.map((r) => r.listInquiries({ ...q, allHotels: false })))).flat()
+      return all.sort((a, b) => b.createdAt - a.createdAt).slice(0, q.limit)
+    }
     const s = q.search?.trim().toUpperCase()
     return this.inquiries
       .filter((i) => (!q.status || i.status === q.status) && (!s || i.refCode.includes(s) || (i.messengerName ?? '').toUpperCase().includes(s)) && (!q.before || i.createdAt < q.before))

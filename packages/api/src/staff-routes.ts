@@ -389,7 +389,9 @@ export function staffRoutes(deps: Deps, now: () => number) {
     const liveSettings = async () => (await repo.livePrices()).settings
     if (path === '/api/staff/inquiries' && req.method === 'GET') {
       const q = inquiryListQuery(url.searchParams)
-      const rows = await repo.listInquiries({ ...q, limit: q.limit + 1 })
+      // across hotels only while several hotels is on
+      const across = q.allHotels && (await repo.setting<{ on?: boolean }>('multi_hotel', { on: false })).on === true
+      const rows = await repo.listInquiries({ ...q, allHotels: across, limit: q.limit + 1 })
       const more = rows.length > q.limit
       const page = rows.slice(0, q.limit)
       const nm = await names(), st = await liveSettings()

@@ -851,3 +851,4 @@ html.staff-dark.staff-ui .sidebar img, html.staff-dark.staff-ui .pl-bar-s img { 
 .hotel-switch{max-width:200px;min-height:36px;border-radius:10px;border:1px solid var(--line,#d8dee6);background:var(--surface,#fff);padding:0 .6rem;font:inherit;font-size:.85rem}
 .hotel-thumb{display:block;width:180px;max-width:100%;aspect-ratio:16/10;object-fit:cover;border-radius:10px;margin-bottom:.5rem}
 .hotel-new{border:1px dashed var(--line,#d8dee6);border-radius:12px;padding:1rem;margin-bottom:1rem}
+.hotel-tag{color:var(--ocean-700,#0b5a8a);font-weight:600}

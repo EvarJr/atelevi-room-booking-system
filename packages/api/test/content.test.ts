@@ -293,6 +293,15 @@ describe('hotels over the API', () => {
     const r = (await (await call('GET', '/api/hotels/offers?checkIn=2026-12-20&checkOut=2026-12-22&adults=2', undefined, '')).json()) as any
     expect(r).toEqual({ enabled: false, offers: [] })
   })
+  it('the inquiries list can cover every hotel, and says which hotel each is for', async () => {
+    await call('POST', '/api/admin/hotels', hotel)
+    await repo.forHotel('sunset-palms-hotel').createInquiry({ idempotencyKey: 'h1', refCode: 'BQ-HOTL', checkIn: '2026-12-20', checkOut: '2026-12-22', adults: 2, kids: [], rooms: [], quote: { ok: true, nights: 2, lines: [], subtotal: 0, promo: null, promoName: null, discount: 0, charges: [], chargesTotal: 0, total: 0, settingsVersion: 1 } as any, priceVersion: 1 })
+    const own = ((await (await call('GET', '/api/staff/inquiries')).json()) as any).inquiries.map((i: any) => i.refCode)
+    const all = ((await (await call('GET', '/api/staff/inquiries?all=1')).json()) as any).inquiries
+    expect(own).not.toContain('BQ-HOTL'); expect(all.find((i: any) => i.refCode === 'BQ-HOTL').hotelId).toBe('sunset-palms-hotel')
+    await call('PUT', '/api/admin/multi-hotel', { on: false })
+    expect(((await (await call('GET', '/api/staff/inquiries?all=1')).json()) as any).inquiries.map((i: any) => i.refCode)).not.toContain('BQ-HOTL')
+  })
   it('the first hotel cannot be switched off, and editing keeps the web address', async () => {
     expect((await call('PUT', '/api/admin/hotels/atelevi', { ...hotel, name: 'Atelevi Guest House', active: false })).status).toBe(409)
     await call('POST', '/api/admin/hotels', hotel)

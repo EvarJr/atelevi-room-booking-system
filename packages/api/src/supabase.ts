@@ -356,7 +356,7 @@ export class SupabaseRepository implements Repository {
   async listInquiries(q: InquiryQuery) {
     return this.withName(async (cols, named) => {
     const f = [`select=${cols}`, 'order=created_at.desc', `limit=${q.limit}`]
-    if (this.ready && this.has.hotel_id) f.push(`hotel_id=eq.${encodeURIComponent(this.hotelId)}`)
+    if (this.ready && this.has.hotel_id && !q.allHotels) f.push(`hotel_id=eq.${encodeURIComponent(this.hotelId)}`)
     if (q.status) f.push(`status=eq.${DB_STATUS[q.status]}`)
     if (q.before) f.push(`created_at=lt.${encodeURIComponent(new Date(q.before).toISOString())}`)
     const code = (q.search ?? '').replace(/[^\p{L}\p{N} \-.']/gu, '').trim()

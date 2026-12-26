@@ -42,7 +42,8 @@ export interface InquiryView {
   hotelId: string
 }
 export interface InquiryEvent { from: InquiryStatus | null; to: InquiryStatus; note: string | null; at: number; by: string | null }
-export interface InquiryQuery { status?: InquiryStatus; search?: string; limit: number; before?: number }
+/** `allHotels`: list across every hotel (each row says which one). Only for browsing; changing an inquiry always happens inside its own hotel. */
+export interface InquiryQuery { status?: InquiryStatus; search?: string; limit: number; before?: number; allHotels?: boolean }
 
 export interface PriceVersionRow { version: number; at: number; by: string | null; note: string | null }
 export interface AuditRow { id: number; at: number; by: string | null; action: string; target: string | null; detail: unknown }

@@ -27,7 +27,7 @@ beforeEach(async () => { repo = new MemoryRepository({ version: 3, settings }, r
 describe('backup content', () => {
   it('makes readable tabs from the real data', async () => {
     const tabs = await collectBackup(repo, AT_3AM), by = (n: string) => tabs.find((t) => t.name === n)!
-    expect(tabs.map((t) => t.name)).toEqual(['Backup info', 'Inquiries', 'Rooms', 'Rates', 'Prices v3', 'Settings', 'People', 'Change log'])
+    expect(tabs.map((t) => t.name)).toEqual(['Backup info', 'Inquiries', 'Rooms', 'Rates', 'Prices v3', 'Settings', 'People', 'Change log', 'Hotels'])
     expect(by('Inquiries').rows).toHaveLength(1); expect(by('Inquiries').rows[0][0]).toBe('BQ-AAAA'); expect(by('Inquiries').rows[0][8]).toContain('Twin (2)')
     expect(by('Rooms').rows.map((r) => r[1])).toEqual(['twin', 'twin-b']); expect(by('Rooms').rows[1][11]).toBe('Twin') // the unit says what it is identical to
     expect(by('Rates').rows).toEqual([['Twin', 1, 1500], ['Twin', 2, 1800]])
@@ -45,7 +45,7 @@ describe('backup content', () => {
 describe('backup run', () => {
   it('sends every tab with the secret, and remembers how it went', async () => {
     const s = await runBackup(repo, target, AT_3AM, fetcher)
-    expect(s.ok).toBe(true); expect(s.tabs.length).toBe(8)
+    expect(s.ok).toBe(true); expect(s.tabs.length).toBe(9)
     expect(sent.every((x) => x.url === target.url && x.body.secret === 'backup-secret-1')).toBe(true)
     expect((await repo.setting<any>('backup_status', null)).ok).toBe(true)
     expect(JSON.stringify(await repo.setting('backup_status', null))).not.toContain('backup-secret')
