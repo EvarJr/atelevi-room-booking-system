@@ -160,7 +160,7 @@ export function ReviewPage() {
             )}
             {staff && <Suspense fallback={null}><StaffQuote source={{ ref: '', checkIn: s.checkIn, checkOut: s.checkOut, adults: s.adults, kids: s.kids, selection: check.selection, quote: q, contact: contactOf(s), request: s.note.trim() || null }} /></Suspense>}
             <div className="send-bar">
-              <Button className="cta-twitch tour-send" disabled={busy || waiting != null} onClick={() => send(grand)}><MessageCircle size={19} /> {busy || waiting != null ? t('Sending…') : staff ? 'Guest confirmed: save the inquiry' : t('Send inquiry on Messenger')}</Button>
+              <Button className="cta-twitch tour-send" disabled={busy || waiting != null} onClick={() => send(grand)}><MessageCircle size={19} /> {busy || waiting != null ? (busy ? t('Sending…') : t('Checking…')) : staff ? 'Guest confirmed: save the inquiry' : t('Send inquiry on Messenger')}</Button>
             </div>
             <small className="center-note">{staff ? 'Only do this once the guest has confirmed. It saves the inquiry so you can mark it Booked.' : t('Nothing is charged. Your message will be ready to send.')}</small>
             {!staff && <p className="send-hint" aria-hidden><ArrowDown size={18} /> {t('Tap the button below to send your inquiry')} <ArrowDown size={18} /></p>}

@@ -120,7 +120,7 @@ export function RequestPage() {
                 <Button variant="secondary" onClick={sendByHand}>{t('Copy details and open chat')}</Button>
               </Notice>
             )}
-            <Button className="cta-twitch tour-send" disabled={busy || waiting != null || !extras} onClick={() => send(grand)}><MessageCircle size={19} /> {busy || waiting != null ? t('Sending…') : t('Send request on Messenger')}</Button>
+            <Button className="cta-twitch tour-send" disabled={busy || waiting != null || !extras} onClick={() => send(grand)}><MessageCircle size={19} /> {busy || waiting != null ? (busy ? t('Sending…') : t('Checking…')) : t('Send request on Messenger')}</Button>
             <small className="center-note">{t('Nothing is charged. Your message will be ready to send.')}</small>
           </aside>
         </div>

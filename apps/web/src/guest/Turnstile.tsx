@@ -61,6 +61,9 @@ function restart() {
   widget = null; started = false; loading = null; publish({ token: null, failed: false, code: '' }); start()
 }
 
+/** Ask for a new check now (used when the first one is taking too long). */
+export function retryCheck() { if (turnstileEnabled) restart() }
+
 /** Returns a box to place in the page, the current token, and a reset for after each send (a token works once). */
 export function useTurnstile() {
   const box = useRef<HTMLDivElement>(null)

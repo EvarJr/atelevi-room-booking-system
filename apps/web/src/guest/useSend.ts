@@ -1,7 +1,7 @@
 import { useEffect, useState } from 'react'
 import { grandTotal, sendInquiry } from '../state'
 import { go, toast } from '../ui'
-import { turnstileEnabled, useTurnstile } from './Turnstile'
+import { retryCheck, turnstileEnabled, useTurnstile } from './Turnstile'
 import { t } from '../i18n'
 
 export type SendModal = null | { kind: 'price' | 'room'; was?: number; now?: number }
@@ -32,5 +32,12 @@ export function useSend(formBad: boolean, sendByHand: () => void) {
   }
   useEffect(() => { if (waiting != null && bot.token) void send(waiting) }, [waiting, bot.token]) // eslint-disable-line react-hooks/exhaustive-deps
   useEffect(() => { if (waiting != null && bot.failed) setWaiting(null) }, [waiting, bot.failed])
+  // the security check is normally done in a moment. If it is not, ask for a new one, and after a while stop waiting and say so (never an endless "Sending…")
+  useEffect(() => {
+    if (waiting == null || bot.token) return
+    const again = setTimeout(retryCheck, 8000)
+    const stop = setTimeout(() => { setWaiting(null); toast(t('The security check is taking too long. Tap Send again, or message us on Messenger.')) }, 20000)
+    return () => { clearTimeout(again); clearTimeout(stop) }
+  }, [waiting, bot.token])
   return { bot, busy, trap, setTrap, modal, setModal, waiting, send }
 }

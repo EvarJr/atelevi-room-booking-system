@@ -40,7 +40,8 @@ export const getClosed = (from: string, to: string) => read<{ closed: ApiClosed[
 export async function postInquiry(body: InquiryRequest): Promise<InquiryReply> {
   let res: Response
   try {
-    res = await fetch('/api/inquiries', { method: 'POST', headers: { 'content-type': 'application/json', accept: 'application/json' }, body: JSON.stringify(body) })
+    // never wait for ever: after 25 seconds say so. Sending again is safe, the same key never makes a second inquiry.
+    res = await fetch('/api/inquiries', { method: 'POST', headers: { 'content-type': 'application/json', accept: 'application/json' }, body: JSON.stringify(body), signal: AbortSignal.timeout(25_000) })
   } catch { return { ok: false, error: 'network' } }
   const b = await res.json().catch(() => ({} as Record<string, unknown>))
   if (res.ok) return { ok: true, refCode: String(b.refCode), quote: b.quote as QuoteOk | undefined, replayed: Boolean(b.replayed) }

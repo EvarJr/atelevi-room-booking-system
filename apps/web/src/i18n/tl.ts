@@ -406,6 +406,8 @@ export const TL: Record<string, string> = {
   "Code": "Code",
   "Copy details and open chat": "Kopyahin ang detalye at buksan ang chat",
   "Sending…": "Ipinapadala…",
+  "Checking…": "Sinusuri…",
+  "The security check is taking too long. Tap Send again, or message us on Messenger.": "Matagal ang security check. Pindutin ulit ang Send, o mag-message sa amin sa Messenger.",
   "Send inquiry on Messenger": "Ipadala ang inquiry sa Messenger",
   "Nothing is charged. Your message will be ready to send.": "Walang sisingilin. Handa nang ipadala ang iyong mensahe.",
   "Prices updated": "Nagbago ang presyo",
