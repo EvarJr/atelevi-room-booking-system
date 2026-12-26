@@ -3,7 +3,7 @@ import { useEffect, useState } from 'react'
 import { Building2, Plus } from 'lucide-react'
 import { staffApi, ApiError, type Hotel, type HotelInput } from '../lib/staffApi'
 import { DEFAULT_HOTEL } from '@atelevi/domain/hotels'
-import { chosenHotel, switchHotel } from '../lib/hotel'
+import { chosenHotel, rememberHotel, switchHotel } from '../lib/hotel'
 import { Button, Notice, toast } from '../ui'
 import { Card, Field } from './kit'
 import { keep, resizeImage, whyPhotoFailed } from './RoomsContent'
@@ -60,11 +60,17 @@ function HotelForm({ start, id, onSaved, onCancel }: { start: HotelInput; id?: s
 
 export function HotelsAdmin() {
   const [list, setList] = useState<Hotel[] | null>(null), [open, setOpen] = useState<string | null>(null), [adding, setAdding] = useState(false), [bad, setBad] = useState(false)
+  const [on, setOn] = useState<boolean | null>(null)
+  useEffect(() => { staffApi.multiHotel().then((m) => setOn(m.on)).catch(() => setOn(false)) }, [])
+  const flip = async (v: boolean) => { try { setOn((await staffApi.setMultiHotel(v)).on); if (!v) rememberHotel(''); toast(v ? 'Several hotels is on.' : 'Several hotels is off. The site works as one hotel again.') } catch { toast('Could not change it. Try again.') } }
   const load = () => staffApi.hotels().then((r) => { setList(r.hotels); setBad(false) }).catch(() => setBad(true))
   useEffect(() => { void load() }, [])
   const mine = chosenHotel() || DEFAULT_HOTEL
   return (
     <div className="cards-col content-col">
+      <Card title="Several hotels" sub="The master switch. Off: the site works exactly as it does today, with Atelevi Guest House only, and the hotels below are kept but hidden from guests and from the switcher. You can turn it on or off at any time without losing anything.">
+        <label className="check-row"><input type="checkbox" disabled={on === null} checked={on === true} onChange={(e) => void flip(e.target.checked)} /> Sell rooms from several hotels</label>
+      </Card>
       <Card title="Hotels" sub="Every hotel you sell rooms from. Pick the one you are working on with the switcher at the top of the page; its rooms, prices and inquiries stay apart from the others."
         action={<Button onClick={() => { setAdding(true); setOpen(null) }}><Plus size={16} /> Add a hotel</Button>}>
         {bad && <Notice tone="danger" title="Could not load the hotels">Check your connection and reload the page. If this keeps happening, run migration 0016_hotels.sql in Supabase.</Notice>}

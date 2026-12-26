@@ -3,6 +3,7 @@
 import { canEditInquiry, LOCKED } from './inquiry-access'
 import { AvailabilityService } from '@atelevi/domain/availability'
 import { addDays, toDay, todayIso } from '@atelevi/domain/dates'
+import { DEFAULT_HOTEL } from '@atelevi/domain/hotels'
 import { PricingService } from '@atelevi/domain/pricing'
 import { REQUEST_LIMITS, serviceOnlyQuote } from '@atelevi/domain/servicerequest'
 import type { BookedMap } from '@atelevi/domain/types'
@@ -132,8 +133,10 @@ function createHotelHandler(deps: Deps) {
 
       // the hotels guests can choose from: only the ones that are switched on, and never the net rate, markup, contacts or notes
       if (req.method === 'GET' && path === '/api/hotels') {
-        const all = (await repo.hotels()).filter((h) => h.active)
-        return json({ hotels: all.map((h) => ({ id: h.id, name: h.name, area: h.area, address: h.address, description: h.description, stars: h.stars, photo: h.photo, mode: h.mode })) }, 200, 'public, max-age=60')
+        // the upgrade is a switch: off means guests only ever see the one hotel they have today
+        const on = (await repo.setting<{ on?: boolean }>('multi_hotel', { on: false })).on === true
+        const all = (await repo.hotels()).filter((h) => h.active && (on || h.id === DEFAULT_HOTEL))
+        return json({ enabled: on, hotels: all.map((h) => ({ id: h.id, name: h.name, area: h.area, address: h.address, description: h.description, stars: h.stars, photo: h.photo, mode: h.mode })) }, 200, 'public, max-age=60')
       }
       if (req.method === 'GET' && path === '/api/rooms') { await repo.count(todayIso(now()), '/'); return json({ rooms: await repo.rooms() }, 200, 'public, max-age=60') }
       // how guests reach the hotel: set by a super admin, shown on the Sent page
@@ -287,6 +290,9 @@ export function createHandler(deps: Deps) {
     const url = new URL(req.url)
     const asked = (req.headers.get('x-hotel') || url.searchParams.get('hotel') || '').trim().toLowerCase()
     if (!asked || asked === deps.repo.hotelId) return forHotel(deps.repo.hotelId)(req)
+    // switched off by an owner: every request is answered as the original single-hotel site, whatever hotel it names
+    const on = (await deps.repo.setting<{ on?: boolean }>('multi_hotel', { on: false }).catch(() => ({ on: false }))).on === true
+    if (!on && !/^\/api\/admin\/(hotels|multi-hotel)/.test(url.pathname)) return forHotel(deps.repo.hotelId)(req)
     if (!HOTEL_ID.test(asked)) return err(400, 'bad-request', { field: 'hotel', message: 'Unknown hotel.' })
     const known = (await deps.repo.hotels().catch(() => [])).find((h) => h.id === asked)
     // guests only see hotels that are switched on; staff pages may open any hotel

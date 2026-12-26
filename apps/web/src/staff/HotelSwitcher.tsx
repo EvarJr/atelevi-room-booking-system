@@ -6,7 +6,7 @@ import { DEFAULT_HOTEL } from '@atelevi/domain/hotels'
 
 export function HotelSwitcher() {
   const [list, setList] = useState<Hotel[]>([])
-  useEffect(() => { staffApi.hotels().then((r) => setList(r.hotels)).catch(() => setList([])) }, [])
+  useEffect(() => { staffApi.multiHotel().then((m) => (m.on ? staffApi.hotels().then((r) => setList(r.hotels)) : undefined)).catch(() => setList([])) }, [])
   if (list.length < 2) return null
   const now = chosenHotel() || DEFAULT_HOTEL
   return (

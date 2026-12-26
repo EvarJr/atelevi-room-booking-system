@@ -231,6 +231,20 @@ describe('reports', () => {
 describe('hotels over the API', () => {
   const hotel = { name: 'Sunset Palms Hotel', area: 'Station 1', address: 'Beachfront', description: 'Quiet', stars: 4, photo: '', mode: 'request', markupPct: 12.5, markupFixed: 100, contact: { person: 'Ana', phone: '0917', email: 'a@x.ph' }, notes: 'Confirm by 5pm', active: true, sortOrder: 1 }
   const asHotel = (id: string, method: string, path: string, body?: unknown, c = cookie) => handle(new Request('http://x' + path, { method, headers: { 'content-type': 'application/json', 'x-hotel': id, ...(c ? { cookie: c, 'x-atelevi': '1' } : {}) }, body: body === undefined ? undefined : JSON.stringify(body) }))
+  beforeEach(async () => { await call('PUT', '/api/admin/multi-hotel', { on: true }) })
+  it('switched off, the site is exactly the one-hotel site: other hotels cannot be reached and guests see only Atelevi', async () => {
+    await call('POST', '/api/admin/hotels', hotel)
+    expect((await asHotel('sunset-palms-hotel', 'GET', '/api/rooms', undefined, '')).status).toBe(200)
+    expect((await call('PUT', '/api/admin/multi-hotel', { on: true }, await adminCookie())).status).toBe(403)
+    expect((await call('PUT', '/api/admin/multi-hotel', { on: false })).status).toBe(200)
+    const list = (await (await call('GET', '/api/hotels', undefined, '')).json() as any)
+    expect(list.enabled).toBe(false); expect(list.hotels.map((h: any) => h.id)).toEqual(['atelevi'])
+    const rooms = ((await (await asHotel('sunset-palms-hotel', 'GET', '/api/rooms', undefined, '')).json()) as any).rooms
+    expect(rooms.map((r: any) => r.id)).toEqual(['twin', 'family'])
+    expect((await call('GET', '/api/admin/hotels')).status).toBe(200)
+    await call('PUT', '/api/admin/multi-hotel', { on: true })
+    expect(((await (await call('GET', '/api/hotels', undefined, '')).json()) as any).hotels).toHaveLength(2)
+  })
   it('only owners add a hotel, and the web address is made from its name', async () => {
     expect((await call('POST', '/api/admin/hotels', hotel, '')).status).toBe(401)
     expect((await call('POST', '/api/admin/hotels', hotel, await adminCookie())).status).toBe(403)

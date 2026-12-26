@@ -960,6 +960,13 @@ export function staffRoutes(deps: Deps, now: () => number) {
       if (path === '/api/admin/db-usage' && req.method === 'GET') return json(await readDbUsage(repo, todayIso(now())))
 
       // hotels: owners add and change them. Net rate markup, contacts and notes never reach guests.
+      // the master switch for everything to do with several hotels; off keeps the site exactly as a one-hotel site
+      if (path === '/api/admin/multi-hotel' && req.method === 'GET') return json(await repo.setting('multi_hotel', { on: false }))
+      if (path === '/api/admin/multi-hotel' && req.method === 'PUT') {
+        const b = await body(req) as { on?: unknown }; const on = b?.on === true
+        await repo.putSetting('multi_hotel', { on }, self.id); await repo.audit(self.id, on ? 'hotels.on' : 'hotels.off', 'multi_hotel', { after: { on } })
+        return json({ on })
+      }
       if (path === '/api/admin/hotels' && req.method === 'GET') return json({ hotels: await repo.hotels() })
       if (path === '/api/admin/hotels' && req.method === 'POST') {
         const b = hotelBody(await body(req)), id = hotelSlug(b.name)
