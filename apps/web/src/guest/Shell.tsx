@@ -10,7 +10,7 @@ import { LangSwitch } from '../i18n/LangSwitch'
 import { useStaffMode } from './useStaffMode'
 import { PackageBubble } from './PackageBubble'
 import { TourHost, GuideHeaderButton } from './Tour'
-import { MobileMenu } from './MobileMenu'
+import { BottomNav } from './BottomNav'
 
 /** Phones: the top header slides away while scrolling down and comes back on the first scroll up, near the top or at the end. The state is written on <html> for the CSS. */
 function useHeaderAway() {
@@ -33,7 +33,7 @@ export function GuestShell({ children, showOffer = false }: { children: ReactNod
   useEffect(() => { trackVisit() }, [])
   useHeaderAway()
   const link = messengerLink(st.hotel.messengerPage)
-  // phones: every page a guest goes to, in the burger menu (a page appears here once it has something to show)
+  // phones: every page a guest goes to, along the bottom edge (a page appears here once it has something to show)
   const tabs = [
     { to: '/', on: path === '/', icon: <Home />, label: t('Home') },
     { to: '/rooms', on: path === '/rooms' || path === '/results', icon: <BedDouble />, label: t('Rooms') },
@@ -75,12 +75,12 @@ export function GuestShell({ children, showOffer = false }: { children: ReactNod
             <a className="button button--ghost desktop-only" aria-label={t('Contact on Messenger')} href={link} target="_blank" rel="noreferrer"><MessageCircle size={18} /> <span className="msg-label">{t('Contact on Messenger')}</span></a>
             <GuideHeaderButton />
             <a className="icon-button mobile-msg" aria-label={t('Contact on Messenger')} href={link} target="_blank" rel="noreferrer"><MessageCircle size={22} /></a>
-            <MobileMenu tabs={tabs} messengerLink={link} />
           </div>
         </div>
       </header>
       {showOffer && st.hotel.bannerOn && <div className="maintenance-strip">{t(st.hotel.bannerText)} <button onClick={() => go('/rooms')}>{t('See rooms')} <ArrowRight size={14} /></button></div>}
       <div id="main-content">{children}</div>
+      {path !== '/review' && <BottomNav tabs={tabs} />}
       <PackageBubble />
       <TourHost />
       <footer>
