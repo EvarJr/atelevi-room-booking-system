@@ -2631,3 +2631,23 @@ body:has(.calendar-popover, .guest-popover) .site-header { z-index: 0; }
   body:has(.modal-backdrop, .calendar-popover, .guest-popover, .pkg-frame.is-full) .guest-tabs, body:has(input:focus, textarea:focus, select:focus) .guest-tabs { display: none; }
   @media (prefers-reduced-motion: reduce) { .guest-tabs button, .guest-tabs__icon, .guest-tabs button::before { transition: none; } }
 }
+
+/* several hotels: the hotel choice before the rooms */
+.hotel-pick h2 { margin: 1rem 0 .15rem; }
+.hotel-pick__note { color: #8a4b00; font-size: .9rem; }
+.hotel-pick__list { display: grid; gap: 1rem; margin: 1rem 0 2rem; }
+.hotel-card { display: grid; grid-template-columns: 1fr; border: 1px solid var(--line, #dde3ea); border-radius: 16px; overflow: hidden; background: #fff; }
+.hotel-card img, .hotel-card__blank { width: 100%; aspect-ratio: 16 / 9; object-fit: cover; background: #e9eef3; display: block; }
+.hotel-card__body { padding: 1rem 1.1rem 1.1rem; display: grid; gap: .4rem; }
+.hotel-card__body h3 { margin: 0; font-size: 1.15rem; }
+.hotel-card__meta { display: flex; flex-wrap: wrap; gap: .75rem; align-items: center; margin: 0; font-size: .88rem; color: #5b6673; }
+.hotel-card__meta span { display: inline-flex; align-items: center; gap: .25rem; }
+.hotel-card__stars { color: #c98a00; gap: 1px !important; }
+.hotel-card__text { margin: 0; font-size: .92rem; color: #3d4752; }
+.hotel-card__foot { display: flex; justify-content: space-between; align-items: center; gap: .75rem; flex-wrap: wrap; margin-top: .4rem; }
+.hotel-card__from strong { font-size: 1.15rem; }
+.hotel-card__low { color: #a14400; }
+.hotel-card.is-sold { opacity: .6; }
+.hotel-bar { display: flex; justify-content: space-between; align-items: center; gap: .75rem; flex-wrap: wrap; margin: .75rem 0 0; padding: .6rem .9rem; border-radius: 12px; background: #eef5fb; font-size: .92rem; }
+.hotel-bar small { color: #5b6673; }
+@media (min-width: 720px) { .hotel-card { grid-template-columns: 260px 1fr; } .hotel-card img, .hotel-card__blank { aspect-ratio: auto; height: 100%; min-height: 180px; } }

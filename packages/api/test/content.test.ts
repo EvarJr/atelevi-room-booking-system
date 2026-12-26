@@ -270,6 +270,29 @@ describe('hotels over the API', () => {
     expect((await asHotel('sunset-palms-hotel', 'POST', '/api/quote', { checkIn: '2026-12-20', checkOut: '2026-12-22', rooms: [{ roomId: 'twin', adults: 2 }] }, '')).status).toBe(200)
     expect((await asHotel('sunset-palms-hotel', 'GET', '/api/staff/inquiries', undefined)).status).toBe(200)
   })
+  it('a hotel sells at its net rate plus the markup, and the offers list shows rooms left and the lowest price', async () => {
+    await call('POST', '/api/admin/hotels', { ...hotel, mode: 'live', markupPct: 10, markupFixed: 50 })
+    const b = repo.forHotel('sunset-palms-hotel')
+    await b.addRoom({ id: 'sunset-palms-hotel--deluxe', name: 'Deluxe', capacity: 2, maxExtra: 0 })
+    const settings = { version: 0, rooms: [{ id: 'sunset-palms-hotel--deluxe', capacity: 2, maxExtra: 0, extraFee: 0, rates: { 1: 1000, 2: 1000 } }], seasons: [], kidRules: [], stayRules: [], promos: [], charges: [] }
+    await b.publishPrices(settings as any, 'start', 'nobody')
+    const stay = { checkIn: '2026-12-20', checkOut: '2026-12-22' }
+    const sell = (await (await asHotel('sunset-palms-hotel', 'GET', '/api/prices', undefined, '')).json() as any).settings.rooms[0].rates[2]
+    expect(sell).toBe(1150)                      // 1000 + 10% + 50
+    const q = (await (await asHotel('sunset-palms-hotel', 'POST', '/api/quote', { ...stay, rooms: [{ roomId: 'sunset-palms-hotel--deluxe', adults: 2 }] }, '')).json() as any).quote
+    expect(q.total).toBe(2300)
+    expect(JSON.stringify(await (await call('GET', '/api/hotels/offers?checkIn=2026-12-20&checkOut=2026-12-22&adults=2', undefined, '')).json())).not.toMatch(/markup|1000/)
+    const o = ((await (await call('GET', '/api/hotels/offers?checkIn=2026-12-20&checkOut=2026-12-22&adults=2', undefined, '')).json()) as any).offers.find((x: any) => x.id === 'sunset-palms-hotel')
+    expect(o).toMatchObject({ freeRooms: 1, from: 2300, nights: 2 })
+    await b.replaceSheetBlocks?.([{ roomId: 'sunset-palms-hotel--deluxe', checkIn: '2026-12-20', checkOut: '2026-12-22' }] as any)
+    const o2 = ((await (await call('GET', '/api/hotels/offers?checkIn=2026-12-20&checkOut=2026-12-22&adults=2', undefined, '')).json()) as any).offers.find((x: any) => x.id === 'sunset-palms-hotel')
+    expect(o2.freeRooms).toBe(0); expect(o2.from).toBeNull()
+  })
+  it('the offers list is empty while several hotels is off', async () => {
+    await call('PUT', '/api/admin/multi-hotel', { on: false })
+    const r = (await (await call('GET', '/api/hotels/offers?checkIn=2026-12-20&checkOut=2026-12-22&adults=2', undefined, '')).json()) as any
+    expect(r).toEqual({ enabled: false, offers: [] })
+  })
   it('the first hotel cannot be switched off, and editing keeps the web address', async () => {
     expect((await call('PUT', '/api/admin/hotels/atelevi', { ...hotel, name: 'Atelevi Guest House', active: false })).status).toBe(409)
     await call('POST', '/api/admin/hotels', hotel)

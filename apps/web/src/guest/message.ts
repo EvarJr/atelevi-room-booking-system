@@ -5,6 +5,7 @@ import { buildServiceForms } from '../lib/serviceForms'
 import { formats } from '../state'
 import type { Formats } from '@atelevi/domain/formats'
 import { peso } from '../ui'
+import { guestHotel } from '../lib/hotel'
 import { adultsText, extraText, guestsText, kidsText, nightsText, t } from '../i18n'
 
 export const isPlaceholderPage = (page: string) => !page || page === 'YOUR.FACEBOOK.PAGE'
@@ -26,7 +27,8 @@ function packageLines(p: PackageQuote, lines: ExtraLine[]): string[] {
 }
 
 /** The text the guest sends in Messenger. Built from the saved inquiry, so it always matches what staff see. It follows the language the guest is using. */
-export function buildMessage(q: Inquiry, rooms: RoomInfo[], hotelName: string, fmt: Formats = formats.get()): string {
+export function buildMessage(q: Inquiry, rooms: RoomInfo[], firstHotelName: string, fmt: Formats = formats.get()): string {
+  const hotelName = guestHotel()?.name || firstHotelName   // the hotel the guest picked, when there is more than one
   // the hotel's own forms for what the guest added: a transfer form (with the activities) or an activity form, filled in from the booking
   const forms = buildServiceForms({ checkIn: q.checkIn, adults: q.adults, kids: q.kids, contact: q.contact, lines: q.quote.extras?.lines ?? [] }, hotelName, fmt)
   const name = (id: string) => rooms.find((r) => r.id === id)?.name ?? id

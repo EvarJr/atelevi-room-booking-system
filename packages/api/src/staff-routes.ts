@@ -18,6 +18,7 @@ import { isStayKey, LEDGER_CAP, readLedger, salesByMonth } from '@atelevi/domain
 import { readCapital } from '@atelevi/domain/finance'
 import { readBundles } from '@atelevi/domain/bundles'
 import { readReviews } from '@atelevi/domain/reviews'
+import { sellingPrices } from './selling'
 import { reviewsBody, bundlesBody, body, BadRequest, rolesBody, hideBody, bookingPaymentBody, bookingPriceBody, manualBookingBody, moneyCheckBody, capitalBody, paymentBody, zReadingBody, cleanBody, cleanersBody, stockAdjustBody, stockEditBody, stockItemBody, expenseBody, expenseListsBody, formatsBody, boardBody, gridBody, moveBody, servicesBody, splitBody, listingBody, sheetWriteBody, googleBody, imageBody, inquiryListQuery, loginBody, maintenanceBody, meBody, passwordBody, personCreateBody, newRoomBody, closuresBody, roomMetaBody, unitsBody, roomContentBody, selectionBody, pricesBody, hotelBody, assignRoomsBody, messengerNameBody, bookedByBody, settingsBody, sheetBody, siteBody, personPatchBody, resendBody, verifyBody } from './validate'
 import { clearCookie, CODE_MINUTES, CODE_TRIES, codeHash, hasEmail, LOCK_MINUTES, LOCK_TRIES, maskEmail, newCode, passwordProblem, placeholderEmail, randomToken, safeEqual, sessionCookie, SESSION_HOURS, sha256, shownEmail } from './staff'
 import { AvailabilityService } from '@atelevi/domain/availability'
@@ -446,7 +447,7 @@ export function staffRoutes(deps: Deps, now: () => number) {
       if (!canEditInquiry(self, cur.inquiry.bookedBy)) return err(LOCKED.status, LOCKED.code, { message: LOCKED.message })
       if (cur.inquiry.status === 'Booked') return err(409, 'booked', { message: 'This inquiry is booked. Move it back to Replied first, then change the room.' })
       if (cur.inquiry.selection.some((r) => r.slot != null)) return err(409, 'split', { message: 'This guest booked room by room, so the rooms cannot be changed here. Ask the guest to send a new inquiry, then mark this one Cancelled.' })
-      const i = cur.inquiry, { version, settings } = await repo.livePrices()
+      const i = cur.inquiry, { version, settings } = await sellingPrices(repo)
       if (ids.length !== i.selection.length) return err(400, 'rooms', { message: 'Pick a room for every line.' })
       const booked: BookedMap = {}
       for (const c of await closedNightsFor(repo, i.checkIn, i.checkOut)) (booked[c.roomId] ??= []).push([toDay(c.checkIn), toDay(c.checkOut)])
@@ -481,7 +482,7 @@ export function staffRoutes(deps: Deps, now: () => number) {
       if (cur.inquiry.status === 'Booked') return err(409, 'booked', { message: 'This inquiry is booked. Move it back to Replied first, then change the selection.' })
       if (cur.inquiry.selection.some((r) => r.slot != null)) return err(409, 'split', { message: 'This guest booked room by room, so the rooms cannot be changed here. Ask the guest to send a new inquiry, then mark this one Cancelled.' })
       if (Date.parse(b.checkOut) - Date.parse(b.checkIn) > 60 * 86_400_000) return err(400, 'dates', { message: 'That stay is longer than 60 nights.' })
-      const { version, settings } = await repo.livePrices()
+      const { version, settings } = await sellingPrices(repo)
       const quote = new PricingService(settings).quote({ checkIn: b.checkIn, checkOut: b.checkOut, rooms: b.rooms, promoCode: cur.inquiry.promoCode ?? undefined })
       if (!quote.ok) return err(422, 'no-quote', { reason: quote.reason, detail: quote.detail ?? null, message: quote.reason === 'kids-limit' ? 'A room has more kids than it takes. Move a kid to another room or add a room.' : 'That selection cannot be priced. Check the guests per room and the minimum stay.' })
       const booked: BookedMap = {}

@@ -5,6 +5,8 @@ import { ArrowLeft, ArrowRight, BedDouble, Check, ChevronUp, CircleHelp, Clock3,
 import { app, availability, booking, checkSelection, chooseRooms, guestRoomName, leadRoom, nightsOf, patchSearch, pricing, removeRoom, sameRoom, search, suggestSplit, toggleRoom, visibleRooms } from '../state'
 import { fmtRange, fromDay, toDay } from '@atelevi/domain/dates'
 import { Button, Notice, Photo, RoomBadge, go, goBack, peso, useReloadOn } from '../ui'
+import { HotelBar, HotelPicker, needsHotelChoice, useHotels } from './HotelPicker'
+import { pickedHotel, setGuestHotel } from '../lib/hotel'
 import { SearchPanel } from './SearchPanel'
 import { RoomDetail } from './RoomDetail'
 import { SplitStay } from './SplitStay'
@@ -20,7 +22,7 @@ function SyncRooms({ raised, wanted, rooms }: { raised: number; wanted: number; 
   return null
 }
 
-export function ResultsPage() {
+function RoomResults() {
   const st = app.use(), s = search.use(), cfg = booking.use()
   const [detail, setDetail] = useState<string | null>(null)
   const [onlyFree, setOnlyFree] = useState(true)
@@ -294,4 +296,12 @@ export function ResultsPage() {
       {detail && <RoomDetail roomId={detail} selected={sameRoom(st, s, detail).picked.length > 0} onSelect={() => toggleRoom(detail)} onClose={() => setDetail(null)} />}
     </main>
   )
+}
+
+/** One hotel (today's site), or, when an owner has turned on several hotels, a choice of hotel first and then that hotel's rooms. */
+export function ResultsPage() {
+  const hs = useHotels(), picked = pickedHotel.use(), s = search.use()
+  useEffect(() => { if (hs && (!hs.enabled || hs.hotels.length < 2) && picked) setGuestHotel(null) }, [hs, picked])
+  if (s.checkIn && s.checkOut && needsHotelChoice(hs, picked)) return <main className="results-page"><div className="container narrow"><HotelPicker hotels={hs!.hotels} /></div></main>
+  return <>{picked && hs?.enabled && <div className="container narrow"><HotelBar /></div>}<RoomResults /></>
 }

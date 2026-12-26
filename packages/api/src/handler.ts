@@ -3,6 +3,8 @@
 import { canEditInquiry, LOCKED } from './inquiry-access'
 import { AvailabilityService } from '@atelevi/domain/availability'
 import { addDays, toDay, todayIso } from '@atelevi/domain/dates'
+import { sellingPrices } from './selling'
+import { offerFor } from './hotel-offers'
 import { DEFAULT_HOTEL } from '@atelevi/domain/hotels'
 import { PricingService } from '@atelevi/domain/pricing'
 import { REQUEST_LIMITS, serviceOnlyQuote } from '@atelevi/domain/servicerequest'
@@ -138,6 +140,16 @@ function createHotelHandler(deps: Deps) {
         const all = (await repo.hotels()).filter((h) => h.active && (on || h.id === DEFAULT_HOTEL))
         return json({ enabled: on, hotels: all.map((h) => ({ id: h.id, name: h.name, area: h.area, address: h.address, description: h.description, stars: h.stars, photo: h.photo, mode: h.mode })) }, 200, 'public, max-age=60')
       }
+      // which hotels can take these dates, and from how much (only when several hotels is on)
+      if (req.method === 'GET' && path === '/api/hotels/offers') {
+        const checkIn = dateParam(url.searchParams.get('checkIn'), 'checkIn'), checkOut = dateParam(url.searchParams.get('checkOut'), 'checkOut')
+        const adults = Math.round(Number(url.searchParams.get('adults') ?? 2)); if (!(adults >= 1 && adults <= 30)) throw new BadRequest('adults', 'between 1 and 30')
+        const bad = checkDates(checkIn, checkOut); if (bad) return bad
+        if ((await repo.setting<{ on?: boolean }>('multi_hotel', { on: false })).on !== true) return json({ enabled: false, offers: [] })
+        const hotels = (await repo.hotels()).filter((h) => h.active)
+        const offers = await Promise.all(hotels.map((h) => offerFor(repo.forHotel(h.id), h, checkIn, checkOut, adults).catch(() => null)))
+        return json({ enabled: true, offers: offers.filter((o) => o !== null) }, 200, 'public, max-age=20')
+      }
       if (req.method === 'GET' && path === '/api/rooms') { await repo.count(todayIso(now()), '/'); return json({ rooms: await repo.rooms() }, 200, 'public, max-age=60') }
       // how guests reach the hotel: set by a super admin, shown on the Sent page
       if (req.method === 'GET' && path === '/api/contact') {
@@ -165,7 +177,7 @@ function createHotelHandler(deps: Deps) {
       }
       // reviews a super admin copied from the hotel's Facebook page (hidden ones are never sent)
       if (req.method === 'GET' && path === '/api/reviews') return json({ reviews: guestReviews(readReviews(await repo.setting('reviews', []))).map(({ text, label, month }) => ({ text, label, month })) }, 200, 'public, max-age=60')
-      if (req.method === 'GET' && path === '/api/prices') { const p = await repo.livePrices(); return json(p, 200, 'public, max-age=60') }
+      if (req.method === 'GET' && path === '/api/prices') { const p = await sellingPrices(repo); return json(p, 200, 'public, max-age=60') }
 
       if (req.method === 'GET' && path === '/api/interest') {
         const from = dateParam(url.searchParams.get('from'), 'from'), to = dateParam(url.searchParams.get('to'), 'to')
@@ -184,7 +196,7 @@ function createHotelHandler(deps: Deps) {
       if (req.method === 'POST' && path === '/api/quote') {
         const b = quoteBody(await req.json().catch(() => { throw new BadRequest('body', 'expected JSON') }))
         const bad = checkDates(b.checkIn, b.checkOut); if (bad) return bad
-        const { settings } = await repo.livePrices()
+        const { settings } = await sellingPrices(repo)
         return json({ quote: new PricingService(settings).quote(b) })
       }
 
@@ -196,7 +208,7 @@ function createHotelHandler(deps: Deps) {
         const badDates = checkDates(b.checkIn, b.checkOut, !serviceOnly)
         const [human, again, live, catalog, booked, packs] = await Promise.all([
           deps.turnstile(b.turnstileToken, ip), repo.inquiryByKey(b.idempotencyKey),
-          badDates ? null : repo.livePrices(), badDates || !(b.extras.length || b.bundleId) ? null : repo.setting<Catalog>('services', DEFAULT_CATALOG), badDates || serviceOnly ? null : bookedMap(b.checkIn, b.checkOut),
+          badDates ? null : sellingPrices(repo), badDates || !(b.extras.length || b.bundleId) ? null : repo.setting<Catalog>('services', DEFAULT_CATALOG), badDates || serviceOnly ? null : bookedMap(b.checkIn, b.checkOut),
           b.bundleId ? repo.setting('bundles', []) : null,
         ])
         if (!human) return err(403, 'bot-check-failed')

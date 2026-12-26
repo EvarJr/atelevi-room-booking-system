@@ -5,6 +5,7 @@ import { readFile } from 'node:fs/promises'
 import { extname, join } from 'node:path'
 import { createHandler, MemoryRepository, sessionAuth, type Identity, type Mailer } from '../../packages/api/src'
 import { seedRooms, seedSettings } from '../../apps/web/src/data/seed'
+import { defaultHotel } from '../../packages/domain/src/hotels'
 
 const settings = seedSettings()
 const rooms = seedRooms().map((r) => { const c = settings.rooms.find((x) => x.id === r.id)!; return { id: r.id, name: r.name, floorNote: r.floorNote, description: r.description, capacity: c.capacity, maxExtra: c.maxExtra } })
@@ -45,6 +46,16 @@ createServer(async (req, res) => {
   if (url.pathname === '/__test/contact') { repo.settings['contact'] = url.searchParams.get('on') === '1' ? { messenger: 'atelevi.guesthouse', whatsapp: '+63 917 123 4567' } : {}; res.end('ok'); return }
   if (url.pathname === '/__test/google') { res.writeHead(302, { location: '/auth/callback#access_token=g-mara' }); res.end(); return }
   if (url.pathname === '/__test/lastmail') { res.setHeader('content-type', 'application/json'); res.end(JSON.stringify(mails[mails.length - 1] ?? null)); return }
+  if (url.pathname === '/__test/hotels') { // several hotels on or off; on adds a second hotel with one room at a net rate of 3000 plus 10%
+    const on = url.searchParams.get('on') === '1'; repo.settings['multi_hotel'] = { on }
+    if (on) {
+      await repo.saveHotel({ ...defaultHotel(), id: 'sunset', name: 'Sunset Palms', area: 'Station 1', description: 'Quiet beachfront.', stars: 4, mode: 'live', markupPct: 10, sortOrder: 1 }, null)
+      const b = repo.forHotel('sunset')
+      await b.addRoom({ id: 'sunset--deluxe', name: 'Deluxe Sea View', capacity: 2, maxExtra: 0 })
+      await b.publishPrices({ version: 0, rooms: [{ id: 'sunset--deluxe', capacity: 2, maxExtra: 0, extraFee: 0, rates: { 1: 3000, 2: 3000 } }], seasons: [], kidRules: [], stayRules: [], promos: [], charges: [] }, 'start', 'nobody')
+    }
+    res.end('ok'); return
+  }
   if (url.pathname === '/__test/identical') { // give a room two identical rooms (no price of their own)
     const lead = repo.prices.settings.rooms.find((r) => r.id === url.searchParams.get('lead'))!, base = repo.roomList.find((r) => r.id === lead.id)!
     for (const id of ['unit-b', 'unit-c']) repo.roomList.push({ ...base, id, name: base.name + ' ' + id })
