@@ -302,6 +302,22 @@ describe('hotels over the API', () => {
     await call('PUT', '/api/admin/multi-hotel', { on: false })
     expect(((await (await call('GET', '/api/staff/inquiries?all=1')).json()) as any).inquiries.map((i: any) => i.refCode)).not.toContain('BQ-HOTL')
   })
+  it('another hotel has its own room list, own room ids, own prices and own packages, starting empty, and sends inquiries to the agency contact', async () => {
+    await call('POST', '/api/admin/hotels', hotel)
+    await repo.putSetting('contact', { messenger: 'atelevi.guesthouse' }, null)
+    const r = await asHotel('sunset-palms-hotel', 'POST', '/api/admin/rooms', { name: 'Twin', capacity: 2, maxExtra: 0, extraFee: 0, rate: 2500, sheetName: '' })
+    expect(r.status).toBe(201); const id = ((await r.json()) as any).id
+    expect(id).toBe('sunset-palms-hotel--twin')
+    // the first hotel also has a Twin: both exist, apart
+    expect(((await (await call('GET', '/api/rooms', undefined, '')).json()) as any).rooms.map((x: any) => x.id)).toContain('twin')
+    expect(((await (await asHotel('sunset-palms-hotel', 'GET', '/api/rooms', undefined, '')).json()) as any).rooms.map((x: any) => x.id)).toEqual(['sunset-palms-hotel--twin'])
+    const pr = (await (await asHotel('sunset-palms-hotel', 'GET', '/api/prices', undefined, '')).json() as any).settings.rooms
+    expect(pr.map((x: any) => x.id)).toEqual(['sunset-palms-hotel--twin'])
+    expect(((await (await call('GET', '/api/prices', undefined, '')).json()) as any).settings.rooms.map((x: any) => x.id)).not.toContain('sunset-palms-hotel--twin')
+    expect((await asHotel('sunset-palms-hotel', 'GET', '/api/admin/packages')).status).toBeLessThan(500)
+    const c = (await (await asHotel('sunset-palms-hotel', 'GET', '/api/contact', undefined, '')).json()) as any
+    expect(c.messenger).toBe('atelevi.guesthouse')
+  })
   it('the first hotel cannot be switched off, and editing keeps the web address', async () => {
     expect((await call('PUT', '/api/admin/hotels/atelevi', { ...hotel, name: 'Atelevi Guest House', active: false })).status).toBe(409)
     await call('POST', '/api/admin/hotels', hotel)

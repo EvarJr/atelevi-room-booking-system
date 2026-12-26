@@ -153,7 +153,10 @@ function createHotelHandler(deps: Deps) {
       if (req.method === 'GET' && path === '/api/rooms') { await repo.count(todayIso(now()), '/'); return json({ rooms: await repo.rooms() }, 200, 'public, max-age=60') }
       // how guests reach the hotel: set by a super admin, shown on the Sent page
       if (req.method === 'GET' && path === '/api/contact') {
-        const c = await repo.setting<{ messenger?: unknown; whatsapp?: unknown; map?: { show?: unknown; lat?: unknown; lng?: unknown } }>('contact', {})
+        type Contact = { messenger?: unknown; whatsapp?: unknown; map?: { show?: unknown; lat?: unknown; lng?: unknown } }
+        // every hotel's inquiries go to the agency's own Messenger and WhatsApp (the first hotel's), unless that hotel was given its own
+        const own = await repo.setting<Contact>('contact', {})
+        const c = repo.hotelId !== DEFAULT_HOTEL && !own.messenger && !own.whatsapp ? { ...(await repo.forHotel(DEFAULT_HOTEL).setting<Contact>('contact', {})), map: own.map } : own
         const messenger = typeof c.messenger === 'string' && /^[A-Za-z0-9.\-_]{3,80}$/.test(c.messenger.trim()) ? c.messenger.trim() : null
         const whatsapp = typeof c.whatsapp === 'string' && /^\d{8,15}$/.test(c.whatsapp.replace(/[\s+\-()]/g, '')) ? c.whatsapp.replace(/[\s+\-()]/g, '') : null
         const m = c.map, lat = Number(m?.lat), lng = Number(m?.lng)

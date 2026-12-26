@@ -43,6 +43,9 @@ export interface InquiryView {
 }
 export interface InquiryEvent { from: InquiryStatus | null; to: InquiryStatus; note: string | null; at: number; by: string | null }
 /** `allHotels`: list across every hotel (each row says which one). Only for browsing; changing an inquiry always happens inside its own hotel. */
+/** Settings that belong to the whole agency, not to one hotel: every hotel reads and writes the same value. */
+export const GLOBAL_KEYS = new Set(['role_perms', 'maintenance', 'db_usage_log', 'backup_status', 'multi_hotel'])
+
 export interface InquiryQuery { status?: InquiryStatus; search?: string; limit: number; before?: number; allHotels?: boolean }
 
 export interface PriceVersionRow { version: number; at: number; by: string | null; note: string | null }

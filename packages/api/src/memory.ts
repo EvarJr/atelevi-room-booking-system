@@ -1,7 +1,7 @@
 import { toDay } from '@atelevi/domain/dates'
 import { DEFAULT_HOTEL, blankSettings, defaultHotel, type Hotel } from '@atelevi/domain/hotels'
 import type { InquiryStatus, QuoteOk, RoomSelection, Settings } from '@atelevi/domain/types'
-import { ProfileTaken, RefCodeTaken, RoomAlreadyBooked, type Challenge, type ClosedNight, type InquiryEvent, type InquiryQuery, type InquiryView, type NewInquiry, type NewProfile, type Profile, type ProfilePatch, type PublicRoom, type Repository, type StaffSession, type StoredInquiry } from './repository'
+import { GLOBAL_KEYS, ProfileTaken, RefCodeTaken, RoomAlreadyBooked, type Challenge, type ClosedNight, type InquiryEvent, type InquiryQuery, type InquiryView, type NewInquiry, type NewProfile, type Profile, type ProfilePatch, type PublicRoom, type Repository, type StaffSession, type StoredInquiry } from './repository'
 
 export class MemoryRepository implements Repository {
   inquiries: StoredInquiry[] = []
@@ -65,8 +65,10 @@ export class MemoryRepository implements Repository {
   async deleteRoom(id: string) { this.roomList = this.roomList.filter((r) => r.id !== id); return true }
   async addRoom(r: { id: string; name: string; capacity: number; maxExtra: number }) { this.roomList.push({ id: r.id, name: r.name, floorNote: null, description: null, capacity: r.capacity, maxExtra: r.maxExtra }) }
   async closedNights(from: string, to: string) { return this.blocks.filter((b) => b.checkIn < to && from < b.checkOut) }
-  async settingsOf(keys: string[]) { return Object.fromEntries(keys.filter((k) => k in this.settings).map((k) => [k, this.settings[k]])) }
-  async setting<T>(key: string, fallback: T) { return (key in this.settings ? this.settings[key] : fallback) as T }
+  /** Settings every hotel shares (the same ones SupabaseRepository keeps global). */
+  private bag(key: string) { return GLOBAL_KEYS.has(key) ? this.root.settings : this.settings }
+  async settingsOf(keys: string[]) { return Object.fromEntries(keys.filter((k) => k in this.bag(k)).map((k) => [k, this.bag(k)[k]])) }
+  async setting<T>(key: string, fallback: T) { const b = this.bag(key); return (key in b ? b[key] : fallback) as T }
   async inquiryByKey(k: string) { return this.inquiries.find((i) => i.idempotencyKey === k) ?? null }
   async createInquiry(input: NewInquiry) {
     if (this.inquiries.some((i) => i.refCode === input.refCode)) throw new RefCodeTaken()
@@ -127,7 +129,7 @@ export class MemoryRepository implements Repository {
   images: Record<string, { mime: string; data: string }> = {}
   draft: Settings | null = null
   versions: { version: number; at: number; by: string | null; note: string | null; settings: Settings }[] = []
-  async putSetting(key: string, value: unknown, _actorId: string | null) { this.settings[key] = value }
+  async putSetting(key: string, value: unknown, _actorId: string | null) { this.bag(key)[key] = value }
   async putImage(img: { id: string; mime: string; data: string }) { this.images[img.id] = { mime: img.mime, data: img.data } }
   async getImage(id: string) { return this.images[id] ?? null }
   async priceDraft() { return this.draft }

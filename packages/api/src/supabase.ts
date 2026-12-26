@@ -2,7 +2,7 @@
 import type { InquiryStatus, Settings } from '@atelevi/domain/types'
 import { isJob } from '@atelevi/domain/roles'
 import { DEFAULT_HOTEL, blankSettings, defaultHotel, type Hotel } from '@atelevi/domain/hotels'
-import { ProfileTaken, RefCodeTaken, RoomAlreadyBooked, selectionFromQuote, type Challenge, type ClosedNight, type InquiryEvent, type InquiryQuery, type InquiryView, type NewInquiry, type NewProfile, type Profile, type ProfilePatch, type PublicRoom, type Repository, type StaffSession, type StoredInquiry } from './repository'
+import { GLOBAL_KEYS, ProfileTaken, RefCodeTaken, RoomAlreadyBooked, selectionFromQuote, type Challenge, type ClosedNight, type InquiryEvent, type InquiryQuery, type InquiryView, type NewInquiry, type NewProfile, type Profile, type ProfilePatch, type PublicRoom, type Repository, type StaffSession, type StoredInquiry } from './repository'
 
 type Fetch = typeof fetch
 const iso = (ms: number | null) => (ms == null ? null : new Date(ms).toISOString())
@@ -33,7 +33,6 @@ export const cleanUrl = (u: string) => u.trim().replace(/\/+$/, '').replace(/\/(
 /** Whether the hotel columns exist, per database address. Unknown until the first query answers. */
 const HOTELS = new Map<string, boolean>()
 /** Settings shared by every hotel: the staff's permissions, the maintenance switch and the system's own logs. */
-const GLOBAL_KEYS = new Set(['role_perms', 'maintenance', 'db_usage_log', 'backup_status', 'multi_hotel'])
 interface HotelRow { id: string; name: string; area: string; address: string; description: string; stars: number | null; photo: string; mode: 'live' | 'request'; markup_pct: number | string; markup_fixed: number; contact: Hotel['contact'] | null; notes: string; active: boolean; sort_order: number }
 const toHotel = (r: HotelRow): Hotel => ({ id: r.id, name: r.name, area: r.area, address: r.address, description: r.description, stars: r.stars, photo: r.photo, mode: r.mode, markupPct: Number(r.markup_pct), markupFixed: r.markup_fixed, contact: { person: r.contact?.person ?? '', phone: r.contact?.phone ?? '', email: r.contact?.email ?? '' }, notes: r.notes, active: r.active, sortOrder: r.sort_order })
 

@@ -18,6 +18,7 @@ import { isStayKey, LEDGER_CAP, readLedger, salesByMonth } from '@atelevi/domain
 import { readCapital } from '@atelevi/domain/finance'
 import { readBundles } from '@atelevi/domain/bundles'
 import { readReviews } from '@atelevi/domain/reviews'
+import { roomIdFor } from '@atelevi/domain/hotels'
 import { sellingPrices } from './selling'
 import { reviewsBody, bundlesBody, body, BadRequest, rolesBody, hideBody, bookingPaymentBody, bookingPriceBody, manualBookingBody, moneyCheckBody, capitalBody, paymentBody, zReadingBody, cleanBody, cleanersBody, stockAdjustBody, stockEditBody, stockItemBody, expenseBody, expenseListsBody, formatsBody, boardBody, gridBody, moveBody, servicesBody, splitBody, listingBody, sheetWriteBody, googleBody, imageBody, inquiryListQuery, loginBody, maintenanceBody, meBody, passwordBody, personCreateBody, newRoomBody, closuresBody, roomMetaBody, unitsBody, roomContentBody, selectionBody, pricesBody, hotelBody, assignRoomsBody, messengerNameBody, bookedByBody, settingsBody, sheetBody, siteBody, personPatchBody, resendBody, verifyBody } from './validate'
 import { clearCookie, CODE_MINUTES, CODE_TRIES, codeHash, hasEmail, LOCK_MINUTES, LOCK_TRIES, maskEmail, newCode, passwordProblem, placeholderEmail, randomToken, safeEqual, sessionCookie, SESSION_HOURS, sha256, shownEmail } from './staff'
@@ -802,8 +803,9 @@ export function staffRoutes(deps: Deps, now: () => number) {
         const b = newRoomBody(await body(req))
         const existing = (await repo.roomNames()).map((r) => r.id)
         const base = b.name.toLowerCase().normalize('NFKD').replace(/[^a-z0-9]+/g, '-').replace(/^-+|-+$/g, '').slice(0, 34) || 'room'
-        let id = base.length < 2 ? `${base}-room` : base
-        for (let n = 2; existing.includes(id); n++) id = `${base}-${n}`
+        const first = base.length < 2 ? `${base}-room` : base
+        let id = roomIdFor(repo.hotelId, first)   // another hotel's rooms start with its own id, so room ids never clash between hotels
+        for (let n = 2; existing.includes(id); n++) id = roomIdFor(repo.hotelId, `${first}-${n}`)
         // Hidden first: guests see nothing of the room until staff switch it to Shown. Order matters, so a failure part-way leaves nothing guest-visible.
         const content = await repo.setting<Record<string, unknown>[]>('room_content', [])
         await repo.putSetting('room_content', [...content, { id, name: b.name, tagline: '', floor: '', floorNote: '', description: '', bed: '', size: '', visible: false, amenities: [], photos: [] }], self.id)
@@ -838,8 +840,8 @@ export function staffRoutes(deps: Deps, now: () => number) {
           if ((await repo.livePrices()).settings.rooms.some((r) => r.units?.includes(from))) return err(409, 'is-unit', { message: 'This room is one of another room\'s identical rooms. Copy the main room instead.' })
           const name = (label ? `${src.name} ${label}` : `${src.name} copy`).slice(0, 80)
           const base = name.toLowerCase().normalize('NFKD').replace(/[^a-z0-9]+/g, '-').replace(/^-+|-+$/g, '').slice(0, 34) || 'room'
-          let id = base
-          for (let n = 2; all.some((r) => r.id === id); n++) id = `${base}-${n}`
+          let id = roomIdFor(repo.hotelId, base)
+          for (let n = 2; all.some((r) => r.id === id); n++) id = roomIdFor(repo.hotelId, `${base}-${n}`)
           const content = await repo.setting<Record<string, unknown>[]>('room_content', [])
           const mine = content.find((c) => c.id === from)
           const copy = { tagline: '', floor: '', floorNote: '', description: '', bed: '', size: '', amenities: [] as string[], photos: [] as string[], ...(mine ?? {}), id, name, visible: false }
