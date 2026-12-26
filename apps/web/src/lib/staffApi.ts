@@ -17,7 +17,12 @@ import type { StockBook } from '@atelevi/domain/stock'
 import type { Capital } from '@atelevi/domain/finance'
 import type { BookingRow } from '@atelevi/domain/ledger'
 import type { Payment, PaymentBook, ZReading } from '@atelevi/domain/payments'
+import { chosenHotel } from './hotel'
 export type ExpenseBody = { date: string; scope: string; category: string; description: string; amount: number; method: string; receipt: string }
+export type { Hotel } from '@atelevi/domain/hotels'
+export type HotelInput = Omit<import('@atelevi/domain/hotels').Hotel, 'id'>
+import type { Hotel } from '@atelevi/domain/hotels'
+
 export interface StaffUser { id: string; name: string; username: string; email: string; role: 'admin' | 'super'; /** What this admin does (owners have none). */ job: import('@atelevi/domain/roles').Job | null; /** What they may do, area by area. */ grants: import('@atelevi/domain/roles').Grants; /** Signs in with Google (no username or password). */ google?: boolean; mustChangePassword: boolean }
 export interface Person { id: string; name: string; username: string; email: string; role: 'admin' | 'super'; job: import('@atelevi/domain/roles').Job | null; google?: boolean; active: boolean; mustChangePassword: boolean; lastSignIn: number | null; locked: boolean; signIn: string }
 export interface PreflightItem { id: string; level: 'ok' | 'warn' | 'block'; label: string; detail: string }
@@ -73,7 +78,7 @@ export interface InquiryEvent { from: InquiryStatus | null; to: InquiryStatus; n
 async function call<T>(method: string, path: string, body?: unknown): Promise<T> {
   let res: Response
   try {
-    res = await fetch(path, { method, credentials: 'same-origin', headers: { 'content-type': 'application/json', accept: 'application/json', 'x-atelevi': '1' }, body: body === undefined ? undefined : JSON.stringify(body) })
+    res = await fetch(path, { method, credentials: 'same-origin', headers: { 'content-type': 'application/json', accept: 'application/json', 'x-atelevi': '1', ...(chosenHotel() ? { 'x-hotel': chosenHotel() } : {}) }, body: body === undefined ? undefined : JSON.stringify(body) })
   } catch { throw new ApiError(0, 'network', { message: 'We could not reach the server. Check your connection and try again.' }) }
   const data = await res.json().catch(() => ({}))
   if (!res.ok) throw new ApiError(res.status, (data as { error?: string }).error ?? 'error', data)
@@ -86,6 +91,9 @@ export const staffApi = {
   resend: (challengeId: string) => call<{ ok: true; emailHint: string }>('POST', '/api/staff/resend', { challengeId }),
   verify: (challengeId: string, code: string) => call<{ user: StaffUser }>('POST', '/api/staff/verify', { challengeId, code }),
   google: (accessToken: string) => call<{ user: StaffUser }>('POST', '/api/staff/google', { accessToken }),
+  hotels: () => call<{ hotels: Hotel[] }>('GET', '/api/admin/hotels'),
+  addHotel: (b: HotelInput) => call<{ hotel: Hotel }>('POST', '/api/admin/hotels', b),
+  saveHotel: (id: string, b: HotelInput) => call<{ hotel: Hotel }>('PUT', `/api/admin/hotels/${id}`, b),
   logout: () => call<{ ok: true }>('POST', '/api/staff/logout', {}),
   editMe: (patch: { displayName?: string; username?: string }) => call<{ user: StaffUser }>('PATCH', '/api/staff/me', patch),
   changePassword: (current: string, next: string) => call<{ ok: true }>('POST', '/api/staff/password', { current, next }),

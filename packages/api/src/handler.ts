@@ -44,7 +44,8 @@ const refCode = () => {
   return 'BQ-' + Array.from(b, (x) => CODE_CHARS[x % CODE_CHARS.length]).join('')
 }
 
-export function createHandler(deps: Deps) {
+/** The API for one hotel. Every query inside it runs on `deps.repo`, which is already limited to that hotel. */
+function createHotelHandler(deps: Deps) {
   const now = deps.now ?? Date.now
   const { repo } = deps
   const staffHandler = staffRoutes(deps, now)
@@ -129,6 +130,11 @@ export function createHandler(deps: Deps) {
         }
       }
 
+      // the hotels guests can choose from: only the ones that are switched on, and never the net rate, markup, contacts or notes
+      if (req.method === 'GET' && path === '/api/hotels') {
+        const all = (await repo.hotels()).filter((h) => h.active)
+        return json({ hotels: all.map((h) => ({ id: h.id, name: h.name, area: h.area, address: h.address, description: h.description, stars: h.stars, photo: h.photo, mode: h.mode })) }, 200, 'public, max-age=60')
+      }
       if (req.method === 'GET' && path === '/api/rooms') { await repo.count(todayIso(now()), '/'); return json({ rooms: await repo.rooms() }, 200, 'public, max-age=60') }
       // how guests reach the hotel: set by a super admin, shown on the Sent page
       if (req.method === 'GET' && path === '/api/contact') {
@@ -260,5 +266,31 @@ export function memoryLimiter(max: number, windowMs: number, clock: () => number
     if (!h || t > h.reset) { hits.set(key, { n: 1, reset: t + windowMs }); return true }
     h.n++
     return h.n <= max
+  }
+}
+
+const HOTEL_ID = /^[a-z0-9][a-z0-9-]{0,38}$/
+const STAFF_PATH = /^\/api\/(staff|admin|master|planner)(\/|$)/
+
+/**
+ * One API for every hotel. The page says which hotel it means with an `x-hotel` header (staff) or `?hotel=` (guests, so cached answers stay apart);
+ * with neither it is Atelevi Guest House, so everything that exists today keeps working. Each hotel's handler is made once and reused.
+ */
+export function createHandler(deps: Deps) {
+  const made = new Map<string, (req: Request) => Promise<Response>>()
+  const forHotel = (id: string) => {
+    let h = made.get(id)
+    if (!h) { h = createHotelHandler({ ...deps, repo: deps.repo.forHotel(id) }); made.set(id, h) }
+    return h
+  }
+  return async function handle(req: Request): Promise<Response> {
+    const url = new URL(req.url)
+    const asked = (req.headers.get('x-hotel') || url.searchParams.get('hotel') || '').trim().toLowerCase()
+    if (!asked || asked === deps.repo.hotelId) return forHotel(deps.repo.hotelId)(req)
+    if (!HOTEL_ID.test(asked)) return err(400, 'bad-request', { field: 'hotel', message: 'Unknown hotel.' })
+    const known = (await deps.repo.hotels().catch(() => [])).find((h) => h.id === asked)
+    // guests only see hotels that are switched on; staff pages may open any hotel
+    if (!known || (!known.active && !STAFF_PATH.test(url.pathname))) return err(404, 'hotel-not-found', { message: 'We could not find that hotel.' })
+    return forHotel(asked)(req)
   }
 }

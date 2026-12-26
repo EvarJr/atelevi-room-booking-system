@@ -2,6 +2,7 @@
 import type { Formats } from '@atelevi/domain/formats'
 import type { Catalog, ExtraPick } from '@atelevi/domain/services'
 import type { QuoteOk, RoomSelection, Settings } from '@atelevi/domain/types'
+import { hotelPath } from './hotel'
 
 export interface ApiRoom { id: string; name: string; floorNote: string | null; description: string | null; capacity: number; maxExtra: number }
 export interface ApiClosed { roomId: string; checkIn: string; checkOut: string }
@@ -17,7 +18,7 @@ export type InquiryReply =
 export class MaintenanceError extends Error { constructor(public info: { message: string | null; returnDate: string | null }) { super('maintenance') } }
 
 async function read<T>(path: string): Promise<T> {
-  const res = await fetch(path, { headers: { accept: 'application/json' } })
+  const res = await fetch(hotelPath(path), { headers: { accept: 'application/json' } })
   if (res.status === 503) {
     const b = await res.json().catch(() => ({}))
     if (b?.error === 'maintenance') throw new MaintenanceError({ message: b.message ?? null, returnDate: b.returnDate ?? null })
@@ -41,7 +42,7 @@ export async function postInquiry(body: InquiryRequest): Promise<InquiryReply> {
   let res: Response
   try {
     // never wait for ever: after 25 seconds say so. Sending again is safe, the same key never makes a second inquiry.
-    res = await fetch('/api/inquiries', { method: 'POST', headers: { 'content-type': 'application/json', accept: 'application/json' }, body: JSON.stringify(body), signal: AbortSignal.timeout(25_000) })
+    res = await fetch(hotelPath('/api/inquiries'), { method: 'POST', headers: { 'content-type': 'application/json', accept: 'application/json' }, body: JSON.stringify(body), signal: AbortSignal.timeout(25_000) })
   } catch { return { ok: false, error: 'network' } }
   const b = await res.json().catch(() => ({} as Record<string, unknown>))
   if (res.ok) return { ok: true, refCode: String(b.refCode), quote: b.quote as QuoteOk | undefined, replayed: Boolean(b.replayed) }

@@ -1,6 +1,6 @@
 import { needRoom, refreshNeedRoom } from './needRoom'
 import { Fragment, useEffect, useState } from 'react'
-import { Moon, Sun, GanttChart, LayoutDashboard, CalendarDays, ArrowLeft, BarChart3, BedDouble, ConciergeBell, Package, Receipt, Sparkles, Boxes, Ellipsis, FileText, Search, FilePen, MessageCircle, ShieldCheck, KeyRound, UserRound, Users, Wrench, X } from 'lucide-react'
+import { Moon, Sun, Building2, GanttChart, LayoutDashboard, CalendarDays, ArrowLeft, BarChart3, BedDouble, ConciergeBell, Package, Receipt, Sparkles, Boxes, Ellipsis, FileText, Search, FilePen, MessageCircle, ShieldCheck, KeyRound, UserRound, Users, Wrench, X } from 'lucide-react'
 import { can, JOB_NAME } from '@atelevi/domain/roles'
 import { Brand, go, usePath } from '../ui'
 import { useNight, setNight } from './theme'
@@ -16,6 +16,8 @@ import { RoomsAdmin, ContentAdmin } from '../admin/RoomsContent'
 import { PricingHub } from '../admin/PricingHub'
 import { ServicesAdmin } from '../admin/ServicesAdmin'
 import { PackagesAdmin } from '../admin/PackagesAdmin'
+import { HotelsAdmin } from '../admin/HotelsAdmin'
+import { HotelSwitcher } from './HotelSwitcher'
 import { ErrorBoundary } from '../lib/ErrorBoundary'
 import { StaffReports } from './Reports'
 import { StaffExpenses } from './Expenses'
@@ -40,6 +42,7 @@ const ITEMS = [
   { group: 'Work', id: 'payments', label: 'Cashier', icon: Receipt, superOnly: false, area: 'cashier' as const },
   { group: 'Work', id: 'balances', label: 'Balances', icon: FileText, superOnly: false, area: 'balances' as const },
   { group: 'Work', id: 'expenses', label: 'Expenses', icon: Receipt, superOnly: false, area: 'expenses' as const },
+  { group: 'The hotel', id: 'hotels', label: 'Hotels', icon: Building2, superOnly: true, area: null },
   { group: 'The hotel', id: 'rooms', label: 'Rooms', icon: BedDouble, superOnly: true, area: null },
   { group: 'The hotel', id: 'pricing', label: 'Pricing', icon: BarChart3, superOnly: true, area: null },
   { group: 'The hotel', id: 'services', label: 'Services', icon: ConciergeBell, superOnly: true, area: null },
@@ -95,13 +98,14 @@ export function StaffArea() {
         {st.maintenance.on && <div className="maint-banner">Maintenance mode is ON. Guests only see a notice.</div>}
         <header className="dash-header">
           <div><span className="eyebrow">{user.role === 'super' ? 'Owners workspace' : 'Staff workspace'}</span><h1>{cur.label}</h1></div>
-          <div className="dash-actions"><button type="button" className="night-toggle" aria-pressed={night} aria-label={night ? 'Switch to day mode' : 'Switch to night mode'} title={night ? 'Day mode' : 'Night mode'} onClick={() => setNight(!night)}>{night ? <Sun size={18} /> : <Moon size={18} />}</button><span className="role-badge">{user.role === 'super' ? 'Owner' : JOB_NAME[user.job ?? 'front']}</span><div className="avatar" title={user.name}>{initials}</div></div>
+          <div className="dash-actions">{user.role === 'super' && <HotelSwitcher />}<button type="button" className="night-toggle" aria-pressed={night} aria-label={night ? 'Switch to day mode' : 'Switch to night mode'} title={night ? 'Day mode' : 'Night mode'} onClick={() => setNight(!night)}>{night ? <Sun size={18} /> : <Moon size={18} />}</button><span className="role-badge">{user.role === 'super' ? 'Owner' : JOB_NAME[user.job ?? 'front']}</span><div className="avatar" title={user.name}>{initials}</div></div>
         </header>
         <div className="dash-content">
           <ErrorBoundary key={cur.id}>
           {cur.id === 'inquiries' && <StaffInquiries />}
           {cur.id === 'people' && <StaffPeople />}
           {user.role === 'super' && !ready && ['rooms', 'pricing', 'services', 'packages', 'content', 'system'].includes(cur.id) && <p className="muted-note" aria-busy="true">Loading what is saved…</p>}
+          {user.role === 'super' && cur.id === 'hotels' && <HotelsAdmin />}
           {user.role === 'super' && ready && cur.id === 'rooms' && <RoomsAdmin />}
           {user.role === 'super' && ready && cur.id === 'pricing' && <PricingHub />}
           {user.role === 'super' && ready && cur.id === 'services' && <div className="cards-col content-col"><ServicesAdmin mode="services" /></div>}

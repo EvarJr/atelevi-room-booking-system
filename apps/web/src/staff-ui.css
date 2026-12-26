@@ -847,3 +847,7 @@ html.staff-dark.staff-ui .sidebar img, html.staff-dark.staff-ui .pl-bar-s img { 
 .np-row{display:flex;justify-content:space-between;align-items:center;gap:10px;font-size:.92rem}.np-row small{display:block;color:#6b7686;font-size:.74rem}
 .np-edit input{min-height:38px;padding:4px 10px;border:1px solid #cdd3dd;border-radius:9px;font:inherit;text-align:right;width:120px}.np-edit input.is-bad{border-color:#d64545}
 .np-actions{display:flex;gap:8px;flex-wrap:wrap}
+
+.hotel-switch{max-width:200px;min-height:36px;border-radius:10px;border:1px solid var(--line,#d8dee6);background:var(--surface,#fff);padding:0 .6rem;font:inherit;font-size:.85rem}
+.hotel-thumb{display:block;width:180px;max-width:100%;aspect-ratio:16/10;object-fit:cover;border-radius:10px;margin-bottom:.5rem}
+.hotel-new{border:1px dashed var(--line,#d8dee6);border-radius:12px;padding:1rem;margin-bottom:1rem}

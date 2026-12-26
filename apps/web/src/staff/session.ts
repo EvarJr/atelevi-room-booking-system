@@ -2,6 +2,7 @@ import { dropAllDrafts } from '../lib/drafts'
 import { createStore } from '../lib/store'
 import { ApiError, staffApi, type StaffUser } from '../lib/staffApi'
 import { go } from '../ui'
+import { rememberHotel } from '../lib/hotel'
 
 export type StaffSession =
   | { phase: 'loading' }
@@ -22,7 +23,7 @@ export async function refreshStaff() {
   }
 }
 export const setStaff = (user: StaffUser) => { hint(true); staffSession.set({ phase: 'in', user }) }
-export async function signOutStaff() { hint(false); dropAllDrafts(); try { await staffApi.logout() } catch { /* the cookie may already be gone */ } staffSession.set({ phase: 'out' }); go('/login') }
+export async function signOutStaff() { rememberHotel(''); hint(false); dropAllDrafts(); try { await staffApi.logout() } catch { /* the cookie may already be gone */ } staffSession.set({ phase: 'out' }); go('/login') }
 
 /** Google sends the person back to /auth/callback with a short-lived token in the address. Use it once, then clear the address. */
 export async function finishGoogleSignIn() {

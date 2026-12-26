@@ -820,3 +820,19 @@ function limits(p: Record<string, unknown>, g: string): { minPax?: number; maxPa
   if (lo && hi && lo > hi) throw new BadRequest(`${g}.minPax`, 'the fewest people is more than the most')
   return { ...(lo ? { minPax: lo } : {}), ...(hi ? { maxPax: hi } : {}) }
 }
+
+/** A hotel as a super admin saves it. The id is the web address of the hotel and never changes; it is made from the name when the hotel is added. */
+export function hotelBody(b: unknown) {
+  const o = obj(b, 'body'); only(o, ['name', 'area', 'address', 'description', 'stars', 'photo', 'mode', 'markupPct', 'markupFixed', 'contact', 'notes', 'active', 'sortOrder'])
+  const name = text(o.name, 'name', 80)!.trim(); if (name.length < 2) throw new BadRequest('name', 'The hotel needs a name.')
+  const c = o.contact == null ? {} : obj(o.contact, 'contact'); only(c, ['person', 'phone', 'email'])
+  if (o.mode !== 'live' && o.mode !== 'request') throw new BadRequest('mode', 'Choose Live or On request.')
+  const stars = o.stars == null || o.stars === '' ? null : int(o.stars, 'stars', 1, 5)
+  const markupPct = Math.round(num(o.markupPct ?? 0, 'markupPct', 0, 300) * 100) / 100
+  return {
+    name, area: (text(o.area, 'area', 80, true) ?? '').trim(), address: (text(o.address, 'address', 200, true) ?? '').trim(), description: (text(o.description, 'description', 2000, true) ?? '').trim(),
+    stars, photo: picture(o.photo, 'photo'), mode: o.mode as 'live' | 'request', markupPct, markupFixed: int(o.markupFixed ?? 0, 'markupFixed', 0, 100_000),
+    contact: { person: (text(c.person, 'contact.person', 120, true) ?? '').trim(), phone: (text(c.phone, 'contact.phone', 40, true) ?? '').trim(), email: (text(c.email, 'contact.email', 120, true) ?? '').trim() },
+    notes: (text(o.notes, 'notes', 3000, true) ?? '').trim(), active: o.active == null ? true : bool(o.active, 'active'), sortOrder: int(o.sortOrder ?? 0, 'sortOrder', 0, 9999),
+  }
+}

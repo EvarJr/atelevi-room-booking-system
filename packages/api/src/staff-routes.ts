@@ -18,7 +18,7 @@ import { isStayKey, LEDGER_CAP, readLedger, salesByMonth } from '@atelevi/domain
 import { readCapital } from '@atelevi/domain/finance'
 import { readBundles } from '@atelevi/domain/bundles'
 import { readReviews } from '@atelevi/domain/reviews'
-import { reviewsBody, bundlesBody, body, BadRequest, rolesBody, hideBody, bookingPaymentBody, bookingPriceBody, manualBookingBody, moneyCheckBody, capitalBody, paymentBody, zReadingBody, cleanBody, cleanersBody, stockAdjustBody, stockEditBody, stockItemBody, expenseBody, expenseListsBody, formatsBody, boardBody, gridBody, moveBody, servicesBody, splitBody, listingBody, sheetWriteBody, googleBody, imageBody, inquiryListQuery, loginBody, maintenanceBody, meBody, passwordBody, personCreateBody, newRoomBody, closuresBody, roomMetaBody, unitsBody, roomContentBody, selectionBody, pricesBody, assignRoomsBody, messengerNameBody, bookedByBody, settingsBody, sheetBody, siteBody, personPatchBody, resendBody, verifyBody } from './validate'
+import { reviewsBody, bundlesBody, body, BadRequest, rolesBody, hideBody, bookingPaymentBody, bookingPriceBody, manualBookingBody, moneyCheckBody, capitalBody, paymentBody, zReadingBody, cleanBody, cleanersBody, stockAdjustBody, stockEditBody, stockItemBody, expenseBody, expenseListsBody, formatsBody, boardBody, gridBody, moveBody, servicesBody, splitBody, listingBody, sheetWriteBody, googleBody, imageBody, inquiryListQuery, loginBody, maintenanceBody, meBody, passwordBody, personCreateBody, newRoomBody, closuresBody, roomMetaBody, unitsBody, roomContentBody, selectionBody, pricesBody, hotelBody, assignRoomsBody, messengerNameBody, bookedByBody, settingsBody, sheetBody, siteBody, personPatchBody, resendBody, verifyBody } from './validate'
 import { clearCookie, CODE_MINUTES, CODE_TRIES, codeHash, hasEmail, LOCK_MINUTES, LOCK_TRIES, maskEmail, newCode, passwordProblem, placeholderEmail, randomToken, safeEqual, sessionCookie, SESSION_HOURS, sha256, shownEmail } from './staff'
 import { AvailabilityService } from '@atelevi/domain/availability'
 import { PricingService } from '@atelevi/domain/pricing'
@@ -29,6 +29,7 @@ import { readSplit, SPLIT_DEFAULT } from '@atelevi/domain/split'
 import { loadSeo, autoListing, readListing, SEO_PATHS, LISTING_LIMITS } from './seo'
 import { checkAvailability } from './availability-check'
 import { readDbUsage } from './db-usage'
+import { DEFAULT_HOTEL, hotelSlug, defaultHotel } from '@atelevi/domain/hotels'
 import { DEFAULT_SHEET, scanColors, syncSheet, type SheetConfig, type SheetStatus } from './sheet'
 import { runBackup, type BackupStatus } from './backup'
 import { syncSheetWrites, type SheetWriteSettings, type SheetWriteStatus } from './sheetwrite'
@@ -957,6 +958,26 @@ export function staffRoutes(deps: Deps, now: () => number) {
 
       // how full the free database is (owners only: not on any job's list)
       if (path === '/api/admin/db-usage' && req.method === 'GET') return json(await readDbUsage(repo, todayIso(now())))
+
+      // hotels: owners add and change them. Net rate markup, contacts and notes never reach guests.
+      if (path === '/api/admin/hotels' && req.method === 'GET') return json({ hotels: await repo.hotels() })
+      if (path === '/api/admin/hotels' && req.method === 'POST') {
+        const b = hotelBody(await body(req)), id = hotelSlug(b.name)
+        if (id.length < 2) return err(400, 'bad-request', { field: 'name', message: 'Use letters or numbers in the name.' })
+        if ((await repo.hotels()).some((h) => h.id === id)) return err(409, 'hotel-exists', { message: 'A hotel with this name already exists.' })
+        await repo.saveHotel({ ...defaultHotel(), ...b, id }, self.id)
+        await repo.audit(self.id, 'hotel.add', id, { name: b.name })
+        return json({ hotel: (await repo.hotels()).find((h) => h.id === id) }, 201)
+      }
+      const hot = path.match(/^\/api\/admin\/hotels\/([a-z0-9][a-z0-9-]{0,38})$/)
+      if (hot && req.method === 'PUT') {
+        const b = hotelBody(await body(req)), was = (await repo.hotels()).find((h) => h.id === hot[1])
+        if (!was) return json404()
+        if (was.id === DEFAULT_HOTEL && !b.active) return err(409, 'hotel-first', { message: 'The first hotel cannot be switched off.' })
+        await repo.saveHotel({ ...was, ...b, id: was.id }, self.id)
+        await repo.audit(self.id, 'hotel.save', was.id, { name: b.name, mode: b.mode, active: b.active })
+        return json({ hotel: (await repo.hotels()).find((h) => h.id === was.id) })
+      }
 
       // double-check one stretch of dates: what guests are told for every room, and why
       if (path === '/api/admin/availability-check' && req.method === 'GET') {

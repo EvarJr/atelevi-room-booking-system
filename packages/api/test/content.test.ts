@@ -228,6 +228,42 @@ describe('reports', () => {
   })
 })
 
+describe('hotels over the API', () => {
+  const hotel = { name: 'Sunset Palms Hotel', area: 'Station 1', address: 'Beachfront', description: 'Quiet', stars: 4, photo: '', mode: 'request', markupPct: 12.5, markupFixed: 100, contact: { person: 'Ana', phone: '0917', email: 'a@x.ph' }, notes: 'Confirm by 5pm', active: true, sortOrder: 1 }
+  const asHotel = (id: string, method: string, path: string, body?: unknown, c = cookie) => handle(new Request('http://x' + path, { method, headers: { 'content-type': 'application/json', 'x-hotel': id, ...(c ? { cookie: c, 'x-atelevi': '1' } : {}) }, body: body === undefined ? undefined : JSON.stringify(body) }))
+  it('only owners add a hotel, and the web address is made from its name', async () => {
+    expect((await call('POST', '/api/admin/hotels', hotel, '')).status).toBe(401)
+    expect((await call('POST', '/api/admin/hotels', hotel, await adminCookie())).status).toBe(403)
+    const r = await call('POST', '/api/admin/hotels', hotel)
+    expect(r.status).toBe(201); expect(((await r.json()) as any).hotel.id).toBe('sunset-palms-hotel')
+    expect((await call('POST', '/api/admin/hotels', hotel)).status).toBe(409)
+    expect((await call('POST', '/api/admin/hotels', { ...hotel, mode: 'maybe' })).status).toBe(400)
+    expect((await call('POST', '/api/admin/hotels', { ...hotel, name: 'Other', photo: 'https://evil.example/x.png' })).status).toBe(400)
+  })
+  it('guests see only hotels that are switched on, and never the rate markup, contacts or notes', async () => {
+    await call('POST', '/api/admin/hotels', hotel); await call('POST', '/api/admin/hotels', { ...hotel, name: 'Hidden Inn', active: false })
+    const list = (await (await call('GET', '/api/hotels', undefined, '')).json() as any).hotels
+    expect(list.map((h: any) => h.id)).toEqual(['atelevi', 'sunset-palms-hotel'])
+    expect(JSON.stringify(list)).not.toMatch(/markup|contact|notes|Confirm by/)
+    expect((await asHotel('hidden-inn', 'GET', '/api/rooms', undefined, '')).status).toBe(404)
+    expect((await asHotel('nope', 'GET', '/api/rooms', undefined, '')).status).toBe(404)
+  })
+  it('each hotel answers with its own rooms, prices and inquiries', async () => {
+    await call('POST', '/api/admin/hotels', hotel)
+    const sun = (await (await asHotel('sunset-palms-hotel', 'GET', '/api/rooms', undefined, '')).json() as any).rooms
+    expect(sun).toEqual([]); expect(((await (await call('GET', '/api/rooms', undefined, '')).json()) as any).rooms.map((r: any) => r.id)).toEqual(['twin', 'family'])
+    const q = await asHotel('sunset-palms-hotel', 'GET', '/api/prices', undefined, ''); expect(((await q.json()) as any).settings.rooms).toEqual([])
+    expect((await asHotel('sunset-palms-hotel', 'POST', '/api/quote', { checkIn: '2026-12-20', checkOut: '2026-12-22', rooms: [{ roomId: 'twin', adults: 2 }] }, '')).status).toBe(200)
+    expect((await asHotel('sunset-palms-hotel', 'GET', '/api/staff/inquiries', undefined)).status).toBe(200)
+  })
+  it('the first hotel cannot be switched off, and editing keeps the web address', async () => {
+    expect((await call('PUT', '/api/admin/hotels/atelevi', { ...hotel, name: 'Atelevi Guest House', active: false })).status).toBe(409)
+    await call('POST', '/api/admin/hotels', hotel)
+    const r = await call('PUT', '/api/admin/hotels/sunset-palms-hotel', { ...hotel, name: 'Sunset Palms Resort', markupPct: 20 })
+    const h = ((await r.json()) as any).hotel; expect(h.id).toBe('sunset-palms-hotel'); expect(h.name).toBe('Sunset Palms Resort'); expect(h.markupPct).toBe(20)
+  })
+})
+
 describe("changing what a guest picked", () => {
   const stay = { checkIn: '2026-12-20', checkOut: '2026-12-22' }
   let id: string
