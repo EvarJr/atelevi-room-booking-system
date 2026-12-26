@@ -61,7 +61,7 @@ await t('idempotency key blocks duplicate', ()=>mk('BQ-DDDD','k1','2026-12-01','
 await t('bad ref code refused', ()=>mk('xx','k9','2026-12-01','2026-12-02',['twin']), /check/);
 await t('audit log is insert-only', async()=>{ await db.query("insert into audit_log(action) values ('x')"); await db.query("update audit_log set action='y'"); }, /insert-only/);
 await t('inquiry events insert-only', async()=>{ await db.query("insert into inquiry_events(inquiry_id,to_status) values ($1,'new')",[a]); await db.query("delete from inquiry_events"); }, /insert-only/);
-await t('public view has no inquiry columns', async()=>{ const r=await db.query("select column_name from information_schema.columns where table_name='public_closed_nights'"); const cols=r.rows.map(x=>x.column_name).sort().join(); if(cols!=='check_in,check_out,room_id') throw new Error(cols); });
+await t('public view has no inquiry columns', async()=>{ const r=await db.query("select column_name from information_schema.columns where table_name='public_closed_nights'"); const cols=r.rows.map(x=>x.column_name).sort().join(); if(cols!=='check_in,check_out,hotel_id,room_id') throw new Error(cols); });
 // RLS: use a non-superuser role
 await db.exec(`create role anon_r; create role staff_r;
  grant usage on schema public to anon_r, staff_r; grant select,update,insert on all tables in schema public to anon_r, staff_r;
@@ -118,4 +118,20 @@ await t('sample seed loads and the live price comes back through the same query 
   await db.exec(fs.readFileSync(new URL('./seed.sql', import.meta.url),'utf8'));
   const r=await db.query("select version_id, price_versions.body->'rooms' rooms from price_live join price_versions on price_versions.id=price_live.version_id"); if(!r.rows.length||!r.rows[0].rooms.length) throw new Error('no live price');
   const m=await db.query("select value from hotel_settings where key='maintenance'"); if(m.rows[0].value.on!==false) throw new Error('maintenance'); });
+
+// ---- more than one hotel (0016)
+await t('Atelevi is hotel one and owns what existed', async()=>{ const r=await db.query("select (select count(*)::int from hotels) h, (select count(*)::int from rooms where hotel_id='atelevi') r"); if(r.rows[0].h!==1||r.rows[0].r<2) throw new Error(JSON.stringify(r.rows[0])); });
+await db.exec("insert into hotels(id,name,mode,markup_pct) values ('sunset','Sunset Palms','request',12.5); insert into rooms(id,name,capacity,hotel_id) values ('sunset--twin','Sunset Twin',2,'sunset')");
+await t('a hotel id must be web-safe', ()=>db.query("insert into hotels(id,name) values ('Bad Id','x')"), /check/);
+await t('an inquiry takes the hotel of its room', async()=>{ const x=await mk('BQ-HOT1','kh1','2027-02-01','2027-02-03',['sunset--twin']); const r=await db.query('select hotel_id from inquiries where id=$1',[x]); if(r.rows[0].hotel_id!=='sunset') throw new Error(r.rows[0].hotel_id); });
+await t('guest views are filtered by hotel', async()=>{ const a2=await db.query("select count(*)::int n from public_rooms where hotel_id='sunset'"); const b2=await db.query("select count(*)::int n from public_rooms where hotel_id='atelevi'"); if(a2.rows[0].n!==1||b2.rows[0].n<2) throw new Error(JSON.stringify([a2.rows,b2.rows])); });
+await t('closed nights carry the hotel of the room', async()=>{ await db.query("insert into availability_blocks(room_id,check_in,check_out,source) values ('sunset--twin','2027-03-01','2027-03-04','manual')"); const r=await db.query("select count(*)::int n from public_closed_nights where hotel_id='sunset'"); if(r.rows[0].n!==1) throw new Error(String(r.rows[0].n)); });
+await t('a hotel sheet sync leaves other hotels alone', async()=>{
+  const before=(await db.query("select count(*)::int n from availability_blocks where source='sheet' and room_id='family'")).rows[0].n;
+  await db.query("select replace_sheet_blocks($1::jsonb,'sunset')",[JSON.stringify([{room_id:'sunset--twin',check_in:'2027-04-01',check_out:'2027-04-03'},{room_id:'twin',check_in:'2027-04-01',check_out:'2027-04-03'}])]);
+  const after=(await db.query("select count(*)::int n from availability_blocks where source='sheet' and room_id='family'")).rows[0].n;
+  const mine=(await db.query("select count(*)::int n from availability_blocks where source='sheet' and room_id='sunset--twin'")).rows[0].n;
+  const foreign=(await db.query("select count(*)::int n from availability_blocks where source='sheet' and room_id='twin' and check_in='2027-04-01'")).rows[0].n;
+  if(before!==after||mine!==1||foreign!==0) throw new Error(JSON.stringify({before,after,mine,foreign})); });
+await t('every hotel has its own live price list', async()=>{ await db.exec("insert into price_versions(body,hotel_id) values ('{\"x\":1}','sunset')"); await db.exec("insert into price_live(version_id,hotel_id) select max(id),'sunset' from price_versions where hotel_id='sunset'"); const r=await db.query("select count(*)::int n from price_live"); if(r.rows[0].n!==2) throw new Error(String(r.rows[0].n)); });
 console.log(`\n${pass} passed, ${fail} failed`);

@@ -1,6 +1,7 @@
 // The real storage: Supabase's REST interface (PostgREST), called with the service key from the server only.
 import type { InquiryStatus, Settings } from '@atelevi/domain/types'
 import { isJob } from '@atelevi/domain/roles'
+import { DEFAULT_HOTEL, blankSettings, defaultHotel, type Hotel } from '@atelevi/domain/hotels'
 import { ProfileTaken, RefCodeTaken, RoomAlreadyBooked, selectionFromQuote, type Challenge, type ClosedNight, type InquiryEvent, type InquiryQuery, type InquiryView, type NewInquiry, type NewProfile, type Profile, type ProfilePatch, type PublicRoom, type Repository, type StaffSession, type StoredInquiry } from './repository'
 
 type Fetch = typeof fetch
@@ -18,9 +19,9 @@ const taken = (e: unknown): never => {
   if (x.pgCode === '23505') throw new ProfileTaken(/username/.test(x.message ?? '') ? 'username' : 'email')
   throw e
 }
-const INQ = 'id,ref_code,status,check_in,check_out,adults,kids,total_pesos,quote,request_text,promo_code,created_at,selection,messenger_name,contact,booked_by,inquiry_rooms(room_id,adults)'
-interface InqRow { id: string; ref_code: string; status: string; check_in: string; check_out: string; adults: number; kids: number[]; total_pesos: number; quote: InquiryView['quote']; request_text: string | null; promo_code: string | null; created_at: string; selection: import('@atelevi/domain/types').RoomSelection[] | null; messenger_name: string | null; contact?: import('@atelevi/domain/types').Contact | null; booked_by?: string | null; inquiry_rooms: { room_id: string; adults: number }[] }
-const toView = (r: InqRow): InquiryView => ({ id: r.id, refCode: r.ref_code, status: API_STATUS[r.status], checkIn: r.check_in, checkOut: r.check_out, adults: r.adults, kids: r.kids, rooms: r.selection?.some((x) => x.slot != null) ? r.selection.map((x) => ({ roomId: x.roomId, adults: x.adults + (x.extra ?? 0), from: x.from, to: x.to })) : r.inquiry_rooms.map((x) => ({ roomId: x.room_id, adults: x.adults })), total: r.total_pesos, request: r.request_text, createdAt: Date.parse(r.created_at), promoCode: r.promo_code, quote: r.quote, messengerName: r.messenger_name ?? null, contact: r.contact ?? null, bookedBy: r.booked_by ?? null, selection: r.selection ?? selectionFromQuote(r.inquiry_rooms.map((x) => ({ roomId: x.room_id, adults: x.adults })), r.quote, r.kids) })
+const INQ = 'id,ref_code,status,check_in,check_out,adults,kids,total_pesos,quote,request_text,promo_code,created_at,selection,messenger_name,contact,booked_by,hotel_id,inquiry_rooms(room_id,adults)'
+interface InqRow { id: string; ref_code: string; status: string; check_in: string; check_out: string; adults: number; kids: number[]; total_pesos: number; quote: InquiryView['quote']; request_text: string | null; promo_code: string | null; created_at: string; selection: import('@atelevi/domain/types').RoomSelection[] | null; messenger_name: string | null; contact?: import('@atelevi/domain/types').Contact | null; booked_by?: string | null; hotel_id?: string | null; inquiry_rooms: { room_id: string; adults: number }[] }
+const toView = (r: InqRow): InquiryView => ({ id: r.id, refCode: r.ref_code, status: API_STATUS[r.status], checkIn: r.check_in, checkOut: r.check_out, adults: r.adults, kids: r.kids, rooms: r.selection?.some((x) => x.slot != null) ? r.selection.map((x) => ({ roomId: x.roomId, adults: x.adults + (x.extra ?? 0), from: x.from, to: x.to })) : r.inquiry_rooms.map((x) => ({ roomId: x.room_id, adults: x.adults })), total: r.total_pesos, request: r.request_text, createdAt: Date.parse(r.created_at), promoCode: r.promo_code, quote: r.quote, messengerName: r.messenger_name ?? null, contact: r.contact ?? null, bookedBy: r.booked_by ?? null, hotelId: r.hotel_id ?? DEFAULT_HOTEL, selection: r.selection ?? selectionFromQuote(r.inquiry_rooms.map((x) => ({ roomId: x.room_id, adults: x.adults })), r.quote, r.kids) })
 const DB_STATUS: Record<InquiryStatus, string> = { New: 'new', Replied: 'replied', Quoted: 'quoted', 'Positive inquiry': 'positive', Booked: 'booked', Lost: 'lost', Cancelled: 'cancelled' }
 const API_STATUS = Object.fromEntries(Object.entries(DB_STATUS).map(([k, v]) => [v, k])) as Record<string, InquiryStatus>
 
@@ -29,12 +30,58 @@ export const serviceHeaders = (key: string): Record<string, string> => (key.star
 /** Pasted settings often carry a space, a newline, or a trailing path. Keep only the project address. */
 export const cleanUrl = (u: string) => u.trim().replace(/\/+$/, '').replace(/\/(rest|auth)\/v1$/, '')
 
+/** Whether the hotel columns exist, per database address. Unknown until the first query answers. */
+const HOTELS = new Map<string, boolean>()
+/** Settings shared by every hotel: the staff's permissions, the maintenance switch and the system's own logs. */
+const GLOBAL_KEYS = new Set(['role_perms', 'maintenance', 'db_usage_log', 'backup_status'])
+interface HotelRow { id: string; name: string; area: string; address: string; description: string; stars: number | null; photo: string; mode: 'live' | 'request'; markup_pct: number | string; markup_fixed: number; contact: Hotel['contact'] | null; notes: string; active: boolean; sort_order: number }
+const toHotel = (r: HotelRow): Hotel => ({ id: r.id, name: r.name, area: r.area, address: r.address, description: r.description, stars: r.stars, photo: r.photo, mode: r.mode, markupPct: Number(r.markup_pct), markupFixed: r.markup_fixed, contact: { person: r.contact?.person ?? '', phone: r.contact?.phone ?? '', email: r.contact?.email ?? '' }, notes: r.notes, active: r.active, sortOrder: r.sort_order })
+
 export class SupabaseRepository implements Repository {
   private url: string
   private serviceKey: string
   private f: Fetch
   // Workers refuse `fetch` called as a method of another object ("Illegal invocation"), so the default is wrapped, not stored bare.
-  constructor(url: string, serviceKey: string, f?: Fetch) { this.url = cleanUrl(url); this.serviceKey = serviceKey.trim(); this.f = f ?? ((input, init) => fetch(input, init)) }
+  readonly hotelId: string
+  constructor(url: string, serviceKey: string, f?: Fetch, hotelId: string = DEFAULT_HOTEL) { this.url = cleanUrl(url); this.serviceKey = serviceKey.trim(); this.f = f ?? ((input, init) => fetch(input, init)); this.hotelId = hotelId; this.has.hotel_id = HOTELS.get(this.url) !== false }
+  forHotel(id: string): Repository { return id === this.hotelId ? this : new SupabaseRepository(this.url, this.serviceKey, this.f, id) }
+
+  // ---- hotels. Until migration 0016 is run there is one hotel and no hotel columns: every query then runs as before.
+  /** true once a query showed the hotel columns exist, false once one showed they do not (kept for every request this worker handles). */
+  private get ready() { return HOTELS.get(this.url) !== false }
+  private noColumn(e: unknown) {
+    const x = e as { pgCode?: string; message?: string; status?: number }, m = String(x.message ?? '')
+    return /hotel_id|hotels/.test(m) && (x.pgCode === '42703' || x.pgCode === '42P01' || /^PGRST/.test(x.pgCode ?? '') || x.status === 404 || /does not exist|could not find/i.test(m))
+  }
+  /** Runs a query that is limited to this hotel. `h` is the filter to add ('' before migration 0016). Falls back by itself when the migration is missing. */
+  private async inHotel<T>(run: (h: string) => Promise<T>): Promise<T> {
+    if (this.ready) {
+      try { const r = await run(`&hotel_id=eq.${encodeURIComponent(this.hotelId)}`); HOTELS.set(this.url, true); return r } catch (e) { if (!this.noColumn(e)) throw e; HOTELS.set(this.url, false) }
+    }
+    if (this.hotelId !== DEFAULT_HOTEL) throw new Error('Hotels are not set up yet: run migration 0016_hotels.sql in Supabase.')
+    return run('')
+  }
+  /** A setting of this hotel. The first hotel keeps its plain keys, so nothing that is saved now has to move. */
+  private k(key: string) { return this.hotelId === DEFAULT_HOTEL || GLOBAL_KEYS.has(key) ? key : `h:${this.hotelId}:${key}` }
+  async hotels(): Promise<Hotel[]> {
+    if (!this.ready) return [defaultHotel()]
+    try {
+      const rows = await this.req('hotels?select=*&order=sort_order.asc,created_at.asc') as HotelRow[]
+      HOTELS.set(this.url, true)
+      return rows.length ? rows.map(toHotel) : [defaultHotel()]
+    } catch (e) { if (!this.noColumn(e)) throw e; HOTELS.set(this.url, false); return [defaultHotel()] }
+  }
+  async saveHotel(h: Hotel, _actorId: string | null) {
+    if (!this.ready) throw new Error('Hotels are not set up yet: run migration 0016_hotels.sql in Supabase.')
+    const known = (await this.req(`hotels?select=id&id=eq.${encodeURIComponent(h.id)}&limit=1`) as unknown[]).length > 0
+    await this.req('hotels?on_conflict=id', { method: 'POST', headers: { prefer: 'resolution=merge-duplicates,return=minimal' }, body: JSON.stringify({
+      id: h.id, name: h.name, area: h.area, address: h.address, description: h.description, stars: h.stars, photo: h.photo, mode: h.mode, markup_pct: h.markupPct, markup_fixed: h.markupFixed,
+      contact: h.contact, notes: h.notes, active: h.active, sort_order: h.sortOrder }) })
+    if (!known) { // a new hotel starts with an empty price list, so its rooms can be priced from the staff area
+      const made = await this.req('price_versions', { method: 'POST', headers: { prefer: 'return=representation' }, body: JSON.stringify({ body: blankSettings(1), note: 'Start', hotel_id: h.id }) }) as { id: number }[]
+      await this.req('price_live?on_conflict=hotel_id', { method: 'POST', headers: { prefer: 'resolution=merge-duplicates,return=minimal' }, body: JSON.stringify({ hotel_id: h.id, version_id: made[0].id }) })
+    }
+  }
 
   private async req(path: string, init: RequestInit = {}) {
     const res = await this.f(`${this.url}/rest/v1/${path}`, {
@@ -51,28 +98,34 @@ export class SupabaseRepository implements Repository {
   }
 
   async livePrices() {
-    const rows = await this.req('price_live?select=version_id,price_versions(body)&limit=1') as { version_id: number; price_versions: { body: Settings } }[]
+    const rows = await this.inHotel((h) => this.req(`price_live?select=version_id,price_versions(body)${h}&limit=1`)) as { version_id: number; price_versions: { body: Settings } }[]
     if (!rows.length) throw new Error('no live price version')
     return { version: rows[0].version_id, settings: { ...rows[0].price_versions.body, version: rows[0].version_id } }
   }
 
   async rooms(): Promise<PublicRoom[]> {
-    const rows = await this.req('public_rooms?select=*&order=sort_order') as { id: string; name: string; floor_note: string | null; description: string | null; capacity: number; max_extra: number }[]
+    const rows = await this.inHotel((h) => this.req(`public_rooms?select=*&order=sort_order${h}`)) as { id: string; name: string; floor_note: string | null; description: string | null; capacity: number; max_extra: number }[]
     return rows.map((r) => ({ id: r.id, name: r.name, floorNote: r.floor_note, description: r.description, capacity: r.capacity, maxExtra: r.max_extra }))
   }
 
   async closedNights(from: string, to: string): Promise<ClosedNight[]> {
-    const rows = await this.req(`public_closed_nights?select=room_id,check_in,check_out&check_in=lt.${to}&check_out=gt.${from}`) as { room_id: string; check_in: string; check_out: string }[]
+    const rows = await this.inHotel((h) => this.req(`public_closed_nights?select=room_id,check_in,check_out&check_in=lt.${to}&check_out=gt.${from}${h}`)) as { room_id: string; check_in: string; check_out: string }[]
     return rows.map((r) => ({ roomId: r.room_id, checkIn: r.check_in, checkOut: r.check_out }))
   }
 
   async roomNames() {
-    const rows = await this.req('rooms?select=id,name&deleted_at=is.null&order=sort_order') as { id: string; name: string }[]
+    const rows = await this.inHotel((h) => this.req(`rooms?select=id,name&deleted_at=is.null&order=sort_order${h}`)) as { id: string; name: string }[]
     return rows
   }
   async replaceSheetBlocks(blocks: { roomId: string; checkIn: string; checkOut: string }[]) {
-    const n = await this.req('rpc/replace_sheet_blocks', { method: 'POST', body: JSON.stringify({ p: blocks.map((b) => ({ room_id: b.roomId, check_in: b.checkIn, check_out: b.checkOut })) }) })
-    return Number(n) || 0
+    const p = blocks.map((b) => ({ room_id: b.roomId, check_in: b.checkIn, check_out: b.checkOut }))
+    // with hotels, a sync replaces only this hotel's sheet blocks; before migration 0016 it replaces them all, as it always did
+    if (this.ready) {
+      try { const n = await this.req('rpc/replace_sheet_blocks', { method: 'POST', body: JSON.stringify({ p, p_hotel: this.hotelId }) }); HOTELS.set(this.url, true); return Number(n) || 0 }
+      catch (e) { if (!this.noColumn(e) && !/replace_sheet_blocks|PGRST202|function/i.test(String((e as Error).message))) throw e; HOTELS.set(this.url, false) }
+    }
+    if (this.hotelId !== DEFAULT_HOTEL) throw new Error('Hotels are not set up yet: run migration 0016_hotels.sql in Supabase.')
+    return Number(await this.req('rpc/replace_sheet_blocks', { method: 'POST', body: JSON.stringify({ p }) })) || 0
   }
   async dbUsage() {
     try {
@@ -119,17 +172,18 @@ export class SupabaseRepository implements Repository {
     }
   }
   async addRoom(r: { id: string; name: string; capacity: number; maxExtra: number }) {
-    const last = await this.req('rooms?select=sort_order&order=sort_order.desc&limit=1') as { sort_order: number }[]
-    await this.req('rooms', { method: 'POST', headers: { prefer: 'return=minimal' }, body: JSON.stringify({ id: r.id, name: r.name, capacity: r.capacity, max_extra: r.maxExtra, sort_order: (last[0]?.sort_order ?? 0) + 1 }) })
+    const last = await this.inHotel((h) => this.req(`rooms?select=sort_order&order=sort_order.desc${h}&limit=1`)) as { sort_order: number }[]
+    await this.req('rooms', { method: 'POST', headers: { prefer: 'return=minimal' }, body: JSON.stringify({ id: r.id, name: r.name, capacity: r.capacity, max_extra: r.maxExtra, sort_order: (last[0]?.sort_order ?? 0) + 1, ...(this.ready ? { hotel_id: this.hotelId } : {}) }) })
   }
 
   async settingsOf(keys: string[]): Promise<Record<string, unknown>> {
     if (!keys.length) return {}
-    const rows = await this.req(`hotel_settings?select=key,value&key=in.(${keys.map((k) => encodeURIComponent(k)).join(',')})`) as { key: string; value: unknown }[]
-    return Object.fromEntries(rows.map((r) => [r.key, r.value]))
+    const full = new Map(keys.map((k) => [this.k(k), k]))
+    const rows = await this.req(`hotel_settings?select=key,value&key=in.(${[...full.keys()].map((k) => encodeURIComponent(k)).join(',')})`) as { key: string; value: unknown }[]
+    return Object.fromEntries(rows.map((r) => [full.get(r.key) ?? r.key, r.value]))
   }
   async setting<T>(key: string, fallback: T): Promise<T> {
-    const rows = await this.req(`hotel_settings?select=value&key=eq.${encodeURIComponent(key)}&limit=1`) as { value: T }[]
+    const rows = await this.req(`hotel_settings?select=value&key=eq.${encodeURIComponent(this.k(key))}&limit=1`) as { value: T }[]
     return rows.length ? rows[0].value : fallback
   }
 
@@ -148,7 +202,7 @@ export class SupabaseRepository implements Repository {
 
   // ---- content a super admin edits
   async putSetting(key: string, value: unknown, actorId: string | null) {
-    await this.req('hotel_settings?on_conflict=key', { method: 'POST', headers: { prefer: 'resolution=merge-duplicates,return=minimal' }, body: JSON.stringify({ key, value, updated_by: actorId, updated_at: new Date().toISOString() }) })
+    await this.req('hotel_settings?on_conflict=key', { method: 'POST', headers: { prefer: 'resolution=merge-duplicates,return=minimal' }, body: JSON.stringify({ key: this.k(key), value, updated_by: actorId, updated_at: new Date().toISOString() }) })
   }
   async putImage(img: { id: string; mime: string; data: string }, actorId: string) {
     await this.req('site_images', { method: 'POST', headers: { prefer: 'return=minimal' }, body: JSON.stringify({ id: img.id, mime: img.mime, data: img.data, created_by: actorId }) })
@@ -158,25 +212,26 @@ export class SupabaseRepository implements Repository {
     return rows[0] ?? null
   }
   async priceDraft() {
-    const rows = await this.req('price_draft?select=body&id=eq.1&limit=1') as { body: Settings }[]
+    const rows = await this.inHotel((h) => this.req(`price_draft?select=body&${h ? h.slice(1) : 'id=eq.1'}&limit=1`)) as { body: Settings }[]
     return rows[0]?.body ?? null
   }
   async saveDraft(settings: Settings, actorId: string) {
-    await this.req('price_draft?on_conflict=id', { method: 'POST', headers: { prefer: 'resolution=merge-duplicates,return=minimal' }, body: JSON.stringify({ id: 1, body: settings, updated_by: actorId, updated_at: new Date().toISOString() }) })
+    await this.inHotel((h) => this.req(`price_draft?on_conflict=${h ? 'hotel_id' : 'id'}`, { method: 'POST', headers: { prefer: 'resolution=merge-duplicates,return=minimal' }, body: JSON.stringify({ ...(h ? { hotel_id: this.hotelId } : { id: 1 }), body: settings, updated_by: actorId, updated_at: new Date().toISOString() }) }))
   }
   async publishPrices(settings: Settings, note: string, actorId: string) {
-    const made = await this.req('price_versions', { method: 'POST', headers: { prefer: 'return=representation' }, body: JSON.stringify({ body: settings, note, published_by: actorId }) }) as { id: number }[]
+    const made = await this.req('price_versions', { method: 'POST', headers: { prefer: 'return=representation' }, body: JSON.stringify({ body: settings, note, published_by: actorId, ...(this.ready ? { hotel_id: this.hotelId } : {}) }) }) as { id: number }[]
     const version = made[0].id
-    await this.req('price_live?id=eq.1', { method: 'PATCH', headers: { prefer: 'return=minimal' }, body: JSON.stringify({ version_id: version }) })
-    await this.req('price_draft?id=eq.1', { method: 'DELETE', headers: { prefer: 'return=minimal' } }).catch(() => undefined)
+    const mine = this.ready ? `hotel_id=eq.${encodeURIComponent(this.hotelId)}` : 'id=eq.1'
+    await this.req(`price_live?${mine}`, { method: 'PATCH', headers: { prefer: 'return=minimal' }, body: JSON.stringify({ version_id: version }) })
+    await this.req(`price_draft?${mine}`, { method: 'DELETE', headers: { prefer: 'return=minimal' } }).catch(() => undefined)
     return version
   }
   async priceVersions() {
-    const rows = await this.req('price_versions?select=id,note,published_at,profiles(display_name)&order=id.desc&limit=60') as { id: number; note: string | null; published_at: string; profiles: { display_name: string } | null }[]
+    const rows = await this.inHotel((h) => this.req(`price_versions?select=id,note,published_at,profiles(display_name)&order=id.desc${h}&limit=60`)) as { id: number; note: string | null; published_at: string; profiles: { display_name: string } | null }[]
     return rows.map((r) => ({ version: r.id, at: Date.parse(r.published_at), by: r.profiles?.display_name ?? null, note: r.note }))
   }
   async priceVersion(version: number) {
-    const rows = await this.req(`price_versions?select=body&id=eq.${Number(version)}&limit=1`) as { body: Settings }[]
+    const rows = await this.inHotel((h) => this.req(`price_versions?select=body&id=eq.${Number(version)}${h}&limit=1`)) as { body: Settings }[]
     return rows[0] ? { ...rows[0].body, version } : null
   }
   async visitsSince(fromDay: string) {
@@ -285,14 +340,14 @@ export class SupabaseRepository implements Repository {
   // ---- inquiries as staff see them
   /** Until migration 0008 is run the column is missing; inquiries still load, just without the Messenger name. */
   /** Columns added by later migrations. If one is missing, the list still works without it. */
-  private has = { messenger_name: true, contact: true, booked_by: true }
-  private cols() { return INQ.replace(',messenger_name', this.has.messenger_name ? ',messenger_name' : '').replace(',contact', this.has.contact ? ',contact' : '').replace(',booked_by', this.has.booked_by ? ',booked_by' : '') }
+  private has = { messenger_name: true, contact: true, booked_by: true, hotel_id: true }
+  private cols() { return INQ.replace(',messenger_name', this.has.messenger_name ? ',messenger_name' : '').replace(',contact', this.has.contact ? ',contact' : '').replace(',booked_by', this.has.booked_by ? ',booked_by' : '').replace(',hotel_id', this.has.hotel_id ? ',hotel_id' : '') }
   private async withName<T>(run: (cols: string, named: boolean) => Promise<T>): Promise<T> {
     for (let tries = 0; ; tries++) {
       try { return await run(this.cols(), this.has.messenger_name) }
       catch (e) {
         const msg = String((e as Error).message), code = (e as { pgCode?: string }).pgCode
-        const missing = (['contact', 'messenger_name', 'booked_by'] as const).find((c) => this.has[c] && new RegExp(c).test(msg))
+        const missing = (['contact', 'messenger_name', 'booked_by', 'hotel_id'] as const).find((c) => this.has[c] && new RegExp(c).test(msg))
         if (tries >= 2 || !missing || (code !== '42703' && !/column/i.test(msg))) throw e
         this.has[missing] = false
       }
@@ -301,6 +356,7 @@ export class SupabaseRepository implements Repository {
   async listInquiries(q: InquiryQuery) {
     return this.withName(async (cols, named) => {
     const f = [`select=${cols}`, 'order=created_at.desc', `limit=${q.limit}`]
+    if (this.ready && this.has.hotel_id) f.push(`hotel_id=eq.${encodeURIComponent(this.hotelId)}`)
     if (q.status) f.push(`status=eq.${DB_STATUS[q.status]}`)
     if (q.before) f.push(`created_at=lt.${encodeURIComponent(new Date(q.before).toISOString())}`)
     const code = (q.search ?? '').replace(/[^\p{L}\p{N} \-.']/gu, '').trim()

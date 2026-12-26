@@ -1,5 +1,6 @@
 // The API talks to storage only through this interface. SupabaseRepository is the real one;
 // MemoryRepository is for tests. Nothing else in the API knows which database is behind it.
+import type { Hotel } from '@atelevi/domain/hotels'
 import type { Inquiry as _I, InquiryStatus, QuoteOk, RoomSelection, Settings } from '@atelevi/domain/types'
 
 export interface PublicRoom { id: string; name: string; floorNote: string | null; description: string | null; capacity: number; maxExtra: number }
@@ -37,6 +38,8 @@ export interface InquiryView {
   contact: import('@atelevi/domain/types').Contact | null
   /** The admin who handles this inquiry (profile id). Only they and super admins can edit it. */
   bookedBy: string | null
+  /** The hotel the rooms belong to. */
+  hotelId: string
 }
 export interface InquiryEvent { from: InquiryStatus | null; to: InquiryStatus; note: string | null; at: number; by: string | null }
 export interface InquiryQuery { status?: InquiryStatus; search?: string; limit: number; before?: number }
@@ -48,6 +51,14 @@ export class RoomAlreadyBooked extends Error {}
 export class ProfileTaken extends Error { constructor(public field: 'username' | 'email') { super(field + ' taken') } }
 
 export interface Repository {
+  /** Which hotel this repository works on. Everything below that belongs to one hotel (rooms, prices, settings, inquiries) is that hotel's alone. */
+  readonly hotelId: string
+  /** The same storage, working on another hotel. Staff, sessions and the activity log are shared by all hotels. */
+  forHotel(id: string): Repository
+  /** Every hotel, active or not. Before migration 0016 only Atelevi Guest House. */
+  hotels(): Promise<Hotel[]>
+  /** Adds a hotel (with an empty price list) or changes one. */
+  saveHotel(h: Hotel, actorId: string | null): Promise<void>
   livePrices(): Promise<{ version: number; settings: Settings }>
   rooms(): Promise<PublicRoom[]>
   closedNights(from: string, to: string): Promise<ClosedNight[]>

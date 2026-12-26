@@ -1,4 +1,5 @@
 import { toDay } from '@atelevi/domain/dates'
+import { DEFAULT_HOTEL, blankSettings, defaultHotel, type Hotel } from '@atelevi/domain/hotels'
 import type { InquiryStatus, QuoteOk, RoomSelection, Settings } from '@atelevi/domain/types'
 import { ProfileTaken, RefCodeTaken, RoomAlreadyBooked, type Challenge, type ClosedNight, type InquiryEvent, type InquiryQuery, type InquiryView, type NewInquiry, type NewProfile, type Profile, type ProfilePatch, type PublicRoom, type Repository, type StaffSession, type StoredInquiry } from './repository'
 
@@ -12,6 +13,28 @@ export class MemoryRepository implements Repository {
   challenges: Challenge[] = []
   sessions: (StaffSession & { ip: string; userAgent: string })[] = []
   events: (InquiryEvent & { inquiryId: string })[] = []
+  // ---- hotels: the first hotel is this object itself; every other hotel is a child that has its own rooms, prices, settings and inquiries and shares staff, sessions and the log
+  hotelId = DEFAULT_HOTEL
+  hotelList: Hotel[] = [defaultHotel()]
+  private root: MemoryRepository = this
+  private children = new Map<string, MemoryRepository>()
+  forHotel(id: string): Repository {
+    const root = this.root
+    if (id === root.hotelId) return root
+    let c = root.children.get(id)
+    if (!c) {
+      c = Object.create(root) as MemoryRepository
+      Object.assign(c, { hotelId: id, inquiries: [], blocks: [], settings: {}, roomList: [], versions: [], draft: null, prices: { version: 1, settings: blankSettings(1) } })
+      c.versions.push({ version: 1, at: 0, by: null, note: 'Start', settings: blankSettings(1) })
+      root.children.set(id, c)
+    }
+    return c
+  }
+  async hotels() { return this.root.hotelList.map((h) => ({ ...h })) }
+  async saveHotel(h: Hotel, _actorId: string | null) {
+    const list = this.root.hotelList, i = list.findIndex((x) => x.id === h.id)
+    if (i >= 0) list[i] = { ...h }; else { list.push({ ...h }); this.forHotel(h.id) }
+  }
   constructor(public prices: { version: number; settings: Settings }, public roomList: PublicRoom[]) { this.versions.push({ version: prices.version, at: 0, by: null, note: 'Start', settings: prices.settings }) }
 
   async livePrices() { return this.prices }
@@ -93,12 +116,12 @@ export class MemoryRepository implements Repository {
   async createChallenge(c: Challenge) { this.challenges.push({ ...c }) }
   async challengeById(id: string) { return this.challenges.find((c) => c.id === id) ?? null }
   async saveChallenge(id: string, patch: Partial<Challenge>) { const c = this.challenges.find((x) => x.id === id); if (c) Object.assign(c, patch) }
-  async deleteChallenge(id: string) { this.challenges = this.challenges.filter((c) => c.id !== id) }
+  async deleteChallenge(id: string) { const i = this.challenges.findIndex((c) => c.id === id); if (i >= 0) this.challenges.splice(i, 1) }
   async createSession(s: StaffSession, ip: string, userAgent: string) { this.sessions.push({ ...s, ip, userAgent }) }
   async sessionByHash(h: string) { return this.sessions.find((s) => s.tokenHash === h) ?? null }
   async touchSession(h: string, lastSeen: number) { const s = this.sessions.find((x) => x.tokenHash === h); if (s) s.lastSeen = lastSeen }
-  async deleteSession(h: string) { this.sessions = this.sessions.filter((s) => s.tokenHash !== h) }
-  async deleteSessionsFor(profileId: string, except?: string) { this.sessions = this.sessions.filter((s) => s.profileId !== profileId || s.tokenHash === except) }
+  async deleteSession(h: string) { const i = this.sessions.findIndex((s) => s.tokenHash === h); if (i >= 0) this.sessions.splice(i, 1) }
+  async deleteSessionsFor(profileId: string, except?: string) { for (let i = this.sessions.length - 1; i >= 0; i--) if (this.sessions[i].profileId === profileId && this.sessions[i].tokenHash !== except) this.sessions.splice(i, 1) }
 
   // ---- content
   images: Record<string, { mime: string; data: string }> = {}
@@ -130,7 +153,7 @@ export class MemoryRepository implements Repository {
   async listAudit(limit: number) { return this.auditLog.slice(-limit).reverse().map((a, i) => ({ id: i, at: Date.now(), by: this.profiles.find((p) => p.id === a.actorId)?.displayName ?? null, action: a.action, target: a.target, detail: a.detail ?? null })) }
 
   private view(i: StoredInquiry): InquiryView {
-    return { id: i.id, refCode: i.refCode, status: i.status, checkIn: i.checkIn, checkOut: i.checkOut, adults: i.adults, kids: i.kids, rooms: i.rooms.map((r) => ({ roomId: r.roomId, ...(r.slot != null ? { from: r.from, to: r.to } : {}), adults: r.adults })), selection: i.rooms, total: i.quote.total, request: i.request ?? null, createdAt: i.createdAt, promoCode: i.promoCode ?? null, quote: i.quote, messengerName: i.messengerName ?? null, contact: i.contact ?? null, bookedBy: i.bookedBy ?? null }
+    return { id: i.id, refCode: i.refCode, status: i.status, checkIn: i.checkIn, checkOut: i.checkOut, adults: i.adults, kids: i.kids, rooms: i.rooms.map((r) => ({ roomId: r.roomId, ...(r.slot != null ? { from: r.from, to: r.to } : {}), adults: r.adults })), selection: i.rooms, total: i.quote.total, request: i.request ?? null, createdAt: i.createdAt, promoCode: i.promoCode ?? null, quote: i.quote, messengerName: i.messengerName ?? null, contact: i.contact ?? null, bookedBy: i.bookedBy ?? null, hotelId: this.hotelId }
   }
   async setMessengerName(id: string, name: string | null, actorId: string) {
     const i = this.inquiries.find((x) => x.id === id); if (!i) return false
