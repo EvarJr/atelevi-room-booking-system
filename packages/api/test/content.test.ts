@@ -250,6 +250,17 @@ describe("changing what a guest picked", () => {
     const d = await (await call('GET', `/api/staff/inquiries/${id}`)).json() as any
     expect(d.events.at(-1).note).toBe('Added a family room after chatting'); expect(d.events.at(-1).to).toBe(d.inquiry.status)
   })
+  it('changes the price of single nights and keeps the rooms and dates', async () => {
+    const put = (b: unknown, c = cookie) => call('PATCH', `/api/staff/inquiries/${id}/prices`, b, c)
+    const r = await put({ lines: [{ index: 0, amount: 1500 }] })
+    expect(r.status).toBe(200)
+    const v = (await r.json() as any).inquiry
+    expect(v.total).toBe(1500 + 1800); expect(v.quote.edited).toBe(true); expect(v.quote.lines[0].amount).toBe(1500); expect(v.rooms.map((x: any) => x.roomId)).toEqual(['twin'])
+    expect((await put({ lines: [{ index: 9, amount: 1 }] })).status).toBe(400)
+    expect((await put({ lines: [{ index: 0, amount: 12.5 }] })).status).toBe(400)
+    expect((await put({ lines: [{ index: 0, amount: -1 }] })).status).toBe(400)
+    expect((await put({ lines: [{ index: 0, amount: 1000 }] }, '')).status).toBe(401)
+  })
   it('changes the dates and the number of guests', async () => {
     const v = (await (await patch({ checkIn: '2026-12-21', checkOut: '2026-12-24', rooms: [{ roomId: 'twin', adults: 1 }] })).json() as any).inquiry
     expect(v.checkIn).toBe('2026-12-21'); expect(v.total).toBe(3 * 1500)

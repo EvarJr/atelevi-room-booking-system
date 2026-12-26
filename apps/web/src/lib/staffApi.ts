@@ -112,6 +112,7 @@ export const staffApi = {
   setMessengerName: (id: string, name: string) => call<{ ok: true; messengerName: string | null }>('PUT', `/api/staff/inquiries/${id}/messenger-name`, { name }),
   setBookedBy: (id: string, staffId: string | null) => call<{ inquiry: InquiryRow; events: InquiryEvent[] }>('PUT', `/api/staff/inquiries/${id}/booked-by`, { staffId }),
   updateSelection: (id: string, b: { checkIn: string; checkOut: string; rooms: RoomSelection[]; note?: string }) => call<{ inquiry: InquiryRow }>('PATCH', `/api/staff/inquiries/${id}/selection`, b),
+  updatePrices: (id: string, b: { lines: { index: number; amount: number }[]; note?: string }) => call<{ inquiry: InquiryRow }>('PATCH', `/api/staff/inquiries/${id}/prices`, b),
   previewQuote: (b: { checkIn: string; checkOut: string; rooms: RoomSelection[]; promoCode?: string }) => call<{ quote: QuoteOk }>('POST', '/api/quote', b),
   people: () => call<{ people: Person[] }>('GET', '/api/admin/people'),
   addAdmin: (b: { displayName: string; username: string; email: string; password: string; job?: import('@atelevi/domain/roles').Job }, kind: 'admin' | 'super' = 'admin') => call<{ person: Person }>('POST', '/api/admin/people', { kind, ...b }),

@@ -14,6 +14,7 @@ import { Card, Field } from '../admin/kit'
 import { dropDraft, hasDraft, readDraft, writeDraft } from '../lib/drafts'
 import { loadSheetNames, sheetNames, withSheet } from '../lib/sheetNames'
 import { SelectionEditor } from './SelectionEditor'
+import { NightlyPrices } from './NightlyPrices'
 import { buildBookingForm, buildQuotation } from '../lib/quotation'
 import { buildActivityForm, buildTransferForm } from '../lib/serviceForms'
 import { copyText } from '../guest/Sent'
@@ -216,6 +217,7 @@ function InquiryDetail({ id, ids, onGo, onClose, onChanged, roomName }: { id: st
               {data.inquiry.selection.some((x) => x.slot != null) && <Notice tone="info" title="Room by room stay">The guest moves between rooms: {chainText(data.inquiry.rooms, roomName)}. To change the rooms, ask the guest to send a new inquiry and cancel this one.</Notice>}
               {data.inquiry.rooms.length === 0 && <Notice tone="info" title="Services only, no room">The guest asked for services for {fmtRange(data.inquiry.checkIn, addDays(data.inquiry.checkOut, -1) > data.inquiry.checkIn ? addDays(data.inquiry.checkOut, -1) : data.inquiry.checkIn)} ({data.inquiry.adults} adult{data.inquiry.adults > 1 ? 's' : ''}{data.inquiry.kids.length ? `, kids aged ${data.inquiry.kids.join(', ')}` : ''}). No room is held when you book it.</Notice>}
               {data.inquiry.rooms.length > 0 && !data.inquiry.selection.some((x) => x.slot != null) && <SelectionEditor inquiry={data.inquiry} locked={data.inquiry.status === 'Booked' || !canEdit} onSaved={() => { void refresh(); onChanged(); void refreshNeedRoom() }} />}
+              {data.inquiry.rooms.length > 0 && <NightlyPrices key={data.inquiry.total + ':' + data.inquiry.quote.lines.length} inquiry={data.inquiry} roomName={roomName} locked={data.inquiry.status === 'Booked' || !canEdit} onSaved={() => { void refresh(); onChanged() }} />}
               <div className="price-list">
             {data.inquiry.rooms.map((r, n) => { const g = group(r.roomId, r.from ? n : undefined); return (
               <div key={`${r.roomId}-${r.from ?? ''}-${n}`}>

@@ -18,7 +18,7 @@ import { isStayKey, LEDGER_CAP, readLedger, salesByMonth } from '@atelevi/domain
 import { readCapital } from '@atelevi/domain/finance'
 import { readBundles } from '@atelevi/domain/bundles'
 import { readReviews } from '@atelevi/domain/reviews'
-import { reviewsBody, bundlesBody, body, BadRequest, rolesBody, hideBody, bookingPaymentBody, bookingPriceBody, manualBookingBody, moneyCheckBody, capitalBody, paymentBody, zReadingBody, cleanBody, cleanersBody, stockAdjustBody, stockEditBody, stockItemBody, expenseBody, expenseListsBody, formatsBody, boardBody, gridBody, moveBody, servicesBody, splitBody, listingBody, sheetWriteBody, googleBody, imageBody, inquiryListQuery, loginBody, maintenanceBody, meBody, passwordBody, personCreateBody, newRoomBody, closuresBody, roomMetaBody, unitsBody, roomContentBody, selectionBody, assignRoomsBody, messengerNameBody, bookedByBody, settingsBody, sheetBody, siteBody, personPatchBody, resendBody, verifyBody } from './validate'
+import { reviewsBody, bundlesBody, body, BadRequest, rolesBody, hideBody, bookingPaymentBody, bookingPriceBody, manualBookingBody, moneyCheckBody, capitalBody, paymentBody, zReadingBody, cleanBody, cleanersBody, stockAdjustBody, stockEditBody, stockItemBody, expenseBody, expenseListsBody, formatsBody, boardBody, gridBody, moveBody, servicesBody, splitBody, listingBody, sheetWriteBody, googleBody, imageBody, inquiryListQuery, loginBody, maintenanceBody, meBody, passwordBody, personCreateBody, newRoomBody, closuresBody, roomMetaBody, unitsBody, roomContentBody, selectionBody, pricesBody, assignRoomsBody, messengerNameBody, bookedByBody, settingsBody, sheetBody, siteBody, personPatchBody, resendBody, verifyBody } from './validate'
 import { clearCookie, CODE_MINUTES, CODE_TRIES, codeHash, hasEmail, LOCK_MINUTES, LOCK_TRIES, maskEmail, newCode, passwordProblem, placeholderEmail, randomToken, safeEqual, sessionCookie, SESSION_HOURS, sha256, shownEmail } from './staff'
 import { AvailabilityService } from '@atelevi/domain/availability'
 import { PricingService } from '@atelevi/domain/pricing'
@@ -495,6 +495,25 @@ export function staffRoutes(deps: Deps, now: () => number) {
       if (result === 'booked') return err(409, 'booked', { message: 'This inquiry was just booked. Move it back to Replied first.' })
       if (!result) return json404()
       return json(await repo.inquiryView(sel[1]))
+    }
+
+    // staff set what one or more nights cost (the saved quote is changed; rooms and dates stay)
+    const prc = path.match(/^\/api\/staff\/inquiries\/([0-9a-f-]{36})\/prices$/)
+    if (prc && req.method === 'PATCH') {
+      const b = pricesBody(await body(req))
+      const cur = await repo.inquiryView(prc[1]); if (!cur) return json404()
+      if (!canEditInquiry(self, cur.inquiry.bookedBy)) return err(LOCKED.status, LOCKED.code, { message: LOCKED.message })
+      if (cur.inquiry.status === 'Booked') return err(409, 'booked', { message: 'This inquiry is booked. Move it back to Replied first, then change the prices.' })
+      const q = cur.inquiry.quote
+      if (b.lines.some((l) => l.index >= q.lines.length)) return err(400, 'index', { message: 'That night is not in this quote any more. Reload the inquiry.' })
+      const lines = q.lines.map((l, n) => { const c = b.lines.find((x) => x.index === n); return c ? { ...l, amount: c.amount, ...(l.extraAmount != null ? { extraAmount: Math.min(l.extraAmount, c.amount) } : {}) } : l })
+      const subtotal = lines.reduce((a, l) => a + l.amount, 0), discount = Math.min(q.discount, subtotal)
+      const quote = { ...q, lines, subtotal, discount, total: subtotal - discount + q.chargesTotal, edited: true }
+      const result = await repo.updateSelection(prc[1], { checkIn: cur.inquiry.checkIn, checkOut: cur.inquiry.checkOut, rooms: cur.inquiry.selection, adults: cur.inquiry.adults, kids: cur.inquiry.kids, quote, priceVersion: q.settingsVersion }, self.id, b.note || 'Nightly prices changed by hand')
+      if (result === 'booked') return err(409, 'booked', { message: 'This inquiry was just booked. Move it back to Replied first.' })
+      if (!result) return json404()
+      await repo.audit(self.id, 'inquiry.prices', cur.inquiry.refCode, { before: q.total, after: quote.total })
+      return json(await repo.inquiryView(prc[1]))
     }
 
     // ---------- people (super admins only) ----------

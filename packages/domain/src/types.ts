@@ -41,6 +41,8 @@ export type QuoteOk = {
   charges: QuoteCharge[]; chargesTotal: number  // chargesTotal counts added charges only
   /** The room price only. Extra services are in `extras`; what the guest pays in all is `total + (extras?.total ?? 0)`. */
   total: number; settingsVersion: number
+  /** Set when staff changed the price of one or more nights by hand. */
+  edited?: boolean
   extras?: ExtrasQuote
 }
 export type Quote = QuoteOk | QuoteFail

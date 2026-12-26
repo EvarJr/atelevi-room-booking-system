@@ -194,6 +194,20 @@ export function selectionBody(b: unknown) {
   return { checkIn, checkOut, rooms: rs, note: text(o.note, 'note', 300, true) ?? '' }
 }
 
+/** Staff change what one or more nights cost. `lines` are positions in the saved quote; amounts are whole pesos. */
+export function pricesBody(b: unknown) {
+  const o = obj(b, 'body'); only(o, ['lines', 'note'])
+  if (!Array.isArray(o.lines) || o.lines.length < 1 || o.lines.length > 400) throw new BadRequest('lines', 'Change at least one night.')
+  const lines = o.lines.map((x, k) => {
+    const l = obj(x, `lines.${k}`); only(l, ['index', 'amount'])
+    if (typeof l.index !== 'number' || !Number.isInteger(l.index) || l.index < 0) throw new BadRequest('index', 'Unknown night.')
+    if (typeof l.amount !== 'number' || !Number.isInteger(l.amount) || l.amount < 0 || l.amount > 1_000_000) throw new BadRequest('amount', 'Each price must be a whole number of pesos, 0 to 1,000,000.')
+    return { index: l.index, amount: l.amount }
+  })
+  if (new Set(lines.map((l) => l.index)).size !== lines.length) throw new BadRequest('lines', 'A night is listed twice.')
+  return { lines, note: text(o.note, 'note', 300, true) ?? '' }
+}
+
 /** The optional booking form. Anything left empty is dropped; if all three are empty there is no contact at all. */
 function contactBody(v: unknown): { name: string; phone: string; email: string } | undefined {
   if (v === undefined || v === null) return undefined

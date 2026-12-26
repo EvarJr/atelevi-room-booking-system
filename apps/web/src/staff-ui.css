@@ -840,3 +840,10 @@ html.staff-dark.staff-ui .sidebar img, html.staff-dark.staff-ui .pl-bar-s img { 
 .db-use__bar--warn i{background:#e0a21b}.db-use__bar--bad i{background:#d64545}
 .db-use__tables{margin-top:12px;display:grid;gap:6px}.db-use__row{display:grid;grid-template-columns:minmax(120px,1fr) minmax(60px,2fr) 70px;gap:10px;align-items:center;font-size:.9rem}
 .db-use__row small{display:block;color:var(--ink-600,#666);font-size:.76rem}.db-use__row i{display:block;height:8px;border-radius:99px;background:#7b8aa6}.db-use__row b{text-align:right;font-weight:600}
+/* Inquiry: change the price per night */
+.np-bar{display:flex;flex-wrap:wrap;gap:10px;align-items:center;margin:4px 0 10px}.np-badge{font-size:.78rem;font-weight:600;color:#8a5a00;background:#fff3d6;border-radius:99px;padding:3px 10px}
+.np-edit{border:1px solid var(--line,#dfe3ea);border-radius:14px;padding:14px;margin:4px 0 12px;display:grid;gap:10px;background:#fff}
+.np-group{display:grid;gap:6px}.np-head{display:flex;flex-wrap:wrap;justify-content:space-between;align-items:center;gap:8px}.np-head label{font-size:.82rem;color:#5b6677;display:flex;align-items:center;gap:6px}.np-head input{width:90px}
+.np-row{display:flex;justify-content:space-between;align-items:center;gap:10px;font-size:.92rem}.np-row small{display:block;color:#6b7686;font-size:.74rem}
+.np-edit input{min-height:38px;padding:4px 10px;border:1px solid #cdd3dd;border-radius:9px;font:inherit;text-align:right;width:120px}.np-edit input.is-bad{border-color:#d64545}
+.np-actions{display:flex;gap:8px;flex-wrap:wrap}
