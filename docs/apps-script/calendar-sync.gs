@@ -14,7 +14,7 @@
 
 var TAG = 'atelevi';
 var ALL = '*';
-var MAX_MS = 4.5 * 60 * 1000; // stop before Google's 6 minute limit and finish on the next minute
+var MAX_MS = 35 * 1000; // answer within the site's 50 second wait: what is left is reported as pending and the site asks again a minute later
 
 // colours of the daily lists: check-ins blue, check-outs red, so they tell apart at a glance
 function colorOf(v) { return v.color === 'in' ? CalendarApp.EventColor.BLUE : v.color === 'out' ? CalendarApp.EventColor.RED : ''; }

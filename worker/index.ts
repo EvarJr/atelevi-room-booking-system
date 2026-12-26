@@ -1,6 +1,6 @@
 // Cloudflare Worker entry. Only /api/* runs this code; every other request is served straight from the built site
 // (see wrangler.toml). All the logic lives in @atelevi/api.
-import { jobsAt, seoReply, backupIfDue, recordDbUsage, createHandler, memoryLimiter, scriptMailer, sessionAuth, SupabaseRepository, supabaseIdentity, syncSheet, sharedCollector, syncBoard, syncCalendar, syncSheetWrites, syncGrid, refreshConflicts, turnstileVerifier } from '@atelevi/api'
+import { jobsAt, seoReply, backupIfDue, calendarNeedsRetry, recordDbUsage, createHandler, memoryLimiter, scriptMailer, sessionAuth, SupabaseRepository, supabaseIdentity, syncSheet, sharedCollector, syncBoard, syncCalendar, syncSheetWrites, syncGrid, refreshConflicts, turnstileVerifier } from '@atelevi/api'
 import { todayIso } from '@atelevi/domain/dates'
 
 interface Env {
@@ -46,7 +46,10 @@ export default {
   // plus one other job in turn (see schedule.ts), so a single run never uses more CPU than the plan allows.
   async scheduled(_event: unknown, env: Env, ctx: { waitUntil(p: Promise<unknown>): void }): Promise<void> {
     const repo = new SupabaseRepository(env.SUPABASE_URL, env.SUPABASE_SERVICE_KEY)
-    const now = Date.now(), today = todayIso(), due = jobsAt(now)
+    const now = Date.now(), today = todayIso()
+    let due = jobsAt(now)
+    // a calendar update that failed or is only partly done is tried again every minute (it takes the place of the other job that minute)
+    if (!due.includes('calendar') && calendarTarget(env) && (await calendarNeedsRetry(repo).catch(() => false))) due = ['sheet', 'calendar']
     const run = (name: string, work: () => Promise<unknown>) => ctx.waitUntil(work().catch((e) => console.error(name, e instanceof Error ? e.message : e)))
     const collect = sharedCollector(repo) // the calendar and the staff board need the same merged picture: read once
     if (due.includes('sheet')) run('sheet sync', () => syncSheet(repo, fetch, now, today))

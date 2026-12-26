@@ -14,6 +14,8 @@ export interface CalendarTarget { url: string; secret: string }
 export interface CalendarEvent { key: string; roomId: string; title: string; description?: string; from: string; to: string; color?: 'in' | 'out' }
 export interface CalendarStatus { at: number; ok: boolean; events: number; created: number; updated: number; removed: number; pending: number; error: string | null; hash: string | null }
 
+/** How long the site waits for the calendar script (it stops its own work a little sooner and says how much is left). */
+export const CALL_TIMEOUT_MS = 50_000
 const RESEND_MS = 6 * 3600_000 // even when nothing changed, send again now and then so a hand-deleted event comes back
 
 /** A short fingerprint of what was sent, to skip the call when nothing changed. */
@@ -208,7 +210,7 @@ export async function syncCalendar(repo: Repository, target: CalendarTarget | un
   if (!force && last?.ok && last.hash === hash && nowMs - last.at < RESEND_MS) return null
   const status: CalendarStatus = { at: nowMs, ok: false, events: events.length, created: 0, updated: 0, removed: 0, pending: 0, error: null, hash: null }
   try {
-    const res = await f(target.url.trim(), { method: 'POST', headers: { 'content-type': 'text/plain;charset=utf-8' }, body: JSON.stringify({ secret: target.secret.trim(), from: todayIso, rooms, events, moves }), redirect: 'follow', signal: AbortSignal.timeout(25_000) })
+    const res = await f(target.url.trim(), { method: 'POST', headers: { 'content-type': 'text/plain;charset=utf-8' }, body: JSON.stringify({ secret: target.secret.trim(), from: todayIso, rooms, events, moves }), redirect: 'follow', signal: AbortSignal.timeout(CALL_TIMEOUT_MS) })
     const out = (await res.json().catch(() => ({}))) as { ok?: boolean; error?: string; created?: number; updated?: number; removed?: number; pending?: number }
     if (!res.ok || out.ok !== true) throw new Error(out.error ? String(out.error).slice(0, 200) : `the calendar script did not accept it (${res.status})`)
     Object.assign(status, { ok: true, created: out.created ?? 0, updated: out.updated ?? 0, removed: out.removed ?? 0, pending: out.pending ?? 0 })
@@ -216,4 +218,10 @@ export async function syncCalendar(repo: Repository, target: CalendarTarget | un
   } catch (e) { status.error = e instanceof Error ? e.message.slice(0, 300) : 'The calendar could not be updated.' }
   await repo.putSetting('calendar_status', status, null)
   return status
+}
+
+/** After a failed or unfinished update, try again every minute instead of waiting for the next hour. */
+export async function calendarNeedsRetry(repo: Repository): Promise<boolean> {
+  const last = await repo.setting<CalendarStatus | null>('calendar_status', null)
+  return !!last && (!last.ok || last.pending > 0)
 }
