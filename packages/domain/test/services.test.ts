@@ -249,6 +249,15 @@ describe('one rate per head by group size, with free and not-counted ages', () =
   it('lets a free age join without paying, but they still count in the size of the group', () => { expect(total({ adult: 3, tot: 1 })).toBe(4200) })
   it('keeps an age that is not counted out of the size of the group', () => { expect(total({ adult: 4, crew: 1 })).toBe(5600); expect(total({ adult: 5 })).toBe(6000) })
   it('refuses a group bigger than the most people', () => { expect(go({ adult: 8 })).toMatchObject({ ok: false }) })
+  it('a transfer starts at the round trip for one adult, not at a child fare or a one-way', () => {
+    const band = (price: number) => [{ id: 'adults', label: 'Adults', from: 6, to: null, price }, { id: 'kids', label: 'Kids', from: 4, to: 5, price: 200 }]
+    const opt = (id: string, leg: 'arrival' | 'both', price: number, extra: object = {}) => ({ id, name: id, note: '', price: 0, basis: 'age' as const, leg, ages: band(price), unitLabel: '', maxQty: 1, includes: [], ...extra })
+    const sv = { kind: 'transfer' as const, options: [opt('in', 'arrival', 400), opt('rt', 'both', 700)] }
+    expect(fromPrice(sv)).toBe(700)
+    expect(fromPrice({ kind: 'transfer', options: [opt('in', 'arrival', 400), opt('rt', 'both', 900, { sizes: [{ from: 1, to: 3, prices: { adults: 900, kids: 300 } }, { from: 4, to: null, prices: { adults: 650, kids: 200 } }] })] })).toBe(650)
+    expect(fromPrice({ kind: 'transfer', options: [opt('in', 'arrival', 400)] })).toBe(200)   // no round trip: the old rule
+    expect(fromPrice({ options: [opt('in', 'arrival', 400), opt('rt', 'both', 700)] })).toBe(200)   // other kinds are unchanged
+  })
   it('shows the lowest rate as the "from" price', () => { expect(fromPrice(c.services[0])).toBe(1200) })
 })
 

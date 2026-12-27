@@ -282,8 +282,23 @@ export const defaultAgeBands = (price = 0): AgeBand[] => [
 
 export const howWithFees = (l: ExtraLine, fmt: (n: number) => string = (n) => n.toLocaleString('en-US')): string[] => [...howPieces(l, fmt), ...(l.fees ?? []).map((f) => `${f.label} +${fmt(f.amount)}`)]
 
-/** The lowest price a guest could pay for any choice of a service, for "From ₱X". Zero when nothing is priced. */
-export const fromPrice = (sv: Pick<Service, 'options'>): number => {
+/** What one adult pays for an option, at the cheapest group size. Zero when the option is not priced per adult. */
+const adultFrom = (o: ServiceOption): number => {
+  if (o.basis !== 'age') return 0
+  const adult = o.ages.find((a) => a.to === null && !a.rule) ?? o.ages.filter((a) => !a.rule).sort((x, y) => y.from - x.from)[0]
+  if (!adult) return 0
+  const prices = o.sizes?.length ? o.sizes.map((t) => t.prices[adult.id]) : o.headRates?.length ? o.headRates.map((r) => r.price) : [adult.price]
+  const real = prices.filter((n): n is number => typeof n === 'number' && n > 0)
+  return real.length ? Math.min(...real) : 0
+}
+
+/** The lowest price a guest could pay for any choice of a service, for "From ₱X". Zero when nothing is priced.
+ *  A transfer starts at the round trip for an adult, the price most guests mean, not at a child's fare. */
+export const fromPrice = (sv: Pick<Service, 'options'> & { kind?: Service['kind'] }): number => {
+  if (sv.kind === 'transfer') {
+    const trip = sv.options.map((o) => (o.leg === 'both' ? adultFrom(o) || (o.basis === 'age' ? 0 : o.price) : 0)).filter((n) => n > 0)
+    if (trip.length) return Math.min(...trip)
+  }
   const all = sv.options.flatMap((o) => o.basis === 'age' ? (o.headRates?.length ? o.headRates.map((r) => r.price) : o.ages.map((a) => a.price)) : o.basis === 'flat' && o.caps?.length ? o.caps.map((c) => c.price) : [o.price]).filter((n) => n > 0)
   return all.length ? Math.min(...all) : 0
 }
