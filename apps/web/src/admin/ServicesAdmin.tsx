@@ -190,10 +190,16 @@ function ServiceBlock({ mode, s, open, onToggle, onChange, onMove, first, last, 
           {prices && s.options.length === 0 && <p className="muted-note">No options yet. Add them in Services.</p>}
           {s.options.map((o, i) => (
             <div className={`svc-opt svc-opt--card ${openOpts.includes(o.id) ? 'is-open' : ''}`} key={o.id}>
+              <div className="opt-row">
               <button type="button" className="opt-head" aria-expanded={openOpts.includes(o.id)} onClick={() => setOpenOpts((cur) => (cur.includes(o.id) ? cur.filter((x) => x !== o.id) : [...cur, o.id]))}>
                 <span className="opt-text"><span className="opt-title"><b>{o.name || 'Unnamed option'}</b>{o.upgrade && <em className="chip">Upgrade</em>}</span><small>{prices ? (o.name ? priceSummary(o) : 'Give the option a name in Services.') : optionLine(s, o)}</small></span>
                 <ChevronDown size={18} aria-hidden="true" />
               </button>
+              {!prices && <span className="opt-move">
+                <button type="button" className="icon-btn" aria-label={`Move ${o.name || 'option'} up`} disabled={i === 0} onClick={() => onChange({ options: move(s.options, i, -1) })}><ArrowUp size={16} /></button>
+                <button type="button" className="icon-btn" aria-label={`Move ${o.name || 'option'} down`} disabled={i === s.options.length - 1} onClick={() => onChange({ options: move(s.options, i, 1) })}><ArrowDown size={16} /></button>
+              </span>}
+              </div>
               {openOpts.includes(o.id) && <div className="svc-grid">
                 {!prices && <Field label="Option name"><input value={o.name} maxLength={L.name} onChange={(e) => setOpt(o.id, { name: e.target.value })} placeholder={isPackage(o) ? 'Island fun package' : 'Arrival pickup'} /></Field>}
                 {!prices && <Field label="Note (optional)"><input value={o.note} maxLength={L.note} onChange={(e) => setOpt(o.id, { note: e.target.value })} placeholder="Up to 6 guests per van" /></Field>}
@@ -225,8 +231,6 @@ function ServiceBlock({ mode, s, open, onToggle, onChange, onMove, first, last, 
                 {!prices && <Field label="Package contents (one per line, empty for a single option)"><textarea rows={Math.max(2, o.includes.length)} value={o.includes.join('\n')} onChange={(e) => setOpt(o.id, { includes: e.target.value.split('\n').slice(0, L.includes) })} placeholder={'Island hopping\nParasailing'} /></Field>}
               </div>}
               {!prices && openOpts.includes(o.id) && <div className="svc-opt__foot"><span />{!prices && <span>
-                  <button type="button" className="icon-btn" aria-label="Move option up" disabled={i === 0} onClick={() => onChange({ options: move(s.options, i, -1) })}><ArrowUp size={16} /></button>
-                  <button type="button" className="icon-btn" aria-label="Move option down" disabled={i === s.options.length - 1} onClick={() => onChange({ options: move(s.options, i, 1) })}><ArrowDown size={16} /></button>
                   <button type="button" className="icon-btn" aria-label={`Remove ${o.name || 'option'}`} onClick={() => onChange({ options: s.options.filter((x) => x.id !== o.id) })}><Trash2 size={16} /></button>
                 </span>}
               </div>}

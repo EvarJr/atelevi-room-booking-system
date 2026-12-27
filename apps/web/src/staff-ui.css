@@ -853,3 +853,7 @@ html.staff-dark.staff-ui .sidebar img, html.staff-dark.staff-ui .pl-bar-s img { 
 .hotel-new{border:1px dashed var(--line,#d8dee6);border-radius:12px;padding:1rem;margin-bottom:1rem}
 .hotel-tag{color:var(--ocean-700,#0b5a8a);font-weight:600}
 .login-wait{margin:0;font-size:.9rem;color:#4a5560}
+
+.opt-row{display:flex;align-items:center}
+.opt-row .opt-head{flex:1;min-width:0}
+.opt-move{display:flex;gap:2px;padding-right:10px;flex:none}
