@@ -3,7 +3,7 @@ import { LockKeyhole, Mail } from 'lucide-react'
 import { app } from '../state'
 import { ApiError, staffApi } from '../lib/staffApi'
 import { Brand, Button, go, Notice } from '../ui'
-import { checkHelp, turnstileEnabled, useTurnstile } from '../guest/Turnstile'
+import { checkHelp, retryCheck, turnstileEnabled, useTurnstile } from '../guest/Turnstile'
 import { setStaff, staffSession } from './session'
 
 export function StaffLogin() {
@@ -21,13 +21,21 @@ export function StaffLogin() {
   useEffect(() => { if (queued && bot.token) { setError(''); void login() } }, [queued, bot.token]) // eslint-disable-line react-hooks/exhaustive-deps
   useEffect(() => { if (queued && bot.failed) { setQueued(false); setError(checkHelp(bot.code)) } }, [queued, bot.failed]) // eslint-disable-line react-hooks/exhaustive-deps
 
+  // a check that is slow gets a second start after 8 s, and after 20 s we stop waiting and say so, so the page never sits there silently
+  useEffect(() => {
+    if (!queued || bot.token) return
+    const again = setTimeout(retryCheck, 8000)
+    const stop = setTimeout(() => { setQueued(false); setError('The security check is taking too long. Check your connection, turn off any VPN or ad blocker for this site, then press Continue again.'); retryCheck() }, 20000)
+    return () => { clearTimeout(again); clearTimeout(stop) }
+  }, [queued, bot.token])
+
   const fail = (e: unknown) => setError(e instanceof ApiError ? e.text : 'Something went wrong. Try again.')
 
   const login = async () => {
     if (busy || !user.trim() || !pass) return
     if (turnstileEnabled && !bot.token) {
       if (bot.failed) { setError(checkHelp(bot.code)); return }
-      setQueued(true); setError('Checking that the page is safe… you will be signed in as soon as it is done.'); return // signs in by itself when the check finishes
+      setQueued(true); setError(''); return // signs in by itself when the check finishes
     }
     setQueued(false); setBusy(true); setError('')
     try {
@@ -69,8 +77,9 @@ export function StaffLogin() {
             <label className="input-label">Username<input value={user} onChange={(e) => setUser(e.target.value)} autoComplete="username" autoCapitalize="none" spellCheck={false} /></label>
             <label className="input-label">Password<span className="pw-field"><input type={show ? 'text' : 'password'} value={pass} onChange={(e) => setPass(e.target.value)} autoComplete="current-password" /><button type="button" className="pw-toggle" aria-pressed={show} onClick={() => setShow(!show)}>{show ? 'Hide' : 'Show'}</button></span></label>
             <div ref={bot.box} className="bot-check" />
+            {queued && !error && <p className="login-wait" role="status">Checking that the page is safe. You will be signed in as soon as it is done.</p>}
             {error && <p className="field-error" role="alert">{error}</p>}
-            <Button type="submit" disabled={busy}><LockKeyhole size={17} /> {busy ? 'Checking…' : 'Continue'}</Button>
+            <Button type="submit" disabled={busy || queued}><LockKeyhole size={17} /> {busy || queued ? 'Checking…' : 'Continue'}</Button>
           </form>
           <div className="login-or"><span>Super admins</span></div>
           <a className="button button--secondary" href="/api/staff/google-start"><GoogleMark /> Continue with Google</a>
