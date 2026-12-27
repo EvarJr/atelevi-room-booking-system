@@ -210,7 +210,7 @@ export const staffApi = {
   roles: () => call<{ grants: Record<import('@atelevi/domain/roles').Job, import('@atelevi/domain/roles').Grants>; defaults: Record<import('@atelevi/domain/roles').Job, import('@atelevi/domain/roles').Grants> }>('GET', '/api/admin/roles'),
   saveRoles: (g: Record<import('@atelevi/domain/roles').Job, import('@atelevi/domain/roles').Grants>) => call<{ ok: true }>('PUT', '/api/admin/roles', g),
   log: (limit = 500) => call<{ log: LogRow[] }>('GET', `/api/admin/log?limit=${limit}`),
-  editPerson: (id: string, patch: { job?: import('@atelevi/domain/roles').Job; displayName?: string; username?: string; email?: string; active?: boolean; newPassword?: string }) => call<{ person: Person }>('PATCH', `/api/admin/people/${id}`, patch),
+  editPerson: (id: string, patch: { job?: import('@atelevi/domain/roles').Job; displayName?: string; username?: string; email?: string; active?: boolean; newPassword?: string; unlock?: boolean }) => call<{ person: Person }>('PATCH', `/api/admin/people/${id}`, patch),
 }
 
 /** A stretch of nights the guest house is not taking bookings for. from and to are the first and last night that is closed. */

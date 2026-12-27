@@ -581,6 +581,7 @@ export function staffRoutes(deps: Deps, now: () => number) {
           patch.email = b.email
           if (p.provider === 'google') patch.authUserId = null // a different Google account is a different identity
         }
+        if (b.unlock) { patch.failedAttempts = 0; patch.lockedUntil = null }   // lets them try again now, without waiting out the lock
         if (b.newPassword !== undefined) {
           const bad = passwordProblem(b.newPassword, b.username ?? p.username)
           if (bad) return err(400, 'weak-password', { message: bad })
@@ -591,7 +592,7 @@ export function staffRoutes(deps: Deps, now: () => number) {
         try {
           const next = await repo.updateProfile(p.id, patch)
           if (b.active === false || b.newPassword !== undefined) await repo.deleteSessionsFor(p.id)
-          await repo.audit(self.id, 'people.edit', p.username, { ...b, newPassword: b.newPassword ? '(set)' : undefined })
+          await repo.audit(self.id, b.unlock ? 'people.unlock' : 'people.edit', p.username, { ...b, newPassword: b.newPassword ? '(set)' : undefined })
           return json({ person: person(next!, now()) })
         } catch (e) { if (e instanceof ProfileTaken) return err(409, `${e.field}-taken`, { message: 'That username or email is already used.' }); if (b.job && /job/.test((e as Error).message ?? '')) return err(409, 'needs-migration', { message: 'Run the database step 0013_staff_jobs.sql in Supabase first, then try again.' }); throw e }
       }

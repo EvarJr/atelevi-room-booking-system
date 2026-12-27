@@ -258,6 +258,17 @@ describe('admin sign-in: password, then a code by email', () => {
     now += 16 * 60_000
     expect((await call('POST', '/api/staff/login', { username: 'joy', password: GOOD, turnstileToken: 'ok' })).status).toBe(200)
   })
+  it('an owner can unlock a locked account at once, without waiting or resetting the password', async () => {
+    const sup = await signInSuper()
+    const j = await (await call('GET', '/api/admin/people', undefined, sup)).json() as any
+    const id = j.people.find((x: any) => x.username === 'joy').id
+    for (let i = 0; i < 5; i++) await call('POST', '/api/staff/login', { username: 'joy', password: 'wrong-password-1', turnstileToken: 'ok' })
+    expect((await call('POST', '/api/staff/login', { username: 'joy', password: GOOD, turnstileToken: 'ok' })).status).toBe(423)
+    expect(((await (await call('GET', '/api/admin/people', undefined, sup)).json()) as any).people.find((x: any) => x.id === id).locked).toBe(true)
+    expect((await call('PATCH', `/api/admin/people/${id}`, { unlock: true }, sup)).status).toBe(200)
+    expect(((await (await call('GET', '/api/admin/people', undefined, sup)).json()) as any).people.find((x: any) => x.id === id).locked).toBe(false)
+    expect((await call('POST', '/api/staff/login', { username: 'joy', password: GOOD, turnstileToken: 'ok' })).status).toBe(200)
+  })
   it('stops after 5 wrong codes and needs a fresh sign-in', async () => {
     const { challengeId } = await (await call('POST', '/api/staff/login', { username: 'joy', password: GOOD, turnstileToken: 'ok' })).json() as any
     const real = mails[0].text.match(/code is (\d{6})/)![1]; const wrong = real === '000000' ? '111111' : '000000'

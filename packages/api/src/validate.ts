@@ -340,14 +340,15 @@ export function personCreateBody(b: unknown) {
   return { kind: o.kind as 'admin' | 'super', job: o.kind === 'admin' ? jobOf(o.job ?? 'front') : null, displayName: name(o.displayName), username: username(o.username), email: o.email === undefined || o.email === null || o.email === '' ? null : email(o.email), password: pw(o.password, 'password') }
 }
 export function personPatchBody(b: unknown) {
-  const o = obj(b, 'body'); only(o, ['displayName', 'username', 'email', 'active', 'newPassword', 'job'])
-  const out: { job?: Job; displayName?: string; username?: string; email?: string; active?: boolean; newPassword?: string } = {}
+  const o = obj(b, 'body'); only(o, ['displayName', 'username', 'email', 'active', 'newPassword', 'job', 'unlock'])
+  const out: { unlock?: true; job?: Job; displayName?: string; username?: string; email?: string; active?: boolean; newPassword?: string } = {}
   if (o.displayName !== undefined) out.displayName = name(o.displayName)
   if (o.username !== undefined) out.username = username(o.username)
   if (o.email !== undefined) out.email = o.email === '' ? '' : email(o.email)
   if (o.active !== undefined) { if (typeof o.active !== 'boolean') throw new BadRequest('active', 'expected true or false'); out.active = o.active }
   if (o.newPassword !== undefined) out.newPassword = pw(o.newPassword, 'newPassword')
   if (o.job !== undefined) out.job = jobOf(o.job)
+  if (o.unlock !== undefined) { if (o.unlock !== true) throw new BadRequest('unlock', 'expected true'); out.unlock = true }
   if (!Object.keys(out).length) throw new BadRequest('body', 'nothing to change')
   return out
 }

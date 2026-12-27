@@ -131,6 +131,13 @@ function EditPerson({ person, isMe, onClose, onDone }: { person: Person; isMe: b
         {error && <p className="field-error" role="alert">{error}</p>}
         <div className="modal__foot"><Button variant="ghost" onClick={onClose}>Close</Button><Button disabled={busy || !dirty} onClick={() => void run({ ...(person.role === 'admin' && job !== (person.job ?? 'front') && { job }), ...(name.trim() !== person.name && { displayName: name.trim() }), ...(admin && username !== person.username && { username }), ...(email.trim().toLowerCase() !== person.email && { email: email.trim() }) }, 'Saved')}>Save changes</Button></div>
 
+        {person.locked && person.active && (
+          <div className="danger-zone">
+            <strong>This account is locked</strong>
+            <p>Too many wrong passwords in a row. It unlocks by itself after 15 minutes, or you can let them try again now.</p>
+            <Button variant="secondary" disabled={busy} onClick={() => void run({ unlock: true }, 'Unlocked. They can try again now.', true)}>Unlock now</Button>
+          </div>
+        )}
         {admin && (
           <div className="danger-zone">
             <strong>Reset password</strong>
