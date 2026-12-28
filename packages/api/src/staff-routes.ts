@@ -316,6 +316,7 @@ export function staffRoutes(deps: Deps, now: () => number) {
         const d0 = todayIso(t), near = (n: number) => new Date(Date.parse(d0 + 'T00:00:00Z') + n * 86_400_000).toISOString().slice(0, 10)
         if (b.date < near(-1) || b.date > near(1)) return err(403, 'forbidden', { message: 'You can work on yesterday, today and tomorrow’s rooms.' })
       }
+      if (b.status === 'cleaning' && cur?.status !== 'cleaning' && b.date !== todayIso(t)) return err(409, 'conflict', { message: 'Cleaning can only be started on the day of the checkout.' })
       const by = self.displayName ?? self.username ?? 'staff', status = b.status ?? cur?.status ?? 'pending'
       const st: CleanState = { ...cur, cleaner: b.cleaner ?? cur?.cleaner ?? '', status, at: t, by }
       // the time record: starts when cleaning starts, stops when the room is ready

@@ -43,11 +43,13 @@ const inquiry = () => repo.createInquiry({ idempotencyKey: 'r' + Math.random(), 
 const code = async (m: string, p: string, c: string, b?: unknown) => (await call(m, p, m === 'GET' ? undefined : b, c)).status
 
 describe('housekeeping days', () => {
-  const put = (c: string, date: string) => call('PUT', '/api/staff/housekeeping', { roomId: 'twin', date, cleaner: 'Maria', status: 'cleaning' }, c).then((r) => r.status)
+  const put = (c: string, date: string) => call('PUT', '/api/staff/housekeeping', { roomId: 'twin', date, cleaner: 'Maria', status: 'ready' }, c).then((r) => r.status)
   it('lets a cleaner work yesterday, today and tomorrow only; others the owner allows may see every day', async () => {
     const c = await as('housekeeping')
     expect(await put(c, '2026-12-01')).toBe(200); expect(await put(c, '2026-12-02')).toBe(200); expect(await put(c, '2026-12-03')).toBe(200)
     expect(await put(c, '2026-12-10')).toBe(403); expect(await put(c, '2026-11-20')).toBe(403)
+    expect((await call('PUT', '/api/staff/housekeeping', { roomId: 'family', date: '2026-12-03', cleaner: 'Maria', status: 'cleaning' }, c)).status).toBe(409)   // cleaning starts on the day only
+    expect((await call('PUT', '/api/staff/housekeeping', { roomId: 'family', date: '2026-12-02', cleaner: 'Maria', status: 'cleaning' }, c)).status).toBe(200)
     expect((await call('GET', '/api/staff/housekeeping?from=2026-12-02&to=2026-12-30', undefined, c)).status).toBe(200)
     expect(await put(await as('manager'), '2026-12-10')).toBe(200)   // managers see all days by default
     expect(await put(cookie, '2026-12-10')).toBe(200)                  // owners always

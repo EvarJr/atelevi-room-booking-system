@@ -40,7 +40,7 @@ export function TaskCard({ r, me, ro, busy, cleaners, today, onStart, onReady, o
       {r.status === 'ready' && <p className="hk-card__done"><Check size={18} aria-hidden="true" /> Ready{r.cleaner ? ` · ${r.cleaner}` : ''}{r.secs ? ` · ⏱ ${fmtDuration(r.secs)}` : ''}{r.xp ? ` · +${r.xp} pts` : ''}</p>}
       {!ro && (
         <div className="hk-card__actions">
-          {r.status === 'pending' && <button type="button" className="hk-big" disabled={busy || !me} onClick={onStart}><Play size={20} aria-hidden="true" /> {me ? 'Start cleaning' : 'Pick your name first'}</button>}
+          {r.status === 'pending' && <button type="button" className="hk-big" disabled={busy || !me || r.date !== today} onClick={onStart}><Play size={20} aria-hidden="true" /> {r.date !== today ? (r.date > today ? 'Starts on the day' : 'Day has passed') : me ? 'Start cleaning' : 'Pick your name first'}</button>}
           {r.status === 'cleaning' && <button type="button" className="hk-big hk-big--go" disabled={busy} onClick={onReady}><Sparkles size={20} aria-hidden="true" /> Mark ready</button>}
           {r.status === 'cleaning' && <button type="button" className="hk-link" disabled={busy} onClick={onCancel}><RotateCcw size={14} aria-hidden="true" /> Cancel, I started by mistake</button>}
           {r.status === 'ready' && <button type="button" className="hk-link" disabled={busy} onClick={onReopen}><RotateCcw size={14} aria-hidden="true" /> Reopen</button>}

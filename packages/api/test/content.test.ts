@@ -949,27 +949,27 @@ describe('housekeeping', () => {
     const got = await call('GET', '/api/staff/housekeeping')
     expect(got.status).toBe(200)
     expect(Array.isArray(((await got.json()) as any).turnovers)).toBe(true)
-    const put = await call('PUT', '/api/staff/housekeeping', { roomId: 'twin', date: '2026-12-20', cleaner: 'Maria', status: 'cleaning' })
+    const put = await call('PUT', '/api/staff/housekeeping', { roomId: 'twin', date: '2026-12-02', cleaner: 'Maria', status: 'cleaning' })
     expect(put.status).toBe(200)
     expect(((await put.json()) as any)).toMatchObject({ state: { cleaner: 'Maria', status: 'cleaning' }, cleaners: ['Maria'] })
-    expect((await call('PUT', '/api/staff/housekeeping', { roomId: 'twin', date: '2026-12-20', status: 'ready' })).status).toBe(200)
+    expect((await call('PUT', '/api/staff/housekeeping', { roomId: 'twin', date: '2026-12-02', status: 'ready' })).status).toBe(200)
     expect((await call('PUT', '/api/staff/housekeeping', { roomId: 'twin', date: 'nope', status: 'ready' })).status).toBe(400)
-    expect((await call('PUT', '/api/staff/housekeeping', { roomId: 'twin', date: '2026-12-20', status: 'dirty' })).status).toBe(400)
-    expect((await call('GET', '/api/staff/housekeeping?from=2026-12-20&to=2026-01-01')).status).toBe(400)
+    expect((await call('PUT', '/api/staff/housekeeping', { roomId: 'twin', date: '2026-12-02', status: 'dirty' })).status).toBe(400)
+    expect((await call('GET', '/api/staff/housekeeping?from=2026-12-02&to=2026-01-01')).status).toBe(400)
   })
 })
 
 describe('housekeeping game', () => {
   const put = async (b: object) => (await (await call('PUT', '/api/staff/housekeeping', b)).json()) as any
   it('records the time, gives points once per room, and shows levels and the week', async () => {
-    const a = await put({ roomId: 'twin', date: '2026-12-20', cleaner: 'Maria', status: 'cleaning' })
+    const a = await put({ roomId: 'twin', date: '2026-12-02', cleaner: 'Maria', status: 'cleaning' })
     expect(a.state.startedAt).toBeGreaterThan(0); expect(a.celebration).toBeNull()
-    const r = await put({ roomId: 'twin', date: '2026-12-20', status: 'ready' })
+    const r = await put({ roomId: 'twin', date: '2026-12-02', status: 'ready' })
     expect(r.celebration.award.xp).toBeGreaterThanOrEqual(10); expect(r.state).toMatchObject({ status: 'ready', scored: true }); expect(r.state.readyAt).toBeGreaterThan(0)
     expect(r.celebration.newBadges).toContain('rooms#1'); expect(r.profile).toMatchObject({ name: 'Maria', rooms: 1, level: 1 })
     // going back and forth cannot earn the same room twice
-    await put({ roomId: 'twin', date: '2026-12-20', status: 'cleaning' })
-    const again = await put({ roomId: 'twin', date: '2026-12-20', status: 'ready' })
+    await put({ roomId: 'twin', date: '2026-12-02', status: 'cleaning' })
+    const again = await put({ roomId: 'twin', date: '2026-12-02', status: 'ready' })
     expect(again.celebration).toBeNull(); expect(again.profile.rooms).toBe(1)
     const g = await (await call('GET', '/api/staff/housekeeping')).json() as any
     expect(g.game.profiles[0]).toMatchObject({ name: 'Maria', rooms: 1 }); expect(g.game.week[0]).toMatchObject({ name: 'Maria', rooms: 1 })
