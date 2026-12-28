@@ -44,7 +44,7 @@ export function slowScrollTo(el: Element, ms = 1500) {
   }
   requestAnimationFrame(step)
 }
-/** Set when a guest taps "Book this package": the package page then glides down to the date picker. */
+/** Set when a guest taps "Customize your date and pax": the package page then glides down to the date picker. */
 export const glideToDates = { pending: false }
 
 // ---------- toast ----------

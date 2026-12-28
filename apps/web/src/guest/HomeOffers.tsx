@@ -34,7 +34,7 @@ function HomePackageCard({ b }: { b: Bundle }) {
               {from.saving > 0 && <em>{t('You save {amount} ({percent}%)', { amount: peso(from.saving), percent: from.percent })}</em>}
             </div>
           ) : <span />}
-          <Button>{hasStay ? t('Book this package') : t('Request this package')}</Button>
+          <Button>{hasStay ? t('Customize your date and pax for this package') : t('Request this package')}</Button>
         </div>
       </div>
     </article>

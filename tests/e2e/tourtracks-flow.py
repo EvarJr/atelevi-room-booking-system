@@ -48,7 +48,7 @@ with sync_playwright() as p:
     btn(pg, 'Proceed').click(); check('after the language it asks what to book', wait_text(pg, 'What would you like to do'))
     btn(pg, 'Book a package').click(); pg.wait_for_selector('.offers-grid')
     check('the packages page: choose a package', wait_text(pg, 'Choose a package') and 'Step 2 of 10' in card(pg), card(pg))
-    pg.locator('.offer-card--package').first.get_by_role('button', name='Book this package').click(); pg.wait_for_selector('.package-page')
+    pg.locator('.offer-card--package').first.get_by_role('button', name='Customize your date and pax for this package').click(); pg.wait_for_selector('.package-page')
     check('the package page: dates first', wait_text(pg, 'check-in and check-out') and 'Step 3 of 10' in card(pg), card(pg))
     pg.get_by_role('button', name='Check-in').click(); pg.wait_for_selector('.calendar-popover'); pg.wait_for_timeout(500); to_january(pg)
     pg.locator('.calendar-grid button[aria-label^="2027-01-13"]').first.click(); pg.locator('.calendar-grid button[aria-label^="2027-01-15"]').first.click(); pg.get_by_role('button', name='Apply dates').click()

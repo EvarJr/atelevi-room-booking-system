@@ -35,7 +35,7 @@ export function PackagePage() {
   // a package that does not exist (any more), or one with no stay, has no page of its own
   const leaving = useRef(false)   // the guest chose to leave the package: do not send them back to the package list when it is cleared
   useEffect(() => { if (!leaving.current && (!b || !stay)) go('/packages') }, [b, stay])
-  // coming from "Book this package": rest a moment on the top of the page, then glide down to the date picker
+  // coming from "Customize your date and pax": rest a moment on the top of the page, then glide down to the date picker
   useEffect(() => {
     if (!b || !glideToDates.pending) return
     const id = window.setTimeout(() => { glideToDates.pending = false; const el = document.querySelector('[data-tour="pkgdates"]'); if (el) slowScrollTo(el) }, 500)

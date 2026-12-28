@@ -35,7 +35,7 @@ with sync_playwright() as p:
       await fetch('/api/admin/bundles', { method: 'PUT', headers: { 'content-type': 'application/json', 'x-atelevi': '1' }, body: JSON.stringify({ bundles }) }) }""")
     pk = page(br.new_context(viewport={'width': 1280, 'height': 900}))
     pk.goto(B + '/#/packages'); pk.evaluate("sessionStorage.setItem('atelevi-search-v1', JSON.stringify({checkIn:'2027-01-13',checkOut:'2027-01-15',adults:3,kids:[],rooms:1}))")
-    pk.reload(); pk.wait_for_selector('.offers-grid'); pk.get_by_role('button', name='Book this package').first.click(); pk.wait_for_selector('.package-page', timeout=8000); pk.wait_for_timeout(1500)
+    pk.reload(); pk.wait_for_selector('.offers-grid'); pk.get_by_role('button', name='Customize your date and pax for this package').first.click(); pk.wait_for_selector('.package-page', timeout=8000); pk.wait_for_timeout(1500)
     psets = [[s.strip() for s in c.locator('.package-combo__room strong').all_inner_texts()] for c in pk.locator('.package-combo').all()]
     check('the package page suggests the same room more than once', any(len(s) >= 2 and len(set(s)) == 1 for s in psets), str(psets))
     pk.locator('.package-combo').first.get_by_role('button', name='Select these rooms').click(); pk.wait_for_timeout(400)
@@ -43,7 +43,7 @@ with sync_playwright() as p:
     # a group the package rooms cannot hold even together: a plain red note, and a way to see every room
     p2 = page(br.new_context(viewport={'width': 1280, 'height': 900}))
     p2.goto(B + '/#/packages'); p2.evaluate("sessionStorage.setItem('atelevi-search-v1', JSON.stringify({checkIn:'2027-01-13',checkOut:'2027-01-15',adults:6,kids:[],rooms:1}))")
-    p2.reload(); p2.wait_for_selector('.offers-grid'); p2.get_by_role('button', name='Book this package').first.click(); p2.wait_for_selector('.package-page', timeout=8000); p2.wait_for_timeout(1500)
+    p2.reload(); p2.wait_for_selector('.offers-grid'); p2.get_by_role('button', name='Customize your date and pax for this package').first.click(); p2.wait_for_selector('.package-page', timeout=8000); p2.wait_for_timeout(1500)
     check('a group the package cannot hold gets a red note', p2.locator('.package-page .capacity-alert').is_visible() and 'cannot hold' in p2.locator('.package-page .capacity-alert').inner_text())
     check('the room card no longer points to suggestions that are not there', 'see the suggested rooms above' not in p2.locator('.package-page').inner_text())
     p2.get_by_role('button', name='See all rooms for these dates').click(); p2.wait_for_timeout(2500)

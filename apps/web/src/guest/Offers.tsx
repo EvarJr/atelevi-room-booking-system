@@ -432,7 +432,7 @@ export function PackagesPage() {
               <ul className="offer-card__checks">{new BundleOffering(b).describe(cat).map((x) => <li key={x}><Check size={15} aria-hidden /> {t(x)}</li>)}</ul>
               {b.items.some((i) => i.type === 'room') && <button type="button" className="link-btn pkg-toggle" aria-haspopup="dialog" onClick={() => setOpenId(b.id)}>{t('See package prices')}</button>}
               {b.items.some((i) => i.type === 'room')
-                ? <Button onClick={() => choosePackage(b)}>{t('Book this package')}</Button>
+                ? <Button onClick={() => choosePackage(b)}>{t('Customize your date and pax for this package')}</Button>
                 : <Button onClick={() => startRequest(b.id)}>{t('Request this package')}</Button>}
             </div>
           </article>
@@ -449,7 +449,7 @@ export function PackagesPage() {
               </div>
               {byGuests ? <PackageByGuests b={opened} onPick={(roomId, nights, guests) => setStay({ roomId, nights, guests })} /> : <PackageValue b={opened} onPick={(roomId, nights, guests) => setStay({ roomId, nights, guests })} />}
             </>}
-          {!stay && <div className="pkg-full__actions"><Button onClick={() => { setOpenId(null); setStay(null); choosePackage(opened) }}>{t('Book this package')}</Button></div>}
+          {!stay && <div className="pkg-full__actions"><Button onClick={() => { setOpenId(null); setStay(null); choosePackage(opened) }}>{t('Customize your date and pax for this package')}</Button></div>}
         </Modal>
       )}
     </main>

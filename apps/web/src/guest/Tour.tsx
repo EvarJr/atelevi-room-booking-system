@@ -97,7 +97,7 @@ const ROOMS: TourStep[] = [
 ]
 
 const PACKAGE: TourStep[] = [
-  { id: 'pick', routes: ['/packages'], done: ({ path }) => path !== '/packages', focus: () => ({ el: q('[data-tour="packages"]'), text: t('Choose a package and tap Book this package. The saving is already in the price.') }) },
+  { id: 'pick', routes: ['/packages'], done: ({ path }) => path !== '/packages', focus: () => ({ el: q('[data-tour="packages"]'), text: t('Choose a package and tap “Customize your date and pax for this package”. The saving is already in the price.') }) },
   datesStep(['/package']),
   guestsStep(['/package']),
   // dates and guests may be left over from an earlier search: the guest checks them before choosing a room

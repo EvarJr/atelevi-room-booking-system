@@ -1,4 +1,4 @@
-# "Book this package" opens the package page and then glides down to the date picker. (needs the package that packages-flow creates)
+# "Customize your date and pax" opens the package page and then glides down to the date picker. (needs the package that packages-flow creates)
 import _en  # noqa: F401
 from playwright.sync_api import sync_playwright
 B = 'http://localhost:4180'; ok = bad = 0; fails = []
@@ -11,7 +11,7 @@ with sync_playwright() as p:
     pg.on('pageerror', lambda e: errs.append(str(e)))
     for pat in ('**/*unsplash*', '**/fonts.g*', '**/openstreetmap*'): pg.route(pat, lambda r: r.abort())
     pg.goto(B + '/#/packages'); pg.wait_for_selector('.offer-card--package')
-    pg.locator('.offer-card--package').first.get_by_role('button', name='Book this package').click(); pg.wait_for_selector('.package-page')
+    pg.locator('.offer-card--package').first.get_by_role('button', name='Customize your date and pax for this package').click(); pg.wait_for_selector('.package-page')
     pg.wait_for_timeout(300)
     y0 = pg.evaluate('window.scrollY'); check('it starts at the top of the package page', y0 < 40, str(y0))
     pg.wait_for_timeout(900); y1 = pg.evaluate('window.scrollY'); check('it is gliding, not jumped', 0 < y1, str(y1))

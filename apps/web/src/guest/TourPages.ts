@@ -36,7 +36,7 @@ export const PAGE_STOPS: Record<string, PageStop[]> = {
     SEND(t('inquiry')),
   ],
   '/packages': [
-    { sel: '[data-tour="packages"]', text: () => t('Packages: a room plus a transfer or an activity, with the saving already in the price. Tap Book this package on the one you like.') },
+    { sel: '[data-tour="packages"]', text: () => t('Packages: a room plus a transfer or an activity, with the saving already in the price. Tap “Customize your date and pax for this package” on the one you like.') },
   ],
   '/package': [
     { sel: '[data-tour="pkgdates"]', text: () => t('Your dates and guests. Check them before you choose a room.') },
