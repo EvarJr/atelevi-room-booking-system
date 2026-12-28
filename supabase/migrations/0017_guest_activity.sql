@@ -26,6 +26,12 @@ create policy staff_read_activity on guest_activity for select using (is_staff()
 notify pgrst, 'reload schema';
 
 -- the site's server key and signed-in staff must be allowed to use the table (a table made in the SQL editor may not get this by itself)
-grant select, insert, delete on guest_activity to service_role;
-grant usage, select on sequence guest_activity_id_seq to service_role;
-grant select on guest_activity to authenticated;
+do $$ begin
+  if exists (select 1 from pg_roles where rolname = 'service_role') then
+    grant select, insert, delete on guest_activity to service_role;
+    grant usage, select on sequence guest_activity_id_seq to service_role;
+  end if;
+  if exists (select 1 from pg_roles where rolname = 'authenticated') then
+    grant select on guest_activity to authenticated;
+  end if;
+end $$;
