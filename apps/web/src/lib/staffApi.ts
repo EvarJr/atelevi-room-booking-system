@@ -134,7 +134,7 @@ export const staffApi = {
   addSuper: (b: { displayName: string; email: string }) => call<{ person: Person }>('POST', '/api/admin/people', { kind: 'super', ...b }),
   saveSite: (b: SitePayload) => call<{ ok: true }>('PUT', '/api/admin/site', b),
   services: () => call<Catalog>('GET', '/api/admin/services'),
-  housekeeping: (from?: string) => call<{ today: string; turnovers: TurnoverRow[]; cleaners: string[]; game: { profiles: Profile[]; week: { name: string; xp: number; rooms: number }[] } }>('GET', `/api/staff/housekeeping${from ? `?from=${from}` : ''}`),
+  housekeeping: (from?: string) => call<{ today: string; turnovers: TurnoverRow[]; cleaners: string[]; rooms: { id: string; name: string; sqm: number | null }[]; game: { profiles: Profile[]; week: { name: string; xp: number; rooms: number }[] } }>('GET', `/api/staff/housekeeping${from ? `?from=${from}` : ''}`),
   setCleaners: (cleaners: string[]) => call<{ ok: true; cleaners: string[] }>('PUT', '/api/staff/housekeeping/cleaners', { cleaners }),
   setClean: (b: { roomId: string; date: string; cleaner?: string; status?: CleanStatus }) => call<{ ok: true; state: CleanState; cleaners: string[]; celebration: { award: Award; level: number; leveledUp: boolean; newBadges: string[] } | null; profile: Profile | null }>('PUT', '/api/staff/housekeeping', b),
   payments: (id: string) => call<{ payments: Payment[]; methods: string[]; totalCents: number }>('GET', `/api/staff/inquiries/${id}/payments`),

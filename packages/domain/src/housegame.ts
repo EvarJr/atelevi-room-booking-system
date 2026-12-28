@@ -1,6 +1,8 @@
 // Housekeeping made fun: points for every room made ready, levels, a daily streak, badges and a time record.
 // Everything is worked out from what the cleaners did, with no judging of people: the numbers only ever go up, and slow days cost nothing.
 
+import { BIG_ROOM_SQM, gained } from './badges'
+
 export const GAME = {
   base: 10, rush: 5,
   /** Finished within these minutes after starting: the extra points. */
@@ -31,11 +33,20 @@ export interface Tally {
   name: string; xp: number; rooms: number; rush: number
   /** time records: how many rooms were timed, their total seconds, and the quickest */
   timed: number; secs: number; best: number | null
-  /** rooms made ready on each Philippine day (the last 60 days) */
+  /** rooms made ready on each Philippine day (the last 400 days) */
   perDay: Record<string, number>
-  badges: string[]
+  /** rooms finished within the fast time, and within the on-time target (the fast ones too) */
+  fast: number; ontime: number
+  /** rooms made ready before 10 AM, and on a Saturday or Sunday */
+  early: number; weekend: number
+  /** days with at least one room, big rooms (30 sqm or more), the biggest room's sqm, times the own best time was beaten */
+  days: number; big: number; biggest: number; records: number
+  /** the longest streak, and the most rooms in one day, so far */
+  maxStreak: number; maxDay: number
+  /** per room: times made ready, and times within the fast time */
+  perRoom: Record<string, { n: number; fast: number }>
 }
-export const newTally = (name: string): Tally => ({ name, xp: 0, rooms: 0, rush: 0, timed: 0, secs: 0, best: null, perDay: {}, badges: [] })
+export const newTally = (name: string): Tally => ({ name, xp: 0, rooms: 0, rush: 0, timed: 0, secs: 0, best: null, perDay: {}, fast: 0, ontime: 0, early: 0, weekend: 0, days: 0, big: 0, biggest: 0, records: 0, maxStreak: 0, maxDay: 0, perRoom: {} })
 
 export interface Award { xp: number; parts: { label: string; xp: number }[]; secs: number | null }
 /** The points for one room made ready. `secs` is how long it took from Start to Ready, when it was timed. */
@@ -69,47 +80,46 @@ export function streakOf(perDay: Record<string, number>, today: string): number 
   return n
 }
 
-export interface BadgeDef { id: string; name: string; icon: string; how: string }
-export const BADGES: BadgeDef[] = [
-  { id: 'first', name: 'First room', icon: '🌟', how: 'Make your first room ready' },
-  { id: 'five_day', name: 'High five', icon: '🖐️', how: '5 rooms ready in one day' },
-  { id: 'ten', name: '10 rooms', icon: '🧹', how: '10 rooms made ready' },
-  { id: 'fifty', name: '50 rooms', icon: '🏅', how: '50 rooms made ready' },
-  { id: 'rush3', name: 'Rush hero', icon: '⚡', how: '3 same-day rooms ready' },
-  { id: 'speedy', name: 'Lightning', icon: '⏱️', how: 'A room ready in under 25 minutes' },
-  { id: 'streak3', name: '3-day streak', icon: '🔥', how: 'Rooms ready 3 days in a row' },
-  { id: 'streak7', name: 'Week streak', icon: '👑', how: 'Rooms ready 7 days in a row' },
-]
-/** The badges a tally has now earned (earned ones are kept for good). */
-export function earned(t: Tally, today: string): string[] {
-  const ok = new Set(t.badges), st = streakOf(t.perDay, today)
-  if (t.rooms >= 1) ok.add('first')
-  if (Object.values(t.perDay).some((n) => n >= 5)) ok.add('five_day')
-  if (t.rooms >= 10) ok.add('ten'); if (t.rooms >= 50) ok.add('fifty')
-  if (t.rush >= 3) ok.add('rush3')
-  if (t.best !== null && t.best <= GAME.fastMin * 60) ok.add('speedy')
-  if (st >= 3) ok.add('streak3'); if (st >= 7) ok.add('streak7')
-  return BADGES.map((b) => b.id).filter((id) => ok.has(id))
+/** The numbers the badges count, from a tally. Streak and busiest day keep their best. */
+export function statsOf(t: Tally, today: string): Record<string, number> {
+  const st: Record<string, number> = {
+    rooms: t.rooms, xp: t.xp, level: levelOf(t.xp).level, streak: Math.max(t.maxStreak, streakOf(t.perDay, today)), day: Math.max(t.maxDay, ...Object.values(t.perDay)),
+    days: t.days, rush: t.rush, fast: t.fast, ontime: t.ontime, early: t.early, weekend: t.weekend, hours: Math.floor(t.secs / 3600),
+    big: t.big, biggest: t.biggest, records: t.records, explored: Object.keys(t.perRoom).length,
+  }
+  for (const [id, r] of Object.entries(t.perRoom)) { st[`room:${id}`] = r.n; st[`roomfast:${id}`] = r.fast }
+  return st
 }
 
 export interface Celebration { award: Award; level: number; leveledUp: boolean; newBadges: string[]; tally: Tally }
-/** A room was made ready by `name` at `now`. Updates the tally and says what to celebrate. */
-export function scoreRoom(tally: Tally, o: { rush: boolean; secs: number | null; now: number; sqm?: number | null }): Celebration {
-  const award = awardFor(o), before = levelOf(tally.xp).level, day = manilaDay(o.now), had = new Set(tally.badges)
+export type RoomRef = { id: string; name: string }
+/** A room was made ready at `now`. Updates the tally and says what to celebrate. */
+export function scoreRoom(tally: Tally, o: { rush: boolean; secs: number | null; now: number; sqm?: number | null; roomId?: string; rooms?: RoomRef[] }): Celebration {
+  const award = awardFor(o), before = levelOf(tally.xp).level, day = manilaDay(o.now), rooms = o.rooms ?? []
+  const was = statsOf(tally, day), t = targets(o.sqm ?? null), local = new Date(o.now + 8 * 3_600_000)
   tally.xp += award.xp; tally.rooms++; if (o.rush) tally.rush++
-  if (award.secs !== null) { tally.timed++; tally.secs += award.secs; tally.best = tally.best === null ? award.secs : Math.min(tally.best, award.secs) }
-  tally.perDay[day] = (tally.perDay[day] ?? 0) + 1
-  for (const d of Object.keys(tally.perDay)) if (Date.parse(d + 'T00:00:00Z') < o.now - 60 * DAY) delete tally.perDay[d]
-  tally.badges = earned(tally, day)
+  if (!tally.perDay[day]) tally.days++
+  tally.perDay[day] = (tally.perDay[day] ?? 0) + 1; tally.maxDay = Math.max(tally.maxDay, tally.perDay[day])
+  if (local.getUTCHours() < 10) tally.early++
+  if ([0, 6].includes(local.getUTCDay())) tally.weekend++
+  if (o.sqm && o.sqm >= BIG_ROOM_SQM) tally.big++
+  if (o.sqm) tally.biggest = Math.max(tally.biggest, o.sqm)
+  const fastOk = award.secs !== null && award.secs <= t.fast * 60
+  if (fastOk) tally.fast++
+  if (award.secs !== null && award.secs <= t.onTime * 60) tally.ontime++
+  if (award.secs !== null) { tally.timed++; tally.secs += award.secs; if (tally.best !== null && award.secs < tally.best) tally.records++; tally.best = tally.best === null ? award.secs : Math.min(tally.best, award.secs) }
+  if (o.roomId) { const r = (tally.perRoom[o.roomId] ??= { n: 0, fast: 0 }); r.n++; if (fastOk) r.fast++ }
+  for (const d of Object.keys(tally.perDay)) if (Date.parse(d + 'T00:00:00Z') < o.now - 400 * DAY) delete tally.perDay[d]
+  tally.maxStreak = Math.max(tally.maxStreak, streakOf(tally.perDay, day))
   const level = levelOf(tally.xp).level
-  return { award, level, leveledUp: level > before, newBadges: tally.badges.filter((b) => !had.has(b)), tally }
+  return { award, level, leveledUp: level > before, newBadges: gained(was, statsOf(tally, day), rooms), tally }
 }
 
 /** What the screen needs about one cleaner. */
-export interface Profile { name: string; xp: number; level: number; into: number; need: number; pct: number; rooms: number; today: number; streak: number; avgSecs: number | null; bestSecs: number | null; badges: string[] }
+export interface Profile { name: string; xp: number; level: number; into: number; need: number; pct: number; rooms: number; today: number; streak: number; avgSecs: number | null; bestSecs: number | null; /** the numbers the badges count */ stats: Record<string, number> }
 export function profileOf(t: Tally, today: string): Profile {
   const l = levelOf(t.xp)
-  return { name: t.name, xp: t.xp, level: l.level, into: l.into, need: l.need, pct: l.pct, rooms: t.rooms, today: t.perDay[today] ?? 0, streak: streakOf(t.perDay, today), avgSecs: t.timed ? Math.round(t.secs / t.timed) : null, bestSecs: t.best, badges: earned(t, today) }
+  return { name: t.name, xp: t.xp, level: l.level, into: l.into, need: l.need, pct: l.pct, rooms: t.rooms, today: t.perDay[today] ?? 0, streak: streakOf(t.perDay, today), avgSecs: t.timed ? Math.round(t.secs / t.timed) : null, bestSecs: t.best, stats: statsOf(t, today) }
 }
 export const tallyKey = (name: string) => name.trim().toLowerCase()
 

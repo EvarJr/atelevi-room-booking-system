@@ -1,5 +1,5 @@
 import { describe, it, expect } from 'vitest'
-import { awardFor, levelOf, xpForLevel, streakOf, scoreRoom, newTally, earned, profileOf, clock, fmtDuration, manilaDay } from '../src/housegame'
+import { awardFor, levelOf, xpForLevel, streakOf, scoreRoom, newTally, statsOf, profileOf, clock, fmtDuration, manilaDay } from '../src/housegame'
 
 const NOW = Date.parse('2026-12-29T10:00:00+08:00')
 describe('housekeeping game', () => {
@@ -26,16 +26,16 @@ describe('housekeeping game', () => {
   it('scores a room: points, time record, badges and level up', () => {
     const t = newTally('Maria')
     const c1 = scoreRoom(t, { rush: false, secs: 20 * 60, now: NOW })
-    expect(c1.award.xp).toBe(20); expect(t.best).toBe(1200); expect(c1.newBadges).toEqual(['first', 'speedy']); expect(c1.leveledUp).toBe(false)
+    expect(c1.award.xp).toBe(20); expect(t.best).toBe(1200); expect(c1.newBadges).toEqual(expect.arrayContaining(['rooms#1', 'fast#1', 'days#1', 'day#1'])); expect(c1.leveledUp).toBe(false)
     const c2 = scoreRoom(t, { rush: true, secs: null, now: NOW + 1000 })
     expect(t.xp).toBe(35); expect(t.rooms).toBe(2); expect(c2.leveledUp).toBe(false)
     const c3 = scoreRoom(t, { rush: false, secs: null, now: NOW + 2000 })
     expect(t.xp).toBe(45); expect(c3.leveledUp).toBe(true); expect(c3.level).toBe(2)
     expect(profileOf(t, manilaDay(NOW))).toMatchObject({ rooms: 3, today: 3, streak: 1, avgSecs: 1200, bestSecs: 1200 })
   })
-  it('earns the high five and keeps badges for good', () => {
+  it('keeps the busiest day and the best streak for good', () => {
     const t = newTally('Jo'); for (let i = 0; i < 5; i++) scoreRoom(t, { rush: false, secs: null, now: NOW + i })
-    expect(earned(t, manilaDay(NOW))).toContain('five_day'); expect(earned({ ...t, perDay: {} }, '2027-01-30')).toContain('five_day')
+    expect(statsOf(t, manilaDay(NOW)).day).toBe(5); expect(statsOf({ ...t, perDay: {} }, '2027-01-30')).toMatchObject({ day: 5, streak: 1, days: 1 })
   })
   it('writes times for people to read', () => {
     expect(clock(247)).toBe('04:07'); expect(clock(3847)).toBe('1:04:07'); expect(fmtDuration(45)).toBe('45 s'); expect(fmtDuration(23 * 60 + 10)).toBe('23 min'); expect(fmtDuration(3900)).toBe('1 h 05 min')
@@ -53,5 +53,35 @@ describe('room size', () => {
     expect(award2({ rush: false, secs: 30 * 60, sqm: 14 }).xp).toBe(10)   // 30 minutes in a small room: on time
     expect(award2({ rush: false, secs: 30 * 60, sqm: 50 }).xp).toBe(10 + 7 + 10) // the same time in a big room is lightning fast
     expect(award2({ rush: false, secs: null, sqm: 30 }).parts.some((p) => p.label.startsWith('Bigger room'))).toBe(true)
+  })
+})
+
+import { badgeCount, catalog, earnedCount, gained, progress } from '../src/badges'
+const ROOMS = [{ id: 'a', name: 'Twin Room' }, { id: 'b', name: 'Suite' }]
+describe('badges', () => {
+  it('has well over a thousand badges even with no rooms, and more with each room', () => {
+    expect(badgeCount([])).toBeGreaterThanOrEqual(1000); expect(badgeCount(ROOMS)).toBe(badgeCount([]) + 2 * (18 + 7))
+    const ids = catalog(ROOMS).map((b) => b.id); expect(new Set(ids).size).toBe(ids.length)
+  })
+  it('gives a first clean and trophies for each room', () => {
+    const t = newTally('Maria'), c = scoreRoom(t, { rush: false, secs: null, now: NOW, roomId: 'a', rooms: ROOMS })
+    expect(c.newBadges).toContain('room:a#1'); expect(c.newBadges).not.toContain('room:b#1')
+    for (let i = 0; i < 4; i++) scoreRoom(t, { rush: false, secs: null, now: NOW + 1000 * (i + 1), roomId: 'a', rooms: ROOMS })
+    const five = scoreRoom(t, { rush: false, secs: null, now: NOW + 9000, roomId: 'b', rooms: ROOMS })
+    expect(statsOf(t, manilaDay(NOW))['room:a']).toBe(5)
+    expect(five.newBadges).toContain('room:b#1'); expect(five.newBadges).toContain('allrooms#1'); expect(five.newBadges).toContain('explored#2')
+    expect(catalog(ROOMS).find((b) => b.id === 'room:a#5')).toMatchObject({ trophy: true, icon: '🏆', name: 'Twin Room trophy ×5' })
+    expect(catalog(ROOMS).find((b) => b.id === 'room:a#1')).toMatchObject({ trophy: false, icon: '🔑', name: 'First clean: Twin Room' })
+  })
+  it('counts early birds, weekends, big rooms and beaten records', () => {
+    const t = newTally('Jo'), sat = Date.parse('2026-12-26T08:30:00+08:00')
+    scoreRoom(t, { rush: false, secs: 30 * 60, now: sat, sqm: 40, roomId: 'a', rooms: ROOMS })
+    scoreRoom(t, { rush: false, secs: 20 * 60, now: sat + 86_400_000, sqm: 40, roomId: 'a', rooms: ROOMS })
+    expect(t).toMatchObject({ early: 2, weekend: 2, big: 2, biggest: 40, records: 1, fast: 2, days: 2 })
+  })
+  it('reports progress and the badges gained', () => {
+    const p = progress({ rooms: 7 }, []).find((x) => x.family.id === 'rooms')!
+    expect(p).toMatchObject({ got: 5, next: 10 }); expect(earnedCount({ rooms: 7 }, [])).toBeGreaterThanOrEqual(5)
+    expect(gained({ rooms: 4 }, { rooms: 10 }, [])).toEqual(['rooms#5', 'rooms#10'])
   })
 })

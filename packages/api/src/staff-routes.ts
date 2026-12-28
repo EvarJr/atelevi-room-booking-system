@@ -306,7 +306,7 @@ export function staffRoutes(deps: Deps, now: () => number) {
       // the game: everyone's level and streak, and this week's points
       const weekFrom = now() - 7 * 86_400_000, week: Record<string, { name: string; xp: number; rooms: number }> = {}
       for (const v of Object.values(hk.state)) if (v.scored && v.readyAt && v.readyAt >= weekFrom && v.cleaner) { const w = (week[tallyKey(v.cleaner)] ??= { name: v.cleaner, xp: 0, rooms: 0 }); w.xp += v.xp ?? 0; w.rooms++ }
-      return json({ today: t0, turnovers: withState(turnovers(b.stays, sized, from, to), hk), cleaners: hk.cleaners, game: { profiles: Object.values(hk.tally).map((t) => profileOf(t, t0)), week: Object.values(week).sort((a, z) => z.xp - a.xp) } })
+      return json({ today: t0, turnovers: withState(turnovers(b.stays, sized, from, to), hk), cleaners: hk.cleaners, rooms: sized.map((r) => ({ id: r.id, name: r.name, sqm: r.sqm })), game: { profiles: Object.values(hk.tally).map((t) => profileOf(t, t0)), week: Object.values(week).sort((a, z) => z.xp - a.xp) } })
     }
     if (path === '/api/staff/housekeeping' && req.method === 'PUT') {
       const b = cleanBody(await body(req)), hk = readHousekeeping(await repo.setting('housekeeping', {})), key = turnoverKey(b.roomId, b.date), cur = hk.state[key], t = now()
@@ -321,7 +321,7 @@ export function staffRoutes(deps: Deps, now: () => number) {
         if (!st.scored && st.cleaner) {   // each room is scored once
           const bd = await boardPayload(repo, todayIso(t)), tv = turnovers(bd.stays, await withSqm(bd.rooms), b.date, b.date).find((x) => x.key === key), rush = tv?.sameDay ?? false
           const tk = tallyKey(st.cleaner), tally = hk.tally[tk] ?? newTally(st.cleaner)
-          celebration = scoreRoom(tally, { rush, secs: st.secs, now: t, sqm: tv?.sqm ?? null }); hk.tally[tk] = tally
+          celebration = scoreRoom(tally, { rush, secs: st.secs, now: t, sqm: tv?.sqm ?? null, roomId: b.roomId, rooms: bd.rooms }); hk.tally[tk] = tally
           st.scored = true; st.xp = celebration.award.xp
         }
       }

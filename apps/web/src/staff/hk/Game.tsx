@@ -1,12 +1,13 @@
 import { useEffect, useMemo } from 'react'
-import { BADGES, fmtDuration, GAME, sizeBonus, targets, type Award, type Profile } from '@atelevi/domain/housegame'
+import { badgeCount, earnedCount, findBadge, nearest } from '@atelevi/domain/badges'
+import { fmtDuration, GAME, sizeBonus, targets, type Award, type Profile } from '@atelevi/domain/housegame'
 import { chime, thanksFor, titleFor, type HkTheme } from './theme'
 
 const initials = (n: string) => n.split(/\s+/).filter(Boolean).slice(0, 2).map((x) => x[0]?.toUpperCase()).join('') || '?'
 
 /** Who is working: name, level, points to the next level, streak and the time records. */
-export function ProfileCard({ p, name, theme }: { p: Profile | null; name: string; theme: HkTheme }) {
-  const level = p?.level ?? 1, have = new Set(p?.badges ?? [])
+export function ProfileCard({ p, name, theme, rooms, onBook }: { p: Profile | null; name: string; theme: HkTheme; rooms: { id: string; name: string }[]; onBook: () => void }) {
+  const level = p?.level ?? 1, stats = p?.stats ?? {}, goals = nearest(stats, rooms)
   return (
     <section className="hk-profile" aria-label={`${name}'s progress`}>
       <div className="hk-avatar" aria-hidden="true"><span>{initials(name)}</span><em>{level}</em></div>
@@ -23,9 +24,10 @@ export function ProfileCard({ p, name, theme }: { p: Profile | null; name: strin
         <li><b>{p?.avgSecs ? fmtDuration(p.avgSecs) : '—'}</b><span>usual time</span></li>
         <li><b>{p?.bestSecs ? fmtDuration(p.bestSecs) : '—'}</b><span>best time</span></li>
       </ul>
-      <ul className="hk-badges" aria-label="Badges">
-        {BADGES.map((b) => <li key={b.id} className={have.has(b.id) ? 'is-on' : ''} title={`${b.name}: ${b.how}`}><span aria-hidden="true">{b.icon}</span><small>{b.name}</small></li>)}
-      </ul>
+      <div className="hk-goals">
+        <p><b>{earnedCount(stats, rooms).toLocaleString()}</b> of {badgeCount(rooms).toLocaleString()} badges <button type="button" className="hk-link" onClick={onBook}>Open badge book</button></p>
+        {goals.length > 0 && <ul aria-label="Next badges">{goals.map((g) => <li key={g.family.id}><span aria-hidden="true">{g.family.icon}</span><span>{g.family.title}: {g.value} / {g.next}</span><span className="hk-xp" aria-hidden="true"><i style={{ width: `${g.pct}%` }} /></span></li>)}</ul>}
+      </div>
     </section>
   )
 }
@@ -44,7 +46,7 @@ export function TeamGoal({ ready, total }: { ready: number; total: number }) {
 
 /** The celebration after a room is made ready: points, a kind word, new badges and a level up. */
 export interface Cele { award: Award; level: number; leveledUp: boolean; newBadges: string[]; room: string; secs: number | null; best: boolean; n: number }
-export function Celebrate({ c, theme, sound, onDone }: { c: Cele; theme: HkTheme; sound: boolean; onDone: () => void }) {
+export function Celebrate({ c, theme, sound, rooms, onDone }: { c: Cele; theme: HkTheme; sound: boolean; rooms: { id: string; name: string }[]; onDone: () => void }) {
   useEffect(() => { if (sound) chime(c.leveledUp); const id = window.setTimeout(onDone, c.leveledUp || c.newBadges.length ? 6500 : 4200); return () => window.clearTimeout(id) }, [c, sound, onDone])
   const bits = useMemo(() => Array.from({ length: 46 }, (_, i) => ({ x: Math.round((i * 37) % 100), d: +(((i * 53) % 90) / 100).toFixed(2), t: +(1.8 + ((i * 29) % 14) / 10).toFixed(1), r: (i * 47) % 360, h: (i * 61) % 6 })), [])
   return (
@@ -56,7 +58,7 @@ export function Celebrate({ c, theme, sound, onDone }: { c: Cele; theme: HkTheme
         <ul className="hk-cele__parts">{c.award.parts.map((p) => <li key={p.label}><span>{p.label}</span><b>+{p.xp}</b></li>)}</ul>
         {c.secs !== null && <p className="hk-cele__time">⏱ {fmtDuration(c.secs)}{c.best ? ' · your fastest yet!' : ''}</p>}
         {c.leveledUp && <p className="hk-cele__level">Level {c.level}: {titleFor(theme, c.level)}!</p>}
-        {c.newBadges.length > 0 && <ul className="hk-cele__badges">{c.newBadges.map((id) => { const b = BADGES.find((x) => x.id === id)!; return <li key={id}><span aria-hidden="true">{b.icon}</span> New badge: {b.name}</li> })}</ul>}
+        {c.newBadges.length > 0 && <ul className="hk-cele__badges">{[...c.newBadges].sort((a, b) => Number(b.startsWith('room:')) - Number(a.startsWith('room:'))).slice(0, 5).map((id) => { const b = findBadge(id, rooms); return b ? <li key={id} className={b.trophy ? 'trophy' : ''}><span aria-hidden="true">{b.icon}</span> {b.trophy ? 'New trophy' : 'New badge'}: {b.name}</li> : null })}{c.newBadges.length > 5 && <li>and {c.newBadges.length - 5} more badges</li>}</ul>}
         <p className="hk-cele__thanks">{thanksFor(theme, c.n)}</p>
       </div>
     </div>

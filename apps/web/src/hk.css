@@ -132,3 +132,27 @@
 .hk-rules__table caption { text-align: left; font-weight: 800; padding-bottom: 6px; }
 .hk-rules__table th, .hk-rules__table td { text-align: left; padding: 6px 6px; border-top: 1px solid var(--line); }
 .hk-card__size { margin: 0; font-size: .85rem; color: var(--sub); font-weight: 600; }
+
+/* badge book */
+.hk-goals p { margin: 0 0 8px; font-size: .9rem; } .hk-goals { grid-column: 1 / -1; }
+.hk-goals ul { margin: 0; padding: 0; list-style: none; display: grid; gap: 8px; }
+.hk-goals li { display: grid; grid-template-columns: auto 1fr; gap: 2px 8px; align-items: center; font-size: .85rem; } .hk-goals li .hk-xp { grid-column: 1 / -1; height: 8px; }
+.hk-book__count { margin: 0 0 10px; color: var(--sub); } .hk-book__count b { font: 800 1.6rem var(--head); color: var(--accent); }
+.hk-book__filter { display: flex; gap: 8px; flex-wrap: wrap; margin-bottom: 12px; }
+.hk-book__filter button { min-height: 44px; padding: 0 16px; border-radius: 999px; border: 2px solid var(--line); background: var(--panel); color: var(--ink); font-weight: 700; cursor: pointer; }
+.hk-book__filter button.on { background: var(--accent); border-color: var(--accent); color: var(--accent-ink); }
+.hk-fams { display: grid; gap: 8px; }
+.hk-fam { border: 1px solid var(--line); border-radius: 14px; background: var(--panel); padding: 0 12px; }
+.hk-fam summary { display: grid; grid-template-columns: auto 1fr; gap: 4px 10px; align-items: center; min-height: 56px; padding: 8px 0; cursor: pointer; list-style: none; }
+.hk-fam summary::-webkit-details-marker { display: none; }
+.hk-fam__icon { font-size: 1.5rem; } .hk-fam__title { display: grid; } .hk-fam__title small { color: var(--sub); font-weight: 600; }
+.hk-fam__bar { grid-column: 1 / -1; height: 8px; }
+.hk-fam:not(.has) .hk-fam__icon { filter: grayscale(1); opacity: .55; }
+.hk-fam__list { display: flex; flex-wrap: wrap; gap: 8px; margin: 4px 0 12px; padding: 0; list-style: none; }
+.hk-fam__list li { display: grid; justify-items: center; gap: 2px; width: 84px; padding: 8px 4px; border-radius: 12px; text-align: center; font-size: .72rem; line-height: 1.2; }
+.hk-fam__list li span { font-size: 1.5rem; } .hk-fam__list li.off { background: var(--bg); color: var(--sub); border: 1px dashed var(--line); }
+.hk-fam__list li.on { border: 2px solid var(--line); background: var(--panel); font-weight: 700; }
+.hk-fam__list li.metal-bronze { border-color: #c07a3c; } .hk-fam__list li.metal-silver { border-color: #9aa5b1; } .hk-fam__list li.metal-gold { border-color: #e0a800; } .hk-fam__list li.metal-diamond { border-color: #38bdf8; background: linear-gradient(160deg, rgba(56,189,248,.14), transparent); }
+.hk-fam__list li.trophy { box-shadow: 0 0 0 2px rgba(224,168,0,.35); }
+.hk-fam__more { margin: -6px 0 12px; font-size: .8rem; color: var(--sub); }
+.hk-cele__badges li.trophy { font-weight: 800; }

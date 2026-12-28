@@ -966,7 +966,7 @@ describe('housekeeping game', () => {
     expect(a.state.startedAt).toBeGreaterThan(0); expect(a.celebration).toBeNull()
     const r = await put({ roomId: 'twin', date: '2026-12-20', status: 'ready' })
     expect(r.celebration.award.xp).toBeGreaterThanOrEqual(10); expect(r.state).toMatchObject({ status: 'ready', scored: true }); expect(r.state.readyAt).toBeGreaterThan(0)
-    expect(r.celebration.newBadges).toContain('first'); expect(r.profile).toMatchObject({ name: 'Maria', rooms: 1, level: 1 })
+    expect(r.celebration.newBadges).toContain('rooms#1'); expect(r.profile).toMatchObject({ name: 'Maria', rooms: 1, level: 1 })
     // going back and forth cannot earn the same room twice
     await put({ roomId: 'twin', date: '2026-12-20', status: 'cleaning' })
     const again = await put({ roomId: 'twin', date: '2026-12-20', status: 'ready' })

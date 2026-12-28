@@ -1,4 +1,4 @@
-import type { Tally } from './housegame'
+import { newTally, type Tally } from './housegame'
 /** Housekeeping: every checkout is a room to turn over. Built from the stays staff see on the board, so it follows moves and edits. */
 export type CleanStatus = 'pending' | 'cleaning' | 'ready'
 export const CLEAN_STATUSES: { id: CleanStatus; label: string }[] = [{ id: 'pending', label: 'Needs cleaning' }, { id: 'cleaning', label: 'Being cleaned' }, { id: 'ready', label: 'Ready' }]
@@ -25,12 +25,19 @@ export interface Turnover {
 }
 export interface TurnoverRow extends Turnover { cleaner: string; status: CleanStatus; at: number | null; by: string; startedAt: number | null; secs: number | null; xp: number }
 
+/** Everyone's points, with any counter an older record lacks set to zero. */
+function tallies(raw: unknown): Record<string, Tally> {
+  const out: Record<string, Tally> = {}
+  if (raw && typeof raw === 'object') for (const [k, v] of Object.entries(raw as Record<string, Tally>)) if (v && typeof v === 'object') out[k] = { ...newTally(String(v.name ?? k)), ...v, perRoom: v.perRoom && typeof v.perRoom === 'object' ? v.perRoom : {} }
+  return out
+}
+
 export const HK_LIMITS = { cleaners: 30, name: 40, keep: 60 * 86_400_000 } as const
 export const turnoverKey = (roomId: string, date: string) => `${roomId}|${date}`
 
 export function readHousekeeping(v: unknown): HousekeepingBook {
   const o = (v && typeof v === 'object' ? v : {}) as Partial<HousekeepingBook>
-  return { state: o.state && typeof o.state === 'object' ? o.state : {}, cleaners: Array.isArray(o.cleaners) ? o.cleaners.filter((s): s is string => typeof s === 'string') : [], tally: o.tally && typeof o.tally === 'object' ? o.tally : {} }
+  return { state: o.state && typeof o.state === 'object' ? o.state : {}, cleaners: Array.isArray(o.cleaners) ? o.cleaners.filter((s): s is string => typeof s === 'string') : [], tally: tallies(o.tally) }
 }
 
 interface Stay { roomId: string; from: string; to: string; who?: string; text?: string }

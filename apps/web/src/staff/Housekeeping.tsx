@@ -7,13 +7,14 @@ import { Notice, toast } from '../ui'
 import { useAccess } from './access'
 import { ApiError, staffApi } from '../lib/staffApi'
 import { THEMES, useHkMe, useHkSound, useHkTheme } from './hk/theme'
+import { BadgeBook } from './hk/Book'
 import { Celebrate, Leaderboard, PointsRules, ProfileCard, TeamGoal, type Cele } from './hk/Game'
 import { TaskCard } from './hk/Cards'
 import { HkTable } from './hk/Table'
 import '../hk.css'
 
-type View = 'tasks' | 'stats' | 'table'
-const VIEWS: [View, string][] = [['tasks', 'My rooms'], ['stats', 'Team and records'], ['table', 'Table']]
+type View = 'tasks' | 'stats' | 'badges' | 'table'
+const VIEWS: [View, string][] = [['tasks', 'My rooms'], ['stats', 'Team and records'], ['badges', 'Badges'], ['table', 'Table']]
 type Game = { profiles: Profile[]; week: { name: string; xp: number; rooms: number }[] }
 
 /** Housekeeping: the rooms to turn over, one big button each, with points, a time record and a thank-you after every room.
@@ -21,10 +22,10 @@ type Game = { profiles: Profile[]; week: { name: string; xp: number; rooms: numb
 export function StaffHousekeeping() {
   const ro = !useAccess().can('housekeeping', 'edit')
   const [theme, setTheme] = useHkTheme(), [me, setMe] = useHkMe(), [sound, setSound] = useHkSound()
-  const [rows, setRows] = useState<TurnoverRow[] | null>(null), [cleaners, setCleaners] = useState<string[]>([]), [today, setToday] = useState(''), [game, setGame] = useState<Game>({ profiles: [], week: [] })
+  const [rows, setRows] = useState<TurnoverRow[] | null>(null), [cleaners, setCleaners] = useState<string[]>([]), [today, setToday] = useState(''), [game, setGame] = useState<Game>({ profiles: [], week: [] }), [hkRooms, setHkRooms] = useState<{ id: string; name: string; sqm: number | null }[]>([])
   const [bad, setBad] = useState(''), [busy, setBusy] = useState(''), [view, setView] = useState<View>('tasks'), [cele, setCele] = useState<Cele | null>(null), [adding, setAdding] = useState(false), [name, setName] = useState('')
   const goalShown = useRef('')
-  const load = useCallback(() => staffApi.housekeeping(addDays(todayIso(), -7)).then((r) => { setRows(r.turnovers); setCleaners(r.cleaners); setToday(r.today); setGame(r.game); setBad('') }).catch((e) => setBad(e instanceof ApiError ? e.text : 'Could not load housekeeping.')), [])
+  const load = useCallback(() => staffApi.housekeeping(addDays(todayIso(), -7)).then((r) => { setRows(r.turnovers); setCleaners(r.cleaners); setToday(r.today); setGame(r.game); setHkRooms(r.rooms); setBad('') }).catch((e) => setBad(e instanceof ApiError ? e.text : 'Could not load housekeeping.')), [])
   useEffect(() => { void load(); const t = setInterval(() => { if (!document.hidden) void load() }, 60_000); return () => clearInterval(t) }, [load])
 
   const mine = useMemo(() => game.profiles.find((p) => p.name.toLowerCase() === me.toLowerCase()) ?? null, [game, me])
@@ -57,7 +58,7 @@ export function StaffHousekeeping() {
   const rank = (r: TurnoverRow) => (r.status === 'pending' ? (r.sameDay ? 0 : 1) : r.status === 'cleaning' ? 2 : 3)
   const sorted = [...list].sort((a, b) => rank(a) - rank(b) || (a.date < b.date ? -1 : a.date > b.date ? 1 : 0))
   const groups: [string, TurnoverRow[]][] = [['Needs cleaning', sorted.filter((r) => r.status === 'pending')], ['Being cleaned', sorted.filter((r) => r.status === 'cleaning')], ['Ready', sorted.filter((r) => r.status === 'ready')]]
-  const sizes = [...new Map(rows.filter((r) => r.sqm !== null).map((r) => [r.roomId, { room: r.room, sqm: r.sqm as number }])).values()]
+  const sizes = hkRooms.filter((r) => r.sqm !== null).map((r) => ({ room: r.name, sqm: r.sqm as number }))
   const records = rows.filter((r) => r.secs && r.status === 'ready').sort((a, b) => (a.secs ?? 0) - (b.secs ?? 0)).slice(0, 8)
 
   return (
@@ -70,6 +71,7 @@ export function StaffHousekeeping() {
         </div>
       </div>
 
+      {view === 'badges' && (me ? <BadgeBook stats={mine?.stats ?? {}} rooms={hkRooms} name={me} /> : <p className="hk-empty">Pick your name on My rooms to see your badges.</p>)}
       {view === 'table' && <HkTable rows={rows} cleaners={cleaners} today={today} ro={ro} busy={busy} onSave={save} onRefresh={() => void load()} />}
 
       {view === 'tasks' && (
@@ -83,7 +85,7 @@ export function StaffHousekeeping() {
                 : <button type="button" className="hk-me__new" onClick={() => setAdding(true)}>+ New name</button>)}
             </div>
           </section>
-          {me && <ProfileCard p={mine} name={me} theme={theme} />}
+          {me && <ProfileCard p={mine} name={me} theme={theme} rooms={hkRooms} onBook={() => setView('badges')} />}
           <TeamGoal ready={readyToday} total={todays.length} />
           <PointsRules sizes={sizes} />
           <h2 className="hk-h">{heading}</h2>
@@ -100,7 +102,7 @@ export function StaffHousekeeping() {
       {view === 'stats' && (
         <>
           <section className="hk-panel" aria-label="This week"><h2 className="hk-h">This week’s team board</h2><Leaderboard week={game.week} me={me} /></section>
-          {me && <ProfileCard p={mine} name={me} theme={theme} />}
+          {me && <ProfileCard p={mine} name={me} theme={theme} rooms={hkRooms} onBook={() => setView('badges')} />}
           <PointsRules sizes={sizes} />
           <section className="hk-panel" aria-label="Time records"><h2 className="hk-h">Fastest rooms</h2>
             {records.length === 0 ? <p className="hk-empty">Press Start when you begin a room and Mark ready when you finish, and the time is recorded here.</p>
@@ -108,7 +110,7 @@ export function StaffHousekeeping() {
           </section>
         </>
       )}
-      {cele && <Celebrate c={cele} theme={theme} sound={sound} onDone={() => setCele(null)} />}
+      {cele && <Celebrate c={cele} theme={theme} sound={sound} rooms={hkRooms} onDone={() => setCele(null)} />}
     </div>
   )
 }
