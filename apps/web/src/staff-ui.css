@@ -892,3 +892,25 @@ html.staff-dark.staff-ui .sidebar img, html.staff-dark.staff-ui .pl-bar-s img { 
 .journey { padding: 10px 14px 14px; border-top: 1px dashed var(--line, #e5e7eb); background: rgba(0, 0, 0, 0.025); }
 .journey p { margin: 4px 0; }
 .check-inline { display: inline-flex; gap: 8px; align-items: center; font-size: 0.875rem; }
+
+/* Inquiries on a phone: nothing sticks out of the card, every filter is fully visible, the label sits above its choices */
+@media (max-width: 780px) {
+  .inq-card { overflow: hidden; }
+  .inq-card__head { padding: 14px 14px 2px; }
+  .inq-card__tools { width: 100%; }
+  .inq-card__tools > * { flex: 1 1 0; justify-content: center; }
+  .inq-filters { grid-template-columns: minmax(0, 1fr); padding: 8px 14px 14px; gap: 14px; }
+  .inq-filters .search-box { min-width: 0; width: 100%; flex: none; }
+  .inq-filters .search-box input { min-width: 0; }
+  .inq-filter { display: grid; grid-template-columns: minmax(0, 1fr); gap: 6px; }
+  .inq-filter > span { min-width: 0; }
+  .inq-filters .chip-filters { flex-wrap: wrap; overflow: visible; margin-inline: 0; padding-bottom: 0; gap: 6px; }
+  .inq-filters .chip-filters button { min-height: 34px; padding: 0 11px; font-size: .8rem; }
+  .inq-filters { gap: 10px; }
+  .inq-filter { gap: 4px; }
+  /* when it came in: "2 hr ago · 28 Dec 2026, 11:13 PM" on one line */
+  .inq-table .table-row > :nth-child(6) { display: flex; flex-wrap: wrap; align-items: baseline; gap: 0 6px; }
+  .inq-table .table-row > :nth-child(6) .row-sub { margin-top: 0; }
+  .inq-table .table-row > :nth-child(6) .row-sub:not(.row-late)::before { content: '·'; margin-right: 6px; }
+  .inq-table .table-row > :nth-child(6) .row-late { flex-basis: 100%; }
+}
