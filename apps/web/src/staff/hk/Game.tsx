@@ -23,6 +23,7 @@ export function ProfileCard({ p, name, theme, rooms, onBook }: { p: Profile | nu
         <li className={p && p.streak > 0 ? 'is-lit' : ''}><b>{p?.streak ?? 0}<span aria-hidden="true">🔥</span></b><span>day streak</span></li>
         <li><b>{p?.avgSecs ? fmtDuration(p.avgSecs) : '—'}</b><span>usual time</span></li>
         <li><b>{p?.bestSecs ? fmtDuration(p.bestSecs) : '—'}</b><span>best time</span></li>
+        <li><b>{p?.worstSecs ? fmtDuration(p.worstSecs) : '—'}</b><span>longest time</span></li>
       </ul>
       <div className="hk-goals">
         <p><b>{earnedCount(stats, rooms).toLocaleString()}</b> of {badgeCount(rooms).toLocaleString()} badges <button type="button" className="hk-link" onClick={onBook}>Open badge book</button></p>

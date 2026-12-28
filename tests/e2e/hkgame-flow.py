@@ -49,6 +49,7 @@ with sync_playwright() as p:
     check('classy look kept after reload', (pg.reload(), pg.wait_for_selector('.hk--classy'), True)[2])
     pg.get_by_role('tab', name='Team and records').click(); pg.wait_for_selector('.hk-board')
     check('team board lists Maria', 'Maria' in pg.locator('.hk-board').first.inner_text())
+    check('room time records have fastest and longest columns', 'Longest' in pg.locator('[aria-label="Time records"]').inner_text() or 'Press Start' in pg.locator('[aria-label="Time records"]').inner_text())
     pg.screenshot(path='/tmp/hk-classy-2.png')
     pg.get_by_role('tab', name='Badges').click(); pg.wait_for_selector('.hk-book')
     bt = pg.locator('.hk-book__count').inner_text()

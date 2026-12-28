@@ -2,7 +2,7 @@ import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { Volume2, VolumeX } from 'lucide-react'
 import type { CleanStatus, TurnoverRow } from '@atelevi/domain/housekeeping'
 import { addDays, todayIso } from '@atelevi/domain/dates'
-import { fmtDuration, type Profile } from '@atelevi/domain/housegame'
+import { fmtDuration, type Profile, type RoomRecord } from '@atelevi/domain/housegame'
 import { Notice, toast } from '../ui'
 import { useAccess } from './access'
 import { ApiError, staffApi } from '../lib/staffApi'
@@ -15,14 +15,14 @@ import '../hk.css'
 
 type View = 'tasks' | 'stats' | 'badges' | 'table'
 const VIEWS: [View, string][] = [['tasks', 'My rooms'], ['stats', 'Team and records'], ['badges', 'Badges'], ['table', 'Table']]
-type Game = { profiles: Profile[]; week: { name: string; xp: number; rooms: number }[] }
+type Game = { records: RoomRecord[]; profiles: Profile[]; week: { name: string; xp: number; rooms: number }[] }
 
 /** Housekeeping: the rooms to turn over, one big button each, with points, a time record and a thank-you after every room.
  *  Two looks (Game and Classy), chosen per device. A manager can switch to the plain table. */
 export function StaffHousekeeping() {
   const ro = !useAccess().can('housekeeping', 'edit')
   const [theme, setTheme] = useHkTheme(), [me, setMe] = useHkMe(), [sound, setSound] = useHkSound()
-  const [rows, setRows] = useState<TurnoverRow[] | null>(null), [cleaners, setCleaners] = useState<string[]>([]), [today, setToday] = useState(''), [game, setGame] = useState<Game>({ profiles: [], week: [] }), [hkRooms, setHkRooms] = useState<{ id: string; name: string; sqm: number | null }[]>([])
+  const [rows, setRows] = useState<TurnoverRow[] | null>(null), [cleaners, setCleaners] = useState<string[]>([]), [today, setToday] = useState(''), [game, setGame] = useState<Game>({ records: [], profiles: [], week: [] }), [hkRooms, setHkRooms] = useState<{ id: string; name: string; sqm: number | null }[]>([])
   const [bad, setBad] = useState(''), [busy, setBusy] = useState(''), [view, setView] = useState<View>('tasks'), [cele, setCele] = useState<Cele | null>(null), [adding, setAdding] = useState(false), [name, setName] = useState('')
   const goalShown = useRef('')
   const load = useCallback(() => staffApi.housekeeping(addDays(todayIso(), -7)).then((r) => { setRows(r.turnovers); setCleaners(r.cleaners); setToday(r.today); setGame(r.game); setHkRooms(r.rooms); setBad('') }).catch((e) => setBad(e instanceof ApiError ? e.text : 'Could not load housekeeping.')), [])
@@ -104,9 +104,14 @@ export function StaffHousekeeping() {
           <section className="hk-panel" aria-label="This week"><h2 className="hk-h">This week’s team board</h2><Leaderboard week={game.week} me={me} /></section>
           {me && <ProfileCard p={mine} name={me} theme={theme} rooms={hkRooms} onBook={() => setView('badges')} />}
           <PointsRules sizes={sizes} />
-          <section className="hk-panel" aria-label="Time records"><h2 className="hk-h">Fastest rooms</h2>
-            {records.length === 0 ? <p className="hk-empty">Press Start when you begin a room and Mark ready when you finish, and the time is recorded here.</p>
-              : <ol className="hk-board">{records.map((r, i) => <li key={r.key}><span className="hk-board__rank" aria-hidden="true">{i + 1}</span><span className="hk-board__name">{r.room}</span><span className="hk-board__rooms">{r.cleaner || '—'}</span><b>{fmtDuration(r.secs!)}</b></li>)}</ol>}
+          <section className="hk-panel" aria-label="Time records"><h2 className="hk-h">Room time records</h2>
+            {game.records.every((r) => r.timed === 0) ? <p className="hk-empty">Press Start when you begin a room and Mark ready when you finish, and the times are recorded here: the fastest, the longest and the average for each room.</p>
+              : <div className="hk-rec"><table><thead><tr><th>Room</th><th>Fastest</th><th>Average</th><th>Longest</th><th>Cleaned</th></tr></thead>
+                <tbody>{game.records.map((r) => <tr key={r.roomId}><th scope="row">{r.room}</th>
+                  <td>{r.fastest ? <><b>{fmtDuration(r.fastest.secs)}</b><small>{r.fastest.by}</small></> : '—'}</td>
+                  <td>{r.avgSecs ? <b>{fmtDuration(r.avgSecs)}</b> : '—'}</td>
+                  <td>{r.longest ? <><b>{fmtDuration(r.longest.secs)}</b><small>{r.longest.by}</small></> : '—'}</td>
+                  <td>{r.cleaned}</td></tr>)}</tbody></table></div>}
           </section>
         </>
       )}

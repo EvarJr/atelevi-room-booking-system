@@ -85,3 +85,18 @@ describe('badges', () => {
     expect(gained({ rooms: 4 }, { rooms: 10 }, [])).toEqual(['rooms#5', 'rooms#10'])
   })
 })
+
+import { roomRecords } from '../src/housegame'
+describe('room time records', () => {
+  it('keeps the fastest, the longest and the average per room, and ignores a forgotten Mark ready', () => {
+    const a = newTally('Maria'), b = newTally('Jo')
+    scoreRoom(a, { rush: false, secs: 20 * 60, now: NOW, roomId: 'a', rooms: ROOMS })
+    scoreRoom(a, { rush: false, secs: 50 * 60, now: NOW + 1000, roomId: 'a', rooms: ROOMS })
+    scoreRoom(b, { rush: false, secs: 35 * 60, now: NOW + 2000, roomId: 'a', rooms: ROOMS })
+    const forgot = scoreRoom(b, { rush: false, secs: 9 * 3600, now: NOW + 3000, roomId: 'a', rooms: ROOMS })
+    expect(forgot.award.secs).toBeNull(); expect(forgot.award.xp).toBe(10)
+    const r = roomRecords([a, b], ROOMS)
+    expect(r[0]).toMatchObject({ room: 'Twin Room', cleaned: 4, timed: 3, avgSecs: Math.round((20 + 50 + 35) * 60 / 3), fastest: { secs: 1200, by: 'Maria' }, longest: { secs: 3000, by: 'Maria' } })
+    expect(r[1]).toMatchObject({ cleaned: 0, fastest: null }); expect(profileOf(a, manilaDay(NOW)).worstSecs).toBe(3000)
+  })
+})
