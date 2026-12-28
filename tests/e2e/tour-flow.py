@@ -25,6 +25,7 @@ with sync_playwright() as p:
     pg.goto('http://localhost:4180/#/staff'); pg.get_by_role('link', name='Continue with Google').click(); pg.wait_for_selector('text=Sign out', timeout=8000)
     pg.goto(B + '/#/staff/rooms'); pg.wait_for_selector('.gt-row', timeout=10000)
     pg.locator('.gt-row:has-text("Twin Room")').first.get_by_role('button', name='Edit').click(); pg.wait_for_selector('text=Room editor')
+    pg.get_by_role('tab', name=re.compile('^360')).click()
     pg.locator('.tour-ed input[type=file]').set_input_files(['/tmp/square.jpg']); pg.wait_for_timeout(1500)
     check('a photo that is not 360 is refused with a reason', pg.locator('.tour-ed__row').count() == 0 and 'not a flat 360 photo' in pg.locator('.tour-ed').inner_text(), pg.locator('.tour-ed').inner_text()[:300])
     pg.locator('.tour-ed input[type=file]').set_input_files(['/tmp/bed.jpg', '/tmp/bath.jpg']); pg.wait_for_selector('.tour-ed__row >> nth=1', timeout=60000)

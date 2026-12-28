@@ -458,7 +458,7 @@ function RoomEditor({ id, onClose, onCopied }: { id: string; onClose: () => void
   const [m, setM] = useDraft(`room:${id}:meta`, { label: allMeta[id]?.label ?? '', category: allMeta[id]?.category ?? '' })
   const knownCats = [...new Set(Object.values(allMeta).map((x) => x.category).filter(Boolean))]
   const [amen, setAmen] = useDraft(`room:${id}:amen`, room.amenities.join(', '), { quiet: true })
-  const [etab, setEtab] = useState<'details' | 'photos' | 'setup' | 'more'>('details')
+  const [etab, setEtab] = useState<'details' | 'photos' | 'tour' | 'setup' | 'more'>('details')
   const [rm, setRm] = useState<number | null>(null), [place, setPlace] = useState<number | null>(null)
   const [busy, setBusy] = useState(false), [askDelete, setAskDelete] = useState(false), [askCopy, setAskCopy] = useState(false), [photoMsg, setPhotoMsg] = useState(''), [progress, setProgress] = useState('')
   const file = useRef<HTMLInputElement>(null)
@@ -491,6 +491,7 @@ function RoomEditor({ id, onClose, onCopied }: { id: string; onClose: () => void
         <SectionTabs label="Room sections" value={etab} onChange={setEtab} tabs={[
           { id: 'details', label: 'Details' },
           { id: 'photos', label: `Photos (${f.photos.length})` },
+          { id: 'tour', label: (f.tour?.length ?? 0) ? `360° tour (${f.tour!.length})` : '360° tour' },
           { id: 'setup', label: 'Rooms & sheet' },
           { id: 'more', label: 'Copy & delete' },
         ]} />
@@ -523,7 +524,6 @@ function RoomEditor({ id, onClose, onCopied }: { id: string; onClose: () => void
               <span>{['Popular choice', 'Best value', 'Family favorite', 'Best for groups', 'New'].map((b) => <button type="button" key={b} className={f.badge === b ? 'active' : ''} onClick={() => setF({ ...f, badge: f.badge === b ? '' : b })}>{b}</button>)}</span></div>
           </Field>
           <Field label="Room video link" hint={f.video?.trim() ? (videoOf(f.video) ? `Guests will see a play button. Plays from ${VIDEO_KIND_NAME[videoOf(f.video)!.kind]}.` : 'This link cannot be played. Use a YouTube, Vimeo or Facebook video link, or a direct .mp4 link.') : 'Optional. Paste a YouTube, Vimeo or Facebook video link, or a direct .mp4 link. Guests see a play button under the photos.'}><input value={f.video ?? ''} maxLength={400} inputMode="url" placeholder="https://youtu.be/..." aria-invalid={!!f.video?.trim() && !videoOf(f.video)} onChange={(e) => setF({ ...f, video: e.target.value })} /></Field>
-          <TourEditor spots={f.tour ?? []} onChange={(tour) => setF({ ...f, tour })} />
           <Field label="Floor note" hint="Shown to guests, e.g. “Lower floor, easy access”"><input value={f.floorNote} onChange={(e) => setF({ ...f, floorNote: e.target.value })} /></Field>
           <div className="edit-grid two"><Field label="Beds"><input value={f.bed} onChange={(e) => setF({ ...f, bed: e.target.value })} /></Field><Field label="Size"><input value={f.size} onChange={(e) => setF({ ...f, size: e.target.value })} /></Field></div>
           <Field label="Description"><textarea value={f.description} onChange={(e) => setF({ ...f, description: e.target.value })} /></Field>
@@ -554,6 +554,7 @@ function RoomEditor({ id, onClose, onCopied }: { id: string; onClose: () => void
           <p className="muted-note">You can choose several pictures at once. They are shrunk automatically.</p>
         </section>
           </TabPanel>}
+          {etab === 'tour' && <TabPanel id="tour"><section><h3>360° walk-through</h3><TourEditor spots={f.tour ?? []} onChange={(tour) => setF({ ...f, tour })} /></section></TabPanel>}
           {etab === 'setup' && <TabPanel id="setup">
         <section>
           <h3>Capacity and extra persons</h3>

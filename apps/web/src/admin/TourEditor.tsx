@@ -32,7 +32,7 @@ export function TourEditor({ spots, onChange }: { spots: TourSpot[]; onChange: (
   const set = (id: string, p: Partial<TourSpot>) => onChange(spots.map((s) => (s.id === id ? { ...s, ...p } : s)))
   const drop = (id: string) => onChange(spots.filter((s) => s.id !== id).map((s) => ({ ...s, links: s.links.filter((l) => l.to !== id) })))
   return (
-    <div className="input-label" role="group" aria-label="360° walk-through">360° walk-through<small className="field-hint">Guests see a Walk through the room button. Shoot each spot with the Insta360, export it as a 360 photo (JPG), and upload it here. The first spot is where guests start.</small>
+    <div className="input-label" role="group" aria-label="360° walk-through"><small className="field-hint">Guests see a Walk through the room button. Shoot each spot with the Insta360, export it as a 360 photo (JPG), and upload it here. The first spot is where guests start.</small>
       <div className="tour-ed">
         {spots.map((s, i) => (
           <div className="tour-ed__row" key={s.id}>
