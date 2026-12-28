@@ -1,5 +1,5 @@
 import { useEffect, useMemo } from 'react'
-import { BADGES, fmtDuration, type Award, type Profile } from '@atelevi/domain/housegame'
+import { BADGES, fmtDuration, GAME, sizeBonus, targets, type Award, type Profile } from '@atelevi/domain/housegame'
 import { chime, thanksFor, titleFor, type HkTheme } from './theme'
 
 const initials = (n: string) => n.split(/\s+/).filter(Boolean).slice(0, 2).map((x) => x[0]?.toUpperCase()).join('') || '?'
@@ -71,5 +71,27 @@ export function Leaderboard({ week, me }: { week: { name: string; xp: number; ro
     <ol className="hk-board">
       {week.map((w, i) => <li key={w.name} className={w.name.toLowerCase() === me.toLowerCase() ? 'is-me' : ''}><span className="hk-board__rank" aria-hidden="true">{medal[i] ?? i + 1}</span><span className="hk-board__name">{w.name}</span><span className="hk-board__rooms">{w.rooms} room{w.rooms === 1 ? '' : 's'}</span><b>{w.xp} pts</b></li>)}
     </ol>
+  )
+}
+
+/** The rules, so everyone knows how the points work. */
+export function PointsRules({ sizes }: { sizes: { room: string; sqm: number }[] }) {
+  const ex = [...sizes].sort((a, b) => a.sqm - b.sqm)
+  return (
+    <details className="hk-rules">
+      <summary>How points work</summary>
+      <ul>
+        <li><b>+{GAME.base}</b> every room you make ready.</li>
+        <li><b>+1</b> for every {GAME.sizeStep} sqm above {GAME.sizeFrom} sqm, up to +{GAME.sizeMax}. Bigger rooms take more work.</li>
+        <li><b>+{GAME.rush}</b> for a same-day turnover, when the next guest arrives the same day.</li>
+        <li><b>+{GAME.fastBonus}</b> if you finish within the fast time, <b>+{GAME.onTimeBonus}</b> if you finish within the on-time target. Both grow with room size ({GAME.fastMin} and {GAME.onTimeMin} minutes for a {GAME.refSqm} sqm room).</li>
+        <li>Press Start when you begin and Mark ready when you finish. A room marked ready in under {GAME.tooQuickSecs / 60} minutes still earns its points, but the time is not counted.</li>
+        <li>Points never go down. Slow days cost nothing. Level up as your points grow, and keep a daily streak going.</li>
+      </ul>
+      {ex.length > 0 && (
+        <table className="hk-rules__table"><caption>Your rooms</caption><thead><tr><th>Room</th><th>Size</th><th>Size points</th><th>Fast</th><th>On time</th></tr></thead>
+          <tbody>{ex.map((r) => <tr key={r.room}><td>{r.room}</td><td>{r.sqm} sqm</td><td>+{sizeBonus(r.sqm)}</td><td>{targets(r.sqm).fast} min</td><td>{targets(r.sqm).onTime} min</td></tr>)}</tbody></table>
+      )}
+    </details>
   )
 }

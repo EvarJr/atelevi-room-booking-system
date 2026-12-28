@@ -41,3 +41,17 @@ describe('housekeeping game', () => {
     expect(clock(247)).toBe('04:07'); expect(clock(3847)).toBe('1:04:07'); expect(fmtDuration(45)).toBe('45 s'); expect(fmtDuration(23 * 60 + 10)).toBe('23 min'); expect(fmtDuration(3900)).toBe('1 h 05 min')
   })
 })
+
+import { sizeBonus, sqmOf, targets, awardFor as award2 } from '../src/housegame'
+describe('room size', () => {
+  it('reads the area from the size text', () => {
+    expect(sqmOf('24 sqm')).toBe(24); expect(sqmOf('Approx. 30 m²')).toBe(30); expect(sqmOf('27,5 square meters')).toBe(28); expect(sqmOf('')).toBeNull(); expect(sqmOf('big')).toBeNull(); expect(sqmOf('2 sqm')).toBeNull()
+  })
+  it('gives more points and more time to bigger rooms', () => {
+    expect(sizeBonus(null)).toBe(0); expect(sizeBonus(14)).toBe(0); expect(sizeBonus(20)).toBe(1); expect(sizeBonus(35)).toBe(4); expect(sizeBonus(200)).toBe(8)
+    expect(targets(null)).toEqual({ fast: 25, onTime: 40 }); expect(targets(50).fast).toBe(50); expect(targets(5).fast).toBe(15)
+    expect(award2({ rush: false, secs: 30 * 60, sqm: 14 }).xp).toBe(10)   // 30 minutes in a small room: on time
+    expect(award2({ rush: false, secs: 30 * 60, sqm: 50 }).xp).toBe(10 + 7 + 10) // the same time in a big room is lightning fast
+    expect(award2({ rush: false, secs: null, sqm: 30 }).parts.some((p) => p.label.startsWith('Bigger room'))).toBe(true)
+  })
+})

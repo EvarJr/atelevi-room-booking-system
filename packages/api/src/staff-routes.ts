@@ -6,7 +6,7 @@ import { groupOf, Preflight, roomsToChoose } from './preflight'
 import { readFormats } from '@atelevi/domain/formats'
 import { EXPENSE_LIMITS, readExpenseBook } from '@atelevi/domain/expenses'
 import { HK_LIMITS, readHousekeeping, turnoverKey, turnovers, withState, type CleanState } from '@atelevi/domain/housekeeping'
-import { newTally, profileOf, scoreRoom, tallyKey, type Celebration } from '@atelevi/domain/housegame'
+import { newTally, profileOf, scoreRoom, sqmOf, tallyKey, type Celebration } from '@atelevi/domain/housegame'
 import { levelOf, readStock, STOCK_LIMITS } from '@atelevi/domain/stock'
 import { collectedOn, expectedDrawer, PAY_LIMITS, paidCents, readPayments } from '@atelevi/domain/payments'
 import { allowed, can, AREA_NAME, DEFAULT_GRANTS, differences, grantsOf, JOBS, JOB_NAME, readRoleSettings, type Grants } from '@atelevi/domain/roles'
@@ -95,6 +95,8 @@ export function staffRoutes(deps: Deps, now: () => number) {
   const meOf = async (p: Profile) => me(p, await grantsFor(p))
   /** a request address without the ids in it, for the log */
   const shape = (path: string) => path.replace(/[0-9a-f]{8}-[0-9a-f-]{27}/g, ':id').replace(/\/(pay|ex|st|z)-[A-Za-z0-9_-]+/g, '/:id')
+  /** The board's rooms with their floor area, read from the Size written in each room's details. */
+  const withSqm = async <R extends { id: string }>(rooms: R[]) => { const c = await repo.setting<{ id: string; size?: string }[]>('room_content', []); return rooms.map((r) => ({ ...r, sqm: sqmOf(c.find((x) => x.id === r.id)?.size) })) }
   const off = () => err(503, 'staff-sign-in-off', { message: 'Staff sign-in is not set up yet.' })
 
   async function startSession(p: Profile, ip: string, ua: string, how: string): Promise<Response> {
@@ -300,11 +302,11 @@ export function staffRoutes(deps: Deps, now: () => number) {
       const from = url.searchParams.get('from') ?? addDays(t0, -1), to = url.searchParams.get('to') ?? addDays(t0, 14)
       if (!/^\d{4}-\d{2}-\d{2}$/.test(from) || !/^\d{4}-\d{2}-\d{2}$/.test(to) || to < from || Date.parse(to) - Date.parse(from) > 120 * 86_400_000) return err(400, 'bad-request', { message: 'Pick a shorter, valid range of dates.' })
       const [b, book] = await Promise.all([boardPayload(repo, t0), repo.setting('housekeeping', {})])
-      const hk = readHousekeeping(book)
+      const hk = readHousekeeping(book), sized = await withSqm(b.rooms)
       // the game: everyone's level and streak, and this week's points
       const weekFrom = now() - 7 * 86_400_000, week: Record<string, { name: string; xp: number; rooms: number }> = {}
       for (const v of Object.values(hk.state)) if (v.scored && v.readyAt && v.readyAt >= weekFrom && v.cleaner) { const w = (week[tallyKey(v.cleaner)] ??= { name: v.cleaner, xp: 0, rooms: 0 }); w.xp += v.xp ?? 0; w.rooms++ }
-      return json({ today: t0, turnovers: withState(turnovers(b.stays, b.rooms, from, to), hk), cleaners: hk.cleaners, game: { profiles: Object.values(hk.tally).map((t) => profileOf(t, t0)), week: Object.values(week).sort((a, z) => z.xp - a.xp) } })
+      return json({ today: t0, turnovers: withState(turnovers(b.stays, sized, from, to), hk), cleaners: hk.cleaners, game: { profiles: Object.values(hk.tally).map((t) => profileOf(t, t0)), week: Object.values(week).sort((a, z) => z.xp - a.xp) } })
     }
     if (path === '/api/staff/housekeeping' && req.method === 'PUT') {
       const b = cleanBody(await body(req)), hk = readHousekeeping(await repo.setting('housekeeping', {})), key = turnoverKey(b.roomId, b.date), cur = hk.state[key], t = now()
@@ -317,9 +319,9 @@ export function staffRoutes(deps: Deps, now: () => number) {
       if (status === 'ready' && cur?.status !== 'ready') {
         st.readyAt = t; st.secs = st.startedAt ? Math.round((t - st.startedAt) / 1000) : null
         if (!st.scored && st.cleaner) {   // each room is scored once
-          const bd = await boardPayload(repo, todayIso(t)), rush = turnovers(bd.stays, bd.rooms, b.date, b.date).find((x) => x.key === key)?.sameDay ?? false
+          const bd = await boardPayload(repo, todayIso(t)), tv = turnovers(bd.stays, await withSqm(bd.rooms), b.date, b.date).find((x) => x.key === key), rush = tv?.sameDay ?? false
           const tk = tallyKey(st.cleaner), tally = hk.tally[tk] ?? newTally(st.cleaner)
-          celebration = scoreRoom(tally, { rush, secs: st.secs, now: t }); hk.tally[tk] = tally
+          celebration = scoreRoom(tally, { rush, secs: st.secs, now: t, sqm: tv?.sqm ?? null }); hk.tally[tk] = tally
           st.scored = true; st.xp = celebration.award.xp
         }
       }

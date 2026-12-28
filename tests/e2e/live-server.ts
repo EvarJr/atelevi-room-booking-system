@@ -73,6 +73,10 @@ createServer(async (req, res) => {
     const list = JSON.parse(url.searchParams.get('list')!) as { room: number; from: string; to: string; text: string }[]
     await repo.putSetting('board_edits', list.map((x, n) => ({ id: 'seed' + n, kind: 'add', roomId: rooms[x.room].id, from: x.from, to: x.to, text: x.text, at: Date.now(), by: 'test' })), null); res.end('ok'); return
   }
+  if (url.pathname === '/__test/room-sizes') { // sizes written in the rooms' details: ?list=[["Room name or index","24 sqm"]]
+    const list = JSON.parse(url.searchParams.get('list')!) as [number, string][]
+    await repo.putSetting('room_content', list.map(([i, size]) => ({ id: rooms[i].id, name: rooms[i].name, tagline: '', floor: '', floorNote: '', description: '', bed: '', size, visible: true, amenities: [], photos: [] })), null); res.end('ok'); return
+  }
   if (url.pathname === '/__test/seed-inquiry') {
     const r = await handle(new Request('http://x/api/inquiries', { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ idempotencyKey: 'seed-' + Date.now(), checkIn: '2027-03-10', checkOut: '2027-03-12', rooms: [{ roomId: rooms[1].id, adults: 1 }], turnstileToken: 'ok', request: 'Late arrival please' }) }))
     res.setHeader('content-type', 'application/json'); res.end(await r.text()); return

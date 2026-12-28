@@ -7,7 +7,7 @@ import { Notice, toast } from '../ui'
 import { useAccess } from './access'
 import { ApiError, staffApi } from '../lib/staffApi'
 import { THEMES, useHkMe, useHkSound, useHkTheme } from './hk/theme'
-import { Celebrate, Leaderboard, ProfileCard, TeamGoal, type Cele } from './hk/Game'
+import { Celebrate, Leaderboard, PointsRules, ProfileCard, TeamGoal, type Cele } from './hk/Game'
 import { TaskCard } from './hk/Cards'
 import { HkTable } from './hk/Table'
 import '../hk.css'
@@ -57,6 +57,7 @@ export function StaffHousekeeping() {
   const rank = (r: TurnoverRow) => (r.status === 'pending' ? (r.sameDay ? 0 : 1) : r.status === 'cleaning' ? 2 : 3)
   const sorted = [...list].sort((a, b) => rank(a) - rank(b) || (a.date < b.date ? -1 : a.date > b.date ? 1 : 0))
   const groups: [string, TurnoverRow[]][] = [['Needs cleaning', sorted.filter((r) => r.status === 'pending')], ['Being cleaned', sorted.filter((r) => r.status === 'cleaning')], ['Ready', sorted.filter((r) => r.status === 'ready')]]
+  const sizes = [...new Map(rows.filter((r) => r.sqm !== null).map((r) => [r.roomId, { room: r.room, sqm: r.sqm as number }])).values()]
   const records = rows.filter((r) => r.secs && r.status === 'ready').sort((a, b) => (a.secs ?? 0) - (b.secs ?? 0)).slice(0, 8)
 
   return (
@@ -84,6 +85,7 @@ export function StaffHousekeeping() {
           </section>
           {me && <ProfileCard p={mine} name={me} theme={theme} />}
           <TeamGoal ready={readyToday} total={todays.length} />
+          <PointsRules sizes={sizes} />
           <h2 className="hk-h">{heading}</h2>
           {list.length === 0 && <p className="hk-empty">No checkouts to turn over. Enjoy the calm.</p>}
           {groups.filter(([, g]) => g.length).map(([label, g]) => (
@@ -99,6 +101,7 @@ export function StaffHousekeeping() {
         <>
           <section className="hk-panel" aria-label="This week"><h2 className="hk-h">This week’s team board</h2><Leaderboard week={game.week} me={me} /></section>
           {me && <ProfileCard p={mine} name={me} theme={theme} />}
+          <PointsRules sizes={sizes} />
           <section className="hk-panel" aria-label="Time records"><h2 className="hk-h">Fastest rooms</h2>
             {records.length === 0 ? <p className="hk-empty">Press Start when you begin a room and Mark ready when you finish, and the time is recorded here.</p>
               : <ol className="hk-board">{records.map((r, i) => <li key={r.key}><span className="hk-board__rank" aria-hidden="true">{i + 1}</span><span className="hk-board__name">{r.room}</span><span className="hk-board__rooms">{r.cleaner || '—'}</span><b>{fmtDuration(r.secs!)}</b></li>)}</ol>}

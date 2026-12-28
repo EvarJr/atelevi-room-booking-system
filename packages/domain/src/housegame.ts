@@ -7,7 +7,25 @@ export const GAME = {
   fastMin: 25, fastBonus: 10, onTimeMin: 40, onTimeBonus: 5,
   /** A room cannot honestly be cleaned in less than this, so a faster tap does not count as a time. */
   tooQuickSecs: 3 * 60,
+  /** Bigger rooms take longer: +1 point for every `sizeStep` sqm above `sizeFrom` (at most `sizeMax`), and the time targets grow with the size. */
+  sizeFrom: 15, sizeStep: 5, sizeMax: 8,
+  /** The time targets above are for a room this big; others scale from it (never below 0.6 or above 2 times). */
+  refSqm: 25,
 } as const
+
+/** The floor area in a room's size text ("24 sqm", "24 m²", "Approx. 30 square meters"), or null when it says none. */
+export function sqmOf(size: string | null | undefined): number | null {
+  const m = String(size ?? '').match(/(\d+(?:[.,]\d+)?)/)
+  const n = m ? parseFloat(m[1].replace(',', '.')) : NaN
+  return Number.isFinite(n) && n >= 5 && n <= 500 ? Math.round(n) : null
+}
+/** Extra points for a bigger room. */
+export const sizeBonus = (sqm: number | null) => sqm === null ? 0 : Math.max(0, Math.min(GAME.sizeMax, Math.floor((sqm - GAME.sizeFrom) / GAME.sizeStep)))
+/** The minutes that count as lightning fast and on time for a room of this size. */
+export function targets(sqm: number | null): { fast: number; onTime: number } {
+  const f = sqm === null ? 1 : Math.max(0.6, Math.min(2, sqm / GAME.refSqm))
+  return { fast: Math.round(GAME.fastMin * f), onTime: Math.round(GAME.onTimeMin * f) }
+}
 
 export interface Tally {
   name: string; xp: number; rooms: number; rush: number
@@ -21,12 +39,14 @@ export const newTally = (name: string): Tally => ({ name, xp: 0, rooms: 0, rush:
 
 export interface Award { xp: number; parts: { label: string; xp: number }[]; secs: number | null }
 /** The points for one room made ready. `secs` is how long it took from Start to Ready, when it was timed. */
-export function awardFor(o: { rush: boolean; secs: number | null }): Award {
+export function awardFor(o: { rush: boolean; secs: number | null; sqm?: number | null }): Award {
   const parts: { label: string; xp: number }[] = [{ label: 'Room ready', xp: GAME.base }]
   const secs = o.secs !== null && o.secs >= GAME.tooQuickSecs ? o.secs : null
+  const sz = sizeBonus(o.sqm ?? null), t = targets(o.sqm ?? null)
+  if (sz > 0) parts.push({ label: `Bigger room (${o.sqm} sqm)`, xp: sz })
   if (o.rush) parts.push({ label: 'Same-day rush', xp: GAME.rush })
-  if (secs !== null && secs <= GAME.fastMin * 60) parts.push({ label: 'Lightning fast', xp: GAME.fastBonus })
-  else if (secs !== null && secs <= GAME.onTimeMin * 60) parts.push({ label: 'On time', xp: GAME.onTimeBonus })
+  if (secs !== null && secs <= t.fast * 60) parts.push({ label: 'Lightning fast', xp: GAME.fastBonus })
+  else if (secs !== null && secs <= t.onTime * 60) parts.push({ label: 'On time', xp: GAME.onTimeBonus })
   return { xp: parts.reduce((s, p) => s + p.xp, 0), parts, secs }
 }
 
@@ -74,7 +94,7 @@ export function earned(t: Tally, today: string): string[] {
 
 export interface Celebration { award: Award; level: number; leveledUp: boolean; newBadges: string[]; tally: Tally }
 /** A room was made ready by `name` at `now`. Updates the tally and says what to celebrate. */
-export function scoreRoom(tally: Tally, o: { rush: boolean; secs: number | null; now: number }): Celebration {
+export function scoreRoom(tally: Tally, o: { rush: boolean; secs: number | null; now: number; sqm?: number | null }): Celebration {
   const award = awardFor(o), before = levelOf(tally.xp).level, day = manilaDay(o.now), had = new Set(tally.badges)
   tally.xp += award.xp; tally.rooms++; if (o.rush) tally.rush++
   if (award.secs !== null) { tally.timed++; tally.secs += award.secs; tally.best = tally.best === null ? award.secs : Math.min(tally.best, award.secs) }

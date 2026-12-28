@@ -13,6 +13,8 @@ export interface CleanState {
 export interface HousekeepingBook { state: Record<string, CleanState>; cleaners: string[]; tally: Record<string, Tally> }
 export interface Turnover {
   key: string; roomId: string; room: string
+  /** The room's floor area when its size text gives one. */
+  sqm: number | null
   /** The checkout day, YYYY-MM-DD. */
   date: string
   /** Who is leaving (staff only). */
@@ -35,14 +37,14 @@ interface Stay { roomId: string; from: string; to: string; who?: string; text?: 
 const who = (s: Stay) => (s.who || (s.text ?? '').split('\n')[0] || '').trim()
 
 /** Checkouts from `from` to `to` (inclusive), one per room and day, in date then room order. */
-export function turnovers(stays: Stay[], rooms: { id: string; name: string }[], from: string, to: string): Turnover[] {
-  const order = new Map(rooms.map((r, i) => [r.id, i])), name = new Map(rooms.map((r) => [r.id, r.name]))
+export function turnovers(stays: Stay[], rooms: { id: string; name: string; sqm?: number | null }[], from: string, to: string): Turnover[] {
+  const order = new Map(rooms.map((r, i) => [r.id, i])), name = new Map(rooms.map((r) => [r.id, r.name])), area = new Map(rooms.map((r) => [r.id, r.sqm ?? null]))
   const out = new Map<string, Turnover>()
   for (const s of stays) {
     if (s.to < from || s.to > to || s.to <= s.from) continue
     const next = stays.filter((x) => x !== s && x.roomId === s.roomId && x.from >= s.to && x.to > x.from).sort((a, b) => (a.from < b.from ? -1 : 1))[0]
     const key = turnoverKey(s.roomId, s.to), prev = out.get(key)
-    out.set(key, { key, roomId: s.roomId, room: name.get(s.roomId) ?? s.roomId, date: s.to, guest: prev ? `${prev.guest}, ${who(s)}` : who(s), next: next ? { from: next.from, guest: who(next) } : null, sameDay: next?.from === s.to })
+    out.set(key, { key, roomId: s.roomId, sqm: area.get(s.roomId) ?? null, room: name.get(s.roomId) ?? s.roomId, date: s.to, guest: prev ? `${prev.guest}, ${who(s)}` : who(s), next: next ? { from: next.from, guest: who(next) } : null, sameDay: next?.from === s.to })
   }
   return [...out.values()].sort((a, b) => (a.date < b.date ? -1 : a.date > b.date ? 1 : (order.get(a.roomId) ?? 99) - (order.get(b.roomId) ?? 99)))
 }

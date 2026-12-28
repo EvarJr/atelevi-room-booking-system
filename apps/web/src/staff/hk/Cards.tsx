@@ -1,4 +1,4 @@
-import { clock, fmtDuration, GAME } from '@atelevi/domain/housegame'
+import { clock, fmtDuration, sizeBonus, targets } from '@atelevi/domain/housegame'
 import type { CleanStatus, TurnoverRow } from '@atelevi/domain/housekeeping'
 import { Check, Play, RotateCcw, Sparkles } from 'lucide-react'
 import { useNow } from './theme'
@@ -6,8 +6,8 @@ import { useNow } from './theme'
 const dayLabel = (d: string) => new Date(d + 'T00:00:00Z').toLocaleDateString('en-PH', { weekday: 'short', month: 'short', day: 'numeric', timeZone: 'UTC' })
 
 /** The time record while a room is being cleaned: a ring that fills towards the usual time, and a running clock. */
-export function TimerRing({ startedAt }: { startedAt: number }) {
-  const now = useNow(true), secs = Math.max(0, Math.floor((now - startedAt) / 1000)), goal = GAME.onTimeMin * 60, fast = GAME.fastMin * 60
+export function TimerRing({ startedAt, sqm }: { startedAt: number; sqm: number | null }) {
+  const now = useNow(true), secs = Math.max(0, Math.floor((now - startedAt) / 1000)), t = targets(sqm), goal = t.onTime * 60, fast = t.fast * 60
   const R = 42, C = 2 * Math.PI * R, pct = Math.min(1, secs / goal), tone = secs <= fast ? 'fast' : secs <= goal ? 'ok' : 'long'
   return (
     <div className={`hk-timer hk-timer--${tone}`} role="timer" aria-label={`Cleaning for ${fmtDuration(secs)}`}>
@@ -34,8 +34,9 @@ export function TaskCard({ r, me, ro, busy, cleaners, today, onStart, onReady, o
         {rush && <span className="hk-chip hk-chip--rush">⚡ Same-day</span>}
       </header>
       <p className="hk-card__meta">{r.date === today ? 'Checkout today' : `Checkout ${dayLabel(r.date)}`}{r.guest ? ` · ${r.guest} leaving` : ''}</p>
+      {r.sqm !== null && r.status !== 'ready' && <p className="hk-card__size">{r.sqm} sqm · ready in {targets(r.sqm).fast} min for the speed bonus{sizeBonus(r.sqm) > 0 ? ` · +${sizeBonus(r.sqm)} pts for the size` : ''}</p>}
       <p className="hk-card__next">{r.next ? (r.sameDay ? `Next guest arrives today: ${r.next.guest || 'guest'}` : `Next guest ${dayLabel(r.next.from)}${r.next.guest ? `: ${r.next.guest}` : ''}`) : 'No one booked after this stay yet'}</p>
-      {r.status === 'cleaning' && r.startedAt && <TimerRing startedAt={r.startedAt} />}
+      {r.status === 'cleaning' && r.startedAt && <TimerRing startedAt={r.startedAt} sqm={r.sqm} />}
       {r.status === 'ready' && <p className="hk-card__done"><Check size={18} aria-hidden="true" /> Ready{r.cleaner ? ` · ${r.cleaner}` : ''}{r.secs ? ` · ⏱ ${fmtDuration(r.secs)}` : ''}{r.xp ? ` · +${r.xp} pts` : ''}</p>}
       {!ro && (
         <div className="hk-card__actions">

@@ -121,3 +121,14 @@
   .hk-cards { grid-template-columns: 1fr; }
   .hk-board li { grid-template-columns: 34px 1fr auto; } .hk-board__rooms { display: none; }
 }
+
+/* how points work */
+.hk-rules { background: var(--panel); border: 1px solid var(--line); border-radius: var(--radius); padding: 4px 16px; }
+.hk--game .hk-rules { border: 2px solid var(--line); }
+.hk-rules summary { min-height: 48px; display: flex; align-items: center; font-weight: 800; cursor: pointer; color: var(--accent); }
+.hk-rules ul { margin: 0 0 12px; padding-left: 1.1rem; display: grid; gap: 8px; line-height: 1.45; }
+.hk-rules b { color: var(--accent); }
+.hk-rules__table { width: 100%; border-collapse: collapse; font-size: .85rem; margin: 0 0 14px; }
+.hk-rules__table caption { text-align: left; font-weight: 800; padding-bottom: 6px; }
+.hk-rules__table th, .hk-rules__table td { text-align: left; padding: 6px 6px; border-top: 1px solid var(--line); }
+.hk-card__size { margin: 0; font-size: .85rem; color: var(--sub); font-weight: 600; }

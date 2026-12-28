@@ -18,10 +18,17 @@ with sync_playwright() as p:
     import urllib.parse
     d = lambda n: iso(today + timedelta(days=n))
     seed = [{'room': 0, 'from': d(-2), 'to': d(0), 'text': 'ANA CRUZ 2 PAX'}, {'room': 1, 'from': d(-1), 'to': d(0), 'text': 'BEN LIM 2 PAX'}, {'room': 1, 'from': d(0), 'to': d(2), 'text': 'CARA UY 2 PAX'}]
+    pg.request.get(B + '/__test/room-sizes?list=' + urllib.parse.quote(json.dumps([[0, '14 sqm'], [1, '40 sqm']])))
     pg.request.get(B + '/__test/seed-stays?list=' + urllib.parse.quote(json.dumps(seed)))
     pg.goto(B + '/#/staff/housekeeping'); pg.reload(); pg.wait_for_selector('.hk', timeout=8000)
     check('opens in the game look with a name picker', pg.locator('.hk--game').count() == 1 and pg.locator('.hk-me').count() == 1)
     check('rooms shown as cards, start disabled until a name is picked', pg.locator('.hk-card').count() >= 2 and pg.get_by_role('button', name='Pick your name first').first.is_disabled())
+    check('the points rules are shown with the room sizes', pg.locator('.hk-rules').count() == 1)
+    pg.locator('.hk-rules summary').click()
+    rt = pg.locator('.hk-rules').inner_text()
+    check('rules explain size points and list each room', 'sqm above' in rt and '40 sqm' in rt and '+5' in rt, rt[:300])
+    check('a card shows its size and its speed target', '40 sqm' in pg.locator('.hk-card__size').nth(1).inner_text() + pg.locator('.hk-card__size').nth(0).inner_text())
+    pg.locator('.hk-rules summary').click()
     # add my name
     pg.get_by_role('button', name='+ New name').click(); pg.locator('input[aria-label="Your name"]').fill('Maria'); pg.get_by_role('button', name='Add', exact=True).click(); pg.wait_for_selector('.hk-profile')
     check('profile shows level 1 and the goal', 'Level 1' in pg.locator('.hk-profile').inner_text() and pg.locator('.hk-goal').count() == 1)
@@ -34,6 +41,7 @@ with sync_playwright() as p:
     pg.get_by_role('button', name='Mark ready').first.click(); pg.wait_for_selector('.hk-cele', timeout=5000)
     check('celebration shows points and a thank you', '+' in pg.locator('.hk-cele__xp').inner_text() and pg.locator('.hk-cele__thanks').inner_text().strip() != '')
     check('first room earns the first badge', 'First room' in pg.locator('.hk-cele').inner_text())
+    check('the size shows in the points', 'Bigger room (40 sqm)' in pg.locator('.hk-cele').inner_text() and '+15' in pg.locator('.hk-cele__xp').inner_text() or '+20' in pg.locator('.hk-cele__xp').inner_text(), pg.locator('.hk-cele').inner_text())
     pg.screenshot(path='/tmp/hk-game-3.png'); pg.locator('.hk-cele').click(); pg.wait_for_timeout(400)
     check('the card is now ready with its points', 'Ready' in pg.locator('.hk-card--ready').first.inner_text() and 'pts' in pg.locator('.hk-card--ready').first.inner_text())
     # classy look
