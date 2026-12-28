@@ -6,6 +6,7 @@ import { groupOf, Preflight, roomsToChoose } from './preflight'
 import { readFormats } from '@atelevi/domain/formats'
 import { EXPENSE_LIMITS, readExpenseBook } from '@atelevi/domain/expenses'
 import { HK_LIMITS, readHousekeeping, turnoverKey, turnovers, withState, type CleanState } from '@atelevi/domain/housekeeping'
+import { markProblem, readMarks, trimMarks } from '@atelevi/domain/staymarks'
 import { manilaDay, newTally, profileOf, roomRecords, scoreRoom, sqmOf, tallyKey, type Celebration } from '@atelevi/domain/housegame'
 import { levelOf, readStock, STOCK_LIMITS } from '@atelevi/domain/stock'
 import { collectedOn, expectedDrawer, PAY_LIMITS, paidCents, readPayments } from '@atelevi/domain/payments'
@@ -21,7 +22,7 @@ import { readBundles } from '@atelevi/domain/bundles'
 import { readReviews } from '@atelevi/domain/reviews'
 import { roomIdFor } from '@atelevi/domain/hotels'
 import { sellingPrices } from './selling'
-import { creditBody, reviewsBody, bundlesBody, body, BadRequest, rolesBody, hideBody, bookingPaymentBody, bookingPriceBody, manualBookingBody, moneyCheckBody, capitalBody, paymentBody, zReadingBody, cleanBody, cleanersBody, stockAdjustBody, stockEditBody, stockItemBody, expenseBody, expenseListsBody, formatsBody, boardBody, gridBody, moveBody, servicesBody, splitBody, listingBody, sheetWriteBody, googleBody, imageBody, inquiryListQuery, loginBody, maintenanceBody, meBody, passwordBody, personCreateBody, newRoomBody, closuresBody, roomMetaBody, unitsBody, roomContentBody, selectionBody, pricesBody, hotelBody, assignRoomsBody, messengerNameBody, bookedByBody, settingsBody, sheetBody, siteBody, personPatchBody, resendBody, verifyBody } from './validate'
+import { stayMarkBody, creditBody, reviewsBody, bundlesBody, body, BadRequest, rolesBody, hideBody, bookingPaymentBody, bookingPriceBody, manualBookingBody, moneyCheckBody, capitalBody, paymentBody, zReadingBody, cleanBody, cleanersBody, stockAdjustBody, stockEditBody, stockItemBody, expenseBody, expenseListsBody, formatsBody, boardBody, gridBody, moveBody, servicesBody, splitBody, listingBody, sheetWriteBody, googleBody, imageBody, inquiryListQuery, loginBody, maintenanceBody, meBody, passwordBody, personCreateBody, newRoomBody, closuresBody, roomMetaBody, unitsBody, roomContentBody, selectionBody, pricesBody, hotelBody, assignRoomsBody, messengerNameBody, bookedByBody, settingsBody, sheetBody, siteBody, personPatchBody, resendBody, verifyBody } from './validate'
 import { clearCookie, CODE_MINUTES, CODE_TRIES, codeHash, hasEmail, LOCK_MINUTES, LOCK_TRIES, maskEmail, newCode, passwordProblem, placeholderEmail, randomToken, safeEqual, sessionCookie, SESSION_HOURS, sha256, shownEmail } from './staff'
 import { AvailabilityService } from '@atelevi/domain/availability'
 import { PricingService } from '@atelevi/domain/pricing'
@@ -296,7 +297,14 @@ export function staffRoutes(deps: Deps, now: () => number) {
 
     // ---------- housekeeping and linens ----------
     { const r = await plannerRoutes(deps, now, req, path, self); if (r) return r }
-    if (path === '/api/staff/calendar' && req.method === 'GET') { const b = await archiveStays(repo, todayIso(now())); return json({ today: b.today, months: b.months, rooms: b.rooms, stays: b.stays.map((s) => ({ key: s.key, roomId: s.roomId, from: s.from, to: s.to, who: s.who, text: s.text, pax: s.pax, ref: s.ref })) }) }
+    if (path === '/api/staff/calendar' && req.method === 'GET') { const b = await archiveStays(repo, todayIso(now())), marks = readMarks(await repo.setting('stay_marks', {})); return json({ today: b.today, months: b.months, rooms: b.rooms, stays: b.stays.map((s) => ({ key: s.key, roomId: s.roomId, from: s.from, to: s.to, who: s.who, text: s.text, pax: s.pax, ref: s.ref, mark: marks[s.key]?.s ?? null, markBy: marks[s.key]?.by ?? '' })) }) }
+    if (path === '/api/staff/calendar/mark' && req.method === 'PUT') {
+      const b = stayMarkBody(await body(req)), marks = readMarks(await repo.setting('stay_marks', {})), st = (await archiveStays(repo, todayIso(now()))).stays.find((x) => x.key === b.key)
+      if (!st) return err(404, 'not-found', { message: 'That booking is not on the calendar any more.' })
+      if (b.status) { const why = markProblem(b.status, st.from, todayIso(now())); if (why) return err(409, 'conflict', { message: why }); marks[b.key] = { s: b.status, at: now(), by: self.displayName ?? self.username ?? 'staff' } } else delete marks[b.key]
+      await repo.putSetting('stay_marks', trimMarks(marks), self.id)
+      return json({ ok: true, mark: marks[b.key]?.s ?? null, by: marks[b.key]?.by ?? '' })
+    }
     if (path === '/api/staff/housekeeping' && req.method === 'GET') {
       const t0 = todayIso(now()), addDays = (iso: string, n: number) => new Date(Date.parse(iso + 'T00:00:00Z') + n * 86_400_000).toISOString().slice(0, 10)
       const ahead = self.role === 'super' || can(await grantsFor(self), 'hkahead', 'view')   // without it: yesterday, today and tomorrow only

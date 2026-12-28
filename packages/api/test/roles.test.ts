@@ -42,6 +42,24 @@ const as = async (job: string | null) => { await repo.updateProfile(joyId(), { j
 const inquiry = () => repo.createInquiry({ idempotencyKey: 'r' + Math.random(), refCode: 'BQ-' + Math.random().toString(36).slice(2, 7).toUpperCase(), checkIn: '2026-12-20', checkOut: '2026-12-22', adults: 2, kids: [], rooms: [{ roomId: 'twin', adults: 2 }], quote: { nights: 2, total: 5000 } as never, priceVersion: 3 } as never)
 const code = async (m: string, p: string, c: string, b?: unknown) => (await call(m, p, m === 'GET' ? undefined : b, c)).status
 
+describe('calendar marks', () => {
+  it('lets front desk mark a guest, refuses a future arrival, and keeps cashiers out', async () => {
+    const m = await call('POST', '/api/admin/bookings/manual', { guest: 'Ana Cruz', roomId: 'twin', from: '2026-12-02', to: '2026-12-04' })
+    expect(m.status).toBeLessThan(300)
+    const cal = (await (await call('GET', '/api/staff/calendar')).json()) as { stays: { key: string; mark: string | null }[] }
+    const key = cal.stays.find((x) => x.key.startsWith('manual:'))!.key
+    const front = await as('front'), mark = (c: string, status: string | null, k = key) => call('PUT', '/api/staff/calendar/mark', { key: k, status }, c)
+    expect((await mark(front, 'in')).status).toBe(200)
+    expect(((await (await call('GET', '/api/staff/calendar', undefined, front)).json()) as { stays: { key: string; mark: string }[] }).stays.find((x) => x.key === key)!.mark).toBe('in')
+    expect((await mark(front, 'noshow')).status).toBe(200); expect((await mark(front, null)).status).toBe(200)
+    const fut = await call('POST', '/api/admin/bookings/manual', { guest: 'Later Guest', roomId: 'family', from: '2026-12-20', to: '2026-12-22' }); expect(fut.status).toBeLessThan(300)
+    const fkey = ((await (await call('GET', '/api/staff/calendar')).json()) as { stays: { key: string; who: string }[] }).stays.find((x) => x.who.startsWith('Later'))!.key
+    expect((await mark(front, 'in', fkey)).status).toBe(409)
+    expect((await mark(front, 'bogus')).status).toBe(400); expect((await mark(front, 'in', 'nope')).status).toBe(404)
+    expect((await mark(await as('cashier'), 'in')).status).toBe(403)
+  })
+})
+
 describe('housekeeping days', () => {
   const put = (c: string, date: string) => call('PUT', '/api/staff/housekeeping', { roomId: 'twin', date, cleaner: 'Maria', status: 'ready' }, c).then((r) => r.status)
   it('lets a cleaner work yesterday, today and tomorrow only; others the owner allows may see every day', async () => {

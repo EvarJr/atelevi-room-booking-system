@@ -98,6 +98,7 @@ export function needFor(method: string, path: string): Need {
   const lvl = read ? 'view' : 'edit'
   const at = (any: readonly Area[], level: 'view' | 'edit' = lvl): Need => ({ any, level })
   let m: RegExpMatchArray | null
+  if (path === '/api/staff/calendar/mark') return at(['inquiries', 'planner'], 'edit')
   if (path === '/api/staff/calendar') return read ? at(['calendar', 'dashboard', 'reports', 'export', 'balances'], 'view') : 'owner'
   if (path.startsWith('/api/staff/planner')) return at(['planner'])
   if (path.startsWith('/api/staff/housekeeping')) return at(['housekeeping'])

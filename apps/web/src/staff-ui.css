@@ -914,3 +914,14 @@ html.staff-dark.staff-ui .sidebar img, html.staff-dark.staff-ui .pl-bar-s img { 
   .inq-table .table-row > :nth-child(6) .row-sub:not(.row-late)::before { content: '·'; margin-right: 6px; }
   .inq-table .table-row > :nth-child(6) .row-late { flex-basis: 100%; }
 }
+
+/* calendar: checked in, no show, checked out */
+.cal-marks { display: flex; flex-wrap: wrap; gap: 6px; margin-top: 8px; }
+.cal-markbtn { min-height: 40px; padding: 0 12px; border-radius: 999px; border: 1.5px solid var(--line, #d7dde3); background: transparent; color: inherit; font-weight: 700; font-size: .85rem; cursor: pointer; }
+.cal-markbtn:disabled { opacity: .4; cursor: default; }
+.cal-markbtn--in.on { background: #1f8a5b; border-color: #1f8a5b; color: #fff; }
+.cal-markbtn--noshow.on { background: #c2410c; border-color: #c2410c; color: #fff; }
+.cal-markbtn--out.on { background: #475569; border-color: #475569; color: #fff; }
+.cal-mark { margin: 4px 0 0; font-weight: 800; font-size: .85rem; }
+.cal-mark--in { color: #1f8a5b; } .cal-mark--noshow { color: #c2410c; } .cal-mark--out { color: #475569; }
+.cal-stay.is-noshow { opacity: .8; }

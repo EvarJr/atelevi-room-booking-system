@@ -12,6 +12,7 @@ export class ApiError extends Error {
 }
 
 import type { Expense, ExpenseBook } from '@atelevi/domain/expenses'
+import type { StayMark } from '@atelevi/domain/staymarks'
 import type { Award, Profile, RoomRecord } from '@atelevi/domain/housegame'
 import type { CleanState, CleanStatus, TurnoverRow } from '@atelevi/domain/housekeeping'
 import type { StockBook } from '@atelevi/domain/stock'
@@ -161,7 +162,8 @@ export const staffApi = {
   plannerAdd: (b: { roomId: string; from: string; to: string; text: string; price?: number | null }) => call<PlannerDone>('POST', '/api/staff/planner/add', b),
   plannerRemove: (id: string) => call<PlannerDone>('POST', '/api/staff/planner/remove', { id }),
   plannerUndo: (editId: string) => call<PlannerDone>('POST', '/api/staff/planner/undo', { editId }),
-  roomCalendar: () => call<{ today: string; months: string[]; rooms: { id: string; name: string }[]; stays: { key: string; roomId: string; from: string; to: string; who: string; text: string; pax: string; ref: string }[] }>('GET', '/api/staff/calendar'),
+  roomCalendar: () => call<{ today: string; months: string[]; rooms: { id: string; name: string }[]; stays: { key: string; roomId: string; from: string; to: string; who: string; text: string; pax: string; ref: string; mark: StayMark | null; markBy: string }[] }>('GET', '/api/staff/calendar'),
+  markStay: (key: string, status: StayMark | null) => call<{ ok: true; mark: StayMark | null; by: string }>('PUT', '/api/staff/calendar/mark', { key, status }),
   expenses: () => call<ExpenseBook>('GET', '/api/admin/expenses'),
   addExpense: (b: ExpenseBody) => call<ExpenseBook & { item: Expense }>('POST', '/api/admin/expenses', b),
   editExpense: (id: string, b: ExpenseBody) => call<ExpenseBook & { item: Expense }>('PUT', `/api/admin/expenses/${id}`, b),

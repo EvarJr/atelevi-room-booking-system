@@ -4,6 +4,7 @@ import { OPTION_FIELDS, SERVICE_FIELDS } from '@atelevi/domain/services'
 import { SEO_PATHS, LISTING_LIMITS } from './seo'
 import { REVIEW_LIMITS as RL, type Review } from '@atelevi/domain/reviews'
 import { videoOf } from '@atelevi/domain/video'
+import { isMark } from '@atelevi/domain/staymarks'
 import { AREAS, DEFAULT_GRANTS, isJob, JOBS, type Grants, type Job } from '@atelevi/domain/roles'
 // Strict input checks: every field has a type and range, unknown fields are rejected.
 import { TOUR_MAX_LINKS, TOUR_MAX_SPOTS, type InquiryStatus, type RoomSelection, type TourSpot } from '@atelevi/domain/types'
@@ -892,4 +893,10 @@ export function hotelBody(b: unknown) {
     contact: { person: (text(c.person, 'contact.person', 120, true) ?? '').trim(), phone: (text(c.phone, 'contact.phone', 40, true) ?? '').trim(), email: (text(c.email, 'contact.email', 120, true) ?? '').trim() },
     notes: (text(o.notes, 'notes', 3000, true) ?? '').trim(), active: o.active == null ? true : bool(o.active, 'active'), sortOrder: int(o.sortOrder ?? 0, 'sortOrder', 0, 9999),
   }
+}
+
+export function stayMarkBody(b: unknown) {
+  const o = obj(b, 'body'); only(o, ['key', 'status'])
+  const status = o.status === null ? null : isMark(o.status) ? o.status : (() => { throw new BadRequest('status', 'pick checked in, no show, checked out, or none') })()
+  return { key: text(o.key, 'key', 200)!, status }
 }
