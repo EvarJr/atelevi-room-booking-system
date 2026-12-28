@@ -2,7 +2,7 @@
 // for every area of the system, none, view (look only) or edit (look and change).
 // The Owner can adjust each job's checklist; the defaults below are what a fresh install starts with.
 
-export const AREAS = ['inquiries', 'calendar', 'planner', 'payments', 'cashier', 'balances', 'verify', 'expenses', 'dashboard', 'reports', 'export', 'housekeeping', 'stock', 'log'] as const
+export const AREAS = ['inquiries', 'calendar', 'planner', 'payments', 'cashier', 'balances', 'verify', 'expenses', 'dashboard', 'reports', 'export', 'housekeeping', 'hkahead', 'stock', 'log'] as const
 export type Area = (typeof AREAS)[number]
 export type Level = 'none' | 'view' | 'edit'
 export type Grants = Record<Area, Level>
@@ -24,10 +24,10 @@ export const JOB_BLURB: Record<Job, string> = {
 export const AREA_NAME: Record<Area, string> = {
   inquiries: 'Inquiries', calendar: 'Calendar', planner: 'Planner (move, add and change bookings)', payments: 'Record a payment on a booking', cashier: 'Cashier and cash count (Z-reading)',
   balances: 'Balances and booking prices', verify: 'Verify a booking’s money', expenses: 'Expenses', dashboard: 'Dashboard', reports: 'Reports',
-  export: 'Excel download', housekeeping: 'Housekeeping', stock: 'Linens and stock', log: 'Change log',
+  export: 'Excel download', housekeeping: 'Housekeeping', hkahead: 'Housekeeping: see every upcoming day (without it: yesterday, today and tomorrow only)', stock: 'Linens and stock', log: 'Change log',
 }
 /** Areas where "edit" makes no sense, so the checklist offers none or yes only. */
-export const VIEW_ONLY: readonly Area[] = ['calendar', 'dashboard', 'reports', 'export', 'log']
+export const VIEW_ONLY: readonly Area[] = ['calendar', 'dashboard', 'reports', 'export', 'log', 'hkahead']
 /** Areas that are a single yes or no. */
 export const YES_NO: readonly Area[] = ['verify']
 
@@ -35,12 +35,12 @@ const all = (l: Level): Grants => Object.fromEntries(AREAS.map((a) => [a, l])) a
 const mk = (o: Partial<Grants>): Grants => ({ ...all('none'), ...o })
 
 export const DEFAULT_GRANTS: Record<Job, Grants> = {
-  manager: mk({ inquiries: 'edit', calendar: 'view', planner: 'edit', payments: 'edit', cashier: 'edit', balances: 'edit', verify: 'edit', expenses: 'edit', dashboard: 'view', reports: 'view', export: 'view', housekeeping: 'edit', stock: 'edit' }),
-  front: mk({ inquiries: 'edit', calendar: 'view', planner: 'edit', payments: 'edit', housekeeping: 'view' }),
+  manager: mk({ inquiries: 'edit', calendar: 'view', planner: 'edit', payments: 'edit', cashier: 'edit', balances: 'edit', verify: 'edit', expenses: 'edit', dashboard: 'view', reports: 'view', export: 'view', housekeeping: 'edit', hkahead: 'view', stock: 'edit' }),
+  front: mk({ inquiries: 'edit', calendar: 'view', planner: 'edit', payments: 'edit', housekeeping: 'view', hkahead: 'view' }),
   csr: mk({ inquiries: 'edit', calendar: 'view', planner: 'view' }),
   cashier: mk({ inquiries: 'view', calendar: 'view', payments: 'edit', cashier: 'edit', balances: 'view', expenses: 'edit', export: 'view' }),
   housekeeping: mk({ housekeeping: 'edit', stock: 'edit' }),
-  auditor: mk({ inquiries: 'view', calendar: 'view', planner: 'view', payments: 'view', cashier: 'view', balances: 'view', expenses: 'view', dashboard: 'view', reports: 'view', export: 'view', housekeeping: 'view', stock: 'view', log: 'view' }),
+  auditor: mk({ inquiries: 'view', calendar: 'view', planner: 'view', payments: 'view', cashier: 'view', balances: 'view', expenses: 'view', dashboard: 'view', reports: 'view', export: 'view', housekeeping: 'view', hkahead: 'view', stock: 'view', log: 'view' }),
 }
 
 const RANK: Record<Level, number> = { none: 0, view: 1, edit: 2 }

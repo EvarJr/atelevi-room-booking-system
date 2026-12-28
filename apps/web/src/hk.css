@@ -164,3 +164,6 @@
 .hk-rec td small { display: block; color: var(--sub); }
 
 .hk-card { scroll-margin-top: 72px; }
+
+.hk-days__n { margin-left: 6px; min-width: 22px; padding: 0 6px; border-radius: 999px; background: rgba(0,0,0,.12); font-size: .78rem; display: inline-block; text-align: center; }
+.hk-days { margin-bottom: 4px; }

@@ -21,7 +21,8 @@ type Game = { month: string; records: RoomRecord[]; monthRecords: RoomRecord[]; 
 /** Housekeeping: the rooms to turn over, one big button each, with points, a time record and a thank-you after every room.
  *  Two looks (Game and Classy), chosen per device. A manager can switch to the plain table. */
 export function StaffHousekeeping() {
-  const ro = !useAccess().can('housekeeping', 'edit')
+  const access = useAccess(), ro = !access.can('housekeeping', 'edit'), ahead = access.can('hkahead', 'view')
+  const [day, setDay] = useState<'yesterday' | 'today' | 'tomorrow' | 'week' | 'all'>('today')
   const [theme, setTheme] = useHkTheme(), [me, setMe] = useHkMe(), [sound, setSound] = useHkSound()
   const [rows, setRows] = useState<TurnoverRow[] | null>(null), [cleaners, setCleaners] = useState<string[]>([]), [today, setToday] = useState(''), [game, setGame] = useState<Game>({ month: '', records: [], monthRecords: [], profiles: [], week: [] }), [recMode, setRecMode] = useState<'all' | 'month'>('all'), [hkRooms, setHkRooms] = useState<{ id: string; name: string; sqm: number | null }[]>([])
   const [bad, setBad] = useState(''), [busy, setBusy] = useState(''), [view, setView] = useState<View>('tasks'), [cele, setCele] = useState<Cele | null>(null), [adding, setAdding] = useState(false), [name, setName] = useState('')
@@ -58,7 +59,9 @@ export function StaffHousekeeping() {
   const ready = (r: TurnoverRow) => save(r, { ...(r.cleaner ? {} : { cleaner: me }), status: 'ready' })
   const addMe = async () => { const n = name.trim(); if (!n) return; setName(''); setAdding(false); setMe(n); if (!cleaners.some((c) => c.toLowerCase() === n.toLowerCase())) { try { const x = await staffApi.setCleaners([...cleaners, n]); setCleaners(x.cleaners) } catch { /* the name is added when the first room is started */ } } }
 
-  const list = todays.length ? todays : rows.filter((r) => r.date >= today).slice(0, 12), heading = todays.length ? 'Today’s rooms' : 'Coming up'
+  const DAYS: ['yesterday' | 'today' | 'tomorrow' | 'week' | 'all', string][] = [['yesterday', 'Yesterday'], ['today', 'Today'], ['tomorrow', 'Tomorrow'], ...(ahead ? [['week', 'Next 7 days'], ['all', 'All upcoming']] as ['week' | 'all', string][] : [])]
+  const inDay = (d: string) => day === 'yesterday' ? d === addDays(today, -1) : day === 'today' ? d === today : day === 'tomorrow' ? d === addDays(today, 1) : day === 'week' ? d >= today && d <= addDays(today, 7) : d >= today
+  const list = rows.filter((r) => inDay(r.date)), heading = DAYS.find((d) => d[0] === day)?.[1] === 'Today' ? 'Today’s rooms' : `${DAYS.find((d) => d[0] === day)?.[1] ?? ''} rooms`
   const rank = (r: TurnoverRow) => (r.status === 'cleaning' ? 0 : r.status === 'pending' ? (r.sameDay ? 1 : 2) : 3)
   const sorted = [...list].sort((a, b) => rank(a) - rank(b) || (a.date < b.date ? -1 : a.date > b.date ? 1 : 0))
   const groups: [string, TurnoverRow[]][] = [['Being cleaned', sorted.filter((r) => r.status === 'cleaning')], ['Needs cleaning', sorted.filter((r) => r.status === 'pending')], ['Ready', sorted.filter((r) => r.status === 'ready')]]
@@ -76,7 +79,7 @@ export function StaffHousekeeping() {
       </div>
 
       {view === 'badges' && (me ? <BadgeBook stats={mine?.stats ?? {}} rooms={hkRooms} name={me} /> : <p className="hk-empty">Pick your name on My rooms to see your badges.</p>)}
-      {view === 'table' && <HkTable rows={rows} cleaners={cleaners} today={today} ro={ro} busy={busy} onSave={save} onRefresh={() => void load()} />}
+      {view === 'table' && <HkTable ahead={ahead} rows={rows} cleaners={cleaners} today={today} ro={ro} busy={busy} onSave={save} onRefresh={() => void load()} />}
 
       {view === 'tasks' && (
         <>
@@ -92,6 +95,7 @@ export function StaffHousekeeping() {
           {me && <ProfileCard p={mine} name={me} theme={theme} rooms={hkRooms} onBook={() => setView('badges')} />}
           <TeamGoal ready={readyToday} total={todays.length} />
           <PointsRules sizes={sizes} />
+          <div className="hk-days hk-book__filter" role="group" aria-label="Day">{DAYS.map(([v, l]) => { const n = rows.filter((r) => (v === 'yesterday' ? r.date === addDays(today, -1) : v === 'today' ? r.date === today : v === 'tomorrow' ? r.date === addDays(today, 1) : v === 'week' ? r.date >= today && r.date <= addDays(today, 7) : r.date >= today) && r.status !== 'ready').length; return <button key={v} type="button" className={day === v ? 'on' : ''} aria-pressed={day === v} onClick={() => setDay(v)}>{l}{n > 0 && <span className="hk-days__n">{n}</span>}</button> })}</div>
           <h2 className="hk-h">{heading}</h2>
           {list.length === 0 && <p className="hk-empty">No checkouts to turn over. Enjoy the calm.</p>}
           {groups.filter(([, g]) => g.length).map(([label, g]) => (

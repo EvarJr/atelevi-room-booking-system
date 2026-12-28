@@ -22,6 +22,7 @@ with sync_playwright() as p:
     pg.request.get(B + '/__test/seed-stays?list=' + urllib.parse.quote(json.dumps(seed)))
     pg.goto(B + '/#/staff/housekeeping'); pg.reload(); pg.wait_for_selector('.hk', timeout=8000)
     check('opens in the game look with a name picker', pg.locator('.hk--game').count() == 1 and pg.locator('.hk-me').count() == 1)
+    check('day chips: yesterday, today, tomorrow, and every later day for the owner', pg.locator('[aria-label="Day"] button').all_inner_texts()[:3] == ['Yesterday', 'Today', 'Tomorrow'] or all(x in ' '.join(pg.locator('[aria-label="Day"] button').all_inner_texts()) for x in ['Yesterday', 'Today', 'Tomorrow', 'Next 7 days', 'All upcoming']))
     check('rooms shown as cards, start disabled until a name is picked', pg.locator('.hk-card').count() >= 2 and pg.get_by_role('button', name='Pick your name first').first.is_disabled())
     check('the points rules are shown with the room sizes', pg.locator('.hk-rules').count() == 1)
     pg.locator('.hk-rules summary').click()

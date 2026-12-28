@@ -42,6 +42,20 @@ const as = async (job: string | null) => { await repo.updateProfile(joyId(), { j
 const inquiry = () => repo.createInquiry({ idempotencyKey: 'r' + Math.random(), refCode: 'BQ-' + Math.random().toString(36).slice(2, 7).toUpperCase(), checkIn: '2026-12-20', checkOut: '2026-12-22', adults: 2, kids: [], rooms: [{ roomId: 'twin', adults: 2 }], quote: { nights: 2, total: 5000 } as never, priceVersion: 3 } as never)
 const code = async (m: string, p: string, c: string, b?: unknown) => (await call(m, p, m === 'GET' ? undefined : b, c)).status
 
+describe('housekeeping days', () => {
+  const put = (c: string, date: string) => call('PUT', '/api/staff/housekeeping', { roomId: 'twin', date, cleaner: 'Maria', status: 'cleaning' }, c).then((r) => r.status)
+  it('lets a cleaner work yesterday, today and tomorrow only; others the owner allows may see every day', async () => {
+    const c = await as('housekeeping')
+    expect(await put(c, '2026-12-01')).toBe(200); expect(await put(c, '2026-12-02')).toBe(200); expect(await put(c, '2026-12-03')).toBe(200)
+    expect(await put(c, '2026-12-10')).toBe(403); expect(await put(c, '2026-11-20')).toBe(403)
+    expect((await call('GET', '/api/staff/housekeeping?from=2026-12-02&to=2026-12-30', undefined, c)).status).toBe(200)
+    expect(await put(await as('manager'), '2026-12-10')).toBe(200)   // managers see all days by default
+    expect(await put(cookie, '2026-12-10')).toBe(200)                  // owners always
+    await call('PUT', '/api/admin/roles', { housekeeping: { hkahead: 'view' } })
+    expect(await put(await as('housekeeping'), '2026-12-10')).toBe(200) // given to the job by the owner
+  })
+})
+
 describe('jobs and what each may reach', () => {
   it('treats an admin with no job as Front desk: inquiries, calendar, payments; no money books', async () => {
     const c = await as(null), row = await inquiry()

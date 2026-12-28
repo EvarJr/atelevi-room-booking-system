@@ -299,8 +299,10 @@ export function staffRoutes(deps: Deps, now: () => number) {
     if (path === '/api/staff/calendar' && req.method === 'GET') { const b = await archiveStays(repo, todayIso(now())); return json({ today: b.today, months: b.months, rooms: b.rooms, stays: b.stays.map((s) => ({ key: s.key, roomId: s.roomId, from: s.from, to: s.to, who: s.who, text: s.text, pax: s.pax, ref: s.ref })) }) }
     if (path === '/api/staff/housekeeping' && req.method === 'GET') {
       const t0 = todayIso(now()), addDays = (iso: string, n: number) => new Date(Date.parse(iso + 'T00:00:00Z') + n * 86_400_000).toISOString().slice(0, 10)
-      const from = url.searchParams.get('from') ?? addDays(t0, -1), to = url.searchParams.get('to') ?? addDays(t0, 14)
+      const ahead = self.role === 'super' || can(await grantsFor(self), 'hkahead', 'view')   // without it: yesterday, today and tomorrow only
+      let from = url.searchParams.get('from') ?? addDays(t0, -1), to = url.searchParams.get('to') ?? addDays(t0, 14)
       if (!/^\d{4}-\d{2}-\d{2}$/.test(from) || !/^\d{4}-\d{2}-\d{2}$/.test(to) || to < from || Date.parse(to) - Date.parse(from) > 120 * 86_400_000) return err(400, 'bad-request', { message: 'Pick a shorter, valid range of dates.' })
+      if (!ahead) { if (from < addDays(t0, -1)) from = addDays(t0, -1); if (to > addDays(t0, 1)) to = addDays(t0, 1); if (to < from) to = from }
       const [b, book] = await Promise.all([boardPayload(repo, t0), repo.setting('housekeeping', {})])
       const hk = readHousekeeping(book), sized = await withSqm(b.rooms)
       // the game: everyone's level and streak, and this week's points
@@ -310,6 +312,10 @@ export function staffRoutes(deps: Deps, now: () => number) {
     }
     if (path === '/api/staff/housekeeping' && req.method === 'PUT') {
       const b = cleanBody(await body(req)), hk = readHousekeeping(await repo.setting('housekeeping', {})), key = turnoverKey(b.roomId, b.date), cur = hk.state[key], t = now()
+      if (self.role !== 'super' && !can(await grantsFor(self), 'hkahead', 'view')) {   // days ahead are for those who may see them
+        const d0 = todayIso(t), near = (n: number) => new Date(Date.parse(d0 + 'T00:00:00Z') + n * 86_400_000).toISOString().slice(0, 10)
+        if (b.date < near(-1) || b.date > near(1)) return err(403, 'forbidden', { message: 'You can work on yesterday, today and tomorrow’s rooms.' })
+      }
       const by = self.displayName ?? self.username ?? 'staff', status = b.status ?? cur?.status ?? 'pending'
       const st: CleanState = { ...cur, cleaner: b.cleaner ?? cur?.cleaner ?? '', status, at: t, by }
       // the time record: starts when cleaning starts, stops when the room is ready

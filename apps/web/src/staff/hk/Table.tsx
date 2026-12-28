@@ -6,12 +6,13 @@ import { fmtDuration } from '@atelevi/domain/housegame'
 import { Button } from '../../ui'
 
 const dayLabel = (d: string) => new Date(d + 'T00:00:00Z').toLocaleDateString('en-PH', { weekday: 'short', month: 'short', day: 'numeric', timeZone: 'UTC' })
-const RANGES = [['today', 'Today'], ['tomorrow', 'Tomorrow'], ['yesterday', 'Yesterday'], ['week', 'Next 7 days'], ['all', 'All upcoming']] as const
-type Range = (typeof RANGES)[number][0]
+const RANGES_ALL = [['today', 'Today'], ['tomorrow', 'Tomorrow'], ['yesterday', 'Yesterday'], ['week', 'Next 7 days'], ['all', 'All upcoming']] as const
+type Range = (typeof RANGES_ALL)[number][0]
 const pill: Record<CleanStatus, string> = { pending: 'status status--new', cleaning: 'status status--replied', ready: 'status status--booked' }
 
 /** The plain table, for a manager who wants every turnover in one list. */
-export function HkTable({ rows, cleaners, today, ro, busy, onSave, onRefresh }: { rows: TurnoverRow[]; cleaners: string[]; today: string; ro: boolean; busy: string; onSave: (r: TurnoverRow, patch: { cleaner?: string; status?: CleanStatus }) => Promise<void>; onRefresh: () => void }) {
+export function HkTable({ ahead, rows, cleaners, today, ro, busy, onSave, onRefresh }: { ahead: boolean; rows: TurnoverRow[]; cleaners: string[]; today: string; ro: boolean; busy: string; onSave: (r: TurnoverRow, patch: { cleaner?: string; status?: CleanStatus }) => Promise<void>; onRefresh: () => void }) {
+  const RANGES = ahead ? RANGES_ALL : RANGES_ALL.filter(([v]) => v === 'today' || v === 'tomorrow' || v === 'yesterday')
   const [adding, setAdding] = useState<{ key: string; name: string } | null>(null), [range, setRange] = useState<Range>('today'), [only, setOnly] = useState<CleanStatus | ''>('')
   const within = (d: string) => range === 'today' ? d === today : range === 'tomorrow' ? d === addDays(today, 1) : range === 'yesterday' ? d === addDays(today, -1) : range === 'week' ? d >= today && d <= addDays(today, 7) : d >= today
   const inRange = rows.filter((r) => within(r.date)), shown = inRange.filter((r) => !only || r.status === only)
