@@ -1,4 +1,4 @@
-import { useEffect, useState, type ReactNode } from 'react'
+import { useEffect, useMemo, useState, type ReactNode } from 'react'
 import { PhotoViewer } from './PhotoViewer'
 import { createPortal } from 'react-dom'
 import { Check, Maximize2, MessageCircle, Minimize2, PackageOpen, Tag, Wallet } from 'lucide-react'
@@ -412,7 +412,10 @@ export function PackagePhoto({ b, ratio = '16 / 9', alt }: { b: Bundle; ratio?: 
 /** Packages: a stay with services at a saving, ready to book. The price table opens full screen when the guest taps the package. */
 export function PackagesPage() {
   useReloadOn('open', t('Loading packages'), true)
-  const cat = services.use(), list = cat.bundles ?? [], [openId, setOpenId] = useState<string | null>(null), [stay, setStay] = useState<{ roomId: string; nights: number; guests: number } | null>(null), [byGuests, setByGuests] = useState(true), opened = list.find((x) => x.id === openId)
+  const cat = services.use(), st0 = app.use(), s0 = search.use()
+  // cheapest package first; packages with no priced stay (no room in them) follow, in the order the staff set
+  const list = useMemo(() => (cat.bundles ?? []).map((b, i) => ({ b, i, from: packageFrom(st0, cat, s0, b)?.total ?? Infinity })).sort((x, y) => (x.from === y.from ? x.i - y.i : x.from - y.from)).map((x) => x.b), [cat, st0, s0.checkIn])
+  const [openId, setOpenId] = useState<string | null>(null), [stay, setStay] = useState<{ roomId: string; nights: number; guests: number } | null>(null), [byGuests, setByGuests] = useState(true), opened = list.find((x) => x.id === openId)
   return (
     <main className="offers-page">
       <section className="explore-hero"><div className="container"><h1>{t('Tour Packages')}</h1><p>{t('Rooms, transfers and activities together at a saving. Pick one, then choose your dates. Packages without a stay need no room.')}</p></div></section>
