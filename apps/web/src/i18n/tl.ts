@@ -1,5 +1,11 @@
 /** Tagalog for the guest site. The English text is the key; a missing entry just stays in English. */
 export const TL: Record<string, string> = {
+  "Walk through the room in 360°": "Maglakad sa kuwarto sa 360°",
+  "{name} in 360°": "{name} sa 360°",
+  "Drag to look around. Tap an arrow to walk on.": "I-drag para tumingin sa paligid. Pindutin ang arrow para lumakad pa.",
+  "Places in the room": "Mga bahagi ng kuwarto",
+  "Loading the 360 view…": "Binubuksan ang 360 view…",
+  "The 360 view could not open on this device. Try another browser, or check your connection.": "Hindi mabuksan ang 360 view sa device na ito. Subukan ang ibang browser o tingnan ang koneksyon.",
   "Hi! I'd like to inquire about {hotel}.": "Magandang araw po! Nais ko pong magtanong tungkol sa {hotel}.",
   "Where would you like to stay?": "Saan mo gustong tumuloy?",
   "We could not check the prices just now. You can still pick a hotel.": "Hindi namin nasuri ang mga presyo ngayon. Maaari ka pa ring pumili ng hotel.",

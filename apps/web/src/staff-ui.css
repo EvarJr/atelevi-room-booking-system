@@ -864,3 +864,21 @@ html.staff-dark.staff-ui .sidebar img, html.staff-dark.staff-ui .pl-bar-s img { 
   html.dash-off .dash-header { transform: translateY(-105%); }
   html:has(.modal-backdrop, .wide-drawer) .dash-header { transform: none; }
 }
+
+/* the room's 360 walk-through editor */
+.tour-ed { display: grid; gap: 8px; }
+.tour-ed__row { display: flex; align-items: center; gap: 10px; padding: 8px; border: 1px solid var(--line, #dde3ea); border-radius: 12px; background: #fff; }
+.tour-ed__row img { width: 88px; height: 44px; object-fit: cover; border-radius: 8px; flex: none; }
+.tour-ed__main { display: grid; gap: 2px; flex: 1; min-width: 0; }
+.tour-ed__act { display: flex; gap: 2px; flex: none; }
+.tour-ed__add { cursor: pointer; justify-self: start; }
+.tour-ed__add.is-disabled { opacity: .55; pointer-events: none; }
+.tour-ed__modal { position: fixed; inset: 0; z-index: 500; display: flex; flex-direction: column; background: #0a1118; color: #fff; }
+.tour-ed__modal header { display: flex; justify-content: space-between; align-items: center; padding: 10px 14px; }
+.tour-ed__modal header .icon-btn { color: #fff; }
+.tour-ed__stage { position: relative; flex: 1; min-height: 0; }
+.tour-ed__modal footer { display: grid; gap: 8px; padding: 12px 14px calc(12px + env(safe-area-inset-bottom)); background: #0f1923; font-size: .9rem; }
+.tour-ed__modal footer p { margin: 0; color: #b8c7d4; }
+.tour-ed__modal footer ul { display: flex; flex-wrap: wrap; gap: 6px; margin: 0; padding: 0; list-style: none; }
+.tour-ed__modal footer li { display: inline-flex; align-items: center; gap: 4px; padding: 2px 4px 2px 10px; border-radius: 999px; background: #16222e; }
+.tour-ed__modal footer li .icon-btn { color: #fff; }

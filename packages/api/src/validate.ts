@@ -4,7 +4,7 @@ import { REVIEW_LIMITS as RL, type Review } from '@atelevi/domain/reviews'
 import { videoOf } from '@atelevi/domain/video'
 import { AREAS, DEFAULT_GRANTS, isJob, JOBS, type Grants, type Job } from '@atelevi/domain/roles'
 // Strict input checks: every field has a type and range, unknown fields are rejected.
-import type { InquiryStatus, RoomSelection } from '@atelevi/domain/types'
+import { TOUR_MAX_LINKS, TOUR_MAX_SPOTS, type InquiryStatus, type RoomSelection, type TourSpot } from '@atelevi/domain/types'
 import { sheetUrlOk } from './sheet'
 import { DEFAULT_FORMATS, FORMAT_LIMIT, unknownTokens, type FormatKey, type Formats } from '@atelevi/domain/formats'
 import { SPLIT_LIMITS } from '@atelevi/domain/split'
@@ -424,10 +424,25 @@ export function siteBody(b: unknown) {
 /** The colour of a room's tag: #rrggbb, or nothing for the standard one. */
 const badgeColor = (v: unknown): string | null => { if (v === undefined || v === null || v === '') return null; if (typeof v !== 'string' || !/^#[0-9a-fA-F]{6}$/.test(v)) throw new BadRequest('badgeColor', 'expected a colour like #00f7c8'); return v.toLowerCase() }
 const videoLink = (v: unknown): string | null => { if (v === undefined || v === null || (typeof v === 'string' && !v.trim())) return null; if (!videoOf(v)) throw new BadRequest('video', 'paste a YouTube, Vimeo or Facebook video link, or a direct .mp4 link'); return (v as string).trim() }
+/** A room's 360 walk-through. An arrow that points at a spot that is not there is dropped, so a tour can never lead nowhere. */
+function tourOf(v: unknown): TourSpot[] {
+  if (v === undefined || v === null) return []
+  const spots = arr(v, 'tour', TOUR_MAX_SPOTS).map((s, i) => {
+    const o = obj(s, `tour[${i}]`); only(o, ['id', 'name', 'photo', 'links'])
+    const photo = picture(o.photo, `tour[${i}].photo`)
+    if (!photo) throw new BadRequest(`tour[${i}].photo`, 'every spot needs its 360 photo')
+    return { id: text(o.id, `tour[${i}].id`, 40)!, name: text(o.name, `tour[${i}].name`, 40, true)?.trim() || `Spot ${i + 1}`, photo, raw: o.links === undefined ? [] : arr(o.links, `tour[${i}].links`, TOUR_MAX_LINKS) }
+  })
+  const ids = new Set(spots.map((s) => s.id))
+  if (ids.size !== spots.length) throw new BadRequest('tour', 'two spots have the same id')
+  return spots.map(({ raw, ...s }, i) => ({ ...s, links: raw.map((l, j) => { const o = obj(l, `tour[${i}].links[${j}]`); only(o, ['to', 'yaw', 'pitch']); return { to: text(o.to, 'to', 40)!, yaw: num(o.yaw, 'yaw', -180, 180), pitch: num(o.pitch, 'pitch', -90, 90) } }).filter((l) => ids.has(l.to) && l.to !== s.id).map((l) => ({ ...l, yaw: Math.round(l.yaw * 10) / 10, pitch: Math.round(l.pitch * 10) / 10 })) }))
+}
+
 export function roomContentBody(b: unknown) {
   const o = obj(b, 'body'); only(o, ['rooms'])
   return arr(o.rooms, 'rooms', 40).map((r, i) => {
-    const x = obj(r, `rooms[${i}]`); only(x, ['id', 'name', 'tagline', 'floor', 'floorNote', 'description', 'amenities', 'photos', 'focus', 'visible', 'bed', 'size', 'badge', 'badgeColor', 'pets', 'video'])
+    const x = obj(r, `rooms[${i}]`); only(x, ['id', 'name', 'tagline', 'floor', 'floorNote', 'description', 'amenities', 'photos', 'focus', 'visible', 'bed', 'size', 'badge', 'badgeColor', 'pets', 'video', 'tour'])
+    const tour = tourOf(x.tour)
     const pics = arr(x.photos, 'photos', 20).map((p, j) => ({ p: picture(p, `photos[${j}]`), j })).filter((e) => e.p)
     const fx = x.focus === undefined ? [] : arr(x.focus, 'focus', 20)
     const pct = (v: unknown, f: string, lo: number, hi: number) => { if (typeof v !== 'number' || !Number.isFinite(v)) throw new BadRequest(f, 'expected a number'); return Math.round(Math.min(hi, Math.max(lo, v)) * 100) / 100 }
@@ -439,6 +454,7 @@ export function roomContentBody(b: unknown) {
       photos: pics.map((e) => e.p), ...(focus.some(Boolean) ? { focus } : {}), ...(videoLink(x.video) ? { video: videoLink(x.video)! } : {}), ...(text(x.badge, 'badge', 24, true)?.trim() ? { badge: text(x.badge, 'badge', 24, true)!.trim() } : {}),
       ...(badgeColor(x.badgeColor) ? { badgeColor: badgeColor(x.badgeColor)! } : {}),
       ...(x.pets === undefined ? {} : bool(x.pets, 'pets') ? { pets: true } : {}),
+      ...(tour.length ? { tour } : {}),
     }
   })
 }

@@ -1,3 +1,4 @@
+import { TourEditor } from './TourEditor'
 import { ReviewsAdmin } from './ReviewsAdmin'
 import { videoOf, VIDEO_KIND_NAME } from '@atelevi/domain/video'
 import { Fragment, useEffect, useRef, useState, type ReactNode } from 'react'
@@ -479,7 +480,7 @@ function RoomEditor({ id, onClose, onCopied }: { id: string; onClose: () => void
   }
   const save = () => {
     if (f.video?.trim() && !videoOf(f.video)) { toast('The video link cannot be played. Fix it or clear it first.'); return }
-    updateRoom(id, { name: f.name.trim() || room.name, tagline: f.tagline, floorNote: f.floorNote, badge: f.badge?.trim() || undefined, badgeColor: f.badge?.trim() && f.badgeColor ? f.badgeColor : undefined, video: f.video?.trim() || undefined, description: f.description, bed: f.bed, size: f.size, amenities: amen.split(',').map((s) => s.trim()).filter(Boolean), photos: f.photos, focus: f.focus }, 'Details and photos')
+    updateRoom(id, { name: f.name.trim() || room.name, tagline: f.tagline, floorNote: f.floorNote, badge: f.badge?.trim() || undefined, badgeColor: f.badge?.trim() && f.badgeColor ? f.badgeColor : undefined, video: f.video?.trim() || undefined, description: f.description, bed: f.bed, size: f.size, amenities: amen.split(',').map((s) => s.trim()).filter(Boolean), photos: f.photos, focus: f.focus, tour: f.tour ?? [] }, 'Details and photos')
     if (m.label !== (allMeta[id]?.label ?? '') || m.category !== (allMeta[id]?.category ?? '')) saveRoomMeta(id, m).catch(() => toast('The label and category could not be saved. Try again.'))
     dropDraft(`room:${id}`, `room:${id}:amen`, `room:${id}:meta`); toast('Room saved. Guests see it now.'); onClose()
   }
@@ -522,6 +523,7 @@ function RoomEditor({ id, onClose, onCopied }: { id: string; onClose: () => void
               <span>{['Popular choice', 'Best value', 'Family favorite', 'Best for groups', 'New'].map((b) => <button type="button" key={b} className={f.badge === b ? 'active' : ''} onClick={() => setF({ ...f, badge: f.badge === b ? '' : b })}>{b}</button>)}</span></div>
           </Field>
           <Field label="Room video link" hint={f.video?.trim() ? (videoOf(f.video) ? `Guests will see a play button. Plays from ${VIDEO_KIND_NAME[videoOf(f.video)!.kind]}.` : 'This link cannot be played. Use a YouTube, Vimeo or Facebook video link, or a direct .mp4 link.') : 'Optional. Paste a YouTube, Vimeo or Facebook video link, or a direct .mp4 link. Guests see a play button under the photos.'}><input value={f.video ?? ''} maxLength={400} inputMode="url" placeholder="https://youtu.be/..." aria-invalid={!!f.video?.trim() && !videoOf(f.video)} onChange={(e) => setF({ ...f, video: e.target.value })} /></Field>
+          <TourEditor spots={f.tour ?? []} onChange={(tour) => setF({ ...f, tour })} />
           <Field label="Floor note" hint="Shown to guests, e.g. “Lower floor, easy access”"><input value={f.floorNote} onChange={(e) => setF({ ...f, floorNote: e.target.value })} /></Field>
           <div className="edit-grid two"><Field label="Beds"><input value={f.bed} onChange={(e) => setF({ ...f, bed: e.target.value })} /></Field><Field label="Size"><input value={f.size} onChange={(e) => setF({ ...f, size: e.target.value })} /></Field></div>
           <Field label="Description"><textarea value={f.description} onChange={(e) => setF({ ...f, description: e.target.value })} /></Field>

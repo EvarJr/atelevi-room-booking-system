@@ -125,6 +125,23 @@ describe('room details', () => {
     expect((await call('PUT', '/api/admin/rooms', { rooms: [room] })).status).toBe(200)
     expect((await (await call('GET', '/api/site', undefined, '')).json() as any).rooms[0].name).toBe('Twin Room')
   })
+  it('keeps a 360 walk-through, drops arrows that lead nowhere, and refuses links to other sites', async () => {
+    const A = '/api/img/11111111-1111-1111-1111-111111111111', Bp = '/api/img/22222222-2222-2222-2222-222222222222'
+    const tour = [
+      { id: 'bed', name: 'Bed area', photo: A, links: [{ to: 'bath', yaw: 40.26, pitch: -3 }, { to: 'ghost', yaw: 0, pitch: 0 }, { to: 'bed', yaw: 1, pitch: 1 }] },
+      { id: 'bath', name: '', photo: Bp, links: [] },
+    ]
+    expect((await call('PUT', '/api/admin/rooms', { rooms: [{ ...room, tour }] })).status).toBe(200)
+    const got = ((await (await call('GET', '/api/site', undefined, '')).json()) as any).rooms[0].tour
+    expect(got.map((x: any) => x.id)).toEqual(['bed', 'bath'])
+    expect(got[0].links).toEqual([{ to: 'bath', yaw: 40.3, pitch: -3 }])   // the arrow to a spot that is not there, and to itself, are gone
+    expect(got[1].name).toBe('Spot 2')
+    expect((await call('PUT', '/api/admin/rooms', { rooms: [{ ...room, tour: [{ id: 'x', name: 'x', photo: 'https://evil.example/p.jpg', links: [] }] }] })).status).toBe(400)
+    expect((await call('PUT', '/api/admin/rooms', { rooms: [{ ...room, tour: [{ id: 'x', name: 'x', photo: '', links: [] }] }] })).status).toBe(400)
+    expect((await call('PUT', '/api/admin/rooms', { rooms: [{ ...room, tour: Array.from({ length: 13 }, (_, i) => ({ id: `s${i}`, name: 's', photo: A, links: [] })) }] })).status).toBe(400)
+    expect((await call('PUT', '/api/admin/rooms', { rooms: [{ ...room, tour: [] }] })).status).toBe(200)
+    expect(((await (await call('GET', '/api/site', undefined, '')).json()) as any).rooms[0].tour).toBeUndefined()
+  })
   it('refuses a room that does not exist', async () => {
     expect((await call('PUT', '/api/admin/rooms', { rooms: [{ ...room, id: 'ghost' }] })).status).toBe(400)
   })

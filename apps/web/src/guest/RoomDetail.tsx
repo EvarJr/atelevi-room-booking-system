@@ -1,3 +1,4 @@
+import { RoomTour } from './RoomTour'
 import { useRef, useState } from 'react'
 import { BedDouble, Check, ChevronLeft, ChevronRight, PawPrint, Play, Ruler, Users } from 'lucide-react'
 import { videoOf } from '@atelevi/domain/video'
@@ -39,6 +40,7 @@ export function RoomDetail({ roomId, selected = false, onSelect, onBook, onClose
           </>
         )}
       </div>
+      <RoomTour info={info} />
       <RoomVideo link={info.video} name={info.name} />
       <div className="detail-cols">
         <div>

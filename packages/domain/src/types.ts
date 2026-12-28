@@ -49,6 +49,13 @@ export type Quote = QuoteOk | QuoteFail
 
 /** How one photo sits inside a card: the point that stays in view (percent from the left and top) and an optional zoom. */
 export interface PhotoFocus { x: number; y: number; z?: number }
+/** An arrow inside a 360 picture that walks the guest to another spot. `yaw` is left-right, -180 to 180; `pitch` is up-down, -90 to 90. */
+export interface TourLink { to: string; yaw: number; pitch: number }
+/** One place in a room's 360 walk-through: a flat (2:1) 360 photo and the arrows that lead on from it. */
+export interface TourSpot { id: string; name: string; photo: string; links: TourLink[] }
+/** At most this many spots in one room's tour, and arrows in one spot. */
+export const TOUR_MAX_SPOTS = 12, TOUR_MAX_LINKS = 8
+
 export interface RoomInfo {
   id: string; name: string; tagline: string; floor: string; floorNote: string; description: string
   amenities: string[]; photos: string[]; visible: boolean; bed: string; size: string
@@ -60,6 +67,8 @@ export interface RoomInfo {
   pets?: boolean
   /** A link to a video of the room (YouTube, Vimeo, Facebook or a direct .mp4). Empty or missing means none. */
   video?: string
+  /** A walk-through of the room in 360 photos. The first spot is where guests start. Missing or empty means no tour. */
+  tour?: TourSpot[]
   /** Same order as photos; null or missing means centred. Staff set this per photo. */
   focus?: (PhotoFocus | null)[]
 }
