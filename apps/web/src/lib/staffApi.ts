@@ -12,6 +12,7 @@ export class ApiError extends Error {
 }
 
 import type { Expense, ExpenseBook } from '@atelevi/domain/expenses'
+import type { Award, Profile } from '@atelevi/domain/housegame'
 import type { CleanState, CleanStatus, TurnoverRow } from '@atelevi/domain/housekeeping'
 import type { StockBook } from '@atelevi/domain/stock'
 import type { Capital } from '@atelevi/domain/finance'
@@ -133,8 +134,9 @@ export const staffApi = {
   addSuper: (b: { displayName: string; email: string }) => call<{ person: Person }>('POST', '/api/admin/people', { kind: 'super', ...b }),
   saveSite: (b: SitePayload) => call<{ ok: true }>('PUT', '/api/admin/site', b),
   services: () => call<Catalog>('GET', '/api/admin/services'),
-  housekeeping: () => call<{ today: string; turnovers: TurnoverRow[]; cleaners: string[] }>('GET', '/api/staff/housekeeping'),
-  setClean: (b: { roomId: string; date: string; cleaner?: string; status?: CleanStatus }) => call<{ ok: true; state: CleanState; cleaners: string[] }>('PUT', '/api/staff/housekeeping', b),
+  housekeeping: (from?: string) => call<{ today: string; turnovers: TurnoverRow[]; cleaners: string[]; game: { profiles: Profile[]; week: { name: string; xp: number; rooms: number }[] } }>('GET', `/api/staff/housekeeping${from ? `?from=${from}` : ''}`),
+  setCleaners: (cleaners: string[]) => call<{ ok: true; cleaners: string[] }>('PUT', '/api/staff/housekeeping/cleaners', { cleaners }),
+  setClean: (b: { roomId: string; date: string; cleaner?: string; status?: CleanStatus }) => call<{ ok: true; state: CleanState; cleaners: string[]; celebration: { award: Award; level: number; leveledUp: boolean; newBadges: string[] } | null; profile: Profile | null }>('PUT', '/api/staff/housekeeping', b),
   payments: (id: string) => call<{ payments: Payment[]; methods: string[]; totalCents: number }>('GET', `/api/staff/inquiries/${id}/payments`),
   addPayment: (id: string, b: { date: string; amount: number; method: string; note: string }) => call<{ payments: Payment[]; methods: string[]; totalCents: number }>('POST', `/api/staff/inquiries/${id}/payments`, b),
   removePayment: (id: string, pid: string) => call<{ payments: Payment[]; methods: string[]; totalCents: number }>('DELETE', `/api/staff/inquiries/${id}/payments/${pid}`),

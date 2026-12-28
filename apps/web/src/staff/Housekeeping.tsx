@@ -1,68 +1,111 @@
-import { useCallback, useEffect, useState } from 'react'
-import { Plus, RefreshCw } from 'lucide-react'
-import { CLEAN_STATUSES, type CleanStatus, type TurnoverRow } from '@atelevi/domain/housekeeping'
-import { addDays, timeAgo } from '@atelevi/domain/dates'
-import { Button, Notice, toast } from '../ui'
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
+import { Volume2, VolumeX } from 'lucide-react'
+import type { CleanStatus, TurnoverRow } from '@atelevi/domain/housekeeping'
+import { addDays, todayIso } from '@atelevi/domain/dates'
+import { fmtDuration, type Profile } from '@atelevi/domain/housegame'
+import { Notice, toast } from '../ui'
 import { useAccess } from './access'
 import { ApiError, staffApi } from '../lib/staffApi'
+import { THEMES, useHkMe, useHkSound, useHkTheme } from './hk/theme'
+import { Celebrate, Leaderboard, ProfileCard, TeamGoal, type Cele } from './hk/Game'
+import { TaskCard } from './hk/Cards'
+import { HkTable } from './hk/Table'
+import '../hk.css'
 
-const dayLabel = (d: string) => new Date(d + 'T00:00:00Z').toLocaleDateString('en-PH', { weekday: 'short', month: 'short', day: 'numeric', timeZone: 'UTC' })
-const RANGES = [['today', 'Today'], ['tomorrow', 'Tomorrow'], ['yesterday', 'Yesterday'], ['week', 'Next 7 days'], ['all', 'All upcoming']] as const
-type Range = (typeof RANGES)[number][0]
-const pill: Record<CleanStatus, string> = { pending: 'status status--new', cleaning: 'status status--replied', ready: 'status status--booked' }
+type View = 'tasks' | 'stats' | 'table'
+const VIEWS: [View, string][] = [['tasks', 'My rooms'], ['stats', 'Team and records'], ['table', 'Table']]
+type Game = { profiles: Profile[]; week: { name: string; xp: number; rooms: number }[] }
 
-/** Every checkout is a room to turn over: who cleans it and whether it is ready for the next guest. */
+/** Housekeeping: the rooms to turn over, one big button each, with points, a time record and a thank-you after every room.
+ *  Two looks (Game and Classy), chosen per device. A manager can switch to the plain table. */
 export function StaffHousekeeping() {
   const ro = !useAccess().can('housekeeping', 'edit')
-  const [rows, setRows] = useState<TurnoverRow[] | null>(null), [cleaners, setCleaners] = useState<string[]>([]), [today, setToday] = useState(''), [bad, setBad] = useState('')
-  const [adding, setAdding] = useState<{ key: string; name: string } | null>(null), [range, setRange] = useState<Range>('today'), [only, setOnly] = useState<CleanStatus | ''>(''), [busy, setBusy] = useState('')
-  const load = useCallback(() => staffApi.housekeeping().then((r) => { setRows(r.turnovers); setCleaners(r.cleaners); setToday(r.today); setBad('') }).catch((e) => setBad(e instanceof ApiError ? e.text : 'Could not load housekeeping.')), [])
+  const [theme, setTheme] = useHkTheme(), [me, setMe] = useHkMe(), [sound, setSound] = useHkSound()
+  const [rows, setRows] = useState<TurnoverRow[] | null>(null), [cleaners, setCleaners] = useState<string[]>([]), [today, setToday] = useState(''), [game, setGame] = useState<Game>({ profiles: [], week: [] })
+  const [bad, setBad] = useState(''), [busy, setBusy] = useState(''), [view, setView] = useState<View>('tasks'), [cele, setCele] = useState<Cele | null>(null), [adding, setAdding] = useState(false), [name, setName] = useState('')
+  const goalShown = useRef('')
+  const load = useCallback(() => staffApi.housekeeping(addDays(todayIso(), -7)).then((r) => { setRows(r.turnovers); setCleaners(r.cleaners); setToday(r.today); setGame(r.game); setBad('') }).catch((e) => setBad(e instanceof ApiError ? e.text : 'Could not load housekeeping.')), [])
   useEffect(() => { void load(); const t = setInterval(() => { if (!document.hidden) void load() }, 60_000); return () => clearInterval(t) }, [load])
+
+  const mine = useMemo(() => game.profiles.find((p) => p.name.toLowerCase() === me.toLowerCase()) ?? null, [game, me])
+  const todays = useMemo(() => (rows ?? []).filter((r) => r.date === today), [rows, today])
+  const readyToday = todays.filter((r) => r.status === 'ready').length
+
+  // everything for today is ready: a team celebration, once a day
+  useEffect(() => { if (todays.length > 0 && readyToday >= todays.length && goalShown.current !== today && !cele) { goalShown.current = today; try { if (localStorage.getItem('atelevi-hk-goal') !== today) { localStorage.setItem('atelevi-hk-goal', today); setCele({ award: { xp: 0, parts: [{ label: 'Every room ready today', xp: 0 }], secs: null }, level: mine?.level ?? 1, leveledUp: false, newBadges: [], room: 'All of today’s rooms', secs: null, best: false, n: readyToday }) } } catch { /* ignore */ } } }, [readyToday, todays.length, today, cele, mine?.level])
   if (bad) return <Notice tone="danger" title={bad} />
   if (!rows) return <p className="muted-note" aria-busy="true">Loading housekeeping…</p>
-  const within = (d: string) => range === 'today' ? d === today : range === 'tomorrow' ? d === addDays(today, 1) : range === 'yesterday' ? d === addDays(today, -1) : range === 'week' ? d >= today && d <= addDays(today, 7) : d >= today
-  const inRange = rows.filter((r) => within(r.date)), shown = inRange.filter((r) => !only || r.status === only)
-  const n = (s: CleanStatus) => inRange.filter((r) => r.status === s).length, same = inRange.filter((r) => r.sameDay && r.status !== 'ready').length
 
   const save = async (r: TurnoverRow, patch: { cleaner?: string; status?: CleanStatus }) => {
     setBusy(r.key)
     try {
       const x = await staffApi.setClean({ roomId: r.roomId, date: r.date, ...patch })
-      setRows((cur) => cur && cur.map((t) => (t.key === r.key ? { ...t, cleaner: x.state.cleaner, status: x.state.status, at: x.state.at, by: x.state.by } : t))); setCleaners(x.cleaners)
+      setRows((cur) => cur && cur.map((t) => (t.key === r.key ? { ...t, cleaner: x.state.cleaner, status: x.state.status, at: x.state.at, by: x.state.by, startedAt: x.state.status === 'cleaning' ? x.state.startedAt ?? null : null, secs: x.state.secs ?? null, xp: x.state.xp ?? 0 } : t))); setCleaners(x.cleaners)
+      if (x.profile) setGame((g) => ({ ...g, profiles: [...g.profiles.filter((p) => p.name.toLowerCase() !== x.profile!.name.toLowerCase()), x.profile!] }))
+      if (x.celebration) {
+        const secs = x.state.secs ?? x.celebration.award.secs, prevBest = mine?.bestSecs ?? null
+        setCele({ ...x.celebration, room: r.room, secs: x.celebration.award.secs, best: secs !== null && x.celebration.award.secs !== null && (prevBest === null || secs < prevBest), n: x.profile?.rooms ?? 1 })
+        void load()   // the week's board
+      }
     } catch (e) { toast(e instanceof ApiError ? e.text : 'Could not save. Try again.') } finally { setBusy('') }
   }
-  const newCleaner = async (r: TurnoverRow) => { const name = adding?.name.trim(); setAdding(null); if (name) await save(r, { cleaner: name }) }
-  const tile = (s: CleanStatus, label: string, tone: string) => <button type="button" className={`attention__tile ${tone} ${only === s ? 'on' : ''}`} onClick={() => setOnly(only === s ? '' : s)} aria-pressed={only === s}><b>{n(s)}</b><span>{label}</span></button>
+  const start = (r: TurnoverRow) => save(r, { cleaner: r.cleaner || me, status: 'cleaning' })
+  const ready = (r: TurnoverRow) => save(r, { ...(r.cleaner ? {} : { cleaner: me }), status: 'ready' })
+  const addMe = async () => { const n = name.trim(); if (!n) return; setName(''); setAdding(false); setMe(n); if (!cleaners.some((c) => c.toLowerCase() === n.toLowerCase())) { try { const x = await staffApi.setCleaners([...cleaners, n]); setCleaners(x.cleaners) } catch { /* the name is added when the first room is started */ } } }
+
+  const list = todays.length ? todays : rows.filter((r) => r.date >= today).slice(0, 12), heading = todays.length ? 'Today’s rooms' : 'Coming up'
+  const rank = (r: TurnoverRow) => (r.status === 'pending' ? (r.sameDay ? 0 : 1) : r.status === 'cleaning' ? 2 : 3)
+  const sorted = [...list].sort((a, b) => rank(a) - rank(b) || (a.date < b.date ? -1 : a.date > b.date ? 1 : 0))
+  const groups: [string, TurnoverRow[]][] = [['Needs cleaning', sorted.filter((r) => r.status === 'pending')], ['Being cleaned', sorted.filter((r) => r.status === 'cleaning')], ['Ready', sorted.filter((r) => r.status === 'ready')]]
+  const records = rows.filter((r) => r.secs && r.status === 'ready').sort((a, b) => (a.secs ?? 0) - (b.secs ?? 0)).slice(0, 8)
+
   return (
-    <div className="inq-page">
-      <section aria-label="Cleaning summary">
-        <h2 className="inq-h">{RANGES.find((x) => x[0] === range)![1]}</h2>
-        <div className="attention attention--tiles">
-          {tile('pending', 'Need cleaning', n('pending') ? 'is-warn' : '')}{tile('cleaning', 'Being cleaned', 'is-info')}{tile('ready', 'Ready for the next guest', 'is-ok')}
-          <div className={`attention__tile ${same ? 'is-hot' : ''}`}><b>{same}</b><span>Same-day turnovers still to finish<em>The next guest arrives the day the last one leaves</em></span></div>
+    <div className={`hk hk--${theme}`}>
+      <div className="hk-top">
+        <div className="hk-views" role="tablist" aria-label="Housekeeping views">{VIEWS.map(([v, l]) => <button key={v} type="button" role="tab" aria-selected={view === v} className={view === v ? 'on' : ''} onClick={() => setView(v)}>{l}</button>)}</div>
+        <div className="hk-look" role="group" aria-label="Look">
+          {THEMES.map((t) => <button key={t.id} type="button" className={theme === t.id ? 'on' : ''} aria-pressed={theme === t.id} title={t.hint} onClick={() => setTheme(t.id)}>{t.label}</button>)}
+          <button type="button" className={`hk-sound ${sound ? 'on' : ''}`} aria-pressed={sound} aria-label={sound ? 'Sound on' : 'Sound off'} title={sound ? 'Sound on' : 'Sound off'} onClick={() => setSound(!sound)}>{sound ? <Volume2 size={16} /> : <VolumeX size={16} />}</button>
         </div>
-      </section>
-      <section className="dash-card inq-card" aria-label="Turnovers">
-        <div className="inq-card__head"><div><h2 className="inq-h">Turnovers</h2><span className="inq-count">{shown.length} shown</span></div><div className="inq-card__tools"><Button variant="ghost" onClick={() => void load()}><RefreshCw size={16} /> Refresh</Button></div></div>
-        <div className="inq-filters"><div className="inq-filter"><span id="hk-r">Checkout</span><div className="chip-filters" role="group" aria-labelledby="hk-r">{RANGES.map(([v, l]) => <button key={v} className={range === v ? 'active' : ''} aria-pressed={range === v} onClick={() => setRange(v)}>{l}</button>)}</div></div></div>
-        {shown.length === 0 ? <p className="empty-row">{inRange.length ? 'Nothing matches this filter.' : 'No checkouts in this range.'}</p> : (
-          <div className="hk-table" role="table" aria-label="Turnovers">
-            <div className="hk-row hk-head" role="row"><span>Room</span><span>Checkout</span><span>Next guest</span><span>Cleaner</span><span>Status</span><span>Updated</span></div>
-            {shown.map((r) => (
-              <div className={`hk-row ${r.sameDay && r.status !== 'ready' ? 'is-rush' : ''}`} role="row" key={r.key}>
-                <span><strong>{r.room}</strong><small>{r.guest || 'Guest'} leaving</small></span>
-                <span>{dayLabel(r.date)}</span>
-                <span>{r.next ? <>{r.sameDay ? <b className="rush">Same day</b> : dayLabel(r.next.from)}<small>{r.next.guest}</small></> : <small>No one booked yet</small>}</span>
-                {adding?.key === r.key
-                  ? <span className="promo-row"><input autoFocus aria-label="New cleaner name" maxLength={40} value={adding.name} onChange={(e) => setAdding({ key: r.key, name: e.target.value })} onKeyDown={(e) => { if (e.key === 'Enter') { e.preventDefault(); void newCleaner(r) } if (e.key === 'Escape') setAdding(null) }} /><Button variant="secondary" onClick={() => void newCleaner(r)}>OK</Button></span>
-                  : <span className="promo-row"><select aria-label={`Cleaner for ${r.room}`} disabled={ro || busy === r.key} value={r.cleaner} onChange={(e) => void save(r, { cleaner: e.target.value })}><option value="">Unassigned</option>{[...new Set([...cleaners, r.cleaner].filter(Boolean))].map((c) => <option key={c}>{c}</option>)}</select><Button variant="ghost" aria-label="Add a cleaner" onClick={() => setAdding({ key: r.key, name: '' })}><Plus size={15} /></Button></span>}
-                <span className="hk-steps" role="group" aria-label={`Status for ${r.room}`}>{CLEAN_STATUSES.map((s) => <button type="button" key={s.id} disabled={ro || busy === r.key} className={r.status === s.id ? `on ${pill[s.id]}` : ''} aria-pressed={r.status === s.id} onClick={() => r.status !== s.id && void save(r, { status: s.id })}>{s.label}</button>)}</span>
-                <span><small>{r.at ? `${timeAgo(r.at)}${r.by ? `, ${r.by}` : ''}` : 'Not yet'}</small></span>
-              </div>
-            ))}
-          </div>
-        )}
-      </section>
+      </div>
+
+      {view === 'table' && <HkTable rows={rows} cleaners={cleaners} today={today} ro={ro} busy={busy} onSave={save} onRefresh={() => void load()} />}
+
+      {view === 'tasks' && (
+        <>
+          <section className="hk-me" aria-label="Who is working">
+            <span className="hk-me__label">{me ? 'Working today:' : 'Who is working?'}</span>
+            <div className="hk-me__chips" role="group" aria-label="Pick your name">
+              {cleaners.map((c) => <button key={c} type="button" className={c.toLowerCase() === me.toLowerCase() ? 'on' : ''} aria-pressed={c.toLowerCase() === me.toLowerCase()} onClick={() => setMe(c)}>{c}</button>)}
+              {!ro && (adding
+                ? <span className="hk-me__add"><input autoFocus aria-label="Your name" maxLength={40} value={name} onChange={(e) => setName(e.target.value)} onKeyDown={(e) => { if (e.key === 'Enter') void addMe(); if (e.key === 'Escape') setAdding(false) }} placeholder="Your name" /><button type="button" onClick={() => void addMe()}>Add</button></span>
+                : <button type="button" className="hk-me__new" onClick={() => setAdding(true)}>+ New name</button>)}
+            </div>
+          </section>
+          {me && <ProfileCard p={mine} name={me} theme={theme} />}
+          <TeamGoal ready={readyToday} total={todays.length} />
+          <h2 className="hk-h">{heading}</h2>
+          {list.length === 0 && <p className="hk-empty">No checkouts to turn over. Enjoy the calm.</p>}
+          {groups.filter(([, g]) => g.length).map(([label, g]) => (
+            <section key={label} className="hk-group" aria-label={label}>
+              <h3 className="hk-group__h">{label}<span>{g.length}</span></h3>
+              <div className="hk-cards">{g.map((r) => <TaskCard key={r.key} r={r} me={me} ro={ro} busy={busy === r.key} cleaners={cleaners} today={today} onStart={() => void start(r)} onReady={() => void ready(r)} onReopen={() => void save(r, { status: 'pending' })} onCleaner={(c) => void save(r, { cleaner: c })} />)}</div>
+            </section>
+          ))}
+        </>
+      )}
+
+      {view === 'stats' && (
+        <>
+          <section className="hk-panel" aria-label="This week"><h2 className="hk-h">This week’s team board</h2><Leaderboard week={game.week} me={me} /></section>
+          {me && <ProfileCard p={mine} name={me} theme={theme} />}
+          <section className="hk-panel" aria-label="Time records"><h2 className="hk-h">Fastest rooms</h2>
+            {records.length === 0 ? <p className="hk-empty">Press Start when you begin a room and Mark ready when you finish, and the time is recorded here.</p>
+              : <ol className="hk-board">{records.map((r, i) => <li key={r.key}><span className="hk-board__rank" aria-hidden="true">{i + 1}</span><span className="hk-board__name">{r.room}</span><span className="hk-board__rooms">{r.cleaner || '—'}</span><b>{fmtDuration(r.secs!)}</b></li>)}</ol>}
+          </section>
+        </>
+      )}
+      {cele && <Celebrate c={cele} theme={theme} sound={sound} onDone={() => setCele(null)} />}
     </div>
   )
 }

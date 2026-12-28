@@ -5,7 +5,8 @@ import { canEditInquiry, LOCKED } from './inquiry-access'
 import { groupOf, Preflight, roomsToChoose } from './preflight'
 import { readFormats } from '@atelevi/domain/formats'
 import { EXPENSE_LIMITS, readExpenseBook } from '@atelevi/domain/expenses'
-import { HK_LIMITS, readHousekeeping, turnoverKey, turnovers, withState } from '@atelevi/domain/housekeeping'
+import { HK_LIMITS, readHousekeeping, turnoverKey, turnovers, withState, type CleanState } from '@atelevi/domain/housekeeping'
+import { newTally, profileOf, scoreRoom, tallyKey, type Celebration } from '@atelevi/domain/housegame'
 import { levelOf, readStock, STOCK_LIMITS } from '@atelevi/domain/stock'
 import { collectedOn, expectedDrawer, PAY_LIMITS, paidCents, readPayments } from '@atelevi/domain/payments'
 import { allowed, can, AREA_NAME, DEFAULT_GRANTS, differences, grantsOf, JOBS, JOB_NAME, readRoleSettings, type Grants } from '@atelevi/domain/roles'
@@ -300,16 +301,34 @@ export function staffRoutes(deps: Deps, now: () => number) {
       if (!/^\d{4}-\d{2}-\d{2}$/.test(from) || !/^\d{4}-\d{2}-\d{2}$/.test(to) || to < from || Date.parse(to) - Date.parse(from) > 120 * 86_400_000) return err(400, 'bad-request', { message: 'Pick a shorter, valid range of dates.' })
       const [b, book] = await Promise.all([boardPayload(repo, t0), repo.setting('housekeeping', {})])
       const hk = readHousekeeping(book)
-      return json({ today: t0, turnovers: withState(turnovers(b.stays, b.rooms, from, to), hk), cleaners: hk.cleaners })
+      // the game: everyone's level and streak, and this week's points
+      const weekFrom = now() - 7 * 86_400_000, week: Record<string, { name: string; xp: number; rooms: number }> = {}
+      for (const v of Object.values(hk.state)) if (v.scored && v.readyAt && v.readyAt >= weekFrom && v.cleaner) { const w = (week[tallyKey(v.cleaner)] ??= { name: v.cleaner, xp: 0, rooms: 0 }); w.xp += v.xp ?? 0; w.rooms++ }
+      return json({ today: t0, turnovers: withState(turnovers(b.stays, b.rooms, from, to), hk), cleaners: hk.cleaners, game: { profiles: Object.values(hk.tally).map((t) => profileOf(t, t0)), week: Object.values(week).sort((a, z) => z.xp - a.xp) } })
     }
     if (path === '/api/staff/housekeeping' && req.method === 'PUT') {
-      const b = cleanBody(await body(req)), hk = readHousekeeping(await repo.setting('housekeeping', {})), key = turnoverKey(b.roomId, b.date), cur = hk.state[key]
-      const by = self.displayName ?? self.username ?? 'staff'
-      hk.state[key] = { cleaner: b.cleaner ?? cur?.cleaner ?? '', status: b.status ?? cur?.status ?? 'pending', at: now(), by }
+      const b = cleanBody(await body(req)), hk = readHousekeeping(await repo.setting('housekeeping', {})), key = turnoverKey(b.roomId, b.date), cur = hk.state[key], t = now()
+      const by = self.displayName ?? self.username ?? 'staff', status = b.status ?? cur?.status ?? 'pending'
+      const st: CleanState = { ...cur, cleaner: b.cleaner ?? cur?.cleaner ?? '', status, at: t, by }
+      // the time record: starts when cleaning starts, stops when the room is ready
+      if (status === 'pending') { delete st.startedAt; delete st.readyAt; st.secs = null }
+      if (status === 'cleaning' && cur?.status !== 'cleaning') { if (cur?.status !== 'ready' || !st.startedAt) st.startedAt = t; delete st.readyAt }
+      let celebration: Celebration | null = null
+      if (status === 'ready' && cur?.status !== 'ready') {
+        st.readyAt = t; st.secs = st.startedAt ? Math.round((t - st.startedAt) / 1000) : null
+        if (!st.scored && st.cleaner) {   // each room is scored once
+          const bd = await boardPayload(repo, todayIso(t)), rush = turnovers(bd.stays, bd.rooms, b.date, b.date).find((x) => x.key === key)?.sameDay ?? false
+          const tk = tallyKey(st.cleaner), tally = hk.tally[tk] ?? newTally(st.cleaner)
+          celebration = scoreRoom(tally, { rush, secs: st.secs, now: t }); hk.tally[tk] = tally
+          st.scored = true; st.xp = celebration.award.xp
+        }
+      }
+      hk.state[key] = st
       if (b.cleaner && !hk.cleaners.some((c) => c.toLowerCase() === b.cleaner!.toLowerCase())) hk.cleaners.push(b.cleaner)
-      for (const [k, v] of Object.entries(hk.state)) if (now() - v.at > HK_LIMITS.keep) delete hk.state[k] // old turnovers are forgotten
+      for (const [k, v] of Object.entries(hk.state)) if (t - v.at > HK_LIMITS.keep) delete hk.state[k] // old turnovers are forgotten (points and levels are kept)
       await repo.putSetting('housekeeping', hk, self.id)
-      return json({ ok: true, state: hk.state[key], cleaners: hk.cleaners })
+      const tk = st.cleaner ? hk.tally[tallyKey(st.cleaner)] : undefined
+      return json({ ok: true, state: st, cleaners: hk.cleaners, celebration: celebration ? { award: celebration.award, level: celebration.level, leveledUp: celebration.leveledUp, newBadges: celebration.newBadges } : null, profile: tk ? profileOf(tk, todayIso(t)) : null })
     }
     if (path === '/api/staff/housekeeping/cleaners' && req.method === 'PUT') {
       const b = cleanersBody(await body(req)), hk = readHousekeeping(await repo.setting('housekeeping', {}))

@@ -1,0 +1,49 @@
+# Housekeeping game: pick your name, start a room (time record runs), mark it ready (celebration, points, level), both looks, team board.
+import json
+from datetime import date, timedelta
+import _en  # noqa: F401
+from playwright.sync_api import sync_playwright
+B = 'http://localhost:4180'
+ok = bad = 0; fails = []
+def check(name, cond, extra=''):
+    global ok, bad
+    if cond: ok += 1
+    else: bad += 1; fails.append(f'{name} {extra}')
+today = date.today(); iso = lambda d: d.isoformat()
+with sync_playwright() as p:
+    br = p.chromium.launch(); ctx = br.new_context(viewport={'width': 400, 'height': 900}, device_scale_factor=2, has_touch=True, is_mobile=True); pg = ctx.new_page()
+    pg.route('**/*unsplash*', lambda r: r.abort()); pg.route('**/fonts.g*', lambda r: r.abort())
+    errs = []; pg.on('pageerror', lambda e: errs.append(str(e)))
+    pg.goto(B + '/#/staff'); pg.get_by_role('link', name='Continue with Google').click(); pg.wait_for_timeout(2500)
+    import urllib.parse
+    d = lambda n: iso(today + timedelta(days=n))
+    seed = [{'room': 0, 'from': d(-2), 'to': d(0), 'text': 'ANA CRUZ 2 PAX'}, {'room': 1, 'from': d(-1), 'to': d(0), 'text': 'BEN LIM 2 PAX'}, {'room': 1, 'from': d(0), 'to': d(2), 'text': 'CARA UY 2 PAX'}]
+    pg.request.get(B + '/__test/seed-stays?list=' + urllib.parse.quote(json.dumps(seed)))
+    pg.goto(B + '/#/staff/housekeeping'); pg.reload(); pg.wait_for_selector('.hk', timeout=8000)
+    check('opens in the game look with a name picker', pg.locator('.hk--game').count() == 1 and pg.locator('.hk-me').count() == 1)
+    check('rooms shown as cards, start disabled until a name is picked', pg.locator('.hk-card').count() >= 2 and pg.get_by_role('button', name='Pick your name first').first.is_disabled())
+    # add my name
+    pg.get_by_role('button', name='+ New name').click(); pg.locator('input[aria-label="Your name"]').fill('Maria'); pg.get_by_role('button', name='Add', exact=True).click(); pg.wait_for_selector('.hk-profile')
+    check('profile shows level 1 and the goal', 'Level 1' in pg.locator('.hk-profile').inner_text() and pg.locator('.hk-goal').count() == 1)
+    pg.screenshot(path='/tmp/hk-game-1.png', full_page=False)
+    pg.get_by_role('button', name='Start cleaning').first.click(); pg.wait_for_selector('.hk-timer', timeout=5000)
+    pg.wait_for_timeout(2300)
+    t = pg.locator('.hk-timer__clock b').first.inner_text()
+    check('the time record runs', t != '00:00' and t.startswith('00:0'), t)
+    pg.screenshot(path='/tmp/hk-game-2.png')
+    pg.get_by_role('button', name='Mark ready').first.click(); pg.wait_for_selector('.hk-cele', timeout=5000)
+    check('celebration shows points and a thank you', '+' in pg.locator('.hk-cele__xp').inner_text() and pg.locator('.hk-cele__thanks').inner_text().strip() != '')
+    check('first room earns the first badge', 'First room' in pg.locator('.hk-cele').inner_text())
+    pg.screenshot(path='/tmp/hk-game-3.png'); pg.locator('.hk-cele').click(); pg.wait_for_timeout(400)
+    check('the card is now ready with its points', 'Ready' in pg.locator('.hk-card--ready').first.inner_text() and 'pts' in pg.locator('.hk-card--ready').first.inner_text())
+    # classy look
+    pg.get_by_role('button', name='Classy').click(); pg.wait_for_selector('.hk--classy'); pg.screenshot(path='/tmp/hk-classy-1.png')
+    check('classy look kept after reload', (pg.reload(), pg.wait_for_selector('.hk--classy'), True)[2])
+    pg.get_by_role('tab', name='Team and records').click(); pg.wait_for_selector('.hk-board')
+    check('team board lists Maria', 'Maria' in pg.locator('.hk-board').first.inner_text())
+    pg.screenshot(path='/tmp/hk-classy-2.png')
+    pg.get_by_role('tab', name='Table').click(); pg.wait_for_selector('[aria-label="Cleaning summary"]')
+    check('manager table still there', pg.locator('.hk-row:not(.hk-head)').count() >= 1)
+    check('no script errors', not errs, str(errs))
+    br.close()
+print(f'{ok} passed, {bad} failed'); [print('FAIL', f) for f in fails]

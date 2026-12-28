@@ -1,9 +1,16 @@
+import type { Tally } from './housegame'
 /** Housekeeping: every checkout is a room to turn over. Built from the stays staff see on the board, so it follows moves and edits. */
 export type CleanStatus = 'pending' | 'cleaning' | 'ready'
 export const CLEAN_STATUSES: { id: CleanStatus; label: string }[] = [{ id: 'pending', label: 'Needs cleaning' }, { id: 'cleaning', label: 'Being cleaned' }, { id: 'ready', label: 'Ready' }]
 
-export interface CleanState { cleaner: string; status: CleanStatus; at: number; by: string }
-export interface HousekeepingBook { state: Record<string, CleanState>; cleaners: string[] }
+export interface CleanState {
+  cleaner: string; status: CleanStatus; at: number; by: string
+  /** when cleaning started and when the room was made ready (the time record), and the seconds between */
+  startedAt?: number; readyAt?: number; secs?: number | null
+  /** points given for this room (each room is scored once, so it cannot be farmed by tapping again) */
+  scored?: boolean; xp?: number
+}
+export interface HousekeepingBook { state: Record<string, CleanState>; cleaners: string[]; tally: Record<string, Tally> }
 export interface Turnover {
   key: string; roomId: string; room: string
   /** The checkout day, YYYY-MM-DD. */
@@ -14,14 +21,14 @@ export interface Turnover {
   next: { from: string; guest: string } | null
   sameDay: boolean
 }
-export interface TurnoverRow extends Turnover { cleaner: string; status: CleanStatus; at: number | null; by: string }
+export interface TurnoverRow extends Turnover { cleaner: string; status: CleanStatus; at: number | null; by: string; startedAt: number | null; secs: number | null; xp: number }
 
 export const HK_LIMITS = { cleaners: 30, name: 40, keep: 60 * 86_400_000 } as const
 export const turnoverKey = (roomId: string, date: string) => `${roomId}|${date}`
 
 export function readHousekeeping(v: unknown): HousekeepingBook {
   const o = (v && typeof v === 'object' ? v : {}) as Partial<HousekeepingBook>
-  return { state: o.state && typeof o.state === 'object' ? o.state : {}, cleaners: Array.isArray(o.cleaners) ? o.cleaners.filter((s): s is string => typeof s === 'string') : [] }
+  return { state: o.state && typeof o.state === 'object' ? o.state : {}, cleaners: Array.isArray(o.cleaners) ? o.cleaners.filter((s): s is string => typeof s === 'string') : [], tally: o.tally && typeof o.tally === 'object' ? o.tally : {} }
 }
 
 interface Stay { roomId: string; from: string; to: string; who?: string; text?: string }
@@ -41,4 +48,4 @@ export function turnovers(stays: Stay[], rooms: { id: string; name: string }[], 
 }
 
 export const withState = (list: Turnover[], book: HousekeepingBook): TurnoverRow[] =>
-  list.map((t) => { const s = book.state[t.key]; return { ...t, cleaner: s?.cleaner ?? '', status: s?.status ?? 'pending', at: s?.at ?? null, by: s?.by ?? '' } })
+  list.map((t) => { const s = book.state[t.key]; return { ...t, cleaner: s?.cleaner ?? '', status: s?.status ?? 'pending', at: s?.at ?? null, by: s?.by ?? '', startedAt: s?.status === 'cleaning' ? s.startedAt ?? null : null, secs: s?.secs ?? null, xp: s?.xp ?? 0 } })

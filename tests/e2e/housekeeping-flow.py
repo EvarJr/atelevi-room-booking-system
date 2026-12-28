@@ -13,7 +13,7 @@ with sync_playwright() as p:
     pg.route('**/*unsplash*', lambda r: r.abort()); pg.route('**/fonts.g*', lambda r: r.abort())
     errs = []; pg.on('pageerror', lambda e: errs.append(str(e)))
     pg.goto(B + '/#/staff'); pg.get_by_role('link', name='Continue with Google').click(); pg.wait_for_selector('text=Sign out', timeout=8000)
-    pg.get_by_role('button', name='Housekeeping', exact=True).first.click(); pg.wait_for_selector('[aria-label="Cleaning summary"]')
+    pg.get_by_role('button', name='Housekeeping', exact=True).first.click(); pg.get_by_role('tab', name='Table').click(); pg.wait_for_selector('[aria-label="Cleaning summary"]')
     check('housekeeping opens with its summary and a range filter', pg.get_by_role('button', name='Next 7 days').count() == 1 and pg.locator('.attention__tile').count() == 4)
     pg.get_by_role('button', name='All upcoming').click(); pg.wait_for_timeout(200)
     check('it shows turnovers or says there are none', pg.locator('.hk-row:not(.hk-head)').count() > 0 or 'No checkouts' in pg.locator('body').inner_text())

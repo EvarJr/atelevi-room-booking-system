@@ -959,6 +959,27 @@ describe('housekeeping', () => {
   })
 })
 
+describe('housekeeping game', () => {
+  const put = async (b: object) => (await (await call('PUT', '/api/staff/housekeeping', b)).json()) as any
+  it('records the time, gives points once per room, and shows levels and the week', async () => {
+    const a = await put({ roomId: 'twin', date: '2026-12-20', cleaner: 'Maria', status: 'cleaning' })
+    expect(a.state.startedAt).toBeGreaterThan(0); expect(a.celebration).toBeNull()
+    const r = await put({ roomId: 'twin', date: '2026-12-20', status: 'ready' })
+    expect(r.celebration.award.xp).toBeGreaterThanOrEqual(10); expect(r.state).toMatchObject({ status: 'ready', scored: true }); expect(r.state.readyAt).toBeGreaterThan(0)
+    expect(r.celebration.newBadges).toContain('first'); expect(r.profile).toMatchObject({ name: 'Maria', rooms: 1, level: 1 })
+    // going back and forth cannot earn the same room twice
+    await put({ roomId: 'twin', date: '2026-12-20', status: 'cleaning' })
+    const again = await put({ roomId: 'twin', date: '2026-12-20', status: 'ready' })
+    expect(again.celebration).toBeNull(); expect(again.profile.rooms).toBe(1)
+    const g = await (await call('GET', '/api/staff/housekeeping')).json() as any
+    expect(g.game.profiles[0]).toMatchObject({ name: 'Maria', rooms: 1 }); expect(g.game.week[0]).toMatchObject({ name: 'Maria', rooms: 1 })
+  })
+  it('gives no points to a room nobody is assigned to', async () => {
+    const r = await put({ roomId: 'twin', date: '2026-12-21', status: 'ready' })
+    expect(r.celebration).toBeNull(); expect(r.profile).toBeNull()
+  })
+})
+
 describe('payments received', () => {
   it('records payments against an inquiry, learns new methods, and keeps removal to super admins', async () => {
     const row = await repo.createInquiry({ idempotencyKey: 'pay1', refCode: 'BQ-PAY1', checkIn: '2026-12-20', checkOut: '2026-12-22', adults: 2, kids: [], rooms: [{ roomId: 'twin', adults: 2 }], quote: { nights: 2, total: 5000 } as never, priceVersion: 3 } as never)
