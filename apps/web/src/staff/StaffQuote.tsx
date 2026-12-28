@@ -1,3 +1,4 @@
+import '../staff-ui.css'
 import { useEffect, useMemo, useState } from 'react'
 import { Copy } from 'lucide-react'
 import { app, formats } from '../state'

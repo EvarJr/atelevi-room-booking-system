@@ -101,7 +101,7 @@ export function MaintenancePage() {
   return (
     <main className="maint">
       <div className="maint-card">
-        <img className="maint-logo" src={st.hotel.logo || '/assets/atelevi-logo.png'} alt="" width={72} height={72} />
+        <img className="maint-logo" src={st.hotel.logo || '/assets/atelevi-logo-144.webp'} alt="" width={72} height={72} />
         <BeachBuddy />
         <h1>Atelevi Travel &amp; Tours Services</h1>
         <h2>{t('We’re making improvements')}</h2>

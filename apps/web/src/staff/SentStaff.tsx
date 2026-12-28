@@ -1,3 +1,4 @@
+import '../staff-ui.css'
 import { useEffect, useState } from 'react'
 import { ApiError, staffApi, type InquiryRow } from '../lib/staffApi'
 import { refreshStaff, staffSession } from './session'

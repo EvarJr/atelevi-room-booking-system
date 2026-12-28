@@ -1,3 +1,4 @@
+import '../staff-ui.css'
 import { needRoom, refreshNeedRoom } from './needRoom'
 import { canQuote } from '../guest/useStaffMode'
 import { Fragment, useEffect, useState } from 'react'

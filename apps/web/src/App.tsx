@@ -1,7 +1,7 @@
 import { trackPath, trackPicks, trackSearch } from './lib/activity'
 import { PackagePage } from './guest/PackagePage'
 import { applyNight } from './staff/theme'
-import { useEffect, useRef } from 'react'
+import { lazy, Suspense, useEffect, useRef } from 'react'
 import { app, LIVE, patchSearch, search, signIn } from './state'
 import { liveStatus, loadLive } from './live'
 import { messengerLink } from './guest/message'
@@ -17,8 +17,10 @@ import { SentPage } from './guest/Sent'
 import { PackagesPage, ServicesPage, ServicesRedirect } from './guest/Offers'
 import { RequestPage } from './guest/Request'
 import { ExplorePage, MaintenancePage, NotFound, PrivacyPage } from './guest/Pages'
-import { Dashboard, LoginPage } from './admin/Shell'
-import { StaffArea } from './staff/Shell'
+// staff screens are loaded only when someone opens them, so guests download far less
+const Dashboard = lazy(() => import('./admin/Shell').then((m) => ({ default: m.Dashboard })))
+const LoginPage = lazy(() => import('./admin/Shell').then((m) => ({ default: m.LoginPage })))
+const StaffArea = lazy(() => import('./staff/Shell').then((m) => ({ default: m.StaffArea })))
 import { setActive, t, useLang } from './i18n'
 
 // Prototype only: quick way to open the staff sides during a demo. Remove before launch.
@@ -88,7 +90,7 @@ export default function App() {
 
   let view
   if (LIVE && live.phase === 'loading') {
-    view = <main className="maint" aria-busy="true"><div className="maint-card"><img className="boot-logo" src={st.hotel.logo || '/assets/atelevi-logo.png'} alt="" width={72} height={72} /><h1>{st.hotel.name}</h1><p>{t('Loading rooms and prices…')}</p></div></main>
+    view = <main className="maint" aria-busy="true"><div className="maint-card"><img className="boot-logo" src={st.hotel.logo || '/assets/atelevi-logo-144.webp'} alt="" width={72} height={72} /><h1>{st.hotel.name}</h1><p>{t('Loading rooms and prices…')}</p></div></main>
   } else if (LIVE && live.phase === 'error') {
     view = <main className="maint"><div className="maint-card"><h1>{st.hotel.name}</h1><h2>{t('We could not load our rooms')}</h2><p>{t('Please check your connection and try again, or message us on Messenger.')}</p><Button onClick={() => void loadLive()}>{t('Try again')}</Button><a className="button button--secondary" href={messengerLink(st.hotel.messengerPage)} target="_blank" rel="noreferrer">{t('Message us on Messenger')}</a></div></main>
   } else if (LIVE && (path === '/login' || path === '/staff' || path.startsWith('/staff/'))) {
@@ -121,7 +123,7 @@ export default function App() {
   }
   return (
     <div className="app-shell" key={guestSide ? lang : 'staff'}>
-      {view}
+      <Suspense fallback={<main className="maint" aria-busy="true"><div className="maint-card"><p>Loading…</p></div></main>}>{view}</Suspense>
       {DEMO_SWITCHER && path === '/' && !st.maintenance.on && (
         <div className="surface-switcher" role="group" aria-label="Demo shortcuts">
           <button onClick={() => { signIn('admin', 'joy'); go('/admin') }}>Admin</button>

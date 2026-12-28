@@ -71,7 +71,7 @@ export function LoadingOverlay() {
   return (
     <div className="loading-overlay" role="status" aria-live="polite">
       <div className="loading-overlay__box">
-        <img src="/assets/atelevi-logo.png" alt="" width="64" height="64" />
+        <img src="/assets/atelevi-logo-144.webp" alt="" width="64" height="64" />
         <div className="dots" aria-hidden="true"><i /><i /><i /></div>
         <p>{m}</p>
       </div>

@@ -1,3 +1,4 @@
+import '../staff-ui.css'
 import { useState } from 'react'
 import { ArrowLeft, BarChart3, Bed, BedDouble, Bell, CalendarDays, Eye, FileText, LayoutDashboard, LockKeyhole, MessageCircle, Search, Settings, ShieldCheck, ShieldAlert, Users, UserCog, Wrench, FilePen, UserRound } from 'lucide-react'
 import { app, markRead, overlapsOf, signIn, signOut } from '../state'
