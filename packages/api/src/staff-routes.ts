@@ -1190,6 +1190,7 @@ export function staffRoutes(deps: Deps, now: () => number) {
       }
       // what guests did on the site: searched dates, rooms looked at and chosen, how far they went (anonymous). Admin searches are labelled and kept apart.
       if (path === '/api/admin/activity' && req.method === 'GET') {
+        if (self.role !== 'super') return err(403, 'super-only')   // guest behaviour is for the owners
         try {
           const q = new URL(req.url).searchParams, days = Math.min(ACTIVITY_DAYS, Math.max(1, Number(q.get('days')) || 30))
           const staffMode = q.get('staff') === 'only' ? 'only' : q.get('staff') === 'all' ? 'all' : 'exclude'

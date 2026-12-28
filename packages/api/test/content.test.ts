@@ -275,6 +275,7 @@ describe('guest activity', () => {
     expect((await send([{ kind: 'page', page: 'home' }], '', 'x')).status).toBe(400)
     expect((await send(Array.from({ length: 26 }, () => ({ kind: 'page', page: 'home' })), '')).status).toBe(400)
     expect((await call('GET', '/api/admin/activity', undefined, '')).status).toBe(401)
+    expect((await call('GET', '/api/admin/activity', undefined, await adminCookie())).status).toBe(403)   // an admin cannot read it
   })
   it('a guest cannot claim to be staff', async () => {
     await send([{ kind: 'page', page: 'home' }], '')

@@ -4,6 +4,7 @@ import { Bars } from '../admin/Overview'
 import { Card } from '../admin/kit'
 import { peso } from '../ui'
 import { LIVE } from '../state'
+import { staffSession } from './session'
 import { SectionTabs, TabPanel, useTab } from '../admin/SectionTabs'
 import { HBars } from './HBars'
 import { GuestActivity } from './GuestActivity'
@@ -21,10 +22,12 @@ type Tab = 'business' | 'demand' | 'activity' | 'site' | 'export'
 const TABS = ['business', 'demand', 'activity', 'site', 'export'] as const
 /** Reports for the owners: is the business prospering, who is in which room, how the guest site is doing, and the Excel download. */
 export function StaffReports() {
-  const [tab, setTab] = useTab<Tab>('reports', LIVE ? 'business' : 'site', TABS)
+  const ss = staffSession.use(), owner = ss.phase === 'in' && ss.user.role === 'super'   // guest activity is for owners only: others do not see the tab at all
+  const [tab0, setTab] = useTab<Tab>('reports', LIVE ? 'business' : 'site', TABS)
+  const tab: Tab = tab0 === 'activity' && !owner ? (LIVE ? 'business' : 'site') : tab0
   return (
     <>
-      <SectionTabs label="Reports" value={tab} onChange={setTab} tabs={LIVE ? [{ id: 'business', label: 'Business' }, { id: 'demand', label: 'Dates & lead time' }, { id: 'activity', label: 'Guest activity' }, { id: 'site', label: 'Guest site' }, { id: 'export', label: 'Excel download' }] : [{ id: 'demand', label: 'Dates & lead time' }, { id: 'activity', label: 'Guest activity' }, { id: 'site', label: 'Guest site' }]} />
+      <SectionTabs label="Reports" value={tab} onChange={setTab} tabs={LIVE ? [{ id: 'business', label: 'Business' }, { id: 'demand', label: 'Dates & lead time' }, ...(owner ? [{ id: 'activity' as const, label: 'Guest activity' }] : []), { id: 'site', label: 'Guest site' }, { id: 'export', label: 'Excel download' }] : [{ id: 'demand', label: 'Dates & lead time' }, ...(owner ? [{ id: 'activity' as const, label: 'Guest activity' }] : []), { id: 'site', label: 'Guest site' }]} />
       <TabPanel id={tab}>{tab === 'demand' ? <DemandReport /> : tab === 'activity' ? <GuestActivity /> : !LIVE ? <SiteReports /> : tab === 'business' ? <BusinessHealth />  : tab === 'export' ? <ExportData /> : <SiteReports />}</TabPanel>
     </>
   )
