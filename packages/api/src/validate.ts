@@ -1,3 +1,4 @@
+import { ACTIVITY_KINDS, ACTIVITY_MAX_BATCH, PAGE_STEPS, type ActivityIn, type PageKey } from '@atelevi/domain/activity'
 import { safeUrl } from './credit'
 import { OPTION_FIELDS, SERVICE_FIELDS } from '@atelevi/domain/services'
 import { SEO_PATHS, LISTING_LIMITS } from './seo'
@@ -544,6 +545,32 @@ export function creditBody(b: unknown) {
   const np = o.newPassword == null || o.newPassword === '' ? '' : text(o.newPassword, 'newPassword', 100, false)!
   if (np && np.length < 8) throw new BadRequest('newPassword', 'The new password needs at least 8 characters.')
   return { password, label, url, newPassword: np }
+}
+
+/** What the guest pages report: a random visitor code and up to 25 things the guest did. Nothing else is accepted. */
+export function activityBody(b: unknown): { visitor: string; events: ActivityIn[] } {
+  const o = obj(b, 'body'); only(o, ['visitor', 'events'])
+  const visitor = typeof o.visitor === 'string' && /^[a-z0-9]{8,32}$/.test(o.visitor) ? o.visitor : null
+  if (!visitor) throw new BadRequest('visitor', 'Invalid visitor.')
+  if (!Array.isArray(o.events) || o.events.length === 0 || o.events.length > ACTIVITY_MAX_BATCH) throw new BadRequest('events', 'Send 1 to 25 events.')
+  const num = (v: unknown, lo: number, hi: number) => (typeof v === 'number' && Number.isInteger(v) && v >= lo && v <= hi ? v : undefined)
+  const day = (v: unknown) => (typeof v === 'string' && iso.test(v) && !Number.isNaN(Date.parse(v)) ? v : undefined)
+  const events = o.events.map((raw): ActivityIn => {
+    const e = obj(raw, 'event'); only(e, ['kind', 'at', 'page', 'roomId', 'checkIn', 'checkOut', 'adults', 'kids', 'rooms'])
+    const kind = (ACTIVITY_KINDS as readonly unknown[]).includes(e.kind) ? (e.kind as ActivityIn['kind']) : null
+    if (!kind) throw new BadRequest('kind', 'Unknown kind.')
+    const out: ActivityIn = { kind }
+    if (typeof e.at === 'number' && Number.isFinite(e.at)) out.at = e.at
+    if (kind === 'page') { if (!(PAGE_STEPS as readonly unknown[]).includes(e.page)) throw new BadRequest('page', 'Unknown page.'); out.page = e.page as PageKey }
+    if (kind === 'room_view' || kind === 'room_pick') { if (typeof e.roomId !== 'string' || !/^[\w.-]{1,80}$/.test(e.roomId)) throw new BadRequest('roomId', 'Invalid room.'); out.roomId = e.roomId }
+    if (kind === 'search') {
+      const ci = day(e.checkIn), co = day(e.checkOut), a = num(e.adults, 1, 99), k = num(e.kids, 0, 99), r = num(e.rooms, 1, 99)
+      if (!ci || !co || co < ci || a === undefined) throw new BadRequest('search', 'Invalid search.')
+      Object.assign(out, { checkIn: ci, checkOut: co, adults: a, kids: k ?? 0, rooms: r ?? 1 })
+    }
+    return out
+  })
+  return { visitor, events }
 }
 
 export function maintenanceBody(b: unknown) {

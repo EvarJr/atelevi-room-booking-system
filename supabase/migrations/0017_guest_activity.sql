@@ -1,0 +1,22 @@
+-- What guests do on the site, kept anonymously: searched dates and number of guests, rooms opened and chosen, pages reached.
+-- A visitor is a random code kept in the browser. No name, phone, email or message is stored here. Rows are deleted after 90 days.
+
+create table guest_activity (
+  id        bigserial primary key,
+  at        timestamptz not null default now(),
+  hotel_id  text not null default 'atelevi' references hotels(id),
+  visitor   text not null check (visitor ~ '^[a-z0-9]{8,32}$'),
+  staff     boolean not null default false,        -- a search made by signed-in staff, kept apart and labelled
+  kind      text not null check (kind in ('page', 'search', 'room_view', 'room_pick', 'sent')),
+  page      text check (page in ('home', 'explore', 'rooms', 'services', 'packages', 'results', 'review', 'sent')),
+  room_id   text check (length(room_id) <= 80),
+  check_in  date,
+  check_out date,
+  adults    smallint check (adults between 0 and 99),
+  kids      smallint check (kids between 0 and 99),
+  rooms     smallint check (rooms between 0 and 99)
+);
+create index guest_activity_hotel_at on guest_activity (hotel_id, at desc);
+create index guest_activity_visitor  on guest_activity (visitor, at);
+alter table guest_activity enable row level security;
+create policy staff_read_activity on guest_activity for select using (is_staff());

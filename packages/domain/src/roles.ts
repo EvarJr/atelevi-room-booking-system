@@ -116,7 +116,7 @@ export function needFor(method: string, path: string): Need {
   if (path === '/api/admin/payments') return read ? at(SEE_MONEY, 'view') : 'owner'
   if (path === '/api/admin/zreadings') return at(['cashier'], 'edit')
   if (path === '/api/admin/expenses' || path === '/api/admin/expenses/lists' || /^\/api\/admin\/expenses\/ex-/.test(path)) return read ? at(['expenses', 'dashboard', 'reports', 'export'], 'view') : at(['expenses'], 'edit')
-  if (path === '/api/admin/reports') return read ? at(['reports', 'export', 'dashboard'], 'view') : 'owner'
+  if (path === '/api/admin/reports' || path === '/api/admin/demand' || path === '/api/admin/activity') return read ? at(['reports', 'export', 'dashboard'], 'view') : 'owner'
   if (path === '/api/admin/log') return read ? at(['log'], 'view') : 'owner'
   return 'owner'
 }

@@ -35,6 +35,7 @@ import { DEFAULT_HOTEL, hotelSlug, defaultHotel } from '@atelevi/domain/hotels'
 import { DEFAULT_SHEET, scanColors, syncSheet, type SheetConfig, type SheetStatus } from './sheet'
 import { runBackup, type BackupStatus } from './backup'
 import { syncSheetWrites, type SheetWriteSettings, type SheetWriteStatus } from './sheetwrite'
+import { activityReport, ACTIVITY_DAYS } from '@atelevi/domain/activity'
 import { creditPasswordOk, hashCredit, readCredit, CREDIT_LOCK, type CreditSaved } from './credit'
 import { syncCalendar, type CalendarStatus } from './calendar'
 import { DEFAULT_GRID, syncGrid, type GridConfig, type GridStatus } from './grid'
@@ -1186,6 +1187,15 @@ export function staffRoutes(deps: Deps, now: () => number) {
           byMonth: Object.entries(byMonth).sort(([a], [b]) => a.localeCompare(b)).map(([month, inquiries]) => ({ month, inquiries })),
           note: all.length >= 500 ? 'Showing the latest 500 inquiries.' : null,
         })
+      }
+      // what guests did on the site: searched dates, rooms looked at and chosen, how far they went (anonymous). Admin searches are labelled and kept apart.
+      if (path === '/api/admin/activity' && req.method === 'GET') {
+        const q = new URL(req.url).searchParams, days = Math.min(ACTIVITY_DAYS, Math.max(1, Number(q.get('days')) || 30))
+        const staffMode = q.get('staff') === 'only' ? 'only' : q.get('staff') === 'all' ? 'all' : 'exclude'
+        const rows = await repo.activitySince(now() - days * 86_400_000, 20_000)
+        const report = activityReport(rows, { staff: staffMode, onlyNotSent: q.get('notsent') === '1', journeys: 100 })
+        const names = Object.fromEntries((await repo.rooms()).map((r) => [r.id, r.name]))
+        return json({ days, report, rooms: names, capped: rows.length >= 20_000 })
       }
       // every inquiry's dates, to see which dates guests ask for and how early (no names or messages leave here)
       if (path === '/api/admin/demand' && req.method === 'GET') {

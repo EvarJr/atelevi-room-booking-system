@@ -1,5 +1,6 @@
+import { trackRoomView } from '../lib/activity'
 import { RoomTour } from './RoomTour'
-import { useRef, useState } from 'react'
+import { useEffect, useRef, useState } from 'react'
 import { BedDouble, Check, ChevronLeft, ChevronRight, PawPrint, Play, Ruler, Users } from 'lucide-react'
 import { videoOf } from '@atelevi/domain/video'
 import { app, bookedMap } from '../state'
@@ -13,6 +14,7 @@ export function RoomDetail({ roomId, selected = false, onSelect, onBook, onClose
   const info = st.rooms.find((r) => r.id === roomId)!
   const pets = withExploreDefaults(st.hotel.explore).pets
   const price = st.published.rooms.find((r) => r.id === roomId)!
+  useEffect(() => { trackRoomView(roomId) }, [roomId])
   const [i, setI] = useState(0), touch = useRef<number | null>(null)
   const today = toDay(todayIso())
   const booked = (bookedMap(st)[roomId] || []).filter(([, e]) => e > today).sort((a, b) => a[0] - b[0]).slice(0, 6)

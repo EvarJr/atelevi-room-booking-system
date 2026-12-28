@@ -98,6 +98,9 @@ await t('set_inquiry_status Booked closes nights, logs event and audit', async()
 await t('overlapping Booked through the function is refused (23P01)', ()=>db.query("select set_inquiry_status($1,'booked',$2)",[n2,U]), /already booked/);
 await t('set_inquiry_status Cancelled reopens nights', async()=>{ await db.query("select set_inquiry_status($1,'cancelled',$2)",[n1,U]); const c=await db.query('select count(*)::int n from availability_blocks where inquiry_id=$1',[n1]); if(c.rows[0].n!==0) throw new Error('still closed'); });
 await t('set_inquiry_status on a missing id returns nothing', async()=>{ const r=await db.query("select * from set_inquiry_status('00000000-0000-0000-0000-000000000000','lost',$1)",[U]); if(r.rows[0]?.id) throw new Error('row'); });
+await t('guest_activity accepts a search and refuses a bad visitor code', async()=>{ await db.query("insert into guest_activity (visitor,kind,check_in,check_out,adults,kids,rooms) values ('abc12345xyz','search','2026-12-25','2026-12-28',2,1,1)"); const c=await db.query("select count(*)::int n from guest_activity"); if(c.rows[0].n!==1) throw new Error('not saved') })
+await t('guest_activity refuses a visitor code with symbols', ()=>db.query("insert into guest_activity (visitor,kind) values ('bad code!','page')"), /check|violates/i)
+await t('guest_activity refuses an unknown kind', ()=>db.query("insert into guest_activity (visitor,kind) values ('abc12345xyz','spy')"), /check|violates/i)
 await t('count_visit adds up', async()=>{ await db.query("select count_visit('2026-12-01','/')"); await db.query("select count_visit('2026-12-01','/')"); const r=await db.query("select hits from visit_daily where day='2026-12-01'"); if(r.rows[0].hits!==2) throw new Error(String(r.rows[0].hits)); });
 
 const P1='00000000-0000-0000-0000-0000000000c1';

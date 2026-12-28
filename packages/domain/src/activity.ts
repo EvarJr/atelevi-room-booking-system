@@ -1,0 +1,99 @@
+// What guests do on the site, kept anonymously: the dates and number of guests they searched, which rooms they opened and chose,
+// and how far they went. A visitor is a random code kept in the browser: no name, phone number, email or message is ever recorded.
+
+export const ACTIVITY_KINDS = ['page', 'search', 'room_view', 'room_pick', 'sent'] as const
+export type ActivityKind = (typeof ACTIVITY_KINDS)[number]
+/** The guest pages, in the order a guest usually goes through them. `furthest` of a visitor is the highest one reached. */
+export const PAGE_STEPS = ['home', 'explore', 'rooms', 'services', 'packages', 'results', 'review', 'sent'] as const
+export type PageKey = (typeof PAGE_STEPS)[number]
+export const PAGE_LABEL: Record<PageKey, string> = { home: 'Home', explore: 'Explore', rooms: 'Rooms', services: 'Transfers and activities', packages: 'Packages', results: 'Available rooms', review: 'Review and send', sent: 'Inquiry sent' }
+/** The path of each guest page, so the site can say which page a guest is on. Anything else is not recorded. */
+export const PAGE_OF_PATH: Record<string, PageKey> = { '/': 'home', '/explore': 'explore', '/rooms': 'rooms', '/transfers': 'services', '/activities': 'services', '/request': 'services', '/packages': 'packages', '/package': 'packages', '/results': 'results', '/review': 'review', '/sent': 'sent' }
+/** How long anonymous activity is kept. */
+export const ACTIVITY_DAYS = 90
+export const ACTIVITY_MAX_BATCH = 25
+/** The most one visitor can add in a day (so a script cannot fill the database). */
+export const ACTIVITY_DAY_CAP = 400
+
+/** One thing a guest did, as sent by the site. */
+export interface ActivityIn {
+  kind: ActivityKind
+  at?: number                 // when it happened on the guest's device; the server uses its own clock when this is missing or far off
+  page?: PageKey
+  roomId?: string
+  checkIn?: string; checkOut?: string; adults?: number; kids?: number; rooms?: number
+}
+/** One kept row. `staff` marks a search made by signed-in staff checking rooms for a guest. */
+export interface ActivityRow extends ActivityIn { at: number; visitor: string; staff: boolean }
+
+const DAY = 86_400_000
+const dayOf = (ms: number) => new Date(ms + 8 * 3_600_000).toISOString().slice(0, 10)
+const between = (a: string, b: string) => Math.round((Date.parse(b) - Date.parse(a)) / DAY)
+
+export interface Journey { visitor: string; label: string; staff: boolean; first: number; last: number; furthest: PageKey; sent: boolean; pages: PageKey[]; searches: { checkIn: string; checkOut: string; adults: number; kids: number; rooms: number }[]; viewed: string[]; picked: string[] }
+export interface ActivityReport {
+  visitors: number; searchers: number; sentCount: number
+  /** guests who searched dates and never sent an inquiry */ notSent: number
+  /** how many visitors reached each page or went further */ funnel: { page: PageKey; label: string; n: number }[]
+  /** searched check-in dates, most searched first */ topDates: { date: string; n: number }[]
+  byMonth: { month: string; n: number }[]
+  lead: { median: number; average: number; buckets: { label: string; n: number }[] }
+  pax: { label: string; n: number }[]
+  nights: { label: string; n: number }[]
+  rooms: { roomId: string; viewed: number; picked: number }[]
+  journeys: Journey[]
+}
+
+const LEADS: { label: string; max: number }[] = [
+  { label: 'Same day or before', max: 0 }, { label: '1–7 days', max: 7 }, { label: '8–14 days', max: 14 }, { label: '15–30 days', max: 30 },
+  { label: '1–2 months', max: 60 }, { label: '2–3 months', max: 90 }, { label: '3–6 months', max: 180 }, { label: 'More than 6 months', max: Infinity },
+]
+
+/** Turn the kept rows into the report. `onlyNotSent` limits the date and room charts to guests who did not send an inquiry. */
+export function activityReport(rows: ActivityRow[], opts: { staff: 'exclude' | 'only' | 'all'; onlyNotSent: boolean; journeys?: number }): ActivityReport {
+  const use = rows.filter((r) => (opts.staff === 'all' ? true : opts.staff === 'only' ? r.staff : !r.staff)).sort((a, b) => a.at - b.at)
+  const by = new Map<string, ActivityRow[]>()
+  for (const r of use) { const l = by.get(r.visitor); if (l) l.push(r); else by.set(r.visitor, [r]) }
+  const js: Journey[] = []
+  let n = 0
+  for (const [visitor, list] of by) {
+    n++
+    const pages: PageKey[] = []; let furthest = 0
+    const j: Journey = { visitor, label: `Guest ${String(n).padStart(3, '0')}`, staff: list.some((r) => r.staff), first: list[0].at, last: list[list.length - 1].at, furthest: 'home', sent: false, pages, searches: [], viewed: [], picked: [] }
+    for (const r of list) {
+      if (r.kind === 'page' && r.page) { if (pages[pages.length - 1] !== r.page) pages.push(r.page); furthest = Math.max(furthest, PAGE_STEPS.indexOf(r.page)) }
+      else if (r.kind === 'search' && r.checkIn && r.checkOut) { const s = { checkIn: r.checkIn, checkOut: r.checkOut, adults: r.adults ?? 1, kids: r.kids ?? 0, rooms: r.rooms ?? 1 }; if (!j.searches.some((x) => JSON.stringify(x) === JSON.stringify(s))) j.searches.push(s); furthest = Math.max(furthest, PAGE_STEPS.indexOf('results')) }
+      else if (r.kind === 'room_view' && r.roomId && !j.viewed.includes(r.roomId)) j.viewed.push(r.roomId)
+      else if (r.kind === 'room_pick' && r.roomId && !j.picked.includes(r.roomId)) j.picked.push(r.roomId)
+      else if (r.kind === 'sent') { j.sent = true; furthest = PAGE_STEPS.length - 1 }
+    }
+    j.furthest = PAGE_STEPS[furthest]
+    js.push(j)
+  }
+  const searchers = js.filter((j) => j.searches.length)
+  const counted = opts.onlyNotSent ? js.filter((j) => !j.sent) : js
+  // the dates a guest searched: each distinct stay once per guest, so one guest trying again and again does not count as many
+  const stays = counted.flatMap((j) => j.searches.map((s) => ({ ...s, seen: j.last })))
+  const leadFor = (j: Journey, s: { checkIn: string }) => between(dayOf(j.first), s.checkIn)
+  const leads = counted.flatMap((j) => j.searches.map((s) => leadFor(j, s))).sort((a, b) => a - b), m = leads.length
+  const tally = (xs: string[]) => { const t = new Map<string, number>(); for (const x of xs) t.set(x, (t.get(x) ?? 0) + 1); return t }
+  const buckets = LEADS.map((b) => ({ label: b.label, n: 0 })); for (const d of leads) buckets[LEADS.findIndex((b) => d <= b.max)].n++
+  const pax = tally(stays.map((s) => { const g = s.adults + s.kids; return g >= 8 ? '8 or more guests' : g === 1 ? '1 guest' : `${g} guests` }))
+  const nightN = tally(stays.map((s) => { const k = Math.max(1, between(s.checkIn, s.checkOut)); return k >= 7 ? '7+ nights' : k === 1 ? '1 night' : `${k} nights` }))
+  const order = (labels: string[], t: Map<string, number>) => labels.map((label) => ({ label, n: t.get(label) ?? 0 })).filter((x) => x.n > 0)
+  const roomT = new Map<string, { viewed: number; picked: number }>()
+  for (const j of counted) { for (const id of j.viewed) { const e = roomT.get(id) ?? { viewed: 0, picked: 0 }; e.viewed++; roomT.set(id, e) } for (const id of j.picked) { const e = roomT.get(id) ?? { viewed: 0, picked: 0 }; e.picked++; roomT.set(id, e) } }
+  const dateT = tally(stays.map((s) => s.checkIn)), monthT = tally(stays.map((s) => s.checkIn.slice(0, 7)))
+  return {
+    visitors: js.length, searchers: searchers.length, sentCount: js.filter((j) => j.sent).length,
+    notSent: searchers.filter((j) => !j.sent).length,
+    funnel: PAGE_STEPS.map((page, i) => ({ page, label: PAGE_LABEL[page], n: js.filter((j) => PAGE_STEPS.indexOf(j.furthest) >= i || (j.pages.includes(page))).length })),
+    topDates: [...dateT].sort((a, b) => b[1] - a[1] || (a[0] < b[0] ? -1 : 1)).slice(0, 10).map(([date, c]) => ({ date, n: c })),
+    byMonth: [...monthT].sort(([a], [b]) => (a < b ? -1 : 1)).map(([month, c]) => ({ month, n: c })),
+    lead: { median: m ? (m % 2 ? leads[(m - 1) / 2] : Math.round((leads[m / 2 - 1] + leads[m / 2]) / 2)) : 0, average: m ? +(leads.reduce((s, d) => s + d, 0) / m).toFixed(1) : 0, buckets },
+    pax: order(['1 guest', '2 guests', '3 guests', '4 guests', '5 guests', '6 guests', '7 guests', '8 or more guests'], pax),
+    nights: order(['1 night', '2 nights', '3 nights', '4 nights', '5 nights', '6 nights', '7+ nights'], nightN),
+    rooms: [...roomT].map(([roomId, v]) => ({ roomId, ...v })).sort((a, b) => b.viewed + b.picked - (a.viewed + a.picked)),
+    journeys: js.sort((a, b) => b.last - a.last).slice(0, opts.journeys ?? 200),
+  }
+}

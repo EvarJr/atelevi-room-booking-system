@@ -70,6 +70,7 @@ export interface ConflictReport {
 export interface PriceVersionRow { version: number; at: number; by: string | null; note: string | null }
 export interface LogRow { id: number; at: number; by: string | null; action: string; target: string | null; detail: unknown }
 export interface SitePayload { hotel: { name: string; tagline: string; address: string; bannerOn: boolean; bannerText: string; logo: string; heroImage: string; blocks: Record<string, boolean>; highlights: import('@atelevi/domain/highlights').Highlight[]; explore: import('@atelevi/domain/explore').Explore }; contact: { messenger: string; whatsapp: string; map: { show: boolean; lat: number; lng: number } } }
+import type { ActivityReport } from '@atelevi/domain/activity'
 import type { DemandInput } from '@atelevi/domain/demand'
 export interface Reports {
   days: number; perDay: { day: string; visits: number; inquiries: number; booked?: number; bookedValue?: number }[]
@@ -207,6 +208,7 @@ export const staffApi = {
   restorePrices: (version: number) => call<{ version: number }>('POST', '/api/admin/prices/restore', { version }),
   credit: () => call<{ label: string; url: string }>('GET', '/api/admin/credit'),
   setCredit: (b: { password: string; label: string; url: string; newPassword?: string }) => call<{ ok: true; label: string; url: string }>('PUT', '/api/admin/credit', b),
+  activity: (days: number, staff: 'exclude' | 'only' | 'all', notSent: boolean) => call<{ days: number; report: ActivityReport; rooms: Record<string, string>; capped: boolean }>('GET', `/api/admin/activity?days=${days}&staff=${staff}${notSent ? '&notsent=1' : ''}`),
   demand: () => call<{ inquiries: DemandInput[]; note: string | null }>('GET', '/api/admin/demand'),
   reports: (days: number) => call<Reports>('GET', `/api/admin/reports?days=${days}`),
   master: () => call<MasterInfo>('GET', '/api/admin/master'),

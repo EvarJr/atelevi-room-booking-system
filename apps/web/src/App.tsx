@@ -1,3 +1,4 @@
+import { trackPath, trackPicks, trackSearch } from './lib/activity'
 import { PackagePage } from './guest/PackagePage'
 import { applyNight } from './staff/theme'
 import { useEffect, useRef } from 'react'
@@ -54,6 +55,12 @@ export default function App() {
     const page = path === '/rooms' ? t('Rooms') : path === '/results' ? t('Available rooms') : path === '/explore' ? t('Explore the hotel') : path === '/request' ? t('Request services') : path === '/transfers' ? t('Transfers') : path === '/activities' ? t('Activities') : path === '/packages' ? t('Tour Packages') : path === '/review' ? t('Review your inquiry') : path === '/login' || path.startsWith('/staff') || staff ? 'Staff' : ''
     document.title = page ? `${page} · ${st.hotel.name}` : `${st.hotel.name} · Boracay`
   }, [path, staff, st.hotel.name, lang])
+
+  // what guests do is counted anonymously (pages reached, dates searched, rooms chosen); never on staff screens
+  const sr = search.use()
+  useEffect(() => { if (guestSide) trackPath(path) }, [path, guestSide])
+  useEffect(() => { if (guestSide && path === '/results') trackSearch(sr) }, [guestSide, path, sr.checkIn, sr.checkOut, sr.adults, sr.kids.length, sr.rooms])
+  useEffect(() => { if (guestSide) trackPicks(sr.selected) }, [guestSide, sr.selected])
 
   // every move to another page starts at the top, except the results: those open right at the rooms to choose from
   useEffect(() => {

@@ -1,0 +1,55 @@
+// Tells the server, anonymously, what a guest did: the dates and guests searched, the rooms opened and chosen, the pages reached.
+// A random code kept in the browser stands for the guest. Nothing typed by the guest (name, phone, message) is ever included.
+// "Do Not Track" and "Global Privacy Control" switch it off. Signed-in staff are recognised by the server and labelled as admin searches.
+import { PAGE_OF_PATH, type ActivityIn } from '@atelevi/domain/activity'
+import { LIVE, search } from '../state'
+import { hotelPath } from './hotel'
+
+const KEY = 'atelevi-visitor', SEEN = 'atelevi-act-seen'
+let memory = '', queue: ActivityIn[] = [], timer = 0
+const seen = new Set<string>()
+
+const off = (): boolean => {
+  const n = navigator as Navigator & { globalPrivacyControl?: boolean }
+  return !LIVE || n.doNotTrack === '1' || n.globalPrivacyControl === true
+}
+const code = () => Array.from(crypto.getRandomValues(new Uint8Array(10)), (x) => (x % 36).toString(36)).join('')
+function visitor(): string {
+  try { let v = localStorage.getItem(KEY); if (!v || !/^[a-z0-9]{8,32}$/.test(v)) { v = code(); localStorage.setItem(KEY, v) } return v } catch { return memory || (memory = code()) }
+}
+/** Each thing is reported once per browser session (opening the same room ten times is one look). */
+function once(key: string): boolean {
+  if (!seen.size) { try { for (const k of JSON.parse(sessionStorage.getItem(SEEN) ?? '[]') as string[]) seen.add(k) } catch { /* ignore */ } }
+  if (seen.has(key)) return false
+  seen.add(key); try { sessionStorage.setItem(SEEN, JSON.stringify([...seen].slice(-300))) } catch { /* ignore */ }
+  return true
+}
+
+function flush() {
+  window.clearTimeout(timer); timer = 0
+  if (!queue.length) return
+  const events = queue.splice(0, 25), body = JSON.stringify({ visitor: visitor(), events }), url = hotelPath('/api/activity')
+  try {
+    // a request that may finish after the page is gone (keepalive); the header lets the server recognise a signed-in staff member
+    void fetch(url, { method: 'POST', headers: { 'content-type': 'text/plain;charset=UTF-8', 'x-atelevi': '1' }, body, keepalive: true }).catch(() => undefined)
+  } catch { /* a counter must never break the page */ }
+  if (queue.length) timer = window.setTimeout(() => flush(), 500)
+}
+export function track(e: Omit<ActivityIn, 'at'>, onceKey?: string) {
+  if (off() || (onceKey && !once(onceKey))) return
+  queue.push({ ...e, at: Date.now() })
+  if (!timer) timer = window.setTimeout(() => flush(), 2500)
+}
+if (typeof window !== 'undefined') {
+  window.addEventListener('pagehide', () => flush())
+  document.addEventListener('visibilitychange', () => { if (document.visibilityState === 'hidden') flush() })
+}
+
+export const trackPath = (path: string) => { const page = PAGE_OF_PATH[path]; if (page) { track({ kind: 'page', page }, `page:${path}:${Math.floor(Date.now() / 1_800_000)}`); if (page === 'sent') track({ kind: 'sent' }, `sent:${search.get().lastCode ?? 'x'}`) } }
+export const trackRoomView = (roomId: string) => track({ kind: 'room_view', roomId }, `view:${roomId}`)
+export const trackPicks = (ids: string[]) => { for (const roomId of ids) track({ kind: 'room_pick', roomId }, `pick:${roomId}`) }
+/** The dates and guests of a search, reported when the guest reaches the available rooms. */
+export const trackSearch = (s: { checkIn: string; checkOut: string; adults: number; kids: unknown[]; rooms: number }) => {
+  if (!s.checkIn || !s.checkOut || s.checkOut < s.checkIn) return
+  track({ kind: 'search', checkIn: s.checkIn, checkOut: s.checkOut, adults: Math.min(99, Math.max(1, s.adults)), kids: Math.min(99, s.kids.length), rooms: Math.min(99, Math.max(1, s.rooms)) }, `search:${s.checkIn}:${s.checkOut}:${s.adults}:${s.kids.length}:${s.rooms}`)
+}

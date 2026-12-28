@@ -1,5 +1,6 @@
 // The API talks to storage only through this interface. SupabaseRepository is the real one;
 // MemoryRepository is for tests. Nothing else in the API knows which database is behind it.
+import type { ActivityRow } from '@atelevi/domain/activity'
 import type { Hotel } from '@atelevi/domain/hotels'
 import type { Inquiry as _I, InquiryStatus, QuoteOk, RoomSelection, Settings } from '@atelevi/domain/types'
 
@@ -123,6 +124,11 @@ export interface Repository {
   priceVersions(): Promise<PriceVersionRow[]>
   priceVersion(version: number): Promise<Settings | null>
   visitsSince(fromDay: string): Promise<{ day: string; hits: number }[]>   // page loads per day, no personal data
+  /** Anonymous guest activity (searched dates, rooms looked at, pages reached). */
+  addActivity(rows: ActivityRow[]): Promise<void>
+  activitySince(fromMs: number, limit: number): Promise<ActivityRow[]>
+  /** Delete what is older than the keeping time. Returns nothing: the count does not matter. */
+  pruneActivity(beforeMs: number): Promise<void>
   listAudit(limit: number): Promise<AuditRow[]>
 
   // inquiries as staff see them

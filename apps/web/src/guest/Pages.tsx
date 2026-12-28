@@ -32,7 +32,7 @@ export function PrivacyPage() {
   const st = app.use()
   const link = messengerLink(st.hotel.messengerPage)
   const sections: [string, string][] = [
-    [t('What we collect'), t('We count visits to this page and inquiries sent. When you send an inquiry we save your dates, rooms, guests, the price shown and the request you type. If you fill in the optional room booking form, we also save your name, mobile number and email. We do not ask for payment details, and we never show your details to other guests.')],
+    [t('What we collect'), t('We count visits to this page and inquiries sent. We also note, without your name or any contact detail, the dates and number of guests you search, which rooms you open or choose, and which pages you visit, using a random code kept in your browser. We keep this for 90 days to learn which dates guests want and how to make the page easier. If your browser sends “Do Not Track”, we do not record it. When you send an inquiry we save your dates, rooms, guests, the price shown and the request you type. If you fill in the optional room booking form, we also save your name, mobile number and email. We do not ask for payment details, and we never show your details to other guests.')],
     [t('Why we collect it'), t('To answer your inquiry, avoid double bookings, and understand how many people use the page.')],
     [t('How long we keep it'), t('Inquiry details are kept for 12 months, then moved to a private archive and deleted after 24 months. Visit counts are anonymous totals.')],
     [t('Who can see it'), t('Only our staff and owners, after signing in. Every change they make is written to a log.')],

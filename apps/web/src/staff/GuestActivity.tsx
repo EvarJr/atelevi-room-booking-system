@@ -1,0 +1,81 @@
+import { useEffect, useState } from 'react'
+import { PAGE_LABEL, type Journey } from '@atelevi/domain/activity'
+import { staffApi } from '../lib/staffApi'
+import { Card } from '../admin/kit'
+import { HBars } from './HBars'
+
+const monthName = (m: string) => new Date(m + '-01T00:00:00').toLocaleDateString('en-PH', { month: 'long', year: 'numeric' })
+const longDay = (d: string) => new Date(d + 'T00:00:00').toLocaleDateString('en-PH', { weekday: 'short', month: 'short', day: 'numeric', year: 'numeric' })
+const stamp = (ms: number) => new Date(ms).toLocaleString('en-PH', { timeZone: 'Asia/Manila', month: 'short', day: 'numeric', hour: 'numeric', minute: '2-digit' })
+const leadText = (n: number) => (n <= 0 ? 'Same day' : n === 1 ? '1 day' : n < 60 ? `${n} days` : `${Math.round(n / 30)} months`)
+type Data = NonNullable<Awaited<ReturnType<typeof staffApi.activity>>>
+
+/** What guests did on the site, anonymously: the dates and guests they searched (also when they never sent an inquiry), the rooms they opened and chose,
+ *  and how far each one went. Searches made by signed-in staff are kept apart and labelled "Admin search". */
+export function GuestActivity() {
+  const [days, setDays] = useState(30), [who, setWho] = useState<'exclude' | 'only' | 'all'>('exclude'), [notSent, setNotSent] = useState(false)
+  const [d, setD] = useState<Data | null>(null), [bad, setBad] = useState(false), [open, setOpen] = useState<string | null>(null)
+  useEffect(() => { setD(null); setBad(false); staffApi.activity(days, who, notSent).then(setD).catch(() => setBad(true)) }, [days, who, notSent])
+  const room = (id: string) => d?.rooms[id] ?? id
+  const r = d?.report
+  return (
+    <>
+      <div className="toolbar">
+        <label className="search-mini">Period <select value={days} onChange={(e) => setDays(+e.target.value)} aria-label="Period"><option value={7}>Last 7 days</option><option value={30}>Last 30 days</option><option value={90}>Last 90 days</option></select></label>
+        <label className="search-mini">Show <select value={who} onChange={(e) => setWho(e.target.value as typeof who)} aria-label="Whose activity"><option value="exclude">Guests only</option><option value="only">Admin searches only</option><option value="all">Guests and admin searches</option></select></label>
+        <label className="check-inline"><input type="checkbox" checked={notSent} onChange={(e) => setNotSent(e.target.checked)} /> Only guests who did not send an inquiry</label>
+      </div>
+      {bad && <p className="muted-note">We could not load the report. If this is new, run the database update 0017 in Supabase, then refresh.</p>}
+      {!d && !bad && <p className="muted-note" aria-busy="true">Loading…</p>}
+      {r && d && (!r.visitors ? <p className="muted-note">Nothing recorded for this selection yet. It fills in as guests use the site.</p> : (
+        <>
+          <div className="stats-grid">{([
+            ['Visitors', r.visitors, 'Each device counts once'], ['Searched dates', r.searchers, 'Reached the available rooms'],
+            ['Searched, did not send', r.notSent, 'No inquiry from them'], ['Sent an inquiry', r.sentCount, 'Reached the last step'],
+          ] as [string, number, string][]).map(([l, v, s]) => <article className="stat-card" key={l}><span>{l}</span><strong>{v.toLocaleString()}</strong><small>{s}</small></article>)}</div>
+          <div className="dash-grid dash-grid--even">
+            <Card title="How far guests went" sub="Visitors who reached each page or went further"><HBars rows={r.funnel.map((f) => ({ label: f.label, n: f.n }))} /></Card>
+            <Card title="Rooms: looked at and chosen" sub="Guests who opened a room, and guests who chose it">{r.rooms.length ? <HBars rows={r.rooms.flatMap((x) => [{ label: `${room(x.roomId)} · looked at`, n: x.viewed }, { label: `${room(x.roomId)} · chosen`, n: x.picked }])} /> : <p className="muted-note">No room was opened yet.</p>}</Card>
+          </div>
+          <div className="dash-grid dash-grid--even">
+            <Card title="Dates guests searched" sub="Check-in dates searched most">{r.topDates.length ? <HBars rows={r.topDates.map((x) => ({ label: longDay(x.date), n: x.n }))} /> : <p className="muted-note">No searches yet.</p>}</Card>
+            <Card title="How early they search" sub={r.searchers ? `Usually ${leadText(r.lead.median)} before the stay` : ''}><HBars rows={r.lead.buckets} /></Card>
+          </div>
+          <div className="dash-grid dash-grid--even">
+            <Card title="Searched check-in by month"><HBars rows={r.byMonth.map((x) => ({ label: monthName(x.month), n: x.n }))} /></Card>
+            <Card title="Number of guests searched"><HBars rows={r.pax} /></Card>
+          </div>
+          <Card title="Length of stay searched"><HBars rows={r.nights} /></Card>
+          <Card className="report-gap" title="Each visitor" sub="Newest first. Unknown guests: only a number, no name or contact. Open one to see where they went.">
+            <div className="table-card daily-table">
+              <div className="table-head"><span>Visitor</span><span>Last seen</span><span>Went as far as</span><span>Dates searched</span><span>Rooms</span></div>
+              {r.journeys.map((j) => <Row key={j.visitor} j={j} open={open === j.visitor} toggle={() => setOpen(open === j.visitor ? null : j.visitor)} room={room} />)}
+            </div>
+          </Card>
+          <p className="muted-note">Anonymous: a random code in the guest’s browser, kept {90} days. Guests who switch on “Do Not Track” are not counted. Times are Philippine time.{d.capped ? ' Showing the latest 20,000 actions.' : ''}</p>
+        </>
+      ))}
+    </>
+  )
+}
+
+function Row({ j, open, toggle, room }: { j: Journey; open: boolean; toggle: () => void; room: (id: string) => string }) {
+  const s = j.searches[0], more = j.searches.length - 1
+  return (
+    <>
+      <button type="button" className="table-row table-row--button" aria-expanded={open} onClick={toggle}>
+        <span><strong>{j.label}</strong>{j.staff && <em className="tag tag--staff"> Admin search</em>}{j.sent && <em className="tag tag--ok"> Sent inquiry</em>}</span>
+        <span>{stamp(j.last)}</span><span>{PAGE_LABEL[j.furthest]}</span>
+        <span>{s ? `${longDay(s.checkIn)} to ${longDay(s.checkOut)} · ${s.adults + s.kids} guests${more > 0 ? ` (+${more} more)` : ''}` : '—'}</span>
+        <span>{j.picked.length ? `Chose ${j.picked.map(room).join(', ')}` : j.viewed.length ? `Looked at ${j.viewed.length}` : '—'}</span>
+      </button>
+      {open && <div className="journey" role="region" aria-label={`${j.label} activity`}>
+        <p><b>Pages, in order:</b> {j.pages.length ? j.pages.map((p) => PAGE_LABEL[p]).join(' → ') : '—'}</p>
+        {j.searches.map((x, i) => <p key={i}><b>Searched:</b> {longDay(x.checkIn)} to {longDay(x.checkOut)}, {x.adults} adult{x.adults === 1 ? '' : 's'}{x.kids ? `, ${x.kids} child${x.kids === 1 ? '' : 'ren'}` : ''}, {x.rooms} room{x.rooms === 1 ? '' : 's'}</p>)}
+        {j.viewed.length > 0 && <p><b>Looked at:</b> {j.viewed.map(room).join(', ')}</p>}
+        {j.picked.length > 0 && <p><b>Chose:</b> {j.picked.map(room).join(', ')}</p>}
+        <p><b>First seen:</b> {stamp(j.first)}</p>
+      </div>}
+    </>
+  )
+}

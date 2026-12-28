@@ -1,6 +1,7 @@
 // The whole API as one function: Request in, Response out. It knows nothing about Cloudflare or Supabase;
 // those arrive through `deps`, so the same code runs in production and in tests.
 import { readCredit } from './credit'
+import type { ActivityRow } from '@atelevi/domain/activity'
 import { canEditInquiry, LOCKED } from './inquiry-access'
 import { AvailabilityService } from '@atelevi/domain/availability'
 import { addDays, toDay, todayIso } from '@atelevi/domain/dates'
@@ -12,7 +13,7 @@ import { REQUEST_LIMITS, serviceOnlyQuote } from '@atelevi/domain/servicerequest
 import type { BookedMap } from '@atelevi/domain/types'
 import { RefCodeTaken, RoomAlreadyBooked, type ClosedNight, type Repository } from './repository'
 import { closureNights, type Closure } from './closures'
-import { BadRequest, dateParam, inquiryBody, quoteBody, statusBody } from './validate'
+import { activityBody, BadRequest, dateParam, inquiryBody, quoteBody, statusBody } from './validate'
 import { DEFAULT_CATALOG, guestCatalog, priceExtras, type Catalog } from '@atelevi/domain/services'
 import { guestReviews, readReviews } from '@atelevi/domain/reviews'
 import { applyBundle, guestBundles, nightsOf, readBundles } from '@atelevi/domain/bundles'
@@ -163,6 +164,14 @@ function createHotelHandler(deps: Deps) {
         const m = c.map, lat = Number(m?.lat), lng = Number(m?.lng)
         const map = m && m.show === true && Number.isFinite(lat) && Number.isFinite(lng) && Math.abs(lat) <= 90 && Math.abs(lng) <= 180 ? { lat, lng } : null // hidden maps are never sent
         return json({ messenger, whatsapp, map }, 200, 'public, max-age=60')
+      }
+      // what a guest does on the site, kept anonymously (searched dates, rooms looked at, pages reached). A signed-in staff member's own activity is labelled as staff.
+      if (req.method === 'POST' && path === '/api/activity') {
+        const b = activityBody(await req.json().catch(() => { throw new BadRequest('body', 'expected JSON') }))
+        if (!deps.allow(`visitor:${b.visitor}`)) return json({ ok: true })   // too many from one visitor: quietly ignored
+        const staff = !!(await deps.auth(req)), t = now()
+        await repo.addActivity(b.events.map((e): ActivityRow => ({ ...e, at: typeof e.at === 'number' ? Math.min(t, Math.max(t - 600_000, e.at)) : t, visitor: b.visitor, staff }))).catch(() => undefined)   // never fail a guest page for this
+        return json({ ok: true })
       }
       // the "Developed by" credit in the footer (the name and the link only)
       if (req.method === 'GET' && path === '/api/credit') return json(readCredit(await repo.setting('credit', null)), 200, 'public, max-age=300')

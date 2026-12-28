@@ -1,4 +1,5 @@
 // The real storage: Supabase's REST interface (PostgREST), called with the service key from the server only.
+import type { ActivityRow } from '@atelevi/domain/activity'
 import type { InquiryStatus, Settings } from '@atelevi/domain/types'
 import { isJob } from '@atelevi/domain/roles'
 import { DEFAULT_HOTEL, blankSettings, defaultHotel, type Hotel } from '@atelevi/domain/hotels'
@@ -237,6 +238,20 @@ export class SupabaseRepository implements Repository {
     const rows = await this.req(`visit_daily?select=day,hits&day=gte.${encodeURIComponent(fromDay)}&limit=5000`) as { day: string; hits: number }[]
     const by: Record<string, number> = {}; for (const r of rows) by[r.day] = (by[r.day] ?? 0) + r.hits
     return Object.entries(by).map(([day, hits]) => ({ day, hits }))
+  }
+  // ---- anonymous guest activity (migration 0017). Failing quietly is right: a missing table must never break a guest page.
+  async addActivity(rows: ActivityRow[]) {
+    if (!rows.length) return
+    const body = rows.map((r) => ({ at: new Date(r.at).toISOString(), hotel_id: this.hotelId, visitor: r.visitor, staff: r.staff, kind: r.kind, page: r.page ?? null, room_id: r.roomId ?? null, check_in: r.checkIn ?? null, check_out: r.checkOut ?? null, adults: r.adults ?? null, kids: r.kids ?? null, rooms: r.rooms ?? null }))
+    await this.req('guest_activity', { method: 'POST', headers: { prefer: 'return=minimal' }, body: JSON.stringify(body) })
+  }
+  async activitySince(fromMs: number, limit: number) {
+    type Row = { at: string; visitor: string; staff: boolean; kind: ActivityRow['kind']; page: ActivityRow['page'] | null; room_id: string | null; check_in: string | null; check_out: string | null; adults: number | null; kids: number | null; rooms: number | null }
+    const rows = await this.req(`guest_activity?select=at,visitor,staff,kind,page,room_id,check_in,check_out,adults,kids,rooms&at=gte.${encodeURIComponent(new Date(fromMs).toISOString())}&hotel_id=eq.${encodeURIComponent(this.hotelId)}&order=at.desc&limit=${Math.min(20000, Math.max(1, limit))}`) as Row[]
+    return rows.map((r): ActivityRow => ({ at: Date.parse(r.at), visitor: r.visitor, staff: r.staff, kind: r.kind, ...(r.page ? { page: r.page } : {}), ...(r.room_id ? { roomId: r.room_id } : {}), ...(r.check_in ? { checkIn: r.check_in } : {}), ...(r.check_out ? { checkOut: r.check_out } : {}), ...(r.adults != null ? { adults: r.adults } : {}), ...(r.kids != null ? { kids: r.kids } : {}), ...(r.rooms != null ? { rooms: r.rooms } : {}) }))
+  }
+  async pruneActivity(beforeMs: number) {
+    await this.req(`guest_activity?at=lt.${encodeURIComponent(new Date(beforeMs).toISOString())}`, { method: 'DELETE', headers: { prefer: 'return=minimal' } })
   }
   async listAudit(limit: number) {
     const rows = await this.req(`audit_log?select=id,action,target,detail,at,profiles(display_name)&order=id.desc&limit=${Math.min(500, Math.max(1, limit))}`) as { id: number; action: string; target: string | null; detail: unknown; at: string; profiles: { display_name: string } | null }[]

@@ -257,6 +257,36 @@ describe('demand report', () => {
   })
 })
 
+describe('guest activity', () => {
+  const V = 'abc12345xyz', send = (events: object[], cookie?: string, visitor = V) => call('POST', '/api/activity', { visitor, events }, cookie)
+  it('keeps a guest\'s searches, rooms and pages, and shows staff only totals without names', async () => {
+    expect((await send([{ kind: 'page', page: 'home' }, { kind: 'search', checkIn: '2026-12-25', checkOut: '2026-12-28', adults: 2, kids: 1, rooms: 1 }, { kind: 'room_view', roomId: 'twin' }, { kind: 'room_pick', roomId: 'twin' }], '')).status).toBe(200)
+    expect((await send([{ kind: 'search', checkIn: '2027-03-01', checkOut: '2027-03-03', adults: 2 }])).status).toBe(200)   // a signed-in staff member: labelled as admin
+    const g = await (await call('GET', '/api/admin/activity?days=30')).json() as any
+    expect(g.report.visitors).toBe(1); expect(g.report.topDates).toEqual([{ date: '2026-12-25', n: 1 }]); expect(g.report.rooms).toEqual([{ roomId: 'twin', viewed: 1, picked: 1 }])
+    const a = await (await call('GET', '/api/admin/activity?days=30&staff=only')).json() as any
+    expect(a.report.visitors).toBe(1); expect(a.report.journeys[0].staff).toBe(true); expect(a.report.topDates[0].date).toBe('2027-03-01')
+  })
+  it('refuses anything that is not a plain, valid report, and cannot be called by anyone to read', async () => {
+    expect((await send([{ kind: 'search', checkIn: '2026-12-28', checkOut: '2026-12-25', adults: 2 }], '')).status).toBe(400)
+    expect((await send([{ kind: 'page', page: '/staff/admin' }], '')).status).toBe(400)
+    expect((await send([{ kind: 'room_view', roomId: '<script>' }], '')).status).toBe(400)
+    expect((await send([{ kind: 'page', page: 'home', name: 'Maria' }], '')).status).toBe(400)
+    expect((await send([{ kind: 'page', page: 'home' }], '', 'x')).status).toBe(400)
+    expect((await send(Array.from({ length: 26 }, () => ({ kind: 'page', page: 'home' })), '')).status).toBe(400)
+    expect((await call('GET', '/api/admin/activity', undefined, '')).status).toBe(401)
+  })
+  it('a guest cannot claim to be staff', async () => {
+    await send([{ kind: 'page', page: 'home' }], '')
+    expect(((await (await call('GET', '/api/admin/activity?staff=only')).json()) as any).report.visitors).toBe(0)
+  })
+  it('deletes what is older than the keeping time', async () => {
+    await repo.addActivity([{ kind: 'page', page: 'home', at: Date.now() - 100 * 86_400_000, visitor: 'oldvisitor1', staff: false }])
+    await repo.pruneActivity(Date.now() - 90 * 86_400_000)
+    expect(await repo.activitySince(0, 100)).toEqual([])
+  })
+})
+
 describe('developer credit', () => {
   const PASS = 'test-credit-pass-1', SALT = '00112233445566778899aabbccddeeff'
   const put = (b: object) => call('PUT', '/api/admin/credit', b)

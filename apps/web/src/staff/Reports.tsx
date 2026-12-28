@@ -5,6 +5,8 @@ import { Card } from '../admin/kit'
 import { peso } from '../ui'
 import { LIVE } from '../state'
 import { SectionTabs, TabPanel, useTab } from '../admin/SectionTabs'
+import { HBars } from './HBars'
+import { GuestActivity } from './GuestActivity'
 import { BusinessHealth } from './Business'
 import { ExportData } from './Export'
 import { demandOf, demandCsv, type Demand } from '@atelevi/domain/demand'
@@ -14,20 +16,16 @@ const monthName = (m: string) => new Date(m + '-01T00:00:00').toLocaleDateString
 
 const dayLabel = (d: string) => new Date(d + 'T00:00:00').toLocaleDateString('en-PH', { weekday: 'short', month: 'short', day: 'numeric' })
 
-function HBars({ rows }: { rows: { label: string; n: number }[] }) {
-  const max = Math.max(1, ...rows.map((r) => r.n))
-  return <div className="hbars">{rows.map((r) => <div key={r.label}><span>{r.label}</span><i style={{ width: `${(r.n / max) * 100}%` }} /><b>{r.n}</b></div>)}</div>
-}
 
-type Tab = 'business' | 'demand' | 'site' | 'export'
-const TABS = ['business', 'demand', 'site', 'export'] as const
+type Tab = 'business' | 'demand' | 'activity' | 'site' | 'export'
+const TABS = ['business', 'demand', 'activity', 'site', 'export'] as const
 /** Reports for the owners: is the business prospering, who is in which room, how the guest site is doing, and the Excel download. */
 export function StaffReports() {
   const [tab, setTab] = useTab<Tab>('reports', LIVE ? 'business' : 'site', TABS)
   return (
     <>
-      <SectionTabs label="Reports" value={tab} onChange={setTab} tabs={LIVE ? [{ id: 'business', label: 'Business' }, { id: 'demand', label: 'Dates & lead time' }, { id: 'site', label: 'Guest site' }, { id: 'export', label: 'Excel download' }] : [{ id: 'demand', label: 'Dates & lead time' }, { id: 'site', label: 'Guest site' }]} />
-      <TabPanel id={tab}>{tab === 'demand' ? <DemandReport /> : !LIVE ? <SiteReports /> : tab === 'business' ? <BusinessHealth />  : tab === 'export' ? <ExportData /> : <SiteReports />}</TabPanel>
+      <SectionTabs label="Reports" value={tab} onChange={setTab} tabs={LIVE ? [{ id: 'business', label: 'Business' }, { id: 'demand', label: 'Dates & lead time' }, { id: 'activity', label: 'Guest activity' }, { id: 'site', label: 'Guest site' }, { id: 'export', label: 'Excel download' }] : [{ id: 'demand', label: 'Dates & lead time' }, { id: 'activity', label: 'Guest activity' }, { id: 'site', label: 'Guest site' }]} />
+      <TabPanel id={tab}>{tab === 'demand' ? <DemandReport /> : tab === 'activity' ? <GuestActivity /> : !LIVE ? <SiteReports /> : tab === 'business' ? <BusinessHealth />  : tab === 'export' ? <ExportData /> : <SiteReports />}</TabPanel>
     </>
   )
 }
