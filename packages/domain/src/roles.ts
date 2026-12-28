@@ -7,14 +7,15 @@ export type Area = (typeof AREAS)[number]
 export type Level = 'none' | 'view' | 'edit'
 export type Grants = Record<Area, Level>
 
-export const JOBS = ['manager', 'front', 'cashier', 'housekeeping', 'auditor'] as const
+export const JOBS = ['manager', 'front', 'csr', 'cashier', 'housekeeping', 'auditor'] as const
 export type Job = (typeof JOBS)[number]
 export const isJob = (v: unknown): v is Job => typeof v === 'string' && (JOBS as readonly string[]).includes(v)
 
-export const JOB_NAME: Record<Job, string> = { manager: 'Manager', front: 'Front desk', cashier: 'Cashier / Accountant', housekeeping: 'Housekeeping', auditor: 'Auditor' }
+export const JOB_NAME: Record<Job, string> = { manager: 'Manager', front: 'Front desk', csr: 'Customer representative', cashier: 'Cashier / Accountant', housekeeping: 'Housekeeping', auditor: 'Auditor' }
 export const JOB_BLURB: Record<Job, string> = {
   manager: 'Runs the day. Sees everything about the business except the owners’ settings.',
   front: 'Answers guests, books rooms and takes payments at check-in. Sees no profit figures.',
+  csr: 'Answers guests and quotes. Sees inquiries and the calendar. No payments, no money figures.',
   cashier: 'Handles money: payments, the cash count, expenses and balances.',
   housekeeping: 'Cleaners and the supervisor. Rooms to clean and linen stock only.',
   auditor: 'Looks at everything, changes nothing. For your accountant or a partner.',
@@ -36,6 +37,7 @@ const mk = (o: Partial<Grants>): Grants => ({ ...all('none'), ...o })
 export const DEFAULT_GRANTS: Record<Job, Grants> = {
   manager: mk({ inquiries: 'edit', calendar: 'view', planner: 'edit', payments: 'edit', cashier: 'edit', balances: 'edit', verify: 'edit', expenses: 'edit', dashboard: 'view', reports: 'view', export: 'view', housekeeping: 'edit', stock: 'edit' }),
   front: mk({ inquiries: 'edit', calendar: 'view', planner: 'edit', payments: 'edit', housekeeping: 'view' }),
+  csr: mk({ inquiries: 'edit', calendar: 'view', planner: 'view' }),
   cashier: mk({ inquiries: 'view', calendar: 'view', payments: 'edit', cashier: 'edit', balances: 'view', expenses: 'edit', export: 'view' }),
   housekeeping: mk({ housekeeping: 'edit', stock: 'edit' }),
   auditor: mk({ inquiries: 'view', calendar: 'view', planner: 'view', payments: 'view', cashier: 'view', balances: 'view', expenses: 'view', dashboard: 'view', reports: 'view', export: 'view', housekeeping: 'view', stock: 'view', log: 'view' }),

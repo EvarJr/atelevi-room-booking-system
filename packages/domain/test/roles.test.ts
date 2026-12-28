@@ -30,4 +30,11 @@ describe('roles', () => {
     expect(readRoleSettings({ front: { balances: 'lots', stock: 'view' }, janitor: { stock: 'edit' }, manager: 7 })).toEqual({ front: { stock: 'view' } })
     expect(readRoleSettings(null)).toEqual({})
   })
+
+  it('a customer representative answers guests but cannot touch money, the planner or the owners\' settings', () => {
+    const g = DEFAULT_GRANTS.csr
+    expect(g.inquiries).toBe('edit'); expect(g.calendar).toBe('view'); expect(g.planner).toBe('view')
+    for (const a of ['payments', 'cashier', 'balances', 'expenses', 'reports', 'dashboard', 'export', 'log'] as const) expect(g[a]).toBe('none')
+    expect(JOBS).toContain('csr')
+  })
 })
