@@ -1,4 +1,5 @@
 import { needRoom, refreshNeedRoom } from './needRoom'
+import { canQuote } from '../guest/useStaffMode'
 import { Fragment, useEffect, useState } from 'react'
 import { Moon, Sun, Building2, GanttChart, LayoutDashboard, CalendarDays, ArrowLeft, BarChart3, BedDouble, ConciergeBell, Package, Receipt, Sparkles, Boxes, Ellipsis, FileText, Search, FilePen, MessageCircle, ShieldCheck, KeyRound, UserRound, Users, Wrench, X } from 'lucide-react'
 import { can, JOB_NAME } from '@atelevi/domain/roles'
@@ -77,7 +78,7 @@ export function StaffArea() {
   if (ss.phase === 'loading') return <main className="maint" aria-busy="true"><div className="maint-card"><p>Checking your sign-in…</p></div></main>
   if (ss.phase !== 'in') return <StaffLogin />
 
-  const user = ss.user
+  const user = ss.user, quotes = canQuote(user)
   if (user.mustChangePassword) return <ForcedPassword />
   const items = ITEMS.filter((i) => (i.superOnly ? user.role === 'super' : i.area === null || user.role === 'super' || can(user.grants, i.area)) && (LIVE || !['services', 'packages', 'expenses', 'housekeeping', 'stock', 'payments', 'balances', 'calendar', 'planner', 'dashboard'].includes(i.id)))
   // on a phone the bottom bar holds the first four pages and a More sheet holds the rest
@@ -90,7 +91,7 @@ export function StaffArea() {
     <div className="dashboard">
       <aside className="sidebar" aria-label="Dashboard menu">
         <Brand compact />
-        <button className="nav-cta" title="Check rooms and make a quote for a guest" onClick={() => go('/')}><Search /><span>Check rooms and quote</span></button>
+        {quotes && <button className="nav-cta" title="Check rooms and make a quote for a guest" onClick={() => go('/')}><Search /><span>Check rooms and quote</span></button>}
         <div className="sidebar-nav">
           {items.map((i, n) => <Fragment key={i.id}>{(n === 0 || items[n - 1].group !== i.group) && i.group !== 'Me' && <p className="nav-group">{i.group}</p>}<button title={i.label} className={cur.id === i.id ? 'active' : ''} onClick={() => go(`/staff/${i.id}`)} aria-current={cur.id === i.id ? 'page' : undefined}><i.icon /><span>{i.label}</span>{i.id === 'inquiries' && need.count > 0 && <b className="nav-badge" title="Inquiries that need a room chosen" aria-label={`${need.count} inquiries need a room chosen`}>{need.count}</b>}</button></Fragment>)}
         </div>
@@ -138,7 +139,7 @@ export function StaffArea() {
           <div className="more-sheet" role="dialog" aria-modal="true" aria-label="More pages" onClick={(e) => e.stopPropagation()}>
             <div className="more-sheet__head"><strong>{user.name}</strong><button className="icon-button" aria-label="Close menu" onClick={() => setMore(false)}><X /></button></div>
             <div className="more-sheet__grid">
-              <button className="nav-cta" onClick={() => go('/')}><Search /><span>Check rooms and quote</span></button>
+              {quotes && <button className="nav-cta" onClick={() => go('/')}><Search /><span>Check rooms and quote</span></button>}
               {items.map((i) => <button key={i.id} className={cur.id === i.id ? 'active' : ''} onClick={() => go(`/staff/${i.id}`)}><i.icon /><span>{i.label}</span></button>)}
               <button onClick={() => void signOutStaff()}><ArrowLeft /><span>Sign out</span></button>
             </div>

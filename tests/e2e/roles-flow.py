@@ -46,6 +46,7 @@ with sync_playwright() as p:
     pg.get_by_role('button', name='Change password').click(); pg.wait_for_selector('text=Inquiries')
     nav = lambda n: pg.get_by_role('button', name=n, exact=True).count() > 0
     check('auditor sees the books', nav('Reports') and nav('Balances') and nav('Calendar') and nav('Change log') and nav('Dashboard'))
+    check('auditor has no Check rooms and quote button', pg.get_by_role('button', name='Check rooms and quote').count() == 0)
     check('auditor has no owner pages', not any(nav(n) for n in ['People', 'Roles', 'Rooms', 'Pricing', 'Content', 'Maintenance']))
     check('the badge names the job', 'Auditor' in pg.locator('.role-badge').first.inner_text(), pg.locator('.role-badge').first.inner_text())
     pg.get_by_role('button', name='Balances', exact=True).first.click(); pg.wait_for_selector('text=Every booking')
