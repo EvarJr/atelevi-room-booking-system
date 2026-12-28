@@ -205,6 +205,8 @@ export const staffApi = {
   saveDraft: (settings: Settings) => call<{ ok: true }>('PUT', '/api/admin/prices/draft', { settings }),
   publishPrices: (settings: Settings, note: string) => call<{ version: number }>('POST', '/api/admin/prices/publish', { settings, note }),
   restorePrices: (version: number) => call<{ version: number }>('POST', '/api/admin/prices/restore', { version }),
+  credit: () => call<{ label: string; url: string }>('GET', '/api/admin/credit'),
+  setCredit: (b: { password: string; label: string; url: string; newPassword?: string }) => call<{ ok: true; label: string; url: string }>('PUT', '/api/admin/credit', b),
   demand: () => call<{ inquiries: DemandInput[]; note: string | null }>('GET', '/api/admin/demand'),
   reports: (days: number) => call<Reports>('GET', `/api/admin/reports?days=${days}`),
   master: () => call<MasterInfo>('GET', '/api/admin/master'),

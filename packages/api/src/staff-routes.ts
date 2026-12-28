@@ -20,7 +20,7 @@ import { readBundles } from '@atelevi/domain/bundles'
 import { readReviews } from '@atelevi/domain/reviews'
 import { roomIdFor } from '@atelevi/domain/hotels'
 import { sellingPrices } from './selling'
-import { reviewsBody, bundlesBody, body, BadRequest, rolesBody, hideBody, bookingPaymentBody, bookingPriceBody, manualBookingBody, moneyCheckBody, capitalBody, paymentBody, zReadingBody, cleanBody, cleanersBody, stockAdjustBody, stockEditBody, stockItemBody, expenseBody, expenseListsBody, formatsBody, boardBody, gridBody, moveBody, servicesBody, splitBody, listingBody, sheetWriteBody, googleBody, imageBody, inquiryListQuery, loginBody, maintenanceBody, meBody, passwordBody, personCreateBody, newRoomBody, closuresBody, roomMetaBody, unitsBody, roomContentBody, selectionBody, pricesBody, hotelBody, assignRoomsBody, messengerNameBody, bookedByBody, settingsBody, sheetBody, siteBody, personPatchBody, resendBody, verifyBody } from './validate'
+import { creditBody, reviewsBody, bundlesBody, body, BadRequest, rolesBody, hideBody, bookingPaymentBody, bookingPriceBody, manualBookingBody, moneyCheckBody, capitalBody, paymentBody, zReadingBody, cleanBody, cleanersBody, stockAdjustBody, stockEditBody, stockItemBody, expenseBody, expenseListsBody, formatsBody, boardBody, gridBody, moveBody, servicesBody, splitBody, listingBody, sheetWriteBody, googleBody, imageBody, inquiryListQuery, loginBody, maintenanceBody, meBody, passwordBody, personCreateBody, newRoomBody, closuresBody, roomMetaBody, unitsBody, roomContentBody, selectionBody, pricesBody, hotelBody, assignRoomsBody, messengerNameBody, bookedByBody, settingsBody, sheetBody, siteBody, personPatchBody, resendBody, verifyBody } from './validate'
 import { clearCookie, CODE_MINUTES, CODE_TRIES, codeHash, hasEmail, LOCK_MINUTES, LOCK_TRIES, maskEmail, newCode, passwordProblem, placeholderEmail, randomToken, safeEqual, sessionCookie, SESSION_HOURS, sha256, shownEmail } from './staff'
 import { AvailabilityService } from '@atelevi/domain/availability'
 import { PricingService } from '@atelevi/domain/pricing'
@@ -35,6 +35,7 @@ import { DEFAULT_HOTEL, hotelSlug, defaultHotel } from '@atelevi/domain/hotels'
 import { DEFAULT_SHEET, scanColors, syncSheet, type SheetConfig, type SheetStatus } from './sheet'
 import { runBackup, type BackupStatus } from './backup'
 import { syncSheetWrites, type SheetWriteSettings, type SheetWriteStatus } from './sheetwrite'
+import { creditPasswordOk, hashCredit, readCredit, CREDIT_LOCK, type CreditSaved } from './credit'
 import { syncCalendar, type CalendarStatus } from './calendar'
 import { DEFAULT_GRID, syncGrid, type GridConfig, type GridStatus } from './grid'
 import { DEFAULT_BOARD, syncBoard, type BoardConfig, type BoardStatus } from './board'
@@ -614,6 +615,29 @@ export function staffRoutes(deps: Deps, now: () => number) {
         await repo.putSetting('contact', b.contact, self.id)
         await repo.audit(self.id, 'site.edit', 'Hotel details, contact and map')
         return json({ ok: true })
+      }
+      // the "Developed by" credit: anyone may read it here, a super admin changes it only with the credit password
+      if (path === '/api/admin/credit' && req.method === 'GET') return json(readCredit(await repo.setting('credit', null)))
+      if (path === '/api/admin/credit' && req.method === 'PUT') {
+        if (self.role !== 'super') return err(403, 'super-only')
+        const b = creditBody(await body(req))
+        const lock = await repo.setting<{ fails: number; until: number }>('credit_lock', { fails: 0, until: 0 })
+        if (lock.until > now()) return err(429, 'locked', { message: `Too many wrong passwords. Try again in ${Math.ceil((lock.until - now()) / 60_000)} minutes.` })
+        if (!deps.allow('credit-pass')) return err(429, 'slow-down', { message: 'Too many tries. Try again in a minute.' })
+        if (!(await creditPasswordOk(repo, b.password))) {
+          const fails = lock.fails + 1, locked = fails >= CREDIT_LOCK.tries
+          await repo.putSetting('credit_lock', { fails: locked ? 0 : fails, until: locked ? now() + CREDIT_LOCK.ms : 0 }, self.id)
+          await repo.audit(self.id, 'credit.wrong-password', 'Developer credit')
+          return err(403, 'wrong-password', { message: locked ? 'Wrong password. Editing is locked for 15 minutes.' : `Wrong password. ${CREDIT_LOCK.tries - fails} tries left.` })
+        }
+        const old = await repo.setting<CreditSaved | null>('credit', null)
+        const next: CreditSaved = { label: b.label, url: b.url }
+        if (b.newPassword) { next.salt = Array.from(crypto.getRandomValues(new Uint8Array(16)), (x) => x.toString(16).padStart(2, '0')).join(''); next.hash = await hashCredit(b.newPassword, next.salt) }
+        else if (old?.salt && old.hash) { next.salt = old.salt; next.hash = old.hash }
+        await repo.putSetting('credit', next, self.id)
+        await repo.putSetting('credit_lock', { fails: 0, until: 0 }, self.id)
+        await repo.audit(self.id, 'credit.edit', 'Developer credit', { passwordChanged: !!b.newPassword })
+        return json({ ok: true, ...readCredit(next) })
       }
       // how each guest page shows in Google: a title and a description, or nothing to keep the automatic ones
       if (path === '/api/admin/search-listing' && req.method === 'GET') {

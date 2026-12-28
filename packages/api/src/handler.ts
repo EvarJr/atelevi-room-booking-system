@@ -1,5 +1,6 @@
 // The whole API as one function: Request in, Response out. It knows nothing about Cloudflare or Supabase;
 // those arrive through `deps`, so the same code runs in production and in tests.
+import { readCredit } from './credit'
 import { canEditInquiry, LOCKED } from './inquiry-access'
 import { AvailabilityService } from '@atelevi/domain/availability'
 import { addDays, toDay, todayIso } from '@atelevi/domain/dates'
@@ -163,6 +164,8 @@ function createHotelHandler(deps: Deps) {
         const map = m && m.show === true && Number.isFinite(lat) && Number.isFinite(lng) && Math.abs(lat) <= 90 && Math.abs(lng) <= 180 ? { lat, lng } : null // hidden maps are never sent
         return json({ messenger, whatsapp, map }, 200, 'public, max-age=60')
       }
+      // the "Developed by" credit in the footer (the name and the link only)
+      if (req.method === 'GET' && path === '/api/credit') return json(readCredit(await repo.setting('credit', null)), 200, 'public, max-age=300')
       // what a super admin wrote about the hotel and its rooms: name, pictures, banner, room details
       if (req.method === 'GET' && path === '/api/site') {
         const hotel = await repo.setting<Record<string, unknown> | null>('site', null)

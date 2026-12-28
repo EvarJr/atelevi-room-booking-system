@@ -1,3 +1,4 @@
+import { hashCredit } from '../src/credit'
 import { DEFAULT_SHEET } from '../src/sheet'
 import { beforeEach, describe, expect, it } from 'vitest'
 import { createHandler, MemoryRepository, sessionAuth, type Identity } from '../src'
@@ -253,6 +254,42 @@ describe('demand report', () => {
     const r = await (await call('GET', '/api/admin/demand')).json() as any
     expect(r.inquiries.find((q: any) => q.refCode === 'BQ-DEMA')).toMatchObject({ checkIn: '2026-12-20', checkOut: '2026-12-22', adults: 2, kids: 1 })
     expect(JSON.stringify(r)).not.toContain('Maria'); expect(JSON.stringify(r)).not.toContain('0917')
+  })
+})
+
+describe('developer credit', () => {
+  const PASS = 'test-credit-pass-1', SALT = '00112233445566778899aabbccddeeff'
+  const put = (b: object) => call('PUT', '/api/admin/credit', b)
+  const seed = async () => repo.putSetting('credit', { label: 'Developed by Test', url: '', salt: SALT, hash: await hashCredit(PASS, SALT) }, null as never)
+  it('shows guests only the name and link, and nothing when no link is set', async () => {
+    await seed()
+    const g = await (await call('GET', '/api/credit', undefined, '')).json() as any
+    expect(g).toEqual({ label: 'Developed by Test', url: '' }); expect(JSON.stringify(g)).not.toContain('hash')
+  })
+  it('changes the link only with the right password, and never stores the password as text', async () => {
+    await seed()
+    expect((await put({ password: 'wrong', label: 'X', url: 'https://x.dev' })).status).toBe(403)
+    expect(((await (await call('GET', '/api/credit', undefined, '')).json()) as any).url).toBe('')
+    expect((await put({ password: PASS, label: 'Dev Evar', url: 'javascript:alert(1)' })).status).toBe(400)
+    const ok = await put({ password: PASS, label: 'Dev Evar', url: 'evar.dev/me' }); expect(ok.status).toBe(200)
+    expect(((await (await call('GET', '/api/credit', undefined, '')).json()) as any)).toEqual({ label: 'Dev Evar', url: 'https://evar.dev/me' })
+    expect(JSON.stringify(await repo.setting('credit', null))).not.toContain(PASS)
+  })
+  it('can change the password, then only the new one works', async () => {
+    await seed()
+    expect((await put({ password: PASS, label: 'A', url: 'https://a.dev', newPassword: 'short' })).status).toBe(400)
+    expect((await put({ password: PASS, label: 'A', url: 'https://a.dev', newPassword: 'another-pass-22' })).status).toBe(200)
+    expect((await put({ password: PASS, label: 'B', url: 'https://b.dev' })).status).toBe(403)
+    expect((await put({ password: 'another-pass-22', label: 'B', url: 'https://b.dev' })).status).toBe(200)
+  })
+  it('locks editing after five wrong passwords, even for the right one', async () => {
+    await seed()
+    for (let i = 0; i < 5; i++) await put({ password: 'nope' + i, label: 'X', url: '' })
+    expect((await put({ password: PASS, label: 'X', url: '' })).status).toBe(429)
+  })
+  it('is for signed-in super admins only', async () => {
+    await seed()
+    expect((await put({ password: PASS, label: 'X', url: '' }).then(() => call('PUT', '/api/admin/credit', { password: PASS, label: 'X', url: '' }, ''))).status).toBe(401)
   })
 })
 

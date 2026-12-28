@@ -2676,3 +2676,7 @@ body:has(.calendar-popover, .guest-popover) .site-header { z-index: 0; }
 .pnlm-container .tour-arrow span { bottom: 52px; font-size: 13px; }
 html.tour360-open .site-header, html.tour360-open .guest-tabs, html.tour360-open .tour-launcher { display: none !important; }
 html.tour360-open { overflow: hidden; }
+
+/* the developer credit in the guest footer: small and quiet */
+.dev-credit { display: inline-flex; align-items: center; gap: 6px; font-size: 0.8125rem; opacity: 0.75; text-decoration: none; }
+.dev-credit:hover, .dev-credit:focus-visible { opacity: 1; text-decoration: underline; }

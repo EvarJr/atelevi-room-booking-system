@@ -1,10 +1,11 @@
 import { useEffect, useState, type ReactNode } from 'react'
 import { PAY_ONLINE_SITE } from '@atelevi/domain/brand'
-import { ArrowRight, BedDouble, Compass, Home, Luggage, MessageCircle, Sailboat, ShieldCheck, Van } from 'lucide-react'
+import { ArrowRight, BedDouble, Code2, Compass, Home, Luggage, MessageCircle, Sailboat, ShieldCheck, Van } from 'lucide-react'
 import { groupOf } from '@atelevi/domain/services'
 import { app, services, trackVisit } from '../state'
 import { Brand, go, usePath } from '../ui'
 import { messengerLink } from './message'
+import { getCredit } from '../lib/api'
 import { t } from '../i18n'
 import { LangSwitch } from '../i18n/LangSwitch'
 import { useStaffMode } from './useStaffMode'
@@ -77,9 +78,18 @@ export function GuestShell({ children, showOffer = false }: { children: ReactNod
           <p>{st.hotel.address}</p>
           <button onClick={() => go('/privacy')}>{t('Privacy policy')}</button>
           <a className="button button--secondary" href={link} target="_blank" rel="noreferrer"><MessageCircle size={17} /> {t('Contact on Messenger')}</a>
+          <DevCredit />
           <p className="footer-sister">{t('Want to pay online right away for tours and transfers?')} <a href={PAY_ONLINE_SITE.url} target="_blank" rel="noreferrer">{PAY_ONLINE_SITE.host}</a></p>
         </div>
       </footer>
     </>
   )
+}
+
+/** "Developed by" credit: the name and link are set by a super admin; with no link set nothing shows. */
+function DevCredit() {
+  const [c, setC] = useState<{ label: string; url: string } | null>(null)
+  useEffect(() => { let on = true; getCredit().then((x) => on && setC(x)).catch(() => {}); return () => { on = false } }, [])
+  if (!c?.url) return null
+  return <a className="dev-credit" href={c.url} target="_blank" rel="noopener noreferrer nofollow"><Code2 size={14} aria-hidden="true" /> {c.label}</a>
 }

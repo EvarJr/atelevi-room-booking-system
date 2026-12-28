@@ -1,3 +1,4 @@
+import { safeUrl } from './credit'
 import { OPTION_FIELDS, SERVICE_FIELDS } from '@atelevi/domain/services'
 import { SEO_PATHS, LISTING_LIMITS } from './seo'
 import { REVIEW_LIMITS as RL, type Review } from '@atelevi/domain/reviews'
@@ -531,6 +532,18 @@ export function imageBody(b: unknown) {
   const ok = o.mime === 'image/jpeg' ? head.startsWith('\xff\xd8\xff') : o.mime === 'image/png' ? head.startsWith('\x89PNG') : head.startsWith('RIFF') && head.slice(8, 12) === 'WEBP'
   if (!ok) throw new BadRequest('data', 'that file is not the picture type it says')
   return { mime: o.mime as string, data: o.data }
+}
+
+/** The developer credit: the name, a web link (or none) and the credit password. A new password is optional. */
+export function creditBody(b: unknown) {
+  const o = obj(b, 'body'); only(o, ['password', 'label', 'url', 'newPassword'])
+  const password = text(o.password, 'password', 100, false)!, label = text(o.label, 'label', 40, false)!.trim()
+  if (!label) throw new BadRequest('label', 'Write the name to show.')
+  const raw = text(o.url, 'url', 300, true)?.trim() ?? '', url = safeUrl(raw)
+  if (raw && !url) throw new BadRequest('url', 'Use a web link like https://yourname.com')
+  const np = o.newPassword == null || o.newPassword === '' ? '' : text(o.newPassword, 'newPassword', 100, false)!
+  if (np && np.length < 8) throw new BadRequest('newPassword', 'The new password needs at least 8 characters.')
+  return { password, label, url, newPassword: np }
 }
 
 export function maintenanceBody(b: unknown) {

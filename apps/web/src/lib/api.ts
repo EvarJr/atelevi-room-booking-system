@@ -33,6 +33,7 @@ export interface HotelOffer { id: string; freeRooms: number | null; from: number
 export const getHotels = () => fetch('/api/hotels', { headers: { accept: 'application/json' } }).then((r) => (r.ok ? r.json() : Promise.reject(new Error(String(r.status))))) as Promise<{ enabled: boolean; hotels: PublicHotel[] }>
 export const getOffers = (checkIn: string, checkOut: string, adults: number) => fetch(`/api/hotels/offers?checkIn=${checkIn}&checkOut=${checkOut}&adults=${adults}`, { headers: { accept: 'application/json' } }).then((r) => (r.ok ? r.json() : Promise.reject(new Error(String(r.status))))) as Promise<{ enabled: boolean; offers: HotelOffer[] }>
 export const getRooms = () => read<{ rooms: ApiRoom[] }>('/api/rooms').then((r) => r.rooms)
+export const getCredit = () => read<{ label: string; url: string }>('/api/credit')
 export const getContact = () => read<{ messenger: string | null; whatsapp: string | null; map?: { lat: number; lng: number } | null }>('/api/contact')
 export const getBooking = () => read<{ split: unknown }>('/api/booking')
 export const getFormats = () => read<Formats>('/api/formats')

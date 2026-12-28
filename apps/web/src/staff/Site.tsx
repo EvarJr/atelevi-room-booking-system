@@ -1,12 +1,12 @@
 import { useEffect, useMemo, useState } from 'react'
 import { Eye, Trash2 } from 'lucide-react'
 import { app } from '../state'
-import { go, Button, Switch } from '../ui'
+import { go, Button, Switch, toast } from '../ui'
 import { Card, Field } from '../admin/kit'
 import { AvailabilityCard } from '../admin/AvailabilityCard'
 import { DbUsageCard } from '../admin/DbUsageCard'
 import { BackupCard, CalendarCard } from '../admin/People'
-import { staffApi, type LogRow } from '../lib/staffApi'
+import { ApiError, staffApi, type LogRow } from '../lib/staffApi'
 import { timeAgo, todayIso } from '@atelevi/domain/dates'
 import { applyFilters, SYSTEM, type Condition, type Field as LogField, type Join } from '@atelevi/domain/logfilter'
 
@@ -27,12 +27,37 @@ export function StaffMaintenance() {
       <AvailabilityCard />
       <CalendarCard />
       <BackupCard />
+      <DeveloperCredit />
     </div>
   )
 }
 
+/** The "Developed by" button in the guest footer. Its name and link can be changed only with the credit password. */
+function DeveloperCredit() {
+  const [saved, setSaved] = useState<{ label: string; url: string } | null>(null)
+  const [label, setLabel] = useState(''), [url, setUrl] = useState(''), [pw, setPw] = useState(''), [np, setNp] = useState(''), [busy, setBusy] = useState(false), [err, setErr] = useState('')
+  useEffect(() => { staffApi.credit().then((c) => { setSaved(c); setLabel(c.label); setUrl(c.url) }).catch(() => setErr('Could not load the credit.')) }, [])
+  const save = async () => {
+    setBusy(true); setErr('')
+    try { const r = await staffApi.setCredit({ password: pw, label, url, ...(np ? { newPassword: np } : {}) }); setSaved({ label: r.label, url: r.url }); setUrl(r.url); setPw(''); setNp(''); toast('Credit saved') }
+    catch (e) { setErr(e instanceof ApiError ? e.text : 'Could not save. Try again.') }
+    setBusy(false)
+  }
+  const changed = !!saved && (label !== saved.label || url !== saved.url || !!np)
+  return (
+    <Card title="Developer credit" sub="The small “Developed by” link at the bottom of every guest page" fold status={saved ? (saved.url ? { text: 'Shown', tone: 'ok' } : { text: 'Hidden: no link', tone: 'off' }) : null}>
+      <Field label="Name to show"><input value={label} maxLength={40} onChange={(e) => setLabel(e.target.value)} /></Field>
+      <Field label="Link to the portfolio" hint="Leave empty to hide the credit"><input value={url} maxLength={300} inputMode="url" onChange={(e) => setUrl(e.target.value)} placeholder="https://" /></Field>
+      <Field label="Credit password" hint="Needed for every change here. Ask the developer for it."><input type="password" autoComplete="off" value={pw} onChange={(e) => setPw(e.target.value)} /></Field>
+      <Field label="New credit password (optional)" hint="Only to change the password. At least 8 characters."><input type="password" autoComplete="new-password" value={np} onChange={(e) => setNp(e.target.value)} /></Field>
+      {err && <p className="field-error" role="alert">{err}</p>}
+      <Button onClick={() => void save()} disabled={busy || !changed || !pw}>{busy ? 'Saving…' : 'Save credit'}</Button>
+    </Card>
+  )
+}
+
 const LABELS: Record<string, string> = {
-  'site.edit': 'Changed hotel details, contact or map', 'rooms.edit': 'Changed room details or photos', 'prices.publish': 'Published prices', 'prices.restore': 'Restored an older price version',
+  'site.edit': 'Changed hotel details, contact or map', 'credit.edit': 'Changed the developer credit', 'credit.wrong-password': 'Wrong developer credit password', 'rooms.edit': 'Changed room details or photos', 'prices.publish': 'Published prices', 'prices.restore': 'Restored an older price version',
   'maintenance.on': 'Turned maintenance mode on', 'maintenance.off': 'Turned maintenance mode off', 'people.add-admin': 'Added an admin', 'people.add-super': 'Added a super admin', 'people.edit': 'Edited a person',
   'inquiry.status': 'Changed an inquiry status', 'staff.sign-in': 'Signed in', 'staff.sign-in-failed': 'Wrong password', 'staff.google-refused': 'Google sign-in refused', 'staff.code-locked': 'Too many wrong codes',
   'master.on': 'Made the site the final truth for bookings', 'master.off': 'Went back to reading the sheets', 'roles.edit': 'Changed what each job may do', 'access.denied': 'Tried something their job does not allow', activity: 'Made a change', 'payment.verify': 'Verified a booking’s money', 'payment.unverify': 'Removed a verification', 'payment.add': 'Recorded a payment', 'payment.remove': 'Removed a payment',
