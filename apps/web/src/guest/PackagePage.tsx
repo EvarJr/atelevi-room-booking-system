@@ -30,7 +30,7 @@ export function PackagePage() {
   const st = app.use(), s = search.use(), cat = services.use(), b = bundleOf(s, cat)
   useReloadOn(`${b?.id}|${s.checkIn}|${s.checkOut}|${s.adults}|${s.kids.join(',')}`, t('Loading the package and its rooms'), true)
   const av = useMemo(() => availability(st), [st]), pr = useMemo(() => pricing(st), [st])
-  const [sort, setSort] = useState<'recommended' | 'price'>('recommended'), [onlyFree, setOnlyFree] = useState(true), [detail, setDetail] = useState<string | null>(null), [wanted, setWanted] = useState<string | null>(null)
+  const [sort, setSort] = useState<'recommended' | 'price'>('price'), [onlyFree, setOnlyFree] = useState(true), [detail, setDetail] = useState<string | null>(null), [wanted, setWanted] = useState<string | null>(null)
   const stay = b?.items.find((i) => i.type === 'room')
   // a package that does not exist (any more), or one with no stay, has no page of its own
   const leaving = useRef(false)   // the guest chose to leave the package: do not send them back to the package list when it is cleared
