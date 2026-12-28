@@ -18,6 +18,7 @@ import { ServicesAdmin } from '../admin/ServicesAdmin'
 import { PackagesAdmin } from '../admin/PackagesAdmin'
 import { HotelsAdmin } from '../admin/HotelsAdmin'
 import { HotelSwitcher } from './HotelSwitcher'
+import { useHeaderAway } from '../lib/useHeaderAway'
 import { ErrorBoundary } from '../lib/ErrorBoundary'
 import { StaffReports } from './Reports'
 import { StaffExpenses } from './Expenses'
@@ -59,6 +60,7 @@ const ITEMS = [
 export function StaffArea() {
   const ss = staffSession.use(), st = app.use()
   const path = usePath().split('?')[0].replace(/\/+$/, '')
+  useHeaderAway('dash-off')
   useEffect(() => { if (ss.phase === 'loading') void refreshStaff() }, [ss.phase])
 
   const need = needRoom.use(), [more, setMore] = useState(false)

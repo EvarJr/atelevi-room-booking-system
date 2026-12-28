@@ -234,6 +234,17 @@ function ExtraForm({ service: sv, pax, dates, onAdd }: { service: Service; pax: 
   const cats = singles.some((x) => x.category?.trim()) ? [...new Set(singles.map((x) => x.category?.trim() ?? ''))].sort((a, b) => (a === '' ? 1 : 0) - (b === '' ? 1 : 0)).map((name) => ({ name, items: singles.filter((x) => (x.category?.trim() ?? '') === name) })) : []
   // the categories are a dropdown, so a long list of variants takes one line; it opens on the category of what is selected
   const [catSel, setCatSel] = useState<string | null>(null) // null = the default one is open; NONE = all closed
+  const opened = useRef<string | null>(null)
+  // a guest who opens a group of options: bring the group to the middle of the screen, or if it is taller than the screen, its first option to the top, so they never have to hunt for it
+  useEffect(() => {
+    const id = opened.current; if (!id) return
+    opened.current = null
+    const el = document.getElementById(id); if (!el) return
+    const calm = window.matchMedia?.('(prefers-reduced-motion: reduce)').matches
+    const tall = el.getBoundingClientRect().height > window.innerHeight * 0.7
+    el.style.scrollMarginTop = '96px'
+    el.scrollIntoView({ block: tall ? 'start' : 'center', behavior: calm ? 'auto' : 'smooth' })
+  }, [catSel])
   const shownCat = catSel ?? cats.find((c) => c.items.some((x) => x.id === d.optionId))?.name ?? cats[0]?.name ?? ''
   const transfer = sv.kind === 'transfer', both = transfer && o?.leg === 'both'
   const airportIn = (x: ServiceOption) => sv.airports.length === 1 ? sv.airports[0] : sv.airports.find((a) => { const w = a.toLowerCase().split(/[\s,-]+/)[0]; return w.length > 2 && x.name.toLowerCase().includes(w) }) ?? ''
@@ -304,7 +315,7 @@ function ExtraForm({ service: sv, pax, dates, onAdd }: { service: Service; pax: 
           ? <div className="extra-group" role="radiogroup" aria-label={`${sv.name} ${cats[0].name}`}><h4>{cats[0].name || t('Other options')}</h4>{cats[0].items.map(row)}</div>
           : <div className="extra-cats">{cats.map((c, i) => { const isOpen = c.name === shownCat, hasSel = !!o && c.items.includes(o); return (
               <section className={`extra-cat ${isOpen ? 'is-open' : ''}`} key={c.name}>
-                <button type="button" className="extra-cat__head" aria-expanded={isOpen} aria-controls={`cat-${sv.id}-${i}`} onClick={() => setCatSel(isOpen ? NONE : c.name)}>
+                <button type="button" className="extra-cat__head" aria-expanded={isOpen} aria-controls={`cat-${sv.id}-${i}`} onClick={() => { opened.current = isOpen ? null : `cat-${sv.id}-${i}`; setCatSel(isOpen ? NONE : c.name) }}>
                   <b>{c.name || t('Other options')}</b><small>{hasSel ? `${t('Selected')}: ${o!.name}` : `${c.items.length} ${c.items.length === 1 ? t('option') : t('options')}`}</small><ChevronDown size={18} aria-hidden="true" />
                 </button>
                 {isOpen && <div id={`cat-${sv.id}-${i}`} className="extra-group" role="radiogroup" aria-label={`${sv.name} ${c.name}`}>{c.items.map(row)}</div>}

@@ -11,19 +11,7 @@ import { useStaffMode } from './useStaffMode'
 import { PackageBubble } from './PackageBubble'
 import { TourHost, GuideHeaderButton } from './Tour'
 import { BottomNav } from './BottomNav'
-
-/** Phones: the top header slides away while scrolling down and comes back on the first scroll up, near the top or at the end. The state is written on <html> for the CSS. */
-function useHeaderAway() {
-  useEffect(() => {
-    let last = window.scrollY, away = false
-    const on = () => {
-      const y = window.scrollY, dy = y - last, end = y + window.innerHeight >= document.documentElement.scrollHeight - 40
-      if (y < 80 || end || dy < -6) away = false; else if (dy > 6) away = true
-      document.documentElement.classList.toggle('header-off', away); last = y
-    }
-    window.addEventListener('scroll', on, { passive: true }); return () => { window.removeEventListener('scroll', on); document.documentElement.classList.remove('header-off') }
-  }, [])
-}
+import { useHeaderAway } from '../lib/useHeaderAway'
 
 export function GuestShell({ children, showOffer = false }: { children: ReactNode; showOffer?: boolean }) {
   const st = app.use(), cat = services.use(), staff = useStaffMode()
@@ -31,7 +19,7 @@ export function GuestShell({ children, showOffer = false }: { children: ReactNod
   const hasTransfers = cat.services.some((s) => groupOf(s.kind) === 'transfer'), hasActivities = cat.services.some((s) => groupOf(s.kind) === 'activity'), hasPackages = (cat.bundles ?? []).length > 0
   const path = usePath()
   useEffect(() => { trackVisit() }, [])
-  useHeaderAway()
+  useHeaderAway('header-off')
   const link = messengerLink(st.hotel.messengerPage)
   // phones: every page a guest goes to, along the bottom edge (a page appears here once it has something to show)
   const tabs = [

@@ -71,6 +71,9 @@ with sync_playwright() as p:
     check('only one category is open at a time', card.locator('.extra-cat.is-open').count() == 1)
     heads.nth(2).click(); pg.wait_for_timeout(150)
     check('opening a category shows what is under it', 'Kalibo' in card.locator('.extra-cat.is-open').inner_text() and card.locator('.extra-cat.is-open .extra-opt').count() == 3 and card.locator('.extra-cat.is-open b').first.inner_text() == 'Kalibo')
+    pg.wait_for_timeout(900); fb = card.locator('.extra-cat.is-open .extra-opt').first.bounding_box(); gb = card.locator('.extra-cat.is-open .extra-group').bounding_box(); vh = pg.viewport_size['height']
+    check('opening a category brings its first option into view', fb and fb['y'] >= 0 and fb['y'] + fb['height'] <= vh, str((fb, vh)))
+    check('and the group sits in the middle of the screen', gb and abs((gb['y'] + gb['height'] / 2) - vh / 2) < vh * 0.3, str((gb, vh)))
     heads.nth(2).click(); pg.wait_for_timeout(150)
     check('a category can be closed again', card.locator('.extra-cat.is-open').count() == 0)
     heads.nth(0).click(); pg.wait_for_timeout(150)

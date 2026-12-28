@@ -857,3 +857,10 @@ html.staff-dark.staff-ui .sidebar img, html.staff-dark.staff-ui .pl-bar-s img { 
 .opt-row{display:flex;align-items:center}
 .opt-row .opt-head{flex:1;min-width:0}
 .opt-move{display:flex;gap:2px;padding-right:10px;flex:none}
+
+/* phones: the staff top bar slides away while scrolling down and returns on the way up */
+@media (max-width: 780px) {
+  .dash-header { transition: transform .25s ease; }
+  html.dash-off .dash-header { transform: translateY(-105%); }
+  html:has(.modal-backdrop, .wide-drawer) .dash-header { transform: none; }
+}
