@@ -50,14 +50,17 @@ export function StaffHousekeeping() {
       }
     } catch (e) { toast(e instanceof ApiError ? e.text : 'Could not save. Try again.') } finally { setBusy('') }
   }
-  const start = (r: TurnoverRow) => save(r, { cleaner: r.cleaner || me, status: 'cleaning' })
+  /** bring a card into view once the list has re-ordered, so the screen follows what the person just did */
+  const follow = (key: string, block: ScrollLogicalPosition) => window.setTimeout(() => document.getElementById(`hk-${key}`)?.scrollIntoView({ behavior: window.matchMedia('(prefers-reduced-motion: reduce)').matches ? 'auto' : 'smooth', block }), 80)
+  const start = async (r: TurnoverRow) => { await save(r, { cleaner: r.cleaner || me, status: 'cleaning' }); follow(r.key, 'start') }
+  const cancel = async (r: TurnoverRow) => { await save(r, { status: 'pending', cleaner: r.cleaner.toLowerCase() === me.toLowerCase() ? '' : r.cleaner }); follow(r.key, 'center') }
   const ready = (r: TurnoverRow) => save(r, { ...(r.cleaner ? {} : { cleaner: me }), status: 'ready' })
   const addMe = async () => { const n = name.trim(); if (!n) return; setName(''); setAdding(false); setMe(n); if (!cleaners.some((c) => c.toLowerCase() === n.toLowerCase())) { try { const x = await staffApi.setCleaners([...cleaners, n]); setCleaners(x.cleaners) } catch { /* the name is added when the first room is started */ } } }
 
   const list = todays.length ? todays : rows.filter((r) => r.date >= today).slice(0, 12), heading = todays.length ? 'Today’s rooms' : 'Coming up'
-  const rank = (r: TurnoverRow) => (r.status === 'pending' ? (r.sameDay ? 0 : 1) : r.status === 'cleaning' ? 2 : 3)
+  const rank = (r: TurnoverRow) => (r.status === 'cleaning' ? 0 : r.status === 'pending' ? (r.sameDay ? 1 : 2) : 3)
   const sorted = [...list].sort((a, b) => rank(a) - rank(b) || (a.date < b.date ? -1 : a.date > b.date ? 1 : 0))
-  const groups: [string, TurnoverRow[]][] = [['Needs cleaning', sorted.filter((r) => r.status === 'pending')], ['Being cleaned', sorted.filter((r) => r.status === 'cleaning')], ['Ready', sorted.filter((r) => r.status === 'ready')]]
+  const groups: [string, TurnoverRow[]][] = [['Being cleaned', sorted.filter((r) => r.status === 'cleaning')], ['Needs cleaning', sorted.filter((r) => r.status === 'pending')], ['Ready', sorted.filter((r) => r.status === 'ready')]]
   const sizes = hkRooms.filter((r) => r.sqm !== null).map((r) => ({ room: r.name, sqm: r.sqm as number }))
   const records = rows.filter((r) => r.secs && r.status === 'ready').sort((a, b) => (a.secs ?? 0) - (b.secs ?? 0)).slice(0, 8)
 
@@ -93,7 +96,7 @@ export function StaffHousekeeping() {
           {groups.filter(([, g]) => g.length).map(([label, g]) => (
             <section key={label} className="hk-group" aria-label={label}>
               <h3 className="hk-group__h">{label}<span>{g.length}</span></h3>
-              <div className="hk-cards">{g.map((r) => <TaskCard key={r.key} r={r} me={me} ro={ro} busy={busy === r.key} cleaners={cleaners} today={today} onStart={() => void start(r)} onReady={() => void ready(r)} onReopen={() => void save(r, { status: 'pending' })} onCleaner={(c) => void save(r, { cleaner: c })} />)}</div>
+              <div className="hk-cards">{g.map((r) => <TaskCard key={r.key} r={r} me={me} ro={ro} busy={busy === r.key} cleaners={cleaners} today={today} onStart={() => void start(r)} onReady={() => void ready(r)} onReopen={() => void save(r, { status: 'pending' })} onCancel={() => void cancel(r)} onCleaner={(c) => void save(r, { cleaner: c })} />)}</div>
             </section>
           ))}
         </>

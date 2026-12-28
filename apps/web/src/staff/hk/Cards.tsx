@@ -19,15 +19,15 @@ export function TimerRing({ startedAt, sqm }: { startedAt: number; sqm: number |
 
 interface CardProps {
   r: TurnoverRow; me: string; ro: boolean; busy: boolean; cleaners: string[]; today: string
-  onStart: () => void; onReady: () => void; onReopen: () => void; onCleaner: (name: string) => void
+  onStart: () => void; onReady: () => void; onReopen: () => void; onCancel: () => void; onCleaner: (name: string) => void
 }
 const STATUS_TEXT: Record<CleanStatus, string> = { pending: 'Needs cleaning', cleaning: 'Being cleaned', ready: 'Ready' }
 
 /** One room to turn over, with one big button for the next step. */
-export function TaskCard({ r, me, ro, busy, cleaners, today, onStart, onReady, onReopen, onCleaner }: CardProps) {
+export function TaskCard({ r, me, ro, busy, cleaners, today, onStart, onReady, onReopen, onCancel, onCleaner }: CardProps) {
   const rush = r.sameDay && r.status !== 'ready', mine = !!me && r.cleaner.toLowerCase() === me.toLowerCase()
   return (
-    <article className={`hk-card hk-card--${r.status} ${rush ? 'is-rush' : ''} ${mine ? 'is-mine' : ''}`} aria-label={`${r.room}: ${STATUS_TEXT[r.status]}`}>
+    <article id={`hk-${r.key}`} className={`hk-card hk-card--${r.status} ${rush ? 'is-rush' : ''} ${mine ? 'is-mine' : ''}`} aria-label={`${r.room}: ${STATUS_TEXT[r.status]}`}>
       <header>
         <h3>{r.room}</h3>
         <span className="hk-chip">{STATUS_TEXT[r.status]}</span>
@@ -42,6 +42,7 @@ export function TaskCard({ r, me, ro, busy, cleaners, today, onStart, onReady, o
         <div className="hk-card__actions">
           {r.status === 'pending' && <button type="button" className="hk-big" disabled={busy || !me} onClick={onStart}><Play size={20} aria-hidden="true" /> {me ? 'Start cleaning' : 'Pick your name first'}</button>}
           {r.status === 'cleaning' && <button type="button" className="hk-big hk-big--go" disabled={busy} onClick={onReady}><Sparkles size={20} aria-hidden="true" /> Mark ready</button>}
+          {r.status === 'cleaning' && <button type="button" className="hk-link" disabled={busy} onClick={onCancel}><RotateCcw size={14} aria-hidden="true" /> Cancel, I started by mistake</button>}
           {r.status === 'ready' && <button type="button" className="hk-link" disabled={busy} onClick={onReopen}><RotateCcw size={14} aria-hidden="true" /> Reopen</button>}
           {r.status !== 'ready' && (
             <label className="hk-who">Cleaner

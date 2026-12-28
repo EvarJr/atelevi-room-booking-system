@@ -162,3 +162,5 @@
 .hk-rec th, .hk-rec td { text-align: left; padding: 8px 6px; border-top: 1px solid var(--line); vertical-align: top; }
 .hk-rec thead th { border-top: 0; color: var(--sub); font-size: .78rem; }
 .hk-rec td small { display: block; color: var(--sub); }
+
+.hk-card { scroll-margin-top: 72px; }
