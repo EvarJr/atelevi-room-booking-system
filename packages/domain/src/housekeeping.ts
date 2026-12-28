@@ -28,7 +28,7 @@ export interface TurnoverRow extends Turnover { cleaner: string; status: CleanSt
 /** Everyone's points, with any counter an older record lacks set to zero. */
 function tallies(raw: unknown): Record<string, Tally> {
   const out: Record<string, Tally> = {}
-  if (raw && typeof raw === 'object') for (const [k, v] of Object.entries(raw as Record<string, Tally>)) if (v && typeof v === 'object') out[k] = { ...newTally(String(v.name ?? k)), ...v, perRoom: v.perRoom && typeof v.perRoom === 'object' ? v.perRoom : {} }
+  if (raw && typeof raw === 'object') for (const [k, v] of Object.entries(raw as Record<string, Tally>)) if (v && typeof v === 'object') out[k] = { ...newTally(String(v.name ?? k)), ...v, perRoom: v.perRoom && typeof v.perRoom === 'object' ? v.perRoom : {}, perMonth: v.perMonth && typeof v.perMonth === 'object' ? v.perMonth : {} }
   return out
 }
 

@@ -8,21 +8,22 @@ import { useAccess } from './access'
 import { ApiError, staffApi } from '../lib/staffApi'
 import { THEMES, useHkMe, useHkSound, useHkTheme } from './hk/theme'
 import { BadgeBook } from './hk/Book'
-import { Celebrate, Leaderboard, PointsRules, ProfileCard, TeamGoal, type Cele } from './hk/Game'
+import { Celebrate, Leaderboard, PointsRules, ProfileCard, RoomTimes, TeamGoal, type Cele } from './hk/Game'
 import { TaskCard } from './hk/Cards'
 import { HkTable } from './hk/Table'
 import '../hk.css'
 
+const monthName = (m: string) => m ? new Date(m + '-01T00:00:00Z').toLocaleDateString('en-PH', { month: 'long', year: 'numeric', timeZone: 'UTC' }) : 'This month'
 type View = 'tasks' | 'stats' | 'badges' | 'table'
 const VIEWS: [View, string][] = [['tasks', 'My rooms'], ['stats', 'Team and records'], ['badges', 'Badges'], ['table', 'Table']]
-type Game = { records: RoomRecord[]; profiles: Profile[]; week: { name: string; xp: number; rooms: number }[] }
+type Game = { month: string; records: RoomRecord[]; monthRecords: RoomRecord[]; profiles: Profile[]; week: { name: string; xp: number; rooms: number }[] }
 
 /** Housekeeping: the rooms to turn over, one big button each, with points, a time record and a thank-you after every room.
  *  Two looks (Game and Classy), chosen per device. A manager can switch to the plain table. */
 export function StaffHousekeeping() {
   const ro = !useAccess().can('housekeeping', 'edit')
   const [theme, setTheme] = useHkTheme(), [me, setMe] = useHkMe(), [sound, setSound] = useHkSound()
-  const [rows, setRows] = useState<TurnoverRow[] | null>(null), [cleaners, setCleaners] = useState<string[]>([]), [today, setToday] = useState(''), [game, setGame] = useState<Game>({ records: [], profiles: [], week: [] }), [hkRooms, setHkRooms] = useState<{ id: string; name: string; sqm: number | null }[]>([])
+  const [rows, setRows] = useState<TurnoverRow[] | null>(null), [cleaners, setCleaners] = useState<string[]>([]), [today, setToday] = useState(''), [game, setGame] = useState<Game>({ month: '', records: [], monthRecords: [], profiles: [], week: [] }), [recMode, setRecMode] = useState<'all' | 'month'>('all'), [hkRooms, setHkRooms] = useState<{ id: string; name: string; sqm: number | null }[]>([])
   const [bad, setBad] = useState(''), [busy, setBusy] = useState(''), [view, setView] = useState<View>('tasks'), [cele, setCele] = useState<Cele | null>(null), [adding, setAdding] = useState(false), [name, setName] = useState('')
   const goalShown = useRef('')
   const load = useCallback(() => staffApi.housekeeping(addDays(todayIso(), -7)).then((r) => { setRows(r.turnovers); setCleaners(r.cleaners); setToday(r.today); setGame(r.game); setHkRooms(r.rooms); setBad('') }).catch((e) => setBad(e instanceof ApiError ? e.text : 'Could not load housekeeping.')), [])
@@ -106,11 +107,13 @@ export function StaffHousekeeping() {
         <>
           <section className="hk-panel" aria-label="This week"><h2 className="hk-h">This week’s team board</h2><Leaderboard week={game.week} me={me} /></section>
           {me && <ProfileCard p={mine} name={me} theme={theme} rooms={hkRooms} onBook={() => setView('badges')} />}
+          {me && <RoomTimes p={mine} rooms={hkRooms} name={me} />}
           <PointsRules sizes={sizes} />
           <section className="hk-panel" aria-label="Time records"><h2 className="hk-h">Room time records</h2>
-            {game.records.every((r) => r.timed === 0) ? <p className="hk-empty">Press Start when you begin a room and Mark ready when you finish, and the times are recorded here: the fastest, the longest and the average for each room.</p>
+            <div className="hk-book__filter" role="group" aria-label="Period">{([['all', 'All time'], ['month', monthName(game.month)]] as ['all' | 'month', string][]).map(([v, l]) => <button key={v} type="button" className={recMode === v ? 'on' : ''} aria-pressed={recMode === v} onClick={() => setRecMode(v)}>{l}</button>)}</div>
+            {(recMode === 'month' ? game.monthRecords : game.records).every((r) => r.timed === 0) ? <p className="hk-empty">Press Start when you begin a room and Mark ready when you finish, and the times are recorded here: the fastest, the longest and the average for each room.</p>
               : <div className="hk-rec"><table><thead><tr><th>Room</th><th>Fastest</th><th>Average</th><th>Longest</th><th>Cleaned</th></tr></thead>
-                <tbody>{game.records.map((r) => <tr key={r.roomId}><th scope="row">{r.room}</th>
+                <tbody>{(recMode === 'month' ? game.monthRecords : game.records).map((r) => <tr key={r.roomId}><th scope="row">{r.room}</th>
                   <td>{r.fastest ? <><b>{fmtDuration(r.fastest.secs)}</b><small>{r.fastest.by}</small></> : '—'}</td>
                   <td>{r.avgSecs ? <b>{fmtDuration(r.avgSecs)}</b> : '—'}</td>
                   <td>{r.longest ? <><b>{fmtDuration(r.longest.secs)}</b><small>{r.longest.by}</small></> : '—'}</td>

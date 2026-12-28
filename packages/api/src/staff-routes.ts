@@ -6,7 +6,7 @@ import { groupOf, Preflight, roomsToChoose } from './preflight'
 import { readFormats } from '@atelevi/domain/formats'
 import { EXPENSE_LIMITS, readExpenseBook } from '@atelevi/domain/expenses'
 import { HK_LIMITS, readHousekeeping, turnoverKey, turnovers, withState, type CleanState } from '@atelevi/domain/housekeeping'
-import { newTally, profileOf, roomRecords, scoreRoom, sqmOf, tallyKey, type Celebration } from '@atelevi/domain/housegame'
+import { manilaDay, newTally, profileOf, roomRecords, scoreRoom, sqmOf, tallyKey, type Celebration } from '@atelevi/domain/housegame'
 import { levelOf, readStock, STOCK_LIMITS } from '@atelevi/domain/stock'
 import { collectedOn, expectedDrawer, PAY_LIMITS, paidCents, readPayments } from '@atelevi/domain/payments'
 import { allowed, can, AREA_NAME, DEFAULT_GRANTS, differences, grantsOf, JOBS, JOB_NAME, readRoleSettings, type Grants } from '@atelevi/domain/roles'
@@ -306,7 +306,7 @@ export function staffRoutes(deps: Deps, now: () => number) {
       // the game: everyone's level and streak, and this week's points
       const weekFrom = now() - 7 * 86_400_000, week: Record<string, { name: string; xp: number; rooms: number }> = {}
       for (const v of Object.values(hk.state)) if (v.scored && v.readyAt && v.readyAt >= weekFrom && v.cleaner) { const w = (week[tallyKey(v.cleaner)] ??= { name: v.cleaner, xp: 0, rooms: 0 }); w.xp += v.xp ?? 0; w.rooms++ }
-      return json({ today: t0, turnovers: withState(turnovers(b.stays, sized, from, to), hk), cleaners: hk.cleaners, rooms: sized.map((r) => ({ id: r.id, name: r.name, sqm: r.sqm })), game: { records: roomRecords(Object.values(hk.tally), sized), profiles: Object.values(hk.tally).map((t) => profileOf(t, t0)), week: Object.values(week).sort((a, z) => z.xp - a.xp) } })
+      return json({ today: t0, turnovers: withState(turnovers(b.stays, sized, from, to), hk), cleaners: hk.cleaners, rooms: sized.map((r) => ({ id: r.id, name: r.name, sqm: r.sqm })), game: { month: manilaDay(now()).slice(0, 7), records: roomRecords(Object.values(hk.tally), sized), monthRecords: roomRecords(Object.values(hk.tally), sized, manilaDay(now()).slice(0, 7)), profiles: Object.values(hk.tally).map((t) => profileOf(t, t0)), week: Object.values(week).sort((a, z) => z.xp - a.xp) } })
     }
     if (path === '/api/staff/housekeeping' && req.method === 'PUT') {
       const b = cleanBody(await body(req)), hk = readHousekeeping(await repo.setting('housekeeping', {})), key = turnoverKey(b.roomId, b.date), cur = hk.state[key], t = now()

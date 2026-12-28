@@ -33,6 +33,8 @@ export function targets(sqm: number | null): { fast: number; onTime: number } {
 
 /** One cleaner's record in one room: times made ready, within the fast time, and the timed ones (count, total, quickest, longest). */
 export interface RoomTally { n: number; fast: number; timed: number; secs: number; best: number | null; worst: number | null }
+/** Timed cleans of one room in one month. */
+export interface MonthBox { n: number; timed: number; secs: number; best: number | null; worst: number | null }
 export interface Tally {
   name: string; xp: number; rooms: number; rush: number
   /** time records: how many rooms were timed, their total seconds, and the quickest */
@@ -49,8 +51,12 @@ export interface Tally {
   maxStreak: number; maxDay: number
   /** per room: times made ready, and times within the fast time */
   perRoom: Record<string, RoomTally>
+  /** rooms made ready in the last 13 months, per month then per room, with their times */
+  perMonth: Record<string, Record<string, MonthBox>>
+  /** rooms finished in the last quarter of the on-time window: careful, not rushed */
+  thorough: number
 }
-export const newTally = (name: string): Tally => ({ name, xp: 0, rooms: 0, rush: 0, timed: 0, secs: 0, best: null, worst: null, perDay: {}, fast: 0, ontime: 0, early: 0, weekend: 0, days: 0, big: 0, biggest: 0, records: 0, maxStreak: 0, maxDay: 0, perRoom: {} })
+export const newTally = (name: string): Tally => ({ name, xp: 0, rooms: 0, rush: 0, timed: 0, secs: 0, best: null, worst: null, perDay: {}, fast: 0, ontime: 0, early: 0, weekend: 0, days: 0, big: 0, biggest: 0, records: 0, maxStreak: 0, maxDay: 0, perRoom: {}, perMonth: {}, thorough: 0 })
 
 export interface Award { xp: number; parts: { label: string; xp: number }[]; secs: number | null }
 /** The points for one room made ready. `secs` is how long it took from Start to Ready, when it was timed. */
@@ -89,7 +95,7 @@ export function statsOf(t: Tally, today: string): Record<string, number> {
   const st: Record<string, number> = {
     rooms: t.rooms, xp: t.xp, level: levelOf(t.xp).level, streak: Math.max(t.maxStreak, streakOf(t.perDay, today)), day: Math.max(t.maxDay, ...Object.values(t.perDay)),
     days: t.days, rush: t.rush, fast: t.fast, ontime: t.ontime, early: t.early, weekend: t.weekend, hours: Math.floor(t.secs / 3600),
-    big: t.big, biggest: t.biggest, records: t.records, explored: Object.keys(t.perRoom).length,
+    big: t.big, biggest: t.biggest, records: t.records, thorough: t.thorough ?? 0, explored: Object.keys(t.perRoom).length,
   }
   for (const [id, r] of Object.entries(t.perRoom)) { st[`room:${id}`] = r.n; st[`roomfast:${id}`] = r.fast }
   return st
@@ -111,10 +117,17 @@ export function scoreRoom(tally: Tally, o: { rush: boolean; secs: number | null;
   const fastOk = award.secs !== null && award.secs <= t.fast * 60
   if (fastOk) tally.fast++
   if (award.secs !== null && award.secs <= t.onTime * 60) tally.ontime++
+  if (award.secs !== null && award.secs <= t.onTime * 60 && award.secs > t.onTime * 45) tally.thorough = (tally.thorough ?? 0) + 1
   if (award.secs !== null) { tally.timed++; tally.secs += award.secs; if (tally.best !== null && award.secs < tally.best) tally.records++; tally.best = tally.best === null ? award.secs : Math.min(tally.best, award.secs); tally.worst = tally.worst === null ? award.secs : Math.max(tally.worst, award.secs) }
   if (o.roomId) {
     const r: RoomTally = { ...({ n: 0, fast: 0, timed: 0, secs: 0, best: null, worst: null } as RoomTally), ...(tally.perRoom[o.roomId] as Partial<RoomTally> | undefined) }; tally.perRoom[o.roomId] = r; r.n++; if (fastOk) r.fast++
     if (award.secs !== null) { r.timed++; r.secs += award.secs; r.best = r.best === null ? award.secs : Math.min(r.best, award.secs); r.worst = r.worst === null ? award.secs : Math.max(r.worst, award.secs) }
+  }
+  if (o.roomId) {
+    const pm = (tally.perMonth ??= {}), mo = day.slice(0, 7), box: MonthBox = { n: 0, timed: 0, secs: 0, best: null, worst: null, ...((pm[mo] ??= {})[o.roomId] as Partial<MonthBox> | undefined) }
+    box.n++; if (award.secs !== null) { box.timed++; box.secs += award.secs; box.best = box.best === null ? award.secs : Math.min(box.best, award.secs); box.worst = box.worst === null ? award.secs : Math.max(box.worst, award.secs) }
+    pm[mo][o.roomId] = box
+    for (const k of Object.keys(pm).sort().slice(0, -13)) delete pm[k]
   }
   for (const d of Object.keys(tally.perDay)) if (Date.parse(d + 'T00:00:00Z') < o.now - 400 * DAY) delete tally.perDay[d]
   tally.maxStreak = Math.max(tally.maxStreak, streakOf(tally.perDay, day))
@@ -123,10 +136,10 @@ export function scoreRoom(tally: Tally, o: { rush: boolean; secs: number | null;
 }
 
 /** What the screen needs about one cleaner. */
-export interface Profile { name: string; xp: number; level: number; into: number; need: number; pct: number; rooms: number; today: number; streak: number; avgSecs: number | null; bestSecs: number | null; worstSecs: number | null; /** the numbers the badges count */ stats: Record<string, number> }
+export interface Profile { name: string; xp: number; level: number; into: number; need: number; pct: number; rooms: number; today: number; streak: number; avgSecs: number | null; bestSecs: number | null; worstSecs: number | null; /** this person's times in each room */ byRoom: { roomId: string; n: number; timed: number; avgSecs: number | null; best: number | null; worst: number | null }[]; /** the numbers the badges count */ stats: Record<string, number> }
 export function profileOf(t: Tally, today: string): Profile {
   const l = levelOf(t.xp)
-  return { name: t.name, xp: t.xp, level: l.level, into: l.into, need: l.need, pct: l.pct, rooms: t.rooms, today: t.perDay[today] ?? 0, streak: streakOf(t.perDay, today), avgSecs: t.timed ? Math.round(t.secs / t.timed) : null, bestSecs: t.best, worstSecs: t.worst ?? null, stats: statsOf(t, today) }
+  return { name: t.name, xp: t.xp, level: l.level, into: l.into, need: l.need, pct: l.pct, rooms: t.rooms, today: t.perDay[today] ?? 0, streak: streakOf(t.perDay, today), avgSecs: t.timed ? Math.round(t.secs / t.timed) : null, bestSecs: t.best, worstSecs: t.worst ?? null, byRoom: Object.entries(t.perRoom).map(([roomId, x]) => ({ roomId, n: x.n, timed: x.timed ?? 0, avgSecs: x.timed ? Math.round(x.secs / x.timed) : null, best: x.best ?? null, worst: x.worst ?? null })), stats: statsOf(t, today) }
 }
 export const tallyKey = (name: string) => name.trim().toLowerCase()
 
@@ -143,11 +156,11 @@ export function clock(secs: number): string {
 
 /** Time records for each room: the quickest and the longest clean by anyone, and the average. */
 export interface RoomRecord { roomId: string; room: string; cleaned: number; timed: number; avgSecs: number | null; fastest: { secs: number; by: string } | null; longest: { secs: number; by: string } | null }
-export function roomRecords(tallies: Tally[], rooms: RoomRef[]): RoomRecord[] {
+export function roomRecords(tallies: Tally[], rooms: RoomRef[], month?: string): RoomRecord[] {
   return rooms.map((r) => {
     let cleaned = 0, timed = 0, secs = 0, fastest: RoomRecord['fastest'] = null, longest: RoomRecord['longest'] = null
     for (const t of tallies) {
-      const x = t.perRoom[r.id]; if (!x) continue
+      const x: { n: number; timed?: number; secs?: number; best?: number | null; worst?: number | null } | undefined = month ? t.perMonth?.[month]?.[r.id] : t.perRoom[r.id]; if (!x) continue
       cleaned += x.n; timed += x.timed ?? 0; secs += x.secs ?? 0
       if (x.best != null && (!fastest || x.best < fastest.secs)) fastest = { secs: x.best, by: t.name }
       if (x.worst != null && (!longest || x.worst > longest.secs)) longest = { secs: x.worst, by: t.name }

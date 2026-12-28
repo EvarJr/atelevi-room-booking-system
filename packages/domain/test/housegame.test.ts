@@ -100,3 +100,16 @@ describe('room time records', () => {
     expect(r[1]).toMatchObject({ cleaned: 0, fastest: null }); expect(profileOf(a, manilaDay(NOW)).worstSecs).toBe(3000)
   })
 })
+
+describe('monthly records, per-person times and thorough cleans', () => {
+  it('keeps each month apart and counts a careful clean', () => {
+    const t = newTally('Maria'), dec = Date.parse('2026-12-20T10:00:00+08:00'), jan = Date.parse('2027-01-03T10:00:00+08:00')
+    scoreRoom(t, { rush: false, secs: 20 * 60, now: dec, roomId: 'a', rooms: ROOMS })
+    scoreRoom(t, { rush: false, secs: 38 * 60, now: jan, roomId: 'a', rooms: ROOMS })   // 38 of 40 minutes: thorough
+    expect(t.thorough).toBe(1)
+    const a = roomRecords([t], ROOMS, '2026-12')[0], b = roomRecords([t], ROOMS, '2027-01')[0]
+    expect(a).toMatchObject({ cleaned: 1, fastest: { secs: 1200 }, longest: { secs: 1200 } }); expect(b).toMatchObject({ cleaned: 1, avgSecs: 38 * 60 })
+    expect(roomRecords([t], ROOMS)[0].longest?.secs).toBe(38 * 60)
+    expect(profileOf(t, '2027-01-03').byRoom).toEqual([{ roomId: 'a', n: 2, timed: 2, avgSecs: 29 * 60, best: 1200, worst: 2280 }])
+  })
+})

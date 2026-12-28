@@ -21,6 +21,7 @@ const GENERAL: Family[] = [
   { id: 'rush', stat: 'rush', title: 'Same-day rush', icon: '⚡', tiers: [...range(1, 10), ...range(15, 200, 5)], name: (n) => `Rush ×${n}`, how: (n) => `Make ${s(n, 'same-day room')} ready` },
   { id: 'fast', stat: 'fast', title: 'Lightning fast', icon: '⏱️', tiers: [...range(1, 10), ...range(15, 200, 5)], name: (n) => `Lightning ×${n}`, how: (n) => `Finish ${s(n, 'room')} within the fast time` },
   { id: 'ontime', stat: 'ontime', title: 'On time', icon: '✅', tiers: [...range(1, 10), ...range(15, 200, 5)], name: (n) => `On time ×${n}`, how: (n) => `Finish ${s(n, 'room')} within the on-time target` },
+  { id: 'thorough', stat: 'thorough', title: 'Thorough', icon: '🧼', tiers: [...range(1, 10), ...range(15, 200, 5)], name: (n) => `Thorough ×${n}`, how: (n) => `Take your time and finish ${s(n, 'room')} just inside the on-time target` },
   { id: 'early', stat: 'early', title: 'Early bird', icon: '🌅', tiers: [...range(1, 10), ...range(15, 100, 5)], name: (n) => `Early bird ×${n}`, how: (n) => `Make ${s(n, 'room')} ready before 10 AM` },
   { id: 'weekend', stat: 'weekend', title: 'Weekend hero', icon: '🎉', tiers: [...range(1, 10), ...range(15, 100, 5)], name: (n) => `Weekend ×${n}`, how: (n) => `Make ${s(n, 'room')} ready on a Saturday or Sunday` },
   { id: 'hours', stat: 'hours', title: 'Hours timed', icon: '⌛', tiers: [...range(1, 50), ...range(55, 500, 5)], name: (n) => s(n, 'hour'), how: (n) => `Spend ${s(n, 'hour')} cleaning, timed with Start and Mark ready` },

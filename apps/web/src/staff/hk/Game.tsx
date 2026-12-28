@@ -98,3 +98,15 @@ export function PointsRules({ sizes }: { sizes: { room: string; sqm: number }[] 
     </details>
   )
 }
+
+/** One person's times in each room: how many times, the usual time, the quickest and the longest. */
+export function RoomTimes({ p, rooms, name }: { p: Profile | null; rooms: { id: string; name: string }[]; name: string }) {
+  const rows = (p?.byRoom ?? []).filter((x) => x.n > 0)
+  return (
+    <section className="hk-panel" aria-label="Your times by room"><h2 className="hk-h">{name}’s times by room</h2>
+      {rows.length === 0 ? <p className="hk-empty">Your times for each room show here once you have cleaned some.</p>
+        : <div className="hk-rec"><table><thead><tr><th>Room</th><th>Cleaned</th><th>Usual</th><th>Fastest</th><th>Longest</th></tr></thead>
+          <tbody>{rows.map((x) => <tr key={x.roomId}><th scope="row">{rooms.find((r) => r.id === x.roomId)?.name ?? 'Removed room'}</th><td>{x.n}</td><td>{x.avgSecs ? fmtDuration(x.avgSecs) : '—'}</td><td>{x.best ? fmtDuration(x.best) : '—'}</td><td>{x.worst ? fmtDuration(x.worst) : '—'}</td></tr>)}</tbody></table></div>}
+    </section>
+  )
+}
