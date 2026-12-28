@@ -46,6 +46,7 @@ export function StaffInquiries() {
   useEffect(() => { void loadSheetNames() }, [])
   const roomName = (id: string) => withSheet(st.rooms.find((r) => r.id === id)?.name ?? id, sheet[id])
 
+  const [spin, setSpin] = useState(false)
   const load = useCallback(async (more = false) => {
     const my = ++seq.current
     setLoading(true); setError('')
@@ -85,7 +86,7 @@ export function StaffInquiries() {
       <section className="dash-card inq-card" aria-label="Inquiries">
         <div className="inq-card__head">
           <div><h2 className="inq-h">Inquiries</h2><span className="inq-count" aria-live="polite">{loading && rows.length === 0 ? 'Loading…' : `${shown.length} shown${next !== null ? ', more below' : ''}`}</span></div>
-          <div className="inq-card__tools"><Button variant="ghost" onClick={() => void load(false)} title="Refresh"><RefreshCw size={16} /> Refresh</Button>{filtered && <Button variant="secondary" onClick={clear}><X size={15} /> Clear filters</Button>}</div>
+          <div className="inq-card__tools"><Button variant="ghost" disabled={spin} onClick={() => { setSpin(true); const t0 = Date.now(); void load(false).finally(() => window.setTimeout(() => setSpin(false), Math.max(0, 700 - (Date.now() - t0)))) }} title="Refresh"><RefreshCw size={16} className={spin ? 'spin-once' : ''} aria-hidden="true" /> {spin ? 'Refreshing…' : 'Refresh'}</Button>{filtered && <Button variant="secondary" onClick={clear}><X size={15} /> Clear filters</Button>}</div>
         </div>
         <div className="inq-filters">
           <label className="search-box"><Search size={16} /><input value={q} onChange={(e) => setQ(e.target.value)} placeholder="Find a reference or Messenger name" aria-label="Search by reference code or Messenger name" /></label>
