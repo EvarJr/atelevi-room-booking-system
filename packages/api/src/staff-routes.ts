@@ -1045,7 +1045,7 @@ export function staffRoutes(deps: Deps, now: () => number) {
         if (!deps.calendar) return err(409, 'not-configured', { message: 'Google Calendar is not connected yet. Follow docs/CALENDAR.md, then try again.' })
         const last = await repo.setting<CalendarStatus | null>('calendar_status', null)
         if (last && now() - last.at < 15_000) return err(429, 'slow-down', { message: 'The calendar was just updated. Wait a moment.' })
-        const status = await syncCalendar(repo, deps.calendar, now(), todayIso(now()), deps.fetcher, true)
+        const status = await syncCalendar(repo, deps.calendar, now(), todayIso(now()), deps.fetcher, true, undefined, { interactive: true, full: new URL(req.url).searchParams.get('full') === '1' })
         await repo.audit(self.id, 'calendar.run', status?.ok ? 'ok' : 'failed', { events: status?.events ?? 0 })
         return json({ configured: true, status })
       }

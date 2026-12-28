@@ -46,7 +46,7 @@ export interface InquiryRow {
   contact?: import('@atelevi/domain/types').Contact | null
 }
 export interface SheetWriteStatus { at: number; ok: boolean; bookings: number; written: number; present: number; removed: number; problems: { ref: string; room: string; detail: string }[]; error: string | null }
-export interface CalendarStatus { at: number; ok: boolean; events: number; created: number; updated: number; removed: number; pending: number; error: string | null }
+export interface CalendarStatus { at: number; ok: boolean; events: number; created: number; updated: number; removed: number; pending: number; error: string | null; tries?: number; budget?: number; mode?: 'changes' | 'full' }
 export interface BackupStatus { at: number; ok: boolean; tabs: { name: string; rows: number }[]; error: string | null }
 export interface SheetConfig { url: string; dateOrder: 'mdy' | 'dmy'; names: Record<string, string>; checkout: 'night' | 'leave'; textCounts: boolean; tabs: string; colors: string ; parking: string }
 export interface SheetStatus { at: number; ok: boolean; rows: number; applied: number; parked?: number; detailed?: { withDetails: number; stays: number }; unmatched: string[]; bad: { line: number; reason: string }[]; error: string | null; sheetRooms?: { name: string; roomId: string | null; also?: string[] }[]; missingInSheet?: { id: string; name: string }[]; listsAllRooms?: boolean; coverage?: { from: string; to: string }[] }

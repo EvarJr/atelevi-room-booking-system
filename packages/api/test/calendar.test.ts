@@ -87,7 +87,7 @@ describe('Google Calendar sync', () => {
     await syncCalendar(repo, target, NOW, TODAY, fetcher); expect(await syncCalendar(repo, target, NOW + 60_000, TODAY, fetcher)).toBeNull(); expect(sent).toHaveLength(1)
     await repo.setStatus(i.id, 'Replied', 'x')   // cancelled: it must disappear from the calendar
     await syncCalendar(repo, target, NOW + 120_000, TODAY, fetcher); expect(sent).toHaveLength(2); expect(sent[1].events).toEqual([])
-    expect(await syncCalendar(repo, target, NOW + 6 * 3600_000 + 180_000, TODAY, fetcher)).not.toBeNull() // sent again every few hours
+    expect(await syncCalendar(repo, target, NOW + 6 * 3600_000 + 180_000, TODAY, fetcher)).toBeNull() // nothing changed: Google is not called, however long it has been
   })
   it('reports a refusal or failure, keeps the last state, and retries the next minute', async () => {
     await book('k1', 'BQ-AAAA', '2026-12-20', '2026-12-22')
@@ -100,6 +100,32 @@ describe('Google Calendar sync', () => {
     reply = ok({ pending: 4 }); await syncCalendar(repo, target, NOW, TODAY, fetcher)
     expect((await syncCalendar(repo, target, NOW + 60_000, TODAY, fetcher))).not.toBeNull()
     reply = ok(); await syncCalendar(repo, target, NOW + 120_000, TODAY, fetcher); expect(await syncCalendar(repo, target, NOW + 180_000, TODAY, fetcher)).toBeNull()
+  })
+  it('once the script understands changes, only the changed stays are sent', async () => {
+    const a = await book('k1', 'BQ-AAAA', '2026-12-20', '2026-12-22'); await book('k2', 'BQ-BBBB', '2026-12-24', '2026-12-26')
+    reply = ok({ v: 2 }); await syncCalendar(repo, target, NOW, TODAY, fetcher); expect(sent[0].events).toHaveLength(2)   // first time: everything is matched
+    expect(await syncCalendar(repo, target, NOW + 60_000, TODAY, fetcher)).toBeNull()
+    await book('k3', 'BQ-CCCC', '2026-12-28', '2026-12-30')
+    reply = ok({ v: 2, applied: 9 }); const s = await syncCalendar(repo, target, NOW + 120_000, TODAY, fetcher)
+    expect(sent[1].mode).toBe('changes'); const stays = (o: any[]) => o.filter((x) => x.op === 'put' && x.event.roomId); expect(stays(sent[1].ops)).toHaveLength(1); expect(stays(sent[1].ops)[0]).toMatchObject({ event: { from: '2026-12-28' } }); expect(sent[1].ops.length).toBeLessThanOrEqual(3)   // the new stay and its check-in and check-out days
+    expect(s!.ok).toBe(true); expect(s!.mode).toBe('changes')
+    expect(await syncCalendar(repo, target, NOW + 180_000, TODAY, fetcher)).toBeNull()
+    await repo.setStatus(a.id, 'Replied', 'x')   // cancelled: one removal
+    reply = ok({ v: 2, applied: 9 }); await syncCalendar(repo, target, NOW + 240_000, TODAY, fetcher)
+    expect(sent[2].ops).toContainEqual(expect.objectContaining({ op: 'del', from: '2026-12-20', all: true }))
+  })
+  it('a run that stops early keeps what it did and sends the rest next time, with more time', async () => {
+    await book('k1', 'BQ-AAAA', '2026-12-20', '2026-12-22')
+    reply = ok({ v: 2 }); await syncCalendar(repo, target, NOW, TODAY, fetcher)
+    await book('k2', 'BQ-BBBB', '2026-12-24', '2026-12-26'); await book('k3', 'BQ-CCCC', '2026-12-28', '2026-12-30')
+    const total = () => sent[1].ops.length
+    reply = ok({ v: 2, applied: 1, pending: 1 }); const s1 = await syncCalendar(repo, target, NOW + 60_000, TODAY, fetcher)
+    expect(total()).toBeGreaterThan(2); expect(s1!.pending).toBe(total() - 1)
+    reply = ok({ v: 2, applied: 0, pending: 1 }); const s2 = await syncCalendar(repo, target, NOW + 120_000, TODAY, fetcher)
+    expect(sent[2].ops).toHaveLength(total() - 1); expect(s2!.tries).toBe(1); expect(sent[2].budgetMs).toBeGreaterThan(sent[1].budgetMs)
+    reply = ok({ v: 2, applied: 99 }); const s3 = await syncCalendar(repo, target, NOW + 180_000, TODAY, fetcher)
+    expect(sent[3].budgetMs).toBeGreaterThan(sent[2].budgetMs); expect(s3!.pending).toBe(0)
+    expect(await syncCalendar(repo, target, NOW + 240_000, TODAY, fetcher)).toBeNull()
   })
   it('is off when no script is connected', async () => { expect(await syncCalendar(repo, undefined, NOW, TODAY, fetcher)).toBeNull(); expect(sent).toHaveLength(0) })
 })

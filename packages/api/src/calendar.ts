@@ -12,11 +12,25 @@ import type { GridStay } from './grid'
 
 export interface CalendarTarget { url: string; secret: string }
 export interface CalendarEvent { key: string; roomId: string; title: string; description?: string; from: string; to: string; color?: 'in' | 'out' }
-export interface CalendarStatus { at: number; ok: boolean; events: number; created: number; updated: number; removed: number; pending: number; error: string | null; hash: string | null }
+export interface CalendarStatus {
+  at: number; ok: boolean; events: number; created: number; updated: number; removed: number; pending: number; error: string | null; hash: string | null
+  /** Unfinished or failed runs in a row: each one gives the next more time. */
+  tries?: number
+  /** How long this run was allowed to work, in milliseconds. */
+  budget?: number
+  /** `changes`: only what changed was sent. `full`: every calendar was compared. */
+  mode?: 'changes' | 'full'
+}
 
 /** How long the site waits for the calendar script (it stops its own work a little sooner and says how much is left). */
 export const CALL_TIMEOUT_MS = 50_000
-const RESEND_MS = 6 * 3600_000 // even when nothing changed, send again now and then so a hand-deleted event comes back
+/** The time a run may work. It starts short and, while an update keeps not finishing, doubles each time up to what Google allows a script (6 minutes), until it succeeds. */
+export const BUDGET_START_MS = 30_000, BUDGET_MAX_MS = 240_000, MANUAL_MAX_MS = 60_000
+export const budgetFor = (tries: number, interactive = false): number => Math.min(interactive ? MANUAL_MAX_MS : BUDGET_MAX_MS, BUDGET_START_MS * 2 ** Math.max(0, Math.min(tries, 6)))
+/** Google's own limit on calendar calls for one day. Trying again before it resets only wastes calls, so the site waits an hour. */
+export const isQuotaError = (e: string | null | undefined) => !!e && /too many times|quota|rate limit|daily limit/i.test(e)
+export const QUOTA_WAIT_MS = 3600_000
+const MAX_OPS = 150 // changes sent in one go; the rest follow a minute later
 
 /** A short fingerprint of what was sent, to skip the call when nothing changed. */
 export function fingerprint(v: unknown): string {
@@ -201,27 +215,92 @@ export function movesOf(stays: Stay[], todayIso: string): CalendarEvent[] {
   return out
 }
 
-/** Send the booked rooms and remember how it went. The old calendars stay as they were if this fails. */
-export async function syncCalendar(repo: Repository, target: CalendarTarget | undefined, nowMs: number, todayIso: string, f: typeof fetch = (i, n) => fetch(i, n), force = false, collect: (todayIso: string) => Promise<Collected> = (t) => collectEvents(repo, t)): Promise<CalendarStatus | null> {
+/** One event as the calendars last received it, so the next update sends only what differs. */
+interface SentEvent { h: string; roomId: string; from: string; to: string }
+interface SentRecord { rooms: string; events: Record<string, SentEvent> }
+export type CalendarOp =
+  | { op: 'put'; event: CalendarEvent; search: { from: string; to: string } }
+  | { op: 'del'; key: string; roomId: string; from: string; to: string; all: boolean }
+
+/** What has to be sent to bring the calendars from `sent` to `want`. Finished stays are left on the calendars as history, as before. */
+export function diffOps(sent: Record<string, SentEvent>, want: CalendarEvent[], todayIso: string): CalendarOp[] {
+  const dels: CalendarOp[] = [], puts: CalendarOp[] = [], now = new Map(want.map((e) => [e.key, e]))
+  for (const [key, o] of Object.entries(sent)) {
+    const e = now.get(key)
+    if (!e) { if (o.to >= todayIso) dels.push({ op: 'del', key, roomId: o.roomId, from: o.from, to: o.to, all: true }) }
+    else if (e.roomId !== o.roomId && o.to >= todayIso) dels.push({ op: 'del', key, roomId: o.roomId, from: o.from, to: o.to, all: false })   // moved to another room: gone from the old room's calendar
+  }
+  for (const e of want) {
+    const o = sent[e.key]
+    if (o && o.h === fingerprint(e)) continue
+    puts.push({ op: 'put', event: e, search: { from: o && o.from < e.from ? o.from : e.from, to: o && o.to > e.to ? o.to : e.to } })
+  }
+  return [...dels, ...puts]
+}
+const sentOf = (e: CalendarEvent): SentEvent => ({ h: fingerprint(e), roomId: e.roomId, from: e.from, to: e.to })
+
+export interface SyncOptions {
+  /** Compare every calendar with the list instead of sending only changes. Uses much more of Google's daily limit. */
+  full?: boolean
+  /** Someone pressed the button and is waiting. */
+  interactive?: boolean
+}
+
+/** Send the booked rooms and remember how it went. The old calendars stay as they were if this fails.
+ *  Only what changed is sent, so Google's daily limit on calendar calls lasts; nothing is sent when nothing changed. */
+export async function syncCalendar(repo: Repository, target: CalendarTarget | undefined, nowMs: number, todayIso: string, f: typeof fetch = (i, n) => fetch(i, n), force = false, collect: (todayIso: string) => Promise<Collected> = (t) => collectEvents(repo, t), opts: SyncOptions = {}): Promise<CalendarStatus | null> {
   if (!target?.url || !target.secret) return null
   const { rooms, events, moves } = await collect(todayIso)
   const hash = fingerprint({ rooms, events, moves })
   const last = await repo.setting<CalendarStatus | null>('calendar_status', null)
-  if (!force && last?.ok && last.hash === hash && nowMs - last.at < RESEND_MS) return null
-  const status: CalendarStatus = { at: nowMs, ok: false, events: events.length, created: 0, updated: 0, removed: 0, pending: 0, error: null, hash: null }
+  const sent = await repo.setting<SentRecord | null>('calendar_sent', null)
+  const roomsHash = fingerprint(rooms), want = [...events, ...moves]
+  // changes only: possible once the script has said it understands them and every calendar was matched once
+  const delta = !!sent && sent.rooms === roomsHash && !opts.full
+  const ops = delta ? diffOps(sent!.events, want, todayIso) : []
+  if (!force && !opts.full) {
+    if (delta && ops.length === 0) return null
+    if (!delta && last?.ok && last.hash === hash) return null
+  }
+  const tries = last && (!last.ok || last.pending > 0) ? (last.tries ?? 0) + 1 : 0
+  const budget = budgetFor(tries, opts.interactive)
+  const status: CalendarStatus = { at: nowMs, ok: false, events: events.length, created: 0, updated: 0, removed: 0, pending: 0, error: null, hash: last?.hash ?? null, tries, budget, mode: delta ? 'changes' : 'full' }
+  if (delta && ops.length === 0) { Object.assign(status, { ok: true, tries: 0, hash }); await repo.putSetting('calendar_status', status, null); return status }   // asked for, but nothing differs
+  const batch = ops.slice(0, MAX_OPS)
   try {
-    const res = await f(target.url.trim(), { method: 'POST', headers: { 'content-type': 'text/plain;charset=utf-8' }, body: JSON.stringify({ secret: target.secret.trim(), from: todayIso, rooms, events, moves }), redirect: 'follow', signal: AbortSignal.timeout(CALL_TIMEOUT_MS) })
-    const out = (await res.json().catch(() => ({}))) as { ok?: boolean; error?: string; created?: number; updated?: number; removed?: number; pending?: number }
+    const payload = delta ? { mode: 'changes', secret: target.secret.trim(), from: todayIso, rooms, ops: batch, budgetMs: budget } : { secret: target.secret.trim(), from: todayIso, rooms, events, moves, budgetMs: budget }
+    const res = await f(target.url.trim(), { method: 'POST', headers: { 'content-type': 'text/plain;charset=utf-8' }, body: JSON.stringify(payload), redirect: 'follow', signal: AbortSignal.timeout(budget + 15_000) })
+    const out = (await res.json().catch(() => ({}))) as { ok?: boolean; error?: string; created?: number; updated?: number; removed?: number; pending?: number; v?: number; applied?: number }
+    const applied = delta ? Math.max(0, Math.min(batch.length, out.applied ?? (out.ok === true && !out.pending ? batch.length : 0))) : 0
+    if (delta && applied > 0) {   // what was done stays done, even when the run stopped early
+      const next = { ...sent!.events }
+      for (const o of batch.slice(0, applied)) { if (o.op === 'put') next[o.event.key] = sentOf(o.event); else if (o.all) delete next[o.key] }
+      await repo.putSetting('calendar_sent', { rooms: roomsHash, events: next } satisfies SentRecord, null)
+    }
     if (!res.ok || out.ok !== true) throw new Error(out.error ? String(out.error).slice(0, 200) : `the calendar script did not accept it (${res.status})`)
-    Object.assign(status, { ok: true, created: out.created ?? 0, updated: out.updated ?? 0, removed: out.removed ?? 0, pending: out.pending ?? 0 })
-    status.hash = status.pending > 0 ? null : hash // a big first run is finished over the next minutes
-  } catch (e) { status.error = e instanceof Error ? e.message.slice(0, 300) : 'The calendar could not be updated.' }
+    Object.assign(status, { ok: true, created: out.created ?? 0, updated: out.updated ?? 0, removed: out.removed ?? 0 })
+    if (delta) {
+      status.pending = Math.max(0, ops.length - applied)
+      status.hash = status.pending > 0 ? null : hash
+    } else {
+      status.pending = out.pending ?? 0
+      status.hash = status.pending > 0 ? null : hash // a big first run is finished over the next minutes
+      // a script that understands changes (v 2) has now matched every calendar, so from here on only changes are sent
+      if (out.v === 2 && status.pending === 0) await repo.putSetting('calendar_sent', { rooms: roomsHash, events: Object.fromEntries(want.map((e) => [e.key, sentOf(e)])) } satisfies SentRecord, null)
+    }
+    if (status.pending === 0 || (delta && applied > 0)) status.tries = 0   // progress was made: no need for more time
+  } catch (e) {
+    const msg = e instanceof Error ? e.message.slice(0, 300) : 'The calendar could not be updated.'
+    status.error = isQuotaError(msg) ? `${msg} Google limits how many calendar calls a script may make in a day. The site now waits an hour, then sends only what changed.` : msg
+  }
   await repo.putSetting('calendar_status', status, null)
   return status
 }
 
-/** After a failed or unfinished update, try again every minute instead of waiting for the next hour. */
-export async function calendarNeedsRetry(repo: Repository): Promise<boolean> {
+/** After a failed or unfinished update, try again: a minute later (after the run's own time), or an hour later when Google's daily limit was reached. */
+export async function calendarNeedsRetry(repo: Repository, nowMs: number = Date.now()): Promise<boolean> {
   const last = await repo.setting<CalendarStatus | null>('calendar_status', null)
-  return !!last && (!last.ok || last.pending > 0)
+  if (!last || (last.ok && last.pending === 0)) return false
+  const wait = !last.ok && isQuotaError(last.error) ? QUOTA_WAIT_MS : (last.budget ?? 0) + 20_000
+  return nowMs - last.at >= Math.max(55_000, wait)
 }

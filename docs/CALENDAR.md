@@ -1,6 +1,6 @@
 # Google Calendar for booked rooms
 
-Every room that is **Booked** in the system appears in Google Calendar, and the calendars update by themselves (about a minute) when a booking is made, moved, given another room, or cancelled.
+Every room that is **Booked** in the system appears in Google Calendar, and the calendars update by themselves (within a minute) when a booking is made, moved, given another room, or cancelled.
 
 - One calendar per room, named like staff call the room: **name in the sheet · admin label · room name · floor** (for example *Atelevi · ROOM 1 (2ND FLOOR) · Rm 1 · Twin Room*). The admin label is set in Rooms, the floor is the room's Floor note, and the sheet name is the one the room is linked to in the spreadsheet tab. Anything that repeats is said once, and empty parts are left out. Change them in Rooms and the calendars rename on the next update; the same name is used in the event titles.
 - One calendar with everything: **Atelevi · All rooms**.
@@ -23,7 +23,7 @@ If you change the script later, use **Deploy > Manage deployments > Edit > New v
 
 ## Good to know
 - A first run with many bookings finishes over a few minutes. The card says so.
-- If someone deletes a system event by hand, it comes back at the next full refresh (every few hours), or press **Update now**. Deleting it does not cancel the booking: change the booking status in Inquiries.
+- If someone deletes a system event by hand, it does not come back by itself (the site only sends what changed, to save Google's daily limit). To bring it back, open the Calendar card, press **Update now** while the booking is changed once, or ask a developer for a full compare (`/api/admin/calendar/run?full=1`; it uses many calendar calls, so do it rarely). Deleting it does not cancel the booking: change the booking status in Inquiries.
 - Renaming a room renames its calendar. A deleted room's calendar is left in your Google account for you to delete.
 - Google limits how many events a script can create each day (thousands), far more than a guest house needs.
 
@@ -32,7 +32,7 @@ The card shows the reason under "did not finish":
 - *wrong secret*: the two secrets differ. Make `CALENDAR_SECRET` and `CALENDAR_SCRIPT_SECRET` the same.
 - *script error*: open **Executions** in Apps Script to see why.
 - *the calendar script did not accept it (302 / 401 / 403)*: the web app is not set to **Anyone**, or the URL is the old one after a new deployment.
-The calendars keep their last good state and the site tries again every hour (and straight away when you press "Sync now").
+The calendars keep their last good state. The site sends only what changed, and nothing at all when nothing changed, so Google's daily limit on calendar calls lasts. An update that does not finish is tried again with more time each try (30 s, 1 min, 2 min, up to 4 min) until it succeeds, and what it already did is kept. If Google's daily limit ("Service invoked too many times for one day") is reached, the site waits an hour and tries again, instead of every minute. Use the new `calendar-sync.gs` (version 2) for this; the old script still works but sends everything each time.
 
 
 ## What goes on the calendars

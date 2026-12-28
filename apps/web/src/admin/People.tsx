@@ -181,7 +181,7 @@ export function BackupCard() {
   )
 }
 
-/** Booked rooms in Google Calendar: one calendar per room and one for all rooms, updated by the site about every minute. */
+/** Booked rooms in Google Calendar: one calendar per room and one for all rooms, updated by the site only when a booking changes. */
 export function CalendarCard() {
   const [state, setState] = useState<{ configured: boolean; status: CalendarStatus | null } | null>(null), [busy, setBusy] = useState(false), [error, setError] = useState('')
   useEffect(() => { staffApi.calendar().then(setState).catch(() => setError('Could not check the calendar. Try again in a moment.')) }, [])
@@ -196,10 +196,10 @@ export function CalendarCard() {
     <Card title="Google Calendar" sub="Every booked room, including the stays kept in the booking sheet, appears on its own calendar and on an “All rooms” calendar, and moves or disappears when the booking changes." action={state?.configured ? <Button variant="secondary" onClick={() => void run()} disabled={busy}><CalendarDays size={16} /> {busy ? 'Updating…' : 'Update now'}</Button> : undefined}>
       {error && <Notice tone="danger" title={error} />}
       {state && !state.configured && <Notice tone="info" title="Google Calendar is not connected yet">Follow the steps in docs/CALENDAR.md (about 10 minutes, free), then come back and press Update now.</Notice>}
-      {state?.configured && !s && <p className="muted-note">Connected. Nothing has been sent yet. Press Update now, or wait about a minute.</p>}
+      {state?.configured && !s && <p className="muted-note">Connected. Nothing has been sent yet. Press Update now, or wait a moment.</p>}
       {s && (s.ok
-        ? <p className="muted-note">Last update {timeAgo(s.at)}: {s.events} booked {s.events === 1 ? 'room' : 'rooms'} on the calendars{s.created + s.updated + s.removed > 0 ? ` (${s.created} added, ${s.updated} changed, ${s.removed} removed)` : ''}{s.pending > 0 ? '. A large update is still finishing and will continue every minute.' : '.'}</p>
-        : <Notice tone="danger" title={`The last update (${timeAgo(s.at)}) did not finish`}>{s.error ?? 'Unknown problem.'} The calendars keep their last good state and the site tries again every minute.</Notice>)}
+        ? <p className="muted-note">Last update {timeAgo(s.at)}: {s.events} booked {s.events === 1 ? 'room' : 'rooms'} on the calendars{s.created + s.updated + s.removed > 0 ? ` (${s.created} added, ${s.updated} changed, ${s.removed} removed)` : ''}{s.pending > 0 ? `. The update is still finishing: ${s.pending} left. It continues on its own, with more time each try.` : '.'}</p>
+        : <Notice tone="danger" title={`The last update (${timeAgo(s.at)}) did not finish`}>{s.error ?? 'Unknown problem.'} The calendars keep their last good state. The site tries again on its own{(s.tries ?? 0) > 0 ? `, with more time each try (${Math.round((s.budget ?? 0) / 1000)} seconds now)` : ''}; nothing is sent while nothing has changed.</Notice>)}
       <p className="muted-note">Only staff you share the calendars with can see them. Events show the lead guest, the pax and the rooms, like the booking sheet. Phone, email and notes are never sent.</p>
     </Card>
   )
