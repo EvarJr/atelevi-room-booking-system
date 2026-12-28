@@ -4,7 +4,7 @@ import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { AlertTriangle, ChevronLeft, ChevronRight, Clock, Copy, DoorOpen, PlaneLanding, RefreshCw, Search, UserCheck, X } from 'lucide-react'
 import type { InquiryStatus } from '@atelevi/domain/types'
 import { describeExtra, howWithFees } from '@atelevi/domain/services'
-import { addDays, fmtRange, fmtWeekday, timeAgo, todayIso } from '@atelevi/domain/dates'
+import { addDays, fmtRange, fmtStamp, fmtWeekday, timeAgo, todayIso } from '@atelevi/domain/dates'
 import { nextStep, whenIs } from '../lib/nextStep'
 import { app, formats, LIVE } from '../state'
 import { ApiError, staffApi, type InquiryEvent, type InquiryRow, type Person, type PreflightItem } from '../lib/staffApi'
@@ -114,7 +114,7 @@ export function StaffInquiries() {
             <span>{i.rooms.length ? i.rooms.map((r) => roomName(r.roomId)).join(i.rooms.some((r) => r.from) ? ' → ' : ', ') : <em className="services-only-tag">Services only</em>}</span>
             <span><strong>{peso(i.total + (i.quote.extras?.total ?? 0))}</strong>{i.quote.extras && i.quote.extras.lines.length > 0 && <small className="row-sub">+ {i.quote.extras.lines.length} extra{i.quote.extras.lines.length > 1 ? 's' : ''}</small>}</span>
             <span><span className={statusClass(i.status)}>{i.status}</span></span>
-            <span>{timeAgo(i.createdAt)}{i.status === 'New' && Date.now() - i.createdAt > 2 * 3_600_000 && <small className="row-sub row-late">Waiting {Math.floor((Date.now() - i.createdAt) / 3_600_000)}h</small>}</span>
+            <span>{timeAgo(i.createdAt)}<small className="row-sub">{fmtStamp(i.createdAt)}</small>{i.status === 'New' && Date.now() - i.createdAt > 2 * 3_600_000 && <small className="row-sub row-late">Waiting {Math.floor((Date.now() - i.createdAt) / 3_600_000)}h</small>}</span>
           </button>
         ))}
         {!loading && rows.length === 0 && !error && <div className="empty-row">{status || q ? 'No inquiries match this filter.' : 'No inquiries yet. New ones appear here after a guest sends one.'}</div>}
@@ -219,8 +219,8 @@ function InquiryDetail({ id, ids, onGo, onClose, onChanged, roomName }: { id: st
               </section>
               <div className="timeline"><strong>History</strong>
             <ul>
-              <li><b>Inquiry sent</b> from the booking page · {timeAgo(data.inquiry.createdAt)}</li>
-              {data.events.map((e, i) => <li key={i}><b>{e.from === e.to ? 'Selection changed' : `${e.from ?? 'New'} → ${e.to}`}</b>{e.by ? ` by ${e.by}` : ''} · {timeAgo(e.at)}{e.note ? <em>“{e.note}”</em> : null}</li>)}
+              <li><b>Inquiry sent</b> from the booking page · {fmtStamp(data.inquiry.createdAt)} ({timeAgo(data.inquiry.createdAt)})</li>
+              {data.events.map((e, i) => <li key={i}><b>{e.from === e.to ? 'Selection changed' : `${e.from ?? 'New'} → ${e.to}`}</b>{e.by ? ` by ${e.by}` : ''} · {fmtStamp(e.at)}{e.note ? <em>“{e.note}”</em> : null}</li>)}
             </ul>
           </div>
             </div>

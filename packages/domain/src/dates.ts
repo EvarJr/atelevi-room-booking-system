@@ -36,6 +36,13 @@ export const addDays = (iso: string, n: number) => fromDay(toDay(iso) + n)
 export const nightsOverlap = (a: { from: string; to: string }, b: { from: string; to: string }) => a.from < b.to && b.from < a.to
 export const nightsBetween = (a: string, b: string) => toDay(b) - toDay(a)
 
+/** The exact moment in Philippine time, e.g. "28 Dec 2026, 5:28 PM", whatever the device's own time zone is. */
+export function fmtStamp(ms: number): string {
+  const p: Record<string, string> = {}
+  for (const x of new Intl.DateTimeFormat('en-US', { timeZone: 'Asia/Manila', day: 'numeric', month: 'short', year: 'numeric', hour: 'numeric', minute: '2-digit', hour12: true }).formatToParts(ms)) p[x.type] = x.value
+  return `${p.day} ${p.month} ${p.year}, ${p.hour}:${p.minute} ${String(p.dayPeriod).toUpperCase()}`
+}
+
 export function timeAgo(ms: number, now = Date.now()): string {
   const m = Math.max(0, Math.round((now - ms) / 60000))
   if (m < 1) return 'just now'
