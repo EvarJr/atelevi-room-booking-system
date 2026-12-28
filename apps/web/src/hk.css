@@ -167,3 +167,11 @@
 
 .hk-days__n { margin-left: 6px; min-width: 22px; padding: 0 6px; border-radius: 999px; background: rgba(0,0,0,.12); font-size: .78rem; display: inline-block; text-align: center; }
 .hk-days { margin-bottom: 4px; }
+
+/* date bar: back, the day, next */
+.hk-datebar { display: grid; grid-template-columns: auto 1fr auto; gap: 10px; align-items: center; margin: 4px 0 8px; }
+.hk-datebar__go { min-height: 52px; min-width: 52px; padding: 0 14px; display: inline-flex; align-items: center; gap: 4px; border-radius: 16px; border: 2px solid var(--line); background: var(--panel); color: var(--accent); font-weight: 800; cursor: pointer; }
+.hk--game .hk-datebar__go { box-shadow: 0 3px 0 var(--line); }
+.hk-datebar__go:disabled { opacity: .35; cursor: default; }
+.hk-datebar__day { text-align: center; min-width: 0; } .hk-datebar__day .hk-h { margin: 0; } .hk-datebar__day p { margin: 2px 0 0; color: var(--sub); font-weight: 600; font-size: .9rem; }
+.hk-datebar__day .hk-h { font-size: 1.1rem; line-height: 1.25; }
