@@ -70,6 +70,7 @@ export interface ConflictReport {
 export interface PriceVersionRow { version: number; at: number; by: string | null; note: string | null }
 export interface LogRow { id: number; at: number; by: string | null; action: string; target: string | null; detail: unknown }
 export interface SitePayload { hotel: { name: string; tagline: string; address: string; bannerOn: boolean; bannerText: string; logo: string; heroImage: string; blocks: Record<string, boolean>; highlights: import('@atelevi/domain/highlights').Highlight[]; explore: import('@atelevi/domain/explore').Explore }; contact: { messenger: string; whatsapp: string; map: { show: boolean; lat: number; lng: number } } }
+import type { DemandInput } from '@atelevi/domain/demand'
 export interface Reports {
   days: number; perDay: { day: string; visits: number; inquiries: number; booked?: number; bookedValue?: number }[]
   totals: { visits: number; inquiries: number; conversion: number; booked: number; bookedValue: number; avgQuote: number; avgNights: number; waiting: number }
@@ -204,6 +205,7 @@ export const staffApi = {
   saveDraft: (settings: Settings) => call<{ ok: true }>('PUT', '/api/admin/prices/draft', { settings }),
   publishPrices: (settings: Settings, note: string) => call<{ version: number }>('POST', '/api/admin/prices/publish', { settings, note }),
   restorePrices: (version: number) => call<{ version: number }>('POST', '/api/admin/prices/restore', { version }),
+  demand: () => call<{ inquiries: DemandInput[]; note: string | null }>('GET', '/api/admin/demand'),
   reports: (days: number) => call<Reports>('GET', `/api/admin/reports?days=${days}`),
   master: () => call<MasterInfo>('GET', '/api/admin/master'),
   setMaster: (on: boolean) => call<MasterInfo & { fresh: { sheet1: boolean | null; sheet2: boolean | null } | null }>('PUT', '/api/admin/master', { on }),

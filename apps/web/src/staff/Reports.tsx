@@ -7,6 +7,7 @@ import { LIVE } from '../state'
 import { SectionTabs, TabPanel, useTab } from '../admin/SectionTabs'
 import { BusinessHealth } from './Business'
 import { ExportData } from './Export'
+import { demandOf, demandCsv, type Demand } from '@atelevi/domain/demand'
 
 const STATUSES = ['New', 'Replied', 'Quoted', 'Positive inquiry', 'Booked', 'Lost', 'Cancelled']
 const monthName = (m: string) => new Date(m + '-01T00:00:00').toLocaleDateString('en-PH', { month: 'short', year: 'numeric' })
@@ -18,15 +19,15 @@ function HBars({ rows }: { rows: { label: string; n: number }[] }) {
   return <div className="hbars">{rows.map((r) => <div key={r.label}><span>{r.label}</span><i style={{ width: `${(r.n / max) * 100}%` }} /><b>{r.n}</b></div>)}</div>
 }
 
-type Tab = 'business' | 'site' | 'export'
-const TABS = ['business', 'site', 'export'] as const
+type Tab = 'business' | 'demand' | 'site' | 'export'
+const TABS = ['business', 'demand', 'site', 'export'] as const
 /** Reports for the owners: is the business prospering, who is in which room, how the guest site is doing, and the Excel download. */
 export function StaffReports() {
   const [tab, setTab] = useTab<Tab>('reports', LIVE ? 'business' : 'site', TABS)
   return (
     <>
-      <SectionTabs label="Reports" value={tab} onChange={setTab} tabs={LIVE ? [{ id: 'business', label: 'Business' }, { id: 'site', label: 'Guest site' }, { id: 'export', label: 'Excel download' }] : [{ id: 'site', label: 'Guest site' }]} />
-      <TabPanel id={tab}>{!LIVE ? <SiteReports /> : tab === 'business' ? <BusinessHealth />  : tab === 'export' ? <ExportData /> : <SiteReports />}</TabPanel>
+      <SectionTabs label="Reports" value={tab} onChange={setTab} tabs={LIVE ? [{ id: 'business', label: 'Business' }, { id: 'demand', label: 'Dates & lead time' }, { id: 'site', label: 'Guest site' }, { id: 'export', label: 'Excel download' }] : [{ id: 'demand', label: 'Dates & lead time' }, { id: 'site', label: 'Guest site' }]} />
+      <TabPanel id={tab}>{tab === 'demand' ? <DemandReport /> : !LIVE ? <SiteReports /> : tab === 'business' ? <BusinessHealth />  : tab === 'export' ? <ExportData /> : <SiteReports />}</TabPanel>
     </>
   )
 }
@@ -68,6 +69,49 @@ function SiteReports() {
           <p className="muted-note">Visits count guest page loads, with no names or personal details. {r.note ?? ''}</p>
         </>
       )}
+    </>
+  )
+}
+
+const longDay = (d: string) => new Date(d + 'T00:00:00').toLocaleDateString('en-PH', { weekday: 'short', month: 'short', day: 'numeric', year: 'numeric' })
+const leadText = (n: number) => (n <= 0 ? 'Same day' : n === 1 ? '1 day' : n < 60 ? `${n} days` : `${Math.round(n / 30)} months`)
+
+/** Which dates guests ask for, and how early they ask. Dates and counts only: no names, phone numbers or messages. */
+function DemandReport() {
+  const [d, setD] = useState<Demand | null>(null), [note, setNote] = useState<string | null>(null), [bad, setBad] = useState(false), [all, setAll] = useState(false)
+  useEffect(() => { staffApi.demand().then((r) => { setD(demandOf(r.inquiries)); setNote(r.note) }).catch(() => setBad(true)) }, [])
+  if (bad) return <p className="muted-note">We could not load the report. Refresh to try again.</p>
+  if (!d) return <p className="muted-note" aria-busy="true">Loading…</p>
+  if (!d.total) return <p className="muted-note">No inquiries yet. This report fills in as guests send inquiries.</p>
+  const save = () => { const url = URL.createObjectURL(new Blob(['\ufeff' + demandCsv(d.records)], { type: 'text/csv;charset=utf-8' })), a = document.createElement('a'); a.href = url; a.download = 'atelevi-inquiry-dates.csv'; a.click(); setTimeout(() => URL.revokeObjectURL(url), 1000) }
+  const top = d.byCheckInMonth.slice().sort((a, b) => b.n - a.n)[0], rows = all ? d.records : d.records.slice(0, 20)
+  const stats: [string, string, string][] = [
+    ['Inquiries counted', String(d.total), 'Every inquiry on record'], ['Usual lead time', leadText(d.lead.median), 'Half of guests ask this early or earlier'],
+    ['Average lead time', leadText(Math.round(d.lead.average)), 'Days before check-in'], ['Busiest check-in month', top ? monthName(top.month) : '—', top ? `${top.n} inquiries` : ''],
+  ]
+  return (
+    <>
+      <div className="stats-grid">{stats.map(([l, v, s]) => <article className="stat-card" key={l}><span>{l}</span><strong>{v}</strong><small>{s}</small></article>)}</div>
+      <div className="dash-grid dash-grid--even">
+        <Card title="How early guests inquire" sub="Days between sending the inquiry and the check-in"><HBars rows={d.lead.buckets.map((b) => ({ label: b.label, n: b.n }))} /></Card>
+        <Card title="Dates guests ask for most" sub="Check-in dates with the most inquiries">{<HBars rows={d.topDates.map((x) => ({ label: longDay(x.date), n: x.n }))} />}</Card>
+      </div>
+      <div className="dash-grid dash-grid--even">
+        <Card title="Check-in by month" sub="The month guests want to arrive"><HBars rows={d.byCheckInMonth.map((x) => ({ label: monthName(x.month), n: x.n }))} /></Card>
+        <Card title="Inquiries sent by month" sub="When guests contact you"><HBars rows={d.bySentMonth.map((x) => ({ label: monthName(x.month), n: x.n }))} /></Card>
+      </div>
+      <div className="dash-grid dash-grid--even">
+        <Card title="Check-in by weekday"><HBars rows={d.byWeekday} /></Card>
+        <Card title="Length of stay"><HBars rows={d.byNights} /></Card>
+      </div>
+      <Card className="report-gap" title="Record of inquiries" sub="Newest first. Reference, when it was sent, the dates asked for and how many days ahead." action={<button type="button" className="btn btn-secondary" onClick={save}>Download CSV</button>}>
+        <div className="table-card daily-table">
+          <div className="table-head"><span>Reference</span><span>Sent</span><span>Check-in</span><span>Nights</span><span>Ahead</span></div>
+          {rows.map((r) => <div className="table-row" key={r.ref}><span><strong>{r.ref}</strong></span><span>{longDay(r.sent)}</span><span>{longDay(r.checkIn)}</span><span>{r.nights}</span><span>{leadText(r.leadDays)}</span></div>)}
+        </div>
+        {d.records.length > 20 && <p><button type="button" className="btn btn-ghost" onClick={() => setAll(!all)}>{all ? 'Show fewer' : `Show all ${d.records.length}`}</button></p>}
+      </Card>
+      <p className="muted-note">Dates in Philippine time. Cancelled and lost inquiries are included, because they still show what guests wanted. {note ?? ''}</p>
     </>
   )
 }

@@ -245,6 +245,17 @@ describe('reports', () => {
   })
 })
 
+describe('demand report', () => {
+  it('lists each inquiry\'s dates, with no names or messages, for signed-in staff only', async () => {
+    expect((await call('GET', '/api/admin/demand', undefined, '')).status).toBe(401)
+    const quote = { ok: true, nights: 2, lines: [], subtotal: 3600, promo: null, promoName: null, discount: 0, charges: [], chargesTotal: 0, total: 3600, settingsVersion: 3 } as never
+    await repo.createInquiry({ idempotencyKey: 'dm1', refCode: 'BQ-DEMA', checkIn: '2026-12-20', checkOut: '2026-12-22', adults: 2, kids: [5], rooms: [{ roomId: 'twin', adults: 2 }], request: 'Maria Cruz 0917 secret', quote, priceVersion: 3 })
+    const r = await (await call('GET', '/api/admin/demand')).json() as any
+    expect(r.inquiries.find((q: any) => q.refCode === 'BQ-DEMA')).toMatchObject({ checkIn: '2026-12-20', checkOut: '2026-12-22', adults: 2, kids: 1 })
+    expect(JSON.stringify(r)).not.toContain('Maria'); expect(JSON.stringify(r)).not.toContain('0917')
+  })
+})
+
 describe('hotels over the API', () => {
   const hotel = { name: 'Sunset Palms Hotel', area: 'Station 1', address: 'Beachfront', description: 'Quiet', stars: 4, photo: '', mode: 'request', markupPct: 12.5, markupFixed: 100, contact: { person: 'Ana', phone: '0917', email: 'a@x.ph' }, notes: 'Confirm by 5pm', active: true, sortOrder: 1 }
   const asHotel = (id: string, method: string, path: string, body?: unknown, c = cookie) => handle(new Request('http://x' + path, { method, headers: { 'content-type': 'application/json', 'x-hotel': id, ...(c ? { cookie: c, 'x-atelevi': '1' } : {}) }, body: body === undefined ? undefined : JSON.stringify(body) }))

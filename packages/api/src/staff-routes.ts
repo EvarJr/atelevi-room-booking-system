@@ -1163,6 +1163,18 @@ export function staffRoutes(deps: Deps, now: () => number) {
           note: all.length >= 500 ? 'Showing the latest 500 inquiries.' : null,
         })
       }
+      // every inquiry's dates, to see which dates guests ask for and how early (no names or messages leave here)
+      if (path === '/api/admin/demand' && req.method === 'GET') {
+        const MAX = 3000, rows: { refCode: string; createdAt: number; checkIn: string; checkOut: string; adults: number; kids: number; status: string }[] = []
+        let before: number | undefined
+        while (rows.length < MAX) {
+          const page = await repo.listInquiries({ limit: 500, before }); if (!page.length) break
+          for (const q of page) rows.push({ refCode: q.refCode, createdAt: q.createdAt, checkIn: q.checkIn, checkOut: q.checkOut, adults: q.adults, kids: q.kids.length, status: q.status })
+          if (page.length < 500) break
+          before = page[page.length - 1].createdAt
+        }
+        return json({ inquiries: rows, note: rows.length >= MAX ? `Showing the latest ${MAX} inquiries.` : null })
+      }
       if (path === '/api/admin/log' && req.method === 'GET') return json({ log: await repo.listAudit(Math.min(500, Math.max(1, Number(url.searchParams.get('limit')) || 100))) })
 
       // ---------- prices: a draft, then publish as a new version ----------
