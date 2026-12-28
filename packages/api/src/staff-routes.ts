@@ -1190,12 +1190,18 @@ export function staffRoutes(deps: Deps, now: () => number) {
       }
       // what guests did on the site: searched dates, rooms looked at and chosen, how far they went (anonymous). Admin searches are labelled and kept apart.
       if (path === '/api/admin/activity' && req.method === 'GET') {
-        const q = new URL(req.url).searchParams, days = Math.min(ACTIVITY_DAYS, Math.max(1, Number(q.get('days')) || 30))
-        const staffMode = q.get('staff') === 'only' ? 'only' : q.get('staff') === 'all' ? 'all' : 'exclude'
-        const rows = await repo.activitySince(now() - days * 86_400_000, 20_000)
-        const report = activityReport(rows, { staff: staffMode, onlyNotSent: q.get('notsent') === '1', journeys: 100 })
-        const names = Object.fromEntries((await repo.rooms()).map((r) => [r.id, r.name]))
-        return json({ days, report, rooms: names, capped: rows.length >= 20_000 })
+        try {
+          const q = new URL(req.url).searchParams, days = Math.min(ACTIVITY_DAYS, Math.max(1, Number(q.get('days')) || 30))
+          const staffMode = q.get('staff') === 'only' ? 'only' : q.get('staff') === 'all' ? 'all' : 'exclude'
+          const rows = await repo.activitySince(now() - days * 86_400_000, 20_000)
+          const report = activityReport(rows, { staff: staffMode, onlyNotSent: q.get('notsent') === '1', journeys: 100 })
+          const names = Object.fromEntries((await repo.rooms()).map((r) => [r.id, r.name]))
+          return json({ days, report, rooms: names, capped: rows.length >= 20_000 })
+        } catch (e) {
+          // say what went wrong (a database answer or a code error), never keys or addresses
+          const x = e as { status?: number; pgCode?: string; message?: string; name?: string }
+          return err(503, 'activity-unavailable', { status: x.status ?? null, code: x.pgCode ?? null, message: `${x.name ?? 'Error'}: ${String(x.message ?? '').replace(/https?:\/\/\S+/g, '[address]').slice(0, 220)}${x.status ? ` (database status ${x.status}${x.pgCode ? `, ${x.pgCode}` : ''})` : ''}` })
+        }
       }
       // every inquiry's dates, to see which dates guests ask for and how early (no names or messages leave here)
       if (path === '/api/admin/demand' && req.method === 'GET') {

@@ -1,6 +1,6 @@
 import { useEffect, useState } from 'react'
 import { PAGE_LABEL, type Journey } from '@atelevi/domain/activity'
-import { staffApi } from '../lib/staffApi'
+import { ApiError, staffApi } from '../lib/staffApi'
 import { Card } from '../admin/kit'
 import { HBars } from './HBars'
 
@@ -14,8 +14,8 @@ type Data = NonNullable<Awaited<ReturnType<typeof staffApi.activity>>>
  *  and how far each one went. Searches made by signed-in staff are kept apart and labelled "Admin search". */
 export function GuestActivity() {
   const [days, setDays] = useState(30), [who, setWho] = useState<'exclude' | 'only' | 'all'>('exclude'), [notSent, setNotSent] = useState(false)
-  const [d, setD] = useState<Data | null>(null), [bad, setBad] = useState(false), [open, setOpen] = useState<string | null>(null)
-  useEffect(() => { setD(null); setBad(false); staffApi.activity(days, who, notSent).then(setD).catch(() => setBad(true)) }, [days, who, notSent])
+  const [d, setD] = useState<Data | null>(null), [bad, setBad] = useState(''), [open, setOpen] = useState<string | null>(null)
+  useEffect(() => { setD(null); setBad(''); staffApi.activity(days, who, notSent).then(setD).catch((e) => setBad(e instanceof ApiError ? `${e.text} (${e.status})` : 'We could not reach the site. Refresh and try again.')) }, [days, who, notSent])
   const room = (id: string) => d?.rooms[id] ?? id
   const r = d?.report
   return (
@@ -25,7 +25,7 @@ export function GuestActivity() {
         <label className="search-mini">Show <select value={who} onChange={(e) => setWho(e.target.value as typeof who)} aria-label="Whose activity"><option value="exclude">Guests only</option><option value="only">Admin searches only</option><option value="all">Guests and admin searches</option></select></label>
         <label className="check-inline"><input type="checkbox" checked={notSent} onChange={(e) => setNotSent(e.target.checked)} /> Only guests who did not send an inquiry</label>
       </div>
-      {bad && <p className="muted-note">We could not load the report. If this is new, run the database update 0017 in Supabase, then refresh.</p>}
+      {bad && <p className="muted-note" role="alert">We could not load the report: {bad}</p>}
       {!d && !bad && <p className="muted-note" aria-busy="true">Loading…</p>}
       {r && d && (!r.visitors ? <p className="muted-note">Nothing recorded for this selection yet. It fills in as guests use the site.</p> : (
         <>

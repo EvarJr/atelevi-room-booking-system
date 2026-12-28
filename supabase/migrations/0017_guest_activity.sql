@@ -1,10 +1,10 @@
 -- What guests do on the site, kept anonymously: searched dates and number of guests, rooms opened and chosen, pages reached.
 -- A visitor is a random code kept in the browser. No name, phone, email or message is stored here. Rows are deleted after 90 days.
 
-create table guest_activity (
+create table if not exists guest_activity (
   id        bigserial primary key,
   at        timestamptz not null default now(),
-  hotel_id  text not null default 'atelevi' references hotels(id),
+  hotel_id  text not null default 'atelevi',   -- no link to the hotels table, so this runs with or without migration 0016
   visitor   text not null check (visitor ~ '^[a-z0-9]{8,32}$'),
   staff     boolean not null default false,        -- a search made by signed-in staff, kept apart and labelled
   kind      text not null check (kind in ('page', 'search', 'room_view', 'room_pick', 'sent')),
@@ -16,7 +16,11 @@ create table guest_activity (
   kids      smallint check (kids between 0 and 99),
   rooms     smallint check (rooms between 0 and 99)
 );
-create index guest_activity_hotel_at on guest_activity (hotel_id, at desc);
-create index guest_activity_visitor  on guest_activity (visitor, at);
+create index if not exists guest_activity_hotel_at on guest_activity (hotel_id, at desc);
+create index if not exists guest_activity_visitor  on guest_activity (visitor, at);
 alter table guest_activity enable row level security;
+drop policy if exists staff_read_activity on guest_activity;
 create policy staff_read_activity on guest_activity for select using (is_staff());
+
+-- make the new table visible to the API right away
+notify pgrst, 'reload schema';
