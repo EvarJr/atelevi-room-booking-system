@@ -7,6 +7,8 @@ import { liveStatus, loadLive } from './live'
 import { messengerLink } from './guest/message'
 import { Button } from './ui'
 import { centerInView, scrollToResults } from './guest/SearchPanel'
+import { ErrorBoundary } from './lib/ErrorBoundary'
+import { PageProblem } from './guest/PageProblem'
 import { LoadingOverlay, Toaster, go, usePath } from './ui'
 import { GuestShell } from './guest/Shell'
 import { HomePage } from './guest/Home'
@@ -120,7 +122,7 @@ export default function App() {
       path === '/packages' ? <PackagesPage /> :
       path === '/package' ? <PackagePage /> :
       path === '/privacy' ? <PrivacyPage /> : path === '/terms' ? <TermsPage /> : <NotFound />
-    view = <GuestShell showOffer={path === '/'}><div key={path} className="page-enter">{page}</div></GuestShell>
+    view = <GuestShell showOffer={path === '/'}><div key={path} className="page-enter"><ErrorBoundary key={path} fallback={(_, retry) => <PageProblem retry={retry} />}>{page}</ErrorBoundary></div></GuestShell>
   }
   return (
     <div className="app-shell" key={guestSide ? lang : 'staff'}>

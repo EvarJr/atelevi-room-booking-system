@@ -1,4 +1,6 @@
 import { lazy, Suspense, useState } from 'react'
+import { ErrorBoundary } from '../lib/ErrorBoundary'
+import { useStaffMode } from './useStaffMode'
 import { Check, Copy, MessageCircle, Phone } from 'lucide-react'
 import { app, guestRoomName, LIVE, search } from '../state'
 import { Button, go, toast } from '../ui'
@@ -17,7 +19,7 @@ const SentStaff = lazy(() => import('../staff/SentStaff'))
 export function SentPage() {
   const st = app.use(), s = search.use()
   const q = s.sent ?? st.inquiries.find((i) => i.code === s.lastCode)
-  const [tip, setTip] = useState(false)
+  const [tip, setTip] = useState(false), staff = useStaffMode()
   if (!q) return <main className="sent-page"><div className="sent-card"><h1>{t('Nothing to send yet')}</h1><p>{t('Pick your dates and rooms first.')}</p><Button onClick={() => go('/')}>{t('Start a search')}</Button></div></main>
   const message = buildMessage(q, st.rooms.map((r) => ({ ...r, name: guestRoomName(st, r.id) })), st.hotel.name)
   const hasMessenger = !isPlaceholderPage(st.hotel.messengerPage)
@@ -49,7 +51,7 @@ export function SentPage() {
           <p>{t('No problem. Copy the message above and send it to us in {apps}, in whichever app you use. Keep the reference', { apps })} <b>{q.code}</b> {t('and the details in it, so staff can find your inquiry right away.')}</p>
           <Button variant="secondary" onClick={() => copy(t('Message'))}><Copy size={17} /> {t('Copy message')}</Button>
         </div>
-        {LIVE && <Suspense fallback={null}><SentStaff code={q.code} /></Suspense>}
+        {staff && <ErrorBoundary fallback={() => null}><Suspense fallback={null}><SentStaff code={q.code} /></Suspense></ErrorBoundary>}   {/* only for a signed-in staff member; if it fails to load the guest never notices */}
         <div className="next-steps"><strong>{t('What happens next')}</strong><span><b>1</b> {t('Paste or send your message')}</span><span><b>2</b> {q.rooms.length ? t('Staff checks your rooms') : t('Staff checks your services')}</span><span><b>3</b> {t('Confirm your stay in chat')}</span></div>
         <button className="text-button" onClick={() => { app.get(); go('/') }}>{t('Make another inquiry')}</button>
       </div>
