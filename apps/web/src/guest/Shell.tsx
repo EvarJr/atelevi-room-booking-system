@@ -77,6 +77,7 @@ export function GuestShell({ children, showOffer = false }: { children: ReactNod
           <Brand name={st.hotel.name} />
           <p>{st.hotel.address}</p>
           <button onClick={() => go('/privacy')}>{t('Privacy policy')}</button>
+          <button onClick={() => go('/terms')}>{t('Terms of use and booking')}</button>
           <a className="button button--secondary" href={link} target="_blank" rel="noreferrer"><MessageCircle size={17} /> {t('Contact on Messenger')}</a>
           <DevCredit />
           <p className="footer-sister">{t('Want to pay online right away for tours and transfers?')} <a href={PAY_ONLINE_SITE.url} target="_blank" rel="noreferrer">{PAY_ONLINE_SITE.host}</a></p>

@@ -28,32 +28,6 @@ export function ExplorePage() {
   )
 }
 
-export function PrivacyPage() {
-  const st = app.use()
-  const link = messengerLink(st.hotel.messengerPage)
-  const sections: [string, string][] = [
-    [t('What we collect'), t('We count visits to this page and inquiries sent. We also note, without your name or any contact detail, the dates and number of guests you search, which rooms you open or choose, and which pages you visit, using a random code kept in your browser. We keep this for 90 days to learn which dates guests want and how to make the page easier. If your browser sends “Do Not Track”, we do not record it. When you send an inquiry we save your dates, rooms, guests, the price shown and the request you type. If you fill in the optional room booking form, we also save your name, mobile number and email. We do not ask for payment details, and we never show your details to other guests.')],
-    [t('Why we collect it'), t('To answer your inquiry, avoid double bookings, and understand how many people use the page.')],
-    [t('How long we keep it'), t('Inquiry details are kept for 12 months, then moved to a private archive and deleted after 24 months. Visit counts are anonymous totals.')],
-    [t('Who can see it'), t('Only our staff and owners, after signing in. Every change they make is written to a log.')],
-    [t('Messenger'), t('Your chat happens on Facebook Messenger, which has its own privacy policy. We only receive what you send us there.')],
-    [t('Cookies and storage'), t('We keep your search and your language choice in your browser so you do not lose your place. We do not use advertising cookies.')],
-    [t('Your choices'), t('Ask us on Messenger to see, correct or delete your inquiry. Quote your reference code.')],
-  ]
-  return (
-    <main className="doc-page">
-      <div className="container doc-grid">
-        <nav className="doc-toc" aria-label={t('On this page')}>{sections.map(([h], i) => <a key={i} href={`#p-${i}`}>{h}</a>)}</nav>
-        <article>
-          <h1>{t('Privacy policy')}</h1><p className="muted-note">{t('Last updated Nov 28, 2026. Sample text for the prototype: please have it reviewed before launch.')}</p>
-          {sections.map(([h, body], i) => <section key={i} id={`p-${i}`}><h2>{h}</h2><p>{body}</p></section>)}
-          <a className="button button--secondary" href={link} target="_blank" rel="noreferrer" onClick={(e) => { if (isPlaceholderPage(st.hotel.messengerPage)) e.preventDefault() }}><MessageCircle size={17} /> {t('Contact us on Messenger')}</a>
-        </article>
-      </div>
-    </main>
-  )
-}
-
 /** A cheerful emoji-style guest chilling under a red and white striped umbrella while the site is being fixed. Drawn here, so it loads with the page. */
 function BeachBuddy() {
   return (

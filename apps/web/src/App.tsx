@@ -16,7 +16,8 @@ import { ReviewPage } from './guest/Review'
 import { SentPage } from './guest/Sent'
 import { PackagesPage, ServicesPage, ServicesRedirect } from './guest/Offers'
 import { RequestPage } from './guest/Request'
-import { ExplorePage, MaintenancePage, NotFound, PrivacyPage } from './guest/Pages'
+import { ExplorePage, MaintenancePage, NotFound } from './guest/Pages'
+import { PrivacyPage, TermsPage } from './guest/Legal'
 // staff screens are loaded only when someone opens them, so guests download far less
 const Dashboard = lazy(() => import('./admin/Shell').then((m) => ({ default: m.Dashboard })))
 const LoginPage = lazy(() => import('./admin/Shell').then((m) => ({ default: m.LoginPage })))
@@ -118,7 +119,7 @@ export default function App() {
       path === '/services' ? <ServicesRedirect /> :
       path === '/packages' ? <PackagesPage /> :
       path === '/package' ? <PackagePage /> :
-      path === '/privacy' ? <PrivacyPage /> : <NotFound />
+      path === '/privacy' ? <PrivacyPage /> : path === '/terms' ? <TermsPage /> : <NotFound />
     view = <GuestShell showOffer={path === '/'}><div key={path} className="page-enter">{page}</div></GuestShell>
   }
   return (
