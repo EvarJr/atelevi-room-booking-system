@@ -103,3 +103,12 @@ describe('splitKids', () => {
     expect(splitKids([5, 6, 7], [{ id: 'A', maxKids: 1 }, { id: 'B', maxKids: 1 }])).toBeNull()
   })
 })
+
+describe('kids priced as a percent of one adult\'s share', () => {
+  const s = base()
+  s.rooms.push({ id: 'B', capacity: 6, maxExtra: 0, extraFee: 0, rates: { 6: 4500 } } as any)   // a barkada room priced for 6 guests at once
+  s.kidRules = [{ from: 12, to: 17, type: 'percent', value: 50 }, { from: 9, to: 11, type: 'fixed', value: 300 }] as any
+  it('a room priced per guest: the percent is of the 1-guest rate (unchanged)', () => expect(total(s, sel('2026-11-17', '2026-11-18', [{ roomId: 'A', adults: 2, kids: [14] }]))).toBe(1800 + 750))
+  it('a room priced for 6 guests: the percent is of one guest\'s share (4,500 / 6 = 750)', () => expect(total(s, sel('2026-11-17', '2026-11-18', [{ roomId: 'B', adults: 6, kids: [14, 16] }]))).toBe(4500 + 375 + 375))
+  it('the fixed amount does not change', () => expect(total(s, sel('2026-11-17', '2026-11-18', [{ roomId: 'B', adults: 6, kids: [10] }]))).toBe(4500 + 300))
+})

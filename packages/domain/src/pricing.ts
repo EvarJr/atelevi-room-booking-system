@@ -67,7 +67,7 @@ export class PricingService {
         for (const age of r.kids || []) {
           const rule = (s.kidRules || []).find((k) => age >= k.from && age <= k.to)
           if (!rule || rule.type === 'free') continue
-          const amt = rule.type === 'fixed' ? (rule.value || 0) : divRound(table[lo] * mult * bps(rule.value || 0), 100000000)
+          const amt = rule.type === 'fixed' ? (rule.value || 0) : divRound(table[lo] * mult * bps(rule.value || 0), 100000000 * lo)   // a percent of one adult's share: the starting price shared by the guests it is priced for (a room priced for 6 guests is shared by 6)
           lines.push({ ...pc, roomId: room.id, date, kind: 'kid', amount: amt })
         }
       }
