@@ -269,8 +269,13 @@ describe('guest activity', () => {
     const nr = await (await call('GET', '/api/admin/activity?days=30')).json() as any
     expect(nr.report.noRooms).toEqual([{ checkIn: '2026-12-25', checkOut: '2026-12-28', n: 1 }])   // the dates wanted when no room was free
     expect(nr.report.journeys.find((j: any) => j.searches.some((x: any) => x.none))).toBeTruthy()
+    expect((await send([{ kind: 'page', page: 'home' }, { kind: 'search', checkIn: '2026-12-25', checkOut: '2026-12-26', adults: 2 }, { kind: 'page', page: 'review' }, { kind: 'price', page: 'results', total: 4200 }, { kind: 'price', page: 'review', total: 5100 }], '', 'price1234price')).status).toBe(200)
+    expect((await call('POST', '/api/activity', { visitor: 'price1234price', events: [{ kind: 'price', page: 'home', total: 1 }] }, '')).status).toBe(400)   // only results and review carry a price
+    const pr = await (await call('GET', '/api/admin/activity?days=30')).json() as any
+    expect(pr.report.stoppedAt).toContainEqual({ page: 'review', label: 'Review and send', n: 1 }); expect(pr.report.reviewTotal).toEqual({ median: 5100, n: 1 })
+    expect(pr.report.journeys.find((j: any) => j.price.total === 5100)).toMatchObject({ leftAt: 'review', price: { from: 4200, total: 5100 } })
     const td = await (await call('GET', '/api/admin/activity?days=0')).json() as any   // today, from midnight Philippine time
-    expect(td.days).toBe(0); expect(td.report.visitors).toBe(2)
+    expect(td.days).toBe(0); expect(td.report.visitors).toBe(3)
     const a = await (await call('GET', '/api/admin/activity?days=30&staff=only')).json() as any
     expect(a.report.visitors).toBe(1); expect(a.report.journeys[0].staff).toBe(true); expect(a.report.topDates[0].date).toBe('2027-03-01')
   })

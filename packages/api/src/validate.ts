@@ -557,7 +557,7 @@ export function activityBody(b: unknown): { visitor: string; events: ActivityIn[
   const num = (v: unknown, lo: number, hi: number) => (typeof v === 'number' && Number.isInteger(v) && v >= lo && v <= hi ? v : undefined)
   const day = (v: unknown) => (typeof v === 'string' && iso.test(v) && !Number.isNaN(Date.parse(v)) ? v : undefined)
   const events = o.events.map((raw): ActivityIn => {
-    const e = obj(raw, 'event'); only(e, ['kind', 'at', 'page', 'roomId', 'checkIn', 'checkOut', 'adults', 'kids', 'rooms'])
+    const e = obj(raw, 'event'); only(e, ['kind', 'at', 'page', 'roomId', 'checkIn', 'checkOut', 'adults', 'kids', 'rooms', 'total'])
     const kind = (ACTIVITY_KINDS as readonly unknown[]).includes(e.kind) ? (e.kind as ActivityIn['kind']) : null
     if (!kind) throw new BadRequest('kind', 'Unknown kind.')
     const out: ActivityIn = { kind }
@@ -568,6 +568,11 @@ export function activityBody(b: unknown): { visitor: string; events: ActivityIn[
       const ci = day(e.checkIn), co = day(e.checkOut), a = num(e.adults, 1, 99), k = num(e.kids, 0, 99), r = num(e.rooms, 1, 99)
       if (!ci || !co || co < ci || a === undefined) throw new BadRequest('search', 'Invalid search.')
       Object.assign(out, { checkIn: ci, checkOut: co, adults: a, kids: k ?? 0, rooms: r ?? 1 })
+    }
+    if (kind === 'price') {
+      const total = num(e.total, 0, 100_000_000)
+      if (total === undefined || (e.page !== 'results' && e.page !== 'review')) throw new BadRequest('price', 'Invalid price.')
+      Object.assign(out, { total, page: e.page as PageKey })
     }
     return out
   })

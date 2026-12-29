@@ -3,6 +3,7 @@ import { PackageChoices } from './PackageChoices'
 import { PackageShareLines } from './PackageShareLines'
 import { RoomPriceLines } from './RoomPriceLines'
 import { lazy, Suspense, useEffect, useState } from 'react'
+import { trackPrice } from '../lib/activity'
 import { ArrowDown, ArrowLeft, ArrowRight, Check, Clock3, Eye, MessageCircle, ShieldCheck, Sparkles } from 'lucide-react'
 import { services, app, packageShare, packageView, grandTotal, checkSelection, contactOf, contactProblem, guestRoomName, leadRoom, nightsOf, patchSearch, pricing, search, sendInquiry, type Check as CheckResult } from '../state'
 import { fmtRange, fmtWeekday, toDay } from '@atelevi/domain/dates'
@@ -18,6 +19,12 @@ import { ExtrasPanel, clock } from './Extras'
 import { useInterest } from './useInterest'
 
 const StaffQuote = lazy(() => import('../staff/StaffQuote'))
+
+/** Reports the total the guest sees on the review page. Shows nothing. */
+function PriceMark({ total }: { total: number }) {
+  useEffect(() => { trackPrice('review', total) }, [total])
+  return null
+}
 
 export function ReviewPage() {
   const staff = useStaffMode()
@@ -65,7 +72,7 @@ export function ReviewPage() {
   }
   const { bot, busy, trap, setTrap, modal, setModal, waiting, send } = useSend(formBad, sendByHand)
   return (
-    <main className="review-page">
+    <main className="review-page"><PriceMark total={grand} />
       <div className="container narrow">
         <button className="back-link" onClick={() => goBack('/results')}><ArrowLeft /> {t('Back')}</button>
         <div className="stepper"><span className="done"><Check /> {t('Dates and guests')}</span><i /><span className="done"><Check /> {t('Rooms')}</span><i /><span className="active"><b>3</b> {t('Review and send')}</span></div>

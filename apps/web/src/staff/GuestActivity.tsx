@@ -3,6 +3,7 @@ import { PAGE_LABEL, type Journey } from '@atelevi/domain/activity'
 import { ApiError, staffApi } from '../lib/staffApi'
 import { Card } from '../admin/kit'
 import { HBars } from './HBars'
+import { peso } from '../ui'
 
 const monthName = (m: string) => new Date(m + '-01T00:00:00').toLocaleDateString('en-PH', { month: 'long', year: 'numeric' })
 const longDay = (d: string) => new Date(d + 'T00:00:00').toLocaleDateString('en-PH', { weekday: 'short', month: 'short', day: 'numeric', year: 'numeric' })
@@ -45,6 +46,7 @@ export function GuestActivity() {
             <Card title="Searched check-in by month"><HBars rows={r.byMonth.map((x) => ({ label: monthName(x.month), n: x.n }))} /></Card>
             <Card title="Number of guests searched"><HBars rows={r.pax} /></Card>
           </div>
+          <Card title="Where guests who did not send stopped" sub={r.reviewTotal.n ? `The last page they were on. Those who reached the review page saw a typical total of ${peso(r.reviewTotal.median)} (${r.reviewTotal.n} guest${r.reviewTotal.n === 1 ? '' : 's'}).` : 'The last page they were on, among guests who searched dates.'}>{r.stoppedAt.length ? <HBars rows={r.stoppedAt.map((x) => ({ label: x.label, n: x.n }))} /> : <p className="muted-note">Every guest who searched sent an inquiry.</p>}</Card>
           <Card title="Dates with no available room" sub="Stays guests searched when every room was taken. These are the dates people wanted but could not book.">{r.noRooms.length ? <HBars rows={r.noRooms.map((x) => ({ label: `${longDay(x.checkIn)} to ${longDay(x.checkOut)}`, n: x.n }))} /> : <p className="muted-note">Every search so far found a room.</p>}</Card>
           <Card title="Length of stay searched"><HBars rows={r.nights} /></Card>
           <Card className="report-gap" title="Each visitor" sub="Newest first. Unknown guests: only a number, no name or contact. Open one to see where they went.">
@@ -71,6 +73,8 @@ function Row({ j, open, toggle, room }: { j: Journey; open: boolean; toggle: () 
         <span>{j.picked.length ? `Chose ${j.picked.map(room).join(', ')}` : j.viewed.length ? `Looked at ${j.viewed.length}` : '—'}</span>
       </button>
       {open && <div className="journey" role="region" aria-label={`${j.label} activity`}>
+        <p><b>Stopped at:</b> {j.sent ? 'Sent an inquiry' : PAGE_LABEL[j.leftAt]}</p>
+        {(j.price.from != null || j.price.total != null) && <p><b>Price seen:</b> {[j.price.from != null ? `from ${peso(j.price.from)} for the cheapest room` : '', j.price.total != null ? `${peso(j.price.total)} total on the review page` : ''].filter(Boolean).join(' · ')}</p>}
         <p><b>Pages, in order:</b> {j.pages.length ? j.pages.map((p) => PAGE_LABEL[p]).join(' → ') : '—'}</p>
         {j.searches.map((x, i) => <p key={i}><b>Searched:</b> {longDay(x.checkIn)} to {longDay(x.checkOut)}, {x.adults} adult{x.adults === 1 ? '' : 's'}{x.kids ? `, ${x.kids} child${x.kids === 1 ? '' : 'ren'}` : ''}, {x.rooms} room{x.rooms === 1 ? '' : 's'}{x.none && <em className="tag tag--warn"> No room available</em>}</p>)}
         {j.viewed.length > 0 && <p><b>Looked at:</b> {j.viewed.map(room).join(', ')}</p>}

@@ -59,3 +59,9 @@ export const trackNoRooms = (s: { checkIn: string; checkOut: string; adults: num
   if (!s.checkIn || !s.checkOut || s.checkOut < s.checkIn) return
   track({ kind: 'no_rooms', checkIn: s.checkIn, checkOut: s.checkOut, adults: Math.min(99, Math.max(1, s.adults)), kids: Math.min(99, s.kids.length), rooms: Math.min(99, Math.max(1, s.rooms)) }, `none:${s.checkIn}:${s.checkOut}:${s.adults}:${s.kids.length}:${s.rooms}`)
 }
+
+/** The price a guest saw: the cheapest room on the results page, or their total on the review page. */
+export const trackPrice = (page: 'results' | 'review', total: number) => {
+  if (!Number.isFinite(total) || total < 0 || total > 100_000_000) return
+  track({ kind: 'price', page, total: Math.round(total) }, `price:${page}:${Math.round(total)}`)
+}
