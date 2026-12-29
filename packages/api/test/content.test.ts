@@ -264,6 +264,8 @@ describe('guest activity', () => {
     expect((await send([{ kind: 'search', checkIn: '2027-03-01', checkOut: '2027-03-03', adults: 2 }])).status).toBe(200)   // a signed-in staff member: labelled as admin
     const g = await (await call('GET', '/api/admin/activity?days=30')).json() as any
     expect(g.report.visitors).toBe(1); expect(g.report.topDates).toEqual([{ date: '2026-12-25', n: 1 }]); expect(g.report.rooms).toEqual([{ roomId: 'twin', viewed: 1, picked: 1 }])
+    const td = await (await call('GET', '/api/admin/activity?days=0')).json() as any   // today, from midnight Philippine time
+    expect(td.days).toBe(0); expect(td.report.visitors).toBe(1)
     const a = await (await call('GET', '/api/admin/activity?days=30&staff=only')).json() as any
     expect(a.report.visitors).toBe(1); expect(a.report.journeys[0].staff).toBe(true); expect(a.report.topDates[0].date).toBe('2027-03-01')
   })

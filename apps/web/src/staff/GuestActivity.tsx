@@ -21,7 +21,7 @@ export function GuestActivity() {
   return (
     <>
       <div className="toolbar">
-        <label className="search-mini">Period <select value={days} onChange={(e) => setDays(+e.target.value)} aria-label="Period"><option value={7}>Last 7 days</option><option value={30}>Last 30 days</option><option value={90}>Last 90 days</option></select></label>
+        <label className="search-mini">Period <select value={days} onChange={(e) => setDays(+e.target.value)} aria-label="Period"><option value={0}>Today</option><option value={7}>Last 7 days</option><option value={30}>Last 30 days</option><option value={90}>Last 90 days</option></select></label>
         <label className="search-mini">Show <select value={who} onChange={(e) => setWho(e.target.value as typeof who)} aria-label="Whose activity"><option value="exclude">Guests only</option><option value="only">Admin searches only</option><option value="all">Guests and admin searches</option></select></label>
         <label className="check-inline"><input type="checkbox" checked={notSent} onChange={(e) => setNotSent(e.target.checked)} /> Only guests who did not send an inquiry</label>
       </div>

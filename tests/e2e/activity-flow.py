@@ -55,6 +55,8 @@ with sync_playwright() as p:
     pg.get_by_label('Whose activity').select_option('only'); pg.wait_for_timeout(1500)
     pg.wait_for_selector('.tag--staff', timeout=8000)
     check('admin search is labelled', pg.locator('.tag--staff').count() >= 1)
+    pg.get_by_label('Period').select_option('0'); pg.wait_for_timeout(1200)
+    check('Today is a period and shows this morning\'s visitors', 'Today' in pg.get_by_label('Period').evaluate("e => e.selectedOptions[0].textContent") and pg.locator('text=How far guests went').count() >= 1)
     check('no page errors', not errs, str(errs))
     br.close()
 print(f'{ok} passed, {bad} failed'); [print('FAIL', f) for f in fails]

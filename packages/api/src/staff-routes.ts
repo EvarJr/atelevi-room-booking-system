@@ -1228,9 +1228,10 @@ export function staffRoutes(deps: Deps, now: () => number) {
       if (path === '/api/admin/activity' && req.method === 'GET') {
         if (self.role !== 'super') return err(403, 'super-only')   // guest behaviour is for the owners
         try {
-          const q = new URL(req.url).searchParams, days = Math.min(ACTIVITY_DAYS, Math.max(1, Number(q.get('days')) || 30))
+          const q = new URL(req.url).searchParams, today = q.get('days') === '0'   // 0 means today, from midnight Philippine time
+          const days = today ? 0 : Math.min(ACTIVITY_DAYS, Math.max(1, Number(q.get('days')) || 30))
           const staffMode = q.get('staff') === 'only' ? 'only' : q.get('staff') === 'all' ? 'all' : 'exclude'
-          const rows = await repo.activitySince(now() - days * 86_400_000, 20_000)
+          const rows = await repo.activitySince(today ? Date.parse(`${todayIso(now())}T00:00:00+08:00`) : now() - days * 86_400_000, 20_000)
           const report = activityReport(rows, { staff: staffMode, onlyNotSent: q.get('notsent') === '1', journeys: 100 })
           const names = Object.fromEntries((await repo.rooms()).map((r) => [r.id, r.name]))
           return json({ days, report, rooms: names, capped: rows.length >= 20_000 })
