@@ -114,9 +114,9 @@ function RoomResults() {
     })
 
   // the rooms free for the whole stay, as a pool for pairings
-  const pool = cards.filter((c) => c.status.status === 'available' && c.solo.ok).map((c) => ({ id: c.info.id, cap: c.room.capacity, max: c.maxHere, kidsFit: c.kidsFit, price: c.solo.ok ? c.solo.total : 1e9, free: av.freeUnits(c.info.id, ci, co) }))
+  const pool = cards.filter((c) => c.status.status === 'available' && c.solo.ok).map((c) => ({ id: c.info.id, cap: c.room.capacity, max: c.maxHere, kidsFit: c.kidsFit, kidsCap: c.room.maxKids ?? undefined, price: c.solo.ok ? c.solo.total : 1e9, free: av.freeUnits(c.info.id, ci, co) }))
   // the fewest rooms that can hold the party, counted from what is free on these dates (1 when a single room holds everyone; 2 when nothing free can hold them, so the guest is told so)
-  const need = anyFitsAlone ? 1 : Math.min(s.adults, fewestRooms(pool.filter((r) => r.kidsFit || s.kids.length === 0), s.adults)) || (s.adults > 1 ? 2 : 1)
+  const need = anyFitsAlone ? 1 : Math.min(s.adults, fewestRooms(pool, s.adults, s.kids.length)) || (s.adults > 1 ? 2 : 1)
   // the guest asks for more rooms in the search box; never fewer than the party needs
   const roomsWanted = Math.max(s.rooms, need)
   // with two or more rooms the guest picks one listed pairing: the sets of exactly that many rooms that are free all stay and hold everyone

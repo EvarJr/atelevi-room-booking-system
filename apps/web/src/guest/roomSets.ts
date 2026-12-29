@@ -14,7 +14,7 @@ const LOOK_AT = 300   // how many of the cheapest pairings are priced; there is 
  */
 export function suggestRoomSets(st: AppState, s: Search, pool: PoolRoom[], n: number): RoomSet[] {
   if (n < 2 || n > s.adults) return []
-  const sets = holdingSets(pool.filter((r) => r.kidsFit || s.kids.length === 0), n, s.adults)
+  const sets = holdingSets(pool, n, s.adults, s.kids.length)   // the kids are shared between the rooms, so no room is left out for the kids it alone cannot take
   const cost = (g: PoolRoom[]) => g.reduce((x, r) => x + r.price, 0)
   const priced: RoomSet[] = []
   for (const g of sets.sort((a, b) => cost(a) - cost(b)).slice(0, LOOK_AT)) {

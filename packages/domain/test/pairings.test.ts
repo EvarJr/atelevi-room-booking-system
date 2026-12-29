@@ -31,3 +31,18 @@ describe('any number of rooms', () => {
   })
   it('is 0 when every room together cannot hold them', () => { expect(fewestRooms([room2('a', 4)], 100)).toBe(0) })
 })
+
+describe('kids shared between rooms', () => {
+  const kr = (id: string, max: number, kidsCap?: number): PoolRoom => ({ id, cap: max, max, kidsFit: kidsCap === undefined, kidsCap, price: 1000 })
+  it('counts the kids of the whole set, not each room alone', () => {
+    const pool = [kr('a', 6, 3), kr('b', 6, 3), kr('c', 6, 3), kr('d', 6, 3)]
+    expect(fewestRooms(pool, 10, 7)).toBe(3)            // 2 rooms hold the adults, but only 6 of the 7 kids; 3 rooms take all 7
+    expect(holdingSets(pool, 2, 10, 7)).toEqual([])
+    expect(holdingSets(pool, 3, 10, 7).length).toBe(4)
+    expect(fewestRooms(pool, 10)).toBe(2)               // no kids: unchanged
+  })
+  it('lets a room that takes no kids join when the others take them', () => {
+    expect(names(holdingSets([kr('a', 6, 0), kr('b', 6, 5)], 2, 10, 4))).toEqual(['a+b'])
+  })
+})
+
