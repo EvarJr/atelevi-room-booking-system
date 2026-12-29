@@ -177,7 +177,7 @@ function useTour(on: boolean, skipped: string[], seen: string[], topic: Track | 
     last.current = f.el
     // a new thing to tap, or one the guest scrolled away from: move there slowly, with the target near the middle (or its top when it is taller than the screen)
     const typing = !!f.el && f.el.contains(document.activeElement) && /^(INPUT|TEXTAREA|SELECT)$/.test(document.activeElement!.tagName)
-    if (!f.fixed && !typing && (changed || (offscreen(r) && Date.now() - lastScroll.current > 1500))) {
+    if (!f.fixed && !typing && changed) {   // only when the guide moves to a new thing; a guest who scrolls away is never pulled back
       lastScroll.current = Date.now()
       const h = window.innerHeight
       if (changed || offscreen(r)) slowScrollTo(window.scrollY + r.top - (r.height > h * 0.7 ? 70 : Math.max(60, (h - r.height) / 2)))

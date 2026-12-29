@@ -1,6 +1,6 @@
 import { PackageBanner } from './Offers'
 import { CapacityAlert } from './CapacityAlert'
-import { useEffect, useMemo, useState } from 'react'
+import { useEffect, useMemo, useRef, useState } from 'react'
 import { ArrowLeft, ArrowRight, BedDouble, Check, ChevronUp, CircleHelp, Clock3, Minus, Plus, Sparkles, Users, PawPrint, Eye } from 'lucide-react'
 import { app, availability, booking, checkSelection, chooseRooms, guestRoomName, leadRoom, nightsOf, patchSearch, pricing, removeRoom, sameRoom, search, suggestSplit, toggleRoom, visibleRooms } from '../state'
 import { fmtRange, fromDay, toDay } from '@atelevi/domain/dates'
@@ -32,6 +32,24 @@ function NoRoomsMark({ s }: { s: Parameters<typeof trackNoRooms>[0] }) {
 /** Reports the cheapest room's total for these dates. Shows nothing. */
 function PriceMark({ total }: { total: number }) {
   useEffect(() => { trackPrice('results', total) }, [total])
+  return null
+}
+
+/** When the guest picks a room it moves to the top of the list, and the page follows it there (the guest's own scrolling stops it). Shows nothing. */
+function FollowPick({ picked }: { picked: string }) {
+  const first = useRef(true)
+  useEffect(() => {
+    if (first.current) { first.current = false; return }
+    if (!picked) return
+    const id = window.setTimeout(() => {
+      const card = document.querySelector<HTMLElement>('.results-page .room-card--selected')
+      if (!card) return
+      const head = (document.querySelector('.site-header') as HTMLElement | null)?.offsetHeight ?? 0
+      const calm = window.matchMedia?.('(prefers-reduced-motion: reduce)').matches
+      window.scrollTo({ top: Math.max(0, card.getBoundingClientRect().top + window.scrollY - head - 12), behavior: calm ? 'auto' : 'smooth' })
+    }, 120)   // after the list has put the picked room first
+    return () => window.clearTimeout(id)
+  }, [picked])
   return null
 }
 
@@ -124,6 +142,7 @@ function RoomResults() {
   const freeRooms = pool.length   // rooms free for the whole stay
   // every guest all the free rooms can sleep together, extra persons included
   const freeSleeps = pool.reduce((n, r) => n + r.max * Math.max(1, r.free?.length ?? 1), 0)
+  const isOn = (c: { ids: string[] }) => s.selected.length === c.ids.length && c.ids.every((id) => s.selected.includes(id))
   const pairingsOnly = roomsWanted >= 2 && roomSets.length > 0
   const check = checkSelection(st, s)
   const selCount = s.selected.length
@@ -148,6 +167,7 @@ function RoomResults() {
       </div></div>
 
       <PackageBanner />
+      <FollowPick picked={s.selected.join(',')} />
       {freeRooms === 0 && cards.length > 0 && <NoRoomsMark s={s} />}
       {freeRooms > 0 && !s.selected.length && <PriceMark total={Math.min(...pool.map((r) => r.price))} />}
       <div className="container results-head" id="choose-rooms">
@@ -180,8 +200,8 @@ function RoomResults() {
               {roomSets.length ? <>
                 <p className="muted-note">{roomSets.length > 1 ? t('{n} ways to pair rooms that are free for your whole stay and hold your whole group, cheapest first. Tap Select these rooms on the pairing you like.', { n: roomSets.length }) : t('These rooms are free for your whole stay and hold your whole group. Tap Select these rooms on the pairing you like.')}</p>
                 <div className="package-rooms">
-                  {roomSets.map((c) => {
-                    const on = s.selected.length === c.ids.length && c.ids.every((id) => s.selected.includes(id))
+                  {[...roomSets].sort((a, b) => Number(isOn(b)) - Number(isOn(a))).map((c) => {   // the pairing the guest picked comes first
+                    const on = isOn(c)
                     const tags = [c.comfiest && t('Most comfortable'), c.cheapest && t('Lowest price')].filter(Boolean) as string[]
                     return (
                       <article className={`room-card package-room package-combo${on ? ' room-card--selected' : ''}`} key={c.ids.join('+')}>
