@@ -5,7 +5,7 @@ import { canEditInquiry, LOCKED } from './inquiry-access'
 import { groupOf, Preflight, roomsToChoose } from './preflight'
 import { readFormats } from '@atelevi/domain/formats'
 import { EXPENSE_LIMITS, readExpenseBook } from '@atelevi/domain/expenses'
-import { HK_LIMITS, readHousekeeping, turnoverKey, turnovers, withState, type CleanState } from '@atelevi/domain/housekeeping'
+import { finishedBy, HK_LIMITS, readHousekeeping, turnoverKey, turnovers, withState, type CleanState } from '@atelevi/domain/housekeeping'
 import { markProblem, readMarks, trimMarks } from '@atelevi/domain/staymarks'
 import { manilaDay, newTally, profileOf, roomRecords, scoreRoom, sqmOf, tallyKey, type Celebration } from '@atelevi/domain/housegame'
 import { levelOf, readStock, STOCK_LIMITS } from '@atelevi/domain/stock'
@@ -316,7 +316,7 @@ export function staffRoutes(deps: Deps, now: () => number) {
       // the game: everyone's level and streak, and this week's points
       const weekFrom = now() - 7 * 86_400_000, week: Record<string, { name: string; xp: number; rooms: number }> = {}
       for (const v of Object.values(hk.state)) if (v.scored && v.readyAt && v.readyAt >= weekFrom && v.cleaner) { const w = (week[tallyKey(v.cleaner)] ??= { name: v.cleaner, xp: 0, rooms: 0 }); w.xp += v.xp ?? 0; w.rooms++ }
-      return json({ today: t0, turnovers: withState(turnovers(b.stays, sized, from, to), hk), cleaners: hk.cleaners, rooms: sized.map((r) => ({ id: r.id, name: r.name, sqm: r.sqm })), game: { month: manilaDay(now()).slice(0, 7), records: roomRecords(Object.values(hk.tally), sized), monthRecords: roomRecords(Object.values(hk.tally), sized, manilaDay(now()).slice(0, 7)), profiles: Object.values(hk.tally).map((t) => profileOf(t, t0)), week: Object.values(week).sort((a, z) => z.xp - a.xp) } })
+      return json({ today: t0, turnovers: withState(turnovers(b.stays, sized, from, to), hk).map((r) => ({ ...r, canUndo: finishedBy(hk.state[r.key], self.id, self.displayName ?? self.username ?? 'staff') })), cleaners: hk.cleaners, rooms: sized.map((r) => ({ id: r.id, name: r.name, sqm: r.sqm })), game: { month: manilaDay(now()).slice(0, 7), records: roomRecords(Object.values(hk.tally), sized), monthRecords: roomRecords(Object.values(hk.tally), sized, manilaDay(now()).slice(0, 7)), profiles: Object.values(hk.tally).map((t) => profileOf(t, t0)), week: Object.values(week).sort((a, z) => z.xp - a.xp) } })
     }
     if (path === '/api/staff/housekeeping' && req.method === 'PUT') {
       const b = cleanBody(await body(req)), hk = readHousekeeping(await repo.setting('housekeeping', {})), key = turnoverKey(b.roomId, b.date), cur = hk.state[key], t = now()
@@ -324,20 +324,28 @@ export function staffRoutes(deps: Deps, now: () => number) {
         const d0 = todayIso(t), near = (n: number) => new Date(Date.parse(d0 + 'T00:00:00Z') + n * 86_400_000).toISOString().slice(0, 10)
         if (b.date < near(-1) || b.date > near(1)) return err(403, 'forbidden', { message: 'You can work on yesterday, today and tomorrow’s rooms.' })
       }
-      if (b.status === 'cleaning' && cur?.status !== 'cleaning' && b.date !== todayIso(t)) return err(409, 'conflict', { message: 'Cleaning can only be started on the day of the checkout.' })
+      if (b.status === 'cleaning' && cur?.status !== 'cleaning' && cur?.status !== 'ready' && b.date !== todayIso(t)) return err(409, 'conflict', { message: 'Cleaning can only be started on the day of the checkout.' })
       const by = self.displayName ?? self.username ?? 'staff', status = b.status ?? cur?.status ?? 'pending'
       const st: CleanState = { ...cur, cleaner: b.cleaner ?? cur?.cleaner ?? '', status, at: t, by }
+      // taking a finished room back: only the person who marked it ready, and the points they got for it go back too
+      if (cur?.status === 'ready' && status !== 'ready') {
+        if (!finishedBy(cur, self.id, by)) return err(403, 'forbidden', { message: 'Only the person who marked this room ready can undo it.' })
+        if (cur.scored && cur.undo && cur.cleaner) { hk.tally[tallyKey(cur.cleaner)] = cur.undo; delete st.scored; delete st.xp }
+        delete st.undo; delete st.doneBy
+      }
       // the time record: starts when cleaning starts, stops when the room is ready
       if (status === 'pending') { delete st.startedAt; delete st.readyAt; st.secs = null }
       if (status === 'cleaning' && cur?.status !== 'cleaning') { if (cur?.status !== 'ready' || !st.startedAt) st.startedAt = t; delete st.readyAt }
       let celebration: Celebration | null = null
       if (status === 'ready' && cur?.status !== 'ready') {
-        st.readyAt = t; st.secs = st.startedAt ? Math.round((t - st.startedAt) / 1000) : null
+        st.readyAt = t; st.secs = st.startedAt ? Math.round((t - st.startedAt) / 1000) : null; st.doneBy = self.id
         if (!st.scored && st.cleaner) {   // each room is scored once
           const bd = await boardPayload(repo, todayIso(t)), tv = turnovers(bd.stays, await withSqm(bd.rooms), b.date, b.date).find((x) => x.key === key), rush = tv?.sameDay ?? false
           const tk = tallyKey(st.cleaner), tally = hk.tally[tk] ?? newTally(st.cleaner)
+          const before = JSON.parse(JSON.stringify(tally)) as typeof tally   // so the room can be undone with its points
           celebration = scoreRoom(tally, { rush, secs: st.secs, now: t, sqm: tv?.sqm ?? null, roomId: b.roomId, rooms: bd.rooms }); hk.tally[tk] = tally
-          st.scored = true; st.xp = celebration.award.xp
+          st.scored = true; st.xp = celebration.award.xp; st.undo = before
+          for (const [k2, v2] of Object.entries(hk.state)) if (k2 !== key && v2.undo && tallyKey(v2.cleaner) === tk) delete v2.undo   // only the latest finished room can be undone with its points
         }
       }
       hk.state[key] = st
@@ -345,7 +353,8 @@ export function staffRoutes(deps: Deps, now: () => number) {
       for (const [k, v] of Object.entries(hk.state)) if (t - v.at > HK_LIMITS.keep) delete hk.state[k] // old turnovers are forgotten (points and levels are kept)
       await repo.putSetting('housekeeping', hk, self.id)
       const tk = st.cleaner ? hk.tally[tallyKey(st.cleaner)] : undefined
-      return json({ ok: true, state: st, cleaners: hk.cleaners, celebration: celebration ? { award: celebration.award, level: celebration.level, leveledUp: celebration.leveledUp, newBadges: celebration.newBadges } : null, profile: tk ? profileOf(tk, todayIso(t)) : null })
+      const { undo: _snapshot, ...shown } = st   // the points snapshot stays on the server
+      return json({ ok: true, state: shown, canUndo: finishedBy(st, self.id, by), cleaners: hk.cleaners, celebration: celebration ? { award: celebration.award, level: celebration.level, leveledUp: celebration.leveledUp, newBadges: celebration.newBadges } : null, profile: tk ? profileOf(tk, todayIso(t)) : null })
     }
     if (path === '/api/staff/housekeeping/cleaners' && req.method === 'PUT') {
       const b = cleanersBody(await body(req)), hk = readHousekeeping(await repo.setting('housekeeping', {}))

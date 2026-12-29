@@ -43,7 +43,7 @@ export function StaffHousekeeping() {
     setBusy(r.key)
     try {
       const x = await staffApi.setClean({ roomId: r.roomId, date: r.date, ...patch })
-      setRows((cur) => cur && cur.map((t) => (t.key === r.key ? { ...t, cleaner: x.state.cleaner, status: x.state.status, at: x.state.at, by: x.state.by, startedAt: x.state.status === 'cleaning' ? x.state.startedAt ?? null : null, secs: x.state.secs ?? null, xp: x.state.xp ?? 0 } : t))); setCleaners(x.cleaners)
+      setRows((cur) => cur && cur.map((t) => (t.key === r.key ? { ...t, cleaner: x.state.cleaner, status: x.state.status, at: x.state.at, by: x.state.by, startedAt: x.state.status === 'cleaning' ? x.state.startedAt ?? null : null, secs: x.state.secs ?? null, xp: x.state.xp ?? 0, canUndo: x.canUndo } : t))); setCleaners(x.cleaners)
       if (x.profile) setGame((g) => ({ ...g, profiles: [...g.profiles.filter((p) => p.name.toLowerCase() !== x.profile!.name.toLowerCase()), x.profile!] }))
       if (x.celebration) {
         const secs = x.state.secs ?? x.celebration.award.secs, prevBest = mine?.bestSecs ?? null
@@ -105,7 +105,7 @@ export function StaffHousekeeping() {
           {groups.filter(([, g]) => g.length).map(([label, g]) => (
             <section key={label} className="hk-group" aria-label={label}>
               <h3 className="hk-group__h">{label}<span>{g.length}</span></h3>
-              <div className="hk-cards">{g.map((r) => <TaskCard key={r.key} r={r} me={me} ro={ro} busy={busy === r.key} cleaners={cleaners} today={today} onStart={() => void start(r)} onReady={() => void ready(r)} onReopen={() => void save(r, { status: 'pending' })} onCancel={() => void cancel(r)} onCleaner={(c) => void save(r, { cleaner: c })} />)}</div>
+              <div className="hk-cards">{g.map((r) => <TaskCard key={r.key} r={r} me={me} ro={ro} busy={busy === r.key} cleaners={cleaners} today={today} onStart={() => void start(r)} onReady={() => void ready(r)} onReopen={() => void save(r, { status: 'cleaning' })} onCancel={() => void cancel(r)} onCleaner={(c) => void save(r, { cleaner: c })} />)}</div>
             </section>
           ))}
         </>

@@ -984,12 +984,32 @@ describe('housekeeping game', () => {
     const r = await put({ roomId: 'twin', date: '2026-12-02', status: 'ready' })
     expect(r.celebration.award.xp).toBeGreaterThanOrEqual(10); expect(r.state).toMatchObject({ status: 'ready', scored: true }); expect(r.state.readyAt).toBeGreaterThan(0)
     expect(r.celebration.newBadges).toContain('rooms#1'); expect(r.profile).toMatchObject({ name: 'Maria', rooms: 1, level: 1 })
-    // going back and forth cannot earn the same room twice
-    await put({ roomId: 'twin', date: '2026-12-02', status: 'cleaning' })
+    // undoing the finish takes the points back too, so going back and forth cannot earn the same room twice
+    const undone = await put({ roomId: 'twin', date: '2026-12-02', status: 'cleaning' })
+    expect(undone.state).toMatchObject({ status: 'cleaning' }); expect(undone.state.scored).toBeUndefined(); expect(undone.state.undo).toBeUndefined()
+    expect(((await (await call('GET', '/api/staff/housekeeping')).json()) as any).game.profiles.find((p: any) => p.name === 'Maria')?.rooms ?? 0).toBe(0)
     const again = await put({ roomId: 'twin', date: '2026-12-02', status: 'ready' })
-    expect(again.celebration).toBeNull(); expect(again.profile.rooms).toBe(1)
+    expect(again.celebration.award.xp).toBeGreaterThanOrEqual(10); expect(again.profile.rooms).toBe(1)
     const g = await (await call('GET', '/api/staff/housekeeping')).json() as any
     expect(g.game.profiles[0]).toMatchObject({ name: 'Maria', rooms: 1 }); expect(g.game.week[0]).toMatchObject({ name: 'Maria', rooms: 1 })
+  })
+  it('lets only the person who marked a room ready undo it', async () => {
+    await put({ roomId: 'twin', date: '2026-12-02', cleaner: 'Maria', status: 'cleaning' })
+    const done = await put({ roomId: 'twin', date: '2026-12-02', status: 'ready' })
+    expect(done.canUndo).toBe(true); expect(done.state.undo).toBeUndefined()   // the points snapshot never leaves the server
+    await repo.updateProfile(repo.profiles.find((p) => p.username === 'joy')!.id, { job: 'housekeeping' as never })   // a cleaner who is allowed to use housekeeping, but did not finish this room
+    const other = await adminCookie()
+    const no = await call('PUT', '/api/staff/housekeeping', { roomId: 'twin', date: '2026-12-02', status: 'cleaning' }, other)
+    expect(no.status).toBe(403); expect(((await no.json()) as any).message).toContain('marked this room ready')
+    expect((await call('PUT', '/api/staff/housekeeping', { roomId: 'twin', date: '2026-12-02', status: 'cleaning' })).status).toBe(200)   // the person who finished it can
+  })
+  it('only the latest finished room of a cleaner keeps its points snapshot', async () => {
+    await put({ roomId: 'twin', date: '2026-12-02', cleaner: 'Maria', status: 'cleaning' }); await put({ roomId: 'twin', date: '2026-12-02', status: 'ready' })
+    await put({ roomId: 'single', date: '2026-12-02', cleaner: 'Maria', status: 'cleaning' }); await put({ roomId: 'single', date: '2026-12-02', status: 'ready' })
+    const g = await (await call('GET', '/api/staff/housekeeping')).json() as any
+    expect(g.game.profiles.find((p: any) => p.name === 'Maria').rooms).toBe(2)
+    await put({ roomId: 'single', date: '2026-12-02', status: 'cleaning' })   // the last one: its points go back
+    expect(((await (await call('GET', '/api/staff/housekeeping')).json()) as any).game.profiles.find((p: any) => p.name === 'Maria').rooms).toBe(1)
   })
   it('gives no points to a room nobody is assigned to', async () => {
     const r = await put({ roomId: 'twin', date: '2026-12-21', status: 'ready' })

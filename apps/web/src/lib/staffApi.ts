@@ -137,7 +137,7 @@ export const staffApi = {
   services: () => call<Catalog>('GET', '/api/admin/services'),
   housekeeping: (from?: string) => call<{ today: string; turnovers: TurnoverRow[]; cleaners: string[]; rooms: { id: string; name: string; sqm: number | null }[]; game: { month: string; records: RoomRecord[]; monthRecords: RoomRecord[]; profiles: Profile[]; week: { name: string; xp: number; rooms: number }[] } }>('GET', `/api/staff/housekeeping${from ? `?from=${from}` : ''}`),
   setCleaners: (cleaners: string[]) => call<{ ok: true; cleaners: string[] }>('PUT', '/api/staff/housekeeping/cleaners', { cleaners }),
-  setClean: (b: { roomId: string; date: string; cleaner?: string; status?: CleanStatus }) => call<{ ok: true; state: CleanState; cleaners: string[]; celebration: { award: Award; level: number; leveledUp: boolean; newBadges: string[] } | null; profile: Profile | null }>('PUT', '/api/staff/housekeeping', b),
+  setClean: (b: { roomId: string; date: string; cleaner?: string; status?: CleanStatus }) => call<{ ok: true; state: CleanState; canUndo: boolean; cleaners: string[]; celebration: { award: Award; level: number; leveledUp: boolean; newBadges: string[] } | null; profile: Profile | null }>('PUT', '/api/staff/housekeeping', b),
   payments: (id: string) => call<{ payments: Payment[]; methods: string[]; totalCents: number }>('GET', `/api/staff/inquiries/${id}/payments`),
   addPayment: (id: string, b: { date: string; amount: number; method: string; note: string }) => call<{ payments: Payment[]; methods: string[]; totalCents: number }>('POST', `/api/staff/inquiries/${id}/payments`, b),
   removePayment: (id: string, pid: string) => call<{ payments: Payment[]; methods: string[]; totalCents: number }>('DELETE', `/api/staff/inquiries/${id}/payments/${pid}`),

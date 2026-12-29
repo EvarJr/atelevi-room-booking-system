@@ -60,6 +60,12 @@ with sync_playwright() as p:
     check('the size shows in the points', 'Bigger room (40 sqm)' in pg.locator('.hk-cele').inner_text() and '+15' in pg.locator('.hk-cele__xp').inner_text() or '+20' in pg.locator('.hk-cele__xp').inner_text(), pg.locator('.hk-cele').inner_text())
     pg.screenshot(path='/tmp/hk-game-3.png'); pg.locator('.hk-cele').click(); pg.wait_for_timeout(400)
     check('the card is now ready with its points', 'Ready' in pg.locator('.hk-card--ready').first.inner_text() and 'pts' in pg.locator('.hk-card--ready').first.inner_text())
+    # a finish by mistake: the person who made it ready can undo it (and the points go back); marking it ready again earns them once
+    check('the finisher sees an undo button', pg.get_by_role('button', name='Undo, I marked it ready by mistake').count() == 1)
+    pg.get_by_role('button', name='Undo, I marked it ready by mistake').click(); pg.wait_for_timeout(700)
+    check('undo puts the room back to being cleaned', pg.locator('.hk-card--cleaning').count() >= 1 and pg.locator('.hk-card--ready').count() == 0)
+    pg.get_by_role('button', name='Mark ready').first.click(); pg.wait_for_selector('.hk-cele', timeout=5000); pg.locator('.hk-cele').click(); pg.wait_for_timeout(400)
+    check('ready again after the undo', 'Ready' in pg.locator('.hk-card--ready').first.inner_text())
     # classy look
     pg.get_by_role('button', name='Classy').click(); pg.wait_for_selector('.hk--classy'); pg.screenshot(path='/tmp/hk-classy-1.png')
     check('classy look kept after reload', (pg.reload(), pg.wait_for_selector('.hk--classy'), True)[2])

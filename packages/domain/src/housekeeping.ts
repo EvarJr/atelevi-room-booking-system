@@ -9,7 +9,13 @@ export interface CleanState {
   startedAt?: number; readyAt?: number; secs?: number | null
   /** points given for this room (each room is scored once, so it cannot be farmed by tapping again) */
   scored?: boolean; xp?: number
+  /** who marked the room ready (their staff id): only they may take it back */
+  doneBy?: string
+  /** the cleaner's points as they were just before this room was scored, kept so taking the room back also takes the points back (only on the cleaner's latest finished room) */
+  undo?: Tally
 }
+/** Only the person who marked a room ready may undo it. Older records have no id, so the name of whoever last saved them is used. */
+export const finishedBy = (s: CleanState | undefined, id: string, name: string): boolean => !!s && s.status === 'ready' && (s.doneBy ? s.doneBy === id : s.by.toLowerCase() === name.toLowerCase())
 export interface HousekeepingBook { state: Record<string, CleanState>; cleaners: string[]; tally: Record<string, Tally> }
 export interface Turnover {
   key: string; roomId: string; room: string
@@ -23,7 +29,7 @@ export interface Turnover {
   next: { from: string; guest: string } | null
   sameDay: boolean
 }
-export interface TurnoverRow extends Turnover { cleaner: string; status: CleanStatus; at: number | null; by: string; startedAt: number | null; secs: number | null; xp: number }
+export interface TurnoverRow extends Turnover { /** for the person asking: this finished room may be undone by them */ canUndo?: boolean; cleaner: string; status: CleanStatus; at: number | null; by: string; startedAt: number | null; secs: number | null; xp: number }
 
 /** Everyone's points, with any counter an older record lacks set to zero. */
 function tallies(raw: unknown): Record<string, Tally> {

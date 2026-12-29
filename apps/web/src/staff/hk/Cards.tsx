@@ -43,7 +43,8 @@ export function TaskCard({ r, me, ro, busy, cleaners, today, onStart, onReady, o
           {r.status === 'pending' && <button type="button" className="hk-big" disabled={busy || !me || r.date !== today} onClick={onStart}><Play size={20} aria-hidden="true" /> {r.date !== today ? (r.date > today ? 'Starts on the day' : 'Day has passed') : me ? 'Start cleaning' : 'Pick your name first'}</button>}
           {r.status === 'cleaning' && <button type="button" className="hk-big hk-big--go" disabled={busy} onClick={onReady}><Sparkles size={20} aria-hidden="true" /> Mark ready</button>}
           {r.status === 'cleaning' && <button type="button" className="hk-link" disabled={busy} onClick={onCancel}><RotateCcw size={14} aria-hidden="true" /> Cancel, I started by mistake</button>}
-          {r.status === 'ready' && <button type="button" className="hk-link" disabled={busy} onClick={onReopen}><RotateCcw size={14} aria-hidden="true" /> Reopen</button>}
+          {r.status === 'ready' && r.canUndo && <button type="button" className="hk-link" disabled={busy} onClick={onReopen}><RotateCcw size={14} aria-hidden="true" /> Undo, I marked it ready by mistake</button>}
+          {r.status === 'ready' && !r.canUndo && <small className="hk-card__note">Only the person who marked it ready can undo this.</small>}
           {r.status !== 'ready' && (
             <label className="hk-who">Cleaner
               <select value={r.cleaner} disabled={busy} onChange={(e) => onCleaner(e.target.value)}><option value="">Unassigned</option>{[...new Set([...cleaners, ...(r.cleaner ? [r.cleaner] : [])])].map((c) => <option key={c} value={c}>{c}</option>)}</select>
