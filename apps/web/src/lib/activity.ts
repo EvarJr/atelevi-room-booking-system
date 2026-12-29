@@ -1,7 +1,7 @@
 // Tells the server, anonymously, what a guest did: the dates and guests searched, the rooms opened and chosen, the pages reached.
 // A random code kept in the browser stands for the guest. Nothing typed by the guest (name, phone, message) is ever included.
 // "Do Not Track" and "Global Privacy Control" switch it off. Signed-in staff are recognised by the server and labelled as admin searches.
-import { PAGE_OF_PATH, type ActivityIn } from '@atelevi/domain/activity'
+import { PAGE_OF_PATH, type ActivityIn, type SendProblem } from '@atelevi/domain/activity'
 import { LIVE, search } from '../state'
 import { hotelPath } from './hotel'
 
@@ -65,3 +65,8 @@ export const trackPrice = (page: 'results' | 'review', total: number) => {
   if (!Number.isFinite(total) || total < 0 || total > 100_000_000) return
   track({ kind: 'price', page, total: Math.round(total) }, `price:${page}:${Math.round(total)}`)
 }
+
+/** A guest pressed Send. */
+export const trackSendTry = () => track({ kind: 'send_try' })
+/** Pressing Send did not send the inquiry, and why. */
+export const trackSendFail = (reason: SendProblem) => track({ kind: 'send_fail', reason })

@@ -1,5 +1,5 @@
 import { useEffect, useState } from 'react'
-import { PAGE_LABEL, type Journey } from '@atelevi/domain/activity'
+import { PAGE_LABEL, SEND_PROBLEMS, type Journey } from '@atelevi/domain/activity'
 import { ApiError, staffApi } from '../lib/staffApi'
 import { Card } from '../admin/kit'
 import { HBars } from './HBars'
@@ -46,6 +46,7 @@ export function GuestActivity() {
             <Card title="Searched check-in by month"><HBars rows={r.byMonth.map((x) => ({ label: monthName(x.month), n: x.n }))} /></Card>
             <Card title="Number of guests searched"><HBars rows={r.pax} /></Card>
           </div>
+          <Card title="Pressed Send but it did not go through" sub={r.sendTrouble.pressed ? `${r.sendTrouble.pressed} guest${r.sendTrouble.pressed === 1 ? '' : 's'} pressed Send. ${r.sendTrouble.stuck} never got an inquiry through.` : 'No guest has pressed Send in this period.'}>{r.sendTrouble.reasons.length ? <HBars rows={r.sendTrouble.reasons.map((x) => ({ label: x.label, n: x.n }))} /> : <p className="muted-note">No problems when sending.</p>}</Card>
           <Card title="Where guests who did not send stopped" sub={r.reviewTotal.n ? `The last page they were on. Those who reached the review page saw a typical total of ${peso(r.reviewTotal.median)} (${r.reviewTotal.n} guest${r.reviewTotal.n === 1 ? '' : 's'}).` : 'The last page they were on, among guests who searched dates.'}>{r.stoppedAt.length ? <HBars rows={r.stoppedAt.map((x) => ({ label: x.label, n: x.n }))} /> : <p className="muted-note">Every guest who searched sent an inquiry.</p>}</Card>
           <Card title="Dates with no available room" sub="Stays guests searched when every room was taken. These are the dates people wanted but could not book.">{r.noRooms.length ? <HBars rows={r.noRooms.map((x) => ({ label: `${longDay(x.checkIn)} to ${longDay(x.checkOut)}`, n: x.n }))} /> : <p className="muted-note">Every search so far found a room.</p>}</Card>
           <Card title="Length of stay searched"><HBars rows={r.nights} /></Card>
@@ -67,12 +68,13 @@ function Row({ j, open, toggle, room }: { j: Journey; open: boolean; toggle: () 
   return (
     <>
       <button type="button" className="table-row table-row--button" aria-expanded={open} onClick={toggle}>
-        <span><strong>{j.label}</strong>{j.staff && <em className="tag tag--staff"> Admin search</em>}{j.sent && <em className="tag tag--ok"> Sent inquiry</em>}</span>
+        <span><strong>{j.label}</strong>{j.staff && <em className="tag tag--staff"> Admin search</em>}{j.sent && <em className="tag tag--ok"> Sent inquiry</em>}{!j.sent && j.problems.length > 0 && <em className="tag tag--warn"> Send failed</em>}</span>
         <span>{stamp(j.last)}</span><span>{PAGE_LABEL[j.furthest]}</span>
         <span>{s ? `${longDay(s.checkIn)} to ${longDay(s.checkOut)} · ${s.adults + s.kids} guests${s.none ? ' · no room available' : ''}${more > 0 ? ` (+${more} more)` : ''}` : '—'}</span>
         <span>{j.picked.length ? `Chose ${j.picked.map(room).join(', ')}` : j.viewed.length ? `Looked at ${j.viewed.length}` : '—'}</span>
       </button>
       {open && <div className="journey" role="region" aria-label={`${j.label} activity`}>
+        {j.problems.length > 0 && <p><b>Send did not go through:</b> {j.problems.map((x) => SEND_PROBLEMS[x]).join('; ')}{j.sent ? ' (they sent it later)' : ''}</p>}
         <p><b>Stopped at:</b> {j.sent ? 'Sent an inquiry' : PAGE_LABEL[j.leftAt]}</p>
         {(j.price.from != null || j.price.total != null) && <p><b>Price seen:</b> {[j.price.from != null ? `from ${peso(j.price.from)} for the cheapest room` : '', j.price.total != null ? `${peso(j.price.total)} total on the review page` : ''].filter(Boolean).join(' · ')}</p>}
         <p><b>Pages, in order:</b> {j.pages.length ? j.pages.map((p) => PAGE_LABEL[p]).join(' → ') : '—'}</p>

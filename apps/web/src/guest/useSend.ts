@@ -3,6 +3,7 @@ import { grandTotal, sendInquiry } from '../state'
 import { go, toast } from '../ui'
 import { retryCheck, turnstileEnabled, useTurnstile } from './Turnstile'
 import { t } from '../i18n'
+import { trackSendFail, trackSendTry } from '../lib/activity'
 
 export type SendModal = null | { kind: 'price' | 'room'; was?: number; now?: number }
 
@@ -13,14 +14,16 @@ export function useSend(formBad: boolean, sendByHand: () => void) {
   const [busy, setBusy] = useState(false), [trap, setTrap] = useState(''), [modal, setModal] = useState<SendModal>(null), [waiting, setWaiting] = useState<number | null>(null)
   const send = async (shown: number) => {
     if (busy) return
-    if (formBad) { toast(t('Please check the phone number and email in the booking form.')); return }
-    if (turnstileEnabled && !bot.token && bot.failed) { sendByHand(); return }
+    if (waiting == null) trackSendTry()   // a press of the button (not the automatic send once the security check is done)
+    if (formBad) { trackSendFail('form'); toast(t('Please check the phone number and email in the booking form.')); return }
+    if (turnstileEnabled && !bot.token && bot.failed) { trackSendFail('check-failed'); sendByHand(); return }
     if (turnstileEnabled && !bot.token) { setWaiting(shown); return } // the check finishes in a moment: send by itself as soon as it does
     setWaiting(null); setBusy(true)
     const r = await sendInquiry(shown, { turnstileToken: bot.token ?? undefined, website: trap })
     setBusy(false)
     if (r.ok) { bot.reset(); go('/sent'); return }
     bot.reset()
+    trackSendFail(r.reason === 'price-changed' || r.reason === 'extras-changed' || r.reason === 'room-unavailable' || r.reason === 'slow-down' || r.reason === 'bot-check' || r.reason === 'maintenance' || r.reason === 'network' ? r.reason : 'invalid')
     if (r.reason === 'price-changed') setModal({ kind: 'price', was: r.shown, now: r.quote ? grandTotal(r.quote) : undefined })
     else if (r.reason === 'extras-changed') toast(t('One of your extra services is no longer available. Please review them and send again.'))
     else if (r.reason === 'room-unavailable') setModal({ kind: 'room' })
@@ -36,7 +39,7 @@ export function useSend(formBad: boolean, sendByHand: () => void) {
   useEffect(() => {
     if (waiting == null || bot.token) return
     const again = setTimeout(retryCheck, 8000)
-    const stop = setTimeout(() => { setWaiting(null); toast(t('The security check is taking too long. Tap Send again, or message us on Messenger.')) }, 20000)
+    const stop = setTimeout(() => { setWaiting(null); trackSendFail('check-slow'); toast(t('The security check is taking too long. Tap Send again, or message us on Messenger.')) }, 20000)
     return () => { clearTimeout(again); clearTimeout(stop) }
   }, [waiting, bot.token])
   return { bot, busy, trap, setTrap, modal, setModal, waiting, send }

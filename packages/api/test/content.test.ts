@@ -274,8 +274,13 @@ describe('guest activity', () => {
     const pr = await (await call('GET', '/api/admin/activity?days=30')).json() as any
     expect(pr.report.stoppedAt).toContainEqual({ page: 'review', label: 'Review and send', n: 1 }); expect(pr.report.reviewTotal).toEqual({ median: 5100, n: 1 })
     expect(pr.report.journeys.find((j: any) => j.price.total === 5100)).toMatchObject({ leftAt: 'review', price: { from: 4200, total: 5100 } })
+    expect((await send([{ kind: 'search', checkIn: '2026-12-25', checkOut: '2026-12-26', adults: 2 }, { kind: 'send_try' }, { kind: 'send_fail', reason: 'network' }, { kind: 'send_try' }, { kind: 'send_fail', reason: 'check-slow' }], '', 'stuck1234stuck')).status).toBe(200)
+    expect((await call('POST', '/api/activity', { visitor: 'stuck1234stuck', events: [{ kind: 'send_fail', reason: 'made-up' }] }, '')).status).toBe(400)
+    const sf = await (await call('GET', '/api/admin/activity?days=30')).json() as any
+    expect(sf.report.sendTrouble).toMatchObject({ pressed: 1, stuck: 1 }); expect(sf.report.sendTrouble.reasons.map((x: any) => x.reason).sort()).toEqual(['check-slow', 'network'])
+    expect(sf.report.journeys.find((j: any) => j.tries === 2)).toMatchObject({ problems: ['network', 'check-slow'], sent: false })
     const td = await (await call('GET', '/api/admin/activity?days=0')).json() as any   // today, from midnight Philippine time
-    expect(td.days).toBe(0); expect(td.report.visitors).toBe(3)
+    expect(td.days).toBe(0); expect(td.report.visitors).toBe(4)
     const a = await (await call('GET', '/api/admin/activity?days=30&staff=only')).json() as any
     expect(a.report.visitors).toBe(1); expect(a.report.journeys[0].staff).toBe(true); expect(a.report.topDates[0].date).toBe('2027-03-01')
   })

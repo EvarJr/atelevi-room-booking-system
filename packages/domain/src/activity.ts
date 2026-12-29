@@ -1,8 +1,24 @@
 // What guests do on the site, kept anonymously: the dates and number of guests they searched, which rooms they opened and chose,
 // and how far they went. A visitor is a random code kept in the browser: no name, phone number, email or message is ever recorded.
 
-export const ACTIVITY_KINDS = ['page', 'search', 'no_rooms', 'price', 'room_view', 'room_pick', 'sent'] as const
+export const ACTIVITY_KINDS = ['page', 'search', 'no_rooms', 'price', 'send_try', 'send_fail', 'room_view', 'room_pick', 'sent'] as const
 export type ActivityKind = (typeof ACTIVITY_KINDS)[number]
+/** Why pressing Send did not send an inquiry, in words for the team. */
+export const SEND_PROBLEMS = {
+  form: 'The phone number or email in the form had a mistake',
+  'check-failed': 'The security check could not load',
+  'check-slow': 'The security check took too long',
+  'bot-check': 'The security check did not pass',
+  network: 'The guest’s connection could not reach the server',
+  'price-changed': 'The price changed while they were on the page',
+  'extras-changed': 'An extra service was no longer available',
+  'room-unavailable': 'The room was taken before they sent',
+  'slow-down': 'Too many tries in a minute',
+  maintenance: 'The site was in maintenance',
+  invalid: 'The inquiry was refused (dates or rooms needed a second look)',
+} as const
+export type SendProblem = keyof typeof SEND_PROBLEMS
+export const SEND_PROBLEM_KEYS = Object.keys(SEND_PROBLEMS) as SendProblem[]
 /** The guest pages, in the order a guest usually goes through them. `furthest` of a visitor is the highest one reached. */
 export const PAGE_STEPS = ['home', 'explore', 'rooms', 'services', 'packages', 'results', 'review', 'sent'] as const
 export type PageKey = (typeof PAGE_STEPS)[number]
@@ -24,6 +40,7 @@ export interface ActivityIn {
   checkIn?: string; checkOut?: string; adults?: number; kids?: number; rooms?: number
   /** pesos: for a 'price' event, the cheapest room's total on the results page (page 'results') or the guest's total on the review page (page 'review') */
   total?: number
+  /** for 'send_fail': why Send did not go through */ reason?: SendProblem
 }
 /** One kept row. `staff` marks a search made by signed-in staff checking rooms for a guest. */
 export interface ActivityRow extends ActivityIn { at: number; visitor: string; staff: boolean }
@@ -32,7 +49,7 @@ const DAY = 86_400_000
 const dayOf = (ms: number) => new Date(ms + 8 * 3_600_000).toISOString().slice(0, 10)
 const between = (a: string, b: string) => Math.round((Date.parse(b) - Date.parse(a)) / DAY)
 
-export interface Journey { visitor: string; label: string; staff: boolean; first: number; last: number; furthest: PageKey; sent: boolean; pages: PageKey[]; searches: { checkIn: string; checkOut: string; adults: number; kids: number; rooms: number; none?: boolean }[]; viewed: string[]; picked: string[]; /** the last page they were on */ leftAt: PageKey; /** the prices they saw: cheapest room on the results page, their total on the review page */ price: { from?: number; total?: number } }
+export interface Journey { visitor: string; label: string; staff: boolean; first: number; last: number; furthest: PageKey; sent: boolean; pages: PageKey[]; searches: { checkIn: string; checkOut: string; adults: number; kids: number; rooms: number; none?: boolean }[]; viewed: string[]; picked: string[]; /** the last page they were on */ leftAt: PageKey; /** the prices they saw: cheapest room on the results page, their total on the review page */ price: { from?: number; total?: number }; /** times they pressed Send */ tries: number; /** the reasons Send did not go through, each once */ problems: SendProblem[] }
 export interface ActivityReport {
   visitors: number; searchers: number; sentCount: number
   /** guests who searched dates and never sent an inquiry */ notSent: number
@@ -40,6 +57,8 @@ export interface ActivityReport {
   /** searched check-in dates, most searched first */ topDates: { date: string; n: number }[]
   /** where guests who searched and did not send stopped (the last page they were on) */ stoppedAt: { page: PageKey; label: string; n: number }[]
   /** the middle total guests who did not send saw on the review page, and how many saw one */ reviewTotal: { median: number; n: number }
+  /** guests who pressed Send; how many of them never got an inquiry through; and why Send failed (guests per reason) */
+  sendTrouble: { pressed: number; stuck: number; reasons: { reason: SendProblem; label: string; n: number }[] }
   /** dates guests searched when no room was free, most searched first */ noRooms: { checkIn: string; checkOut: string; n: number }[]
   byMonth: { month: string; n: number }[]
   lead: { median: number; average: number; buckets: { label: string; n: number }[] }
@@ -64,7 +83,7 @@ export function activityReport(rows: ActivityRow[], opts: { staff: 'exclude' | '
   for (const [visitor, list] of by) {
     n++
     const pages: PageKey[] = []; let furthest = 0
-    const j: Journey = { visitor, label: `Guest ${String(n).padStart(3, '0')}`, staff: list.some((r) => r.staff), first: list[0].at, last: list[list.length - 1].at, furthest: 'home', sent: false, pages, searches: [], viewed: [], picked: [], leftAt: 'home', price: {} }
+    const j: Journey = { visitor, label: `Guest ${String(n).padStart(3, '0')}`, staff: list.some((r) => r.staff), first: list[0].at, last: list[list.length - 1].at, furthest: 'home', sent: false, pages, searches: [], viewed: [], picked: [], leftAt: 'home', price: {}, tries: 0, problems: [] }
     for (const r of list) {
       if (r.kind === 'page' && r.page) { if (pages[pages.length - 1] !== r.page) pages.push(r.page); furthest = Math.max(furthest, PAGE_STEPS.indexOf(r.page)) }
       else if (r.kind === 'search' && r.checkIn && r.checkOut) { const s = { checkIn: r.checkIn, checkOut: r.checkOut, adults: r.adults ?? 1, kids: r.kids ?? 0, rooms: r.rooms ?? 1 }; if (!j.searches.some((x) => JSON.stringify(x) === JSON.stringify(s))) j.searches.push(s); furthest = Math.max(furthest, PAGE_STEPS.indexOf('results')) }
@@ -74,6 +93,8 @@ export function activityReport(rows: ActivityRow[], opts: { staff: 'exclude' | '
         const had = j.searches.find((x) => key(x) === key(s)); if (had) had.none = true; else j.searches.push({ ...s, none: true })
       }
       else if (r.kind === 'price' && r.total != null) { if (r.page === 'results') j.price.from = r.total; else if (r.page === 'review') j.price.total = r.total }
+      else if (r.kind === 'send_try') j.tries++
+      else if (r.kind === 'send_fail' && r.reason && !j.problems.includes(r.reason)) j.problems.push(r.reason)
       else if (r.kind === 'room_view' && r.roomId && !j.viewed.includes(r.roomId)) j.viewed.push(r.roomId)
       else if (r.kind === 'room_pick' && r.roomId && !j.picked.includes(r.roomId)) j.picked.push(r.roomId)
       else if (r.kind === 'sent') { j.sent = true; furthest = PAGE_STEPS.length - 1 }
@@ -104,6 +125,7 @@ export function activityReport(rows: ActivityRow[], opts: { staff: 'exclude' | '
     topDates: [...dateT].sort((a, b) => b[1] - a[1] || (a[0] < b[0] ? -1 : 1)).slice(0, 10).map(([date, c]) => ({ date, n: c })),
     stoppedAt: PAGE_STEPS.map((page) => ({ page, label: PAGE_LABEL[page], n: searchers.filter((j) => !j.sent && j.leftAt === page).length })).filter((x) => x.n > 0),
     reviewTotal: (() => { const v = searchers.filter((j) => !j.sent && j.price.total != null).map((j) => j.price.total!).sort((a, b) => a - b), k = v.length; return { median: k ? (k % 2 ? v[(k - 1) / 2] : Math.round((v[k / 2 - 1] + v[k / 2]) / 2)) : 0, n: k } })(),
+    sendTrouble: { pressed: js.filter((j) => j.tries > 0).length, stuck: js.filter((j) => (j.tries > 0 || j.problems.length > 0) && !j.sent).length, reasons: SEND_PROBLEM_KEYS.map((reason) => ({ reason, label: SEND_PROBLEMS[reason], n: js.filter((j) => j.problems.includes(reason)).length })).filter((x) => x.n > 0).sort((a, b) => b.n - a.n) },
     noRooms: [...noneT.values()].sort((a, b) => b.n - a.n || (a.checkIn < b.checkIn ? -1 : 1)).slice(0, 10),
     byMonth: [...monthT].sort(([a], [b]) => (a < b ? -1 : 1)).map(([month, c]) => ({ month, n: c })),
     lead: { median: m ? (m % 2 ? leads[(m - 1) / 2] : Math.round((leads[m / 2 - 1] + leads[m / 2]) / 2)) : 0, average: m ? +(leads.reduce((s, d) => s + d, 0) / m).toFixed(1) : 0, buckets },
