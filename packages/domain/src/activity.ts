@@ -1,7 +1,7 @@
 // What guests do on the site, kept anonymously: the dates and number of guests they searched, which rooms they opened and chose,
 // and how far they went. A visitor is a random code kept in the browser: no name, phone number, email or message is ever recorded.
 
-export const ACTIVITY_KINDS = ['page', 'search', 'room_view', 'room_pick', 'sent'] as const
+export const ACTIVITY_KINDS = ['page', 'search', 'no_rooms', 'room_view', 'room_pick', 'sent'] as const
 export type ActivityKind = (typeof ACTIVITY_KINDS)[number]
 /** The guest pages, in the order a guest usually goes through them. `furthest` of a visitor is the highest one reached. */
 export const PAGE_STEPS = ['home', 'explore', 'rooms', 'services', 'packages', 'results', 'review', 'sent'] as const
@@ -30,12 +30,13 @@ const DAY = 86_400_000
 const dayOf = (ms: number) => new Date(ms + 8 * 3_600_000).toISOString().slice(0, 10)
 const between = (a: string, b: string) => Math.round((Date.parse(b) - Date.parse(a)) / DAY)
 
-export interface Journey { visitor: string; label: string; staff: boolean; first: number; last: number; furthest: PageKey; sent: boolean; pages: PageKey[]; searches: { checkIn: string; checkOut: string; adults: number; kids: number; rooms: number }[]; viewed: string[]; picked: string[] }
+export interface Journey { visitor: string; label: string; staff: boolean; first: number; last: number; furthest: PageKey; sent: boolean; pages: PageKey[]; searches: { checkIn: string; checkOut: string; adults: number; kids: number; rooms: number; none?: boolean }[]; viewed: string[]; picked: string[] }
 export interface ActivityReport {
   visitors: number; searchers: number; sentCount: number
   /** guests who searched dates and never sent an inquiry */ notSent: number
   /** how many visitors reached each page or went further */ funnel: { page: PageKey; label: string; n: number }[]
   /** searched check-in dates, most searched first */ topDates: { date: string; n: number }[]
+  /** dates guests searched when no room was free, most searched first */ noRooms: { checkIn: string; checkOut: string; n: number }[]
   byMonth: { month: string; n: number }[]
   lead: { median: number; average: number; buckets: { label: string; n: number }[] }
   pax: { label: string; n: number }[]
@@ -63,6 +64,11 @@ export function activityReport(rows: ActivityRow[], opts: { staff: 'exclude' | '
     for (const r of list) {
       if (r.kind === 'page' && r.page) { if (pages[pages.length - 1] !== r.page) pages.push(r.page); furthest = Math.max(furthest, PAGE_STEPS.indexOf(r.page)) }
       else if (r.kind === 'search' && r.checkIn && r.checkOut) { const s = { checkIn: r.checkIn, checkOut: r.checkOut, adults: r.adults ?? 1, kids: r.kids ?? 0, rooms: r.rooms ?? 1 }; if (!j.searches.some((x) => JSON.stringify(x) === JSON.stringify(s))) j.searches.push(s); furthest = Math.max(furthest, PAGE_STEPS.indexOf('results')) }
+      else if (r.kind === 'no_rooms' && r.checkIn && r.checkOut) {   // the dates showed no free room: mark that search (adding it when the search itself was not seen)
+        const key = (x: { checkIn: string; checkOut: string; adults: number; kids: number; rooms: number }) => JSON.stringify([x.checkIn, x.checkOut, x.adults, x.kids, x.rooms])
+        const s = { checkIn: r.checkIn, checkOut: r.checkOut, adults: r.adults ?? 1, kids: r.kids ?? 0, rooms: r.rooms ?? 1 }
+        const had = j.searches.find((x) => key(x) === key(s)); if (had) had.none = true; else j.searches.push({ ...s, none: true })
+      }
       else if (r.kind === 'room_view' && r.roomId && !j.viewed.includes(r.roomId)) j.viewed.push(r.roomId)
       else if (r.kind === 'room_pick' && r.roomId && !j.picked.includes(r.roomId)) j.picked.push(r.roomId)
       else if (r.kind === 'sent') { j.sent = true; furthest = PAGE_STEPS.length - 1 }
@@ -83,12 +89,15 @@ export function activityReport(rows: ActivityRow[], opts: { staff: 'exclude' | '
   const order = (labels: string[], t: Map<string, number>) => labels.map((label) => ({ label, n: t.get(label) ?? 0 })).filter((x) => x.n > 0)
   const roomT = new Map<string, { viewed: number; picked: number }>()
   for (const j of counted) { for (const id of j.viewed) { const e = roomT.get(id) ?? { viewed: 0, picked: 0 }; e.viewed++; roomT.set(id, e) } for (const id of j.picked) { const e = roomT.get(id) ?? { viewed: 0, picked: 0 }; e.picked++; roomT.set(id, e) } }
+  const noneT = new Map<string, { checkIn: string; checkOut: string; n: number }>()   // each stay once per guest
+  for (const j of counted) for (const x of j.searches) if (x.none) { const k = `${x.checkIn}|${x.checkOut}`; const e = noneT.get(k) ?? { checkIn: x.checkIn, checkOut: x.checkOut, n: 0 }; e.n++; noneT.set(k, e) }
   const dateT = tally(stays.map((s) => s.checkIn)), monthT = tally(stays.map((s) => s.checkIn.slice(0, 7)))
   return {
     visitors: js.length, searchers: searchers.length, sentCount: js.filter((j) => j.sent).length,
     notSent: searchers.filter((j) => !j.sent).length,
     funnel: PAGE_STEPS.map((page, i) => ({ page, label: PAGE_LABEL[page], n: js.filter((j) => PAGE_STEPS.indexOf(j.furthest) >= i || (j.pages.includes(page))).length })),
     topDates: [...dateT].sort((a, b) => b[1] - a[1] || (a[0] < b[0] ? -1 : 1)).slice(0, 10).map(([date, c]) => ({ date, n: c })),
+    noRooms: [...noneT.values()].sort((a, b) => b.n - a.n || (a.checkIn < b.checkIn ? -1 : 1)).slice(0, 10),
     byMonth: [...monthT].sort(([a], [b]) => (a < b ? -1 : 1)).map(([month, c]) => ({ month, n: c })),
     lead: { median: m ? (m % 2 ? leads[(m - 1) / 2] : Math.round((leads[m / 2 - 1] + leads[m / 2]) / 2)) : 0, average: m ? +(leads.reduce((s, d) => s + d, 0) / m).toFixed(1) : 0, buckets },
     pax: order(['1 guest', '2 guests', '3 guests', '4 guests', '5 guests', '6 guests', '7 guests', '8 or more guests'], pax),

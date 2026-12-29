@@ -45,6 +45,7 @@ export function GuestActivity() {
             <Card title="Searched check-in by month"><HBars rows={r.byMonth.map((x) => ({ label: monthName(x.month), n: x.n }))} /></Card>
             <Card title="Number of guests searched"><HBars rows={r.pax} /></Card>
           </div>
+          <Card title="Dates with no available room" sub="Stays guests searched when every room was taken. These are the dates people wanted but could not book.">{r.noRooms.length ? <HBars rows={r.noRooms.map((x) => ({ label: `${longDay(x.checkIn)} to ${longDay(x.checkOut)}`, n: x.n }))} /> : <p className="muted-note">Every search so far found a room.</p>}</Card>
           <Card title="Length of stay searched"><HBars rows={r.nights} /></Card>
           <Card className="report-gap" title="Each visitor" sub="Newest first. Unknown guests: only a number, no name or contact. Open one to see where they went.">
             <div className="table-card daily-table">
@@ -66,12 +67,12 @@ function Row({ j, open, toggle, room }: { j: Journey; open: boolean; toggle: () 
       <button type="button" className="table-row table-row--button" aria-expanded={open} onClick={toggle}>
         <span><strong>{j.label}</strong>{j.staff && <em className="tag tag--staff"> Admin search</em>}{j.sent && <em className="tag tag--ok"> Sent inquiry</em>}</span>
         <span>{stamp(j.last)}</span><span>{PAGE_LABEL[j.furthest]}</span>
-        <span>{s ? `${longDay(s.checkIn)} to ${longDay(s.checkOut)} · ${s.adults + s.kids} guests${more > 0 ? ` (+${more} more)` : ''}` : '—'}</span>
+        <span>{s ? `${longDay(s.checkIn)} to ${longDay(s.checkOut)} · ${s.adults + s.kids} guests${s.none ? ' · no room available' : ''}${more > 0 ? ` (+${more} more)` : ''}` : '—'}</span>
         <span>{j.picked.length ? `Chose ${j.picked.map(room).join(', ')}` : j.viewed.length ? `Looked at ${j.viewed.length}` : '—'}</span>
       </button>
       {open && <div className="journey" role="region" aria-label={`${j.label} activity`}>
         <p><b>Pages, in order:</b> {j.pages.length ? j.pages.map((p) => PAGE_LABEL[p]).join(' → ') : '—'}</p>
-        {j.searches.map((x, i) => <p key={i}><b>Searched:</b> {longDay(x.checkIn)} to {longDay(x.checkOut)}, {x.adults} adult{x.adults === 1 ? '' : 's'}{x.kids ? `, ${x.kids} child${x.kids === 1 ? '' : 'ren'}` : ''}, {x.rooms} room{x.rooms === 1 ? '' : 's'}</p>)}
+        {j.searches.map((x, i) => <p key={i}><b>Searched:</b> {longDay(x.checkIn)} to {longDay(x.checkOut)}, {x.adults} adult{x.adults === 1 ? '' : 's'}{x.kids ? `, ${x.kids} child${x.kids === 1 ? '' : 'ren'}` : ''}, {x.rooms} room{x.rooms === 1 ? '' : 's'}{x.none && <em className="tag tag--warn"> No room available</em>}</p>)}
         {j.viewed.length > 0 && <p><b>Looked at:</b> {j.viewed.map(room).join(', ')}</p>}
         {j.picked.length > 0 && <p><b>Chose:</b> {j.picked.map(room).join(', ')}</p>}
         <p><b>First seen:</b> {stamp(j.first)}</p>

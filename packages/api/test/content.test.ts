@@ -264,8 +264,13 @@ describe('guest activity', () => {
     expect((await send([{ kind: 'search', checkIn: '2027-03-01', checkOut: '2027-03-03', adults: 2 }])).status).toBe(200)   // a signed-in staff member: labelled as admin
     const g = await (await call('GET', '/api/admin/activity?days=30')).json() as any
     expect(g.report.visitors).toBe(1); expect(g.report.topDates).toEqual([{ date: '2026-12-25', n: 1 }]); expect(g.report.rooms).toEqual([{ roomId: 'twin', viewed: 1, picked: 1 }])
+    expect((await send([{ kind: 'no_rooms', checkIn: '2026-12-25', checkOut: '2026-12-28', adults: 2, kids: 1, rooms: 1 }], '', 'full1234full')).status).toBe(200)
+    expect((await call('POST', '/api/activity', { visitor: 'full1234full', events: [{ kind: 'no_rooms', checkIn: 'bad' }] }, '')).status).toBe(400)
+    const nr = await (await call('GET', '/api/admin/activity?days=30')).json() as any
+    expect(nr.report.noRooms).toEqual([{ checkIn: '2026-12-25', checkOut: '2026-12-28', n: 1 }])   // the dates wanted when no room was free
+    expect(nr.report.journeys.find((j: any) => j.searches.some((x: any) => x.none))).toBeTruthy()
     const td = await (await call('GET', '/api/admin/activity?days=0')).json() as any   // today, from midnight Philippine time
-    expect(td.days).toBe(0); expect(td.report.visitors).toBe(1)
+    expect(td.days).toBe(0); expect(td.report.visitors).toBe(2)
     const a = await (await call('GET', '/api/admin/activity?days=30&staff=only')).json() as any
     expect(a.report.visitors).toBe(1); expect(a.report.journeys[0].staff).toBe(true); expect(a.report.topDates[0].date).toBe('2027-03-01')
   })

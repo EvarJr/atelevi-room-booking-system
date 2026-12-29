@@ -53,3 +53,9 @@ export const trackSearch = (s: { checkIn: string; checkOut: string; adults: numb
   if (!s.checkIn || !s.checkOut || s.checkOut < s.checkIn) return
   track({ kind: 'search', checkIn: s.checkIn, checkOut: s.checkOut, adults: Math.min(99, Math.max(1, s.adults)), kids: Math.min(99, s.kids.length), rooms: Math.min(99, Math.max(1, s.rooms)) }, `search:${s.checkIn}:${s.checkOut}:${s.adults}:${s.kids.length}:${s.rooms}`)
 }
+
+/** The dates and guests of a search that showed no free room, so the team can see which dates are wanted but full. */
+export const trackNoRooms = (s: { checkIn: string; checkOut: string; adults: number; kids: unknown[]; rooms: number }) => {
+  if (!s.checkIn || !s.checkOut || s.checkOut < s.checkIn) return
+  track({ kind: 'no_rooms', checkIn: s.checkIn, checkOut: s.checkOut, adults: Math.min(99, Math.max(1, s.adults)), kids: Math.min(99, s.kids.length), rooms: Math.min(99, Math.max(1, s.rooms)) }, `none:${s.checkIn}:${s.checkOut}:${s.adults}:${s.kids.length}:${s.rooms}`)
+}

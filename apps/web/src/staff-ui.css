@@ -889,6 +889,7 @@ html.staff-dark.staff-ui .sidebar img, html.staff-dark.staff-ui .pl-bar-s img { 
 .tag { font-style: normal; font-size: 0.72rem; font-weight: 700; padding: 1px 7px; border-radius: 999px; margin-left: 4px; white-space: nowrap; }
 .tag--staff { background: #fff1cc; color: #7a5200; }
 .tag--ok { background: #dff5e6; color: #14672f; }
+.tag--warn { background: #fdecc8; color: #7a4b00; }
 .journey { padding: 10px 14px 14px; border-top: 1px dashed var(--line, #e5e7eb); background: rgba(0, 0, 0, 0.025); }
 .journey p { margin: 4px 0; }
 .check-inline { display: inline-flex; gap: 8px; align-items: center; font-size: 0.875rem; }

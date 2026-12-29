@@ -14,11 +14,18 @@ import { RoomPriceLines } from './RoomPriceLines'
 import { fewestRooms } from '@atelevi/domain/pairings'
 import { suggestRoomSets } from './roomSets'
 import { useInterest } from './useInterest'
+import { trackNoRooms } from '../lib/activity'
 import { extraText, guestsCount, guestsText, kidsText, nightsText, roomsText, t } from '../i18n'
 
 /** The red capacity note counted rooms by the biggest room alone; once what is really free needs more, the search box shows the same number. */
 function SyncRooms({ raised, wanted, rooms }: { raised: number; wanted: number; rooms: number }) {
   useEffect(() => { if (raised && wanted > rooms) patchSearch({ rooms: wanted, raisedFrom: raised }) }, [raised, wanted, rooms])
+  return null
+}
+
+/** Reports, once, the dates of a search that showed no free room. Shows nothing. */
+function NoRoomsMark({ s }: { s: Parameters<typeof trackNoRooms>[0] }) {
+  useEffect(() => { trackNoRooms(s) }, [s.checkIn, s.checkOut, s.adults, s.kids.length, s.rooms])   // eslint-disable-line react-hooks/exhaustive-deps
   return null
 }
 
@@ -135,6 +142,7 @@ function RoomResults() {
       </div></div>
 
       <PackageBanner />
+      {freeRooms === 0 && cards.length > 0 && <NoRoomsMark s={s} />}
       <div className="container results-head" id="choose-rooms">
         <span className="eyebrow">{t('{n} of {m} rooms shown', { n: shown.length, m: cards.length })}</span>
         <h1>{t('Choose your island base')}</h1>

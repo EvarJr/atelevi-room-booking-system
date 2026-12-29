@@ -564,7 +564,7 @@ export function activityBody(b: unknown): { visitor: string; events: ActivityIn[
     if (typeof e.at === 'number' && Number.isFinite(e.at)) out.at = e.at
     if (kind === 'page') { if (!(PAGE_STEPS as readonly unknown[]).includes(e.page)) throw new BadRequest('page', 'Unknown page.'); out.page = e.page as PageKey }
     if (kind === 'room_view' || kind === 'room_pick') { if (typeof e.roomId !== 'string' || !/^[\w.-]{1,80}$/.test(e.roomId)) throw new BadRequest('roomId', 'Invalid room.'); out.roomId = e.roomId }
-    if (kind === 'search') {
+    if (kind === 'search' || kind === 'no_rooms') {
       const ci = day(e.checkIn), co = day(e.checkOut), a = num(e.adults, 1, 99), k = num(e.kids, 0, 99), r = num(e.rooms, 1, 99)
       if (!ci || !co || co < ci || a === undefined) throw new BadRequest('search', 'Invalid search.')
       Object.assign(out, { checkIn: ci, checkOut: co, adults: a, kids: k ?? 0, rooms: r ?? 1 })
