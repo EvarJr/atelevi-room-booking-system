@@ -1,6 +1,8 @@
 // Where a guest came from, kept as one short word: facebook, google, direct... or a name the team put in a link (?src=fbpost).
 // Only the word is kept, never the full address the guest came from.
 
+/** The address guests are given in posts and ads (not the address staff happen to be on, such as a preview link). */
+export const PUBLIC_SITE = 'https://atelevi.com'
 export const SOURCE_LABEL: Record<string, string> = {
   direct: 'Typed the address or saved it', facebook: 'Facebook', messenger: 'Messenger', instagram: 'Instagram', whatsapp: 'WhatsApp',
   google: 'Google', search: 'Other search (Bing, Yahoo…)', tiktok: 'TikTok', youtube: 'YouTube', other: 'Another website',

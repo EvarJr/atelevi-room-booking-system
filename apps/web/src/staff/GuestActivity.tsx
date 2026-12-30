@@ -4,7 +4,7 @@ import { ApiError, staffApi } from '../lib/staffApi'
 import { Card } from '../admin/kit'
 import { HBars } from './HBars'
 import { peso, toast } from '../ui'
-import { SRC_RE } from '@atelevi/domain/source'
+import { PUBLIC_SITE, SRC_RE } from '@atelevi/domain/source'
 
 const monthName = (m: string) => new Date(m + '-01T00:00:00').toLocaleDateString('en-PH', { month: 'long', year: 'numeric' })
 const longDay = (d: string) => new Date(d + 'T00:00:00').toLocaleDateString('en-PH', { weekday: 'short', month: 'short', day: 'numeric', year: 'numeric' })
@@ -14,7 +14,7 @@ const hourName = (h: number) => `${h % 12 || 12} ${h < 12 ? 'AM' : 'PM'}`
 function LinkBuilder() {
   const [name, setName] = useState('fbpost')
   const clean = name.trim().toLowerCase().replace(/[^a-z0-9_-]+/g, '-').replace(/^[-_]+/, '').slice(0, 24).replace(/[-_]+$/, '')
-  const link = SRC_RE.test(clean) ? `${location.origin}/?src=${clean}` : ''
+  const link = SRC_RE.test(clean) ? `${PUBLIC_SITE}/?src=${clean}` : ''
   const copy = async () => { try { await navigator.clipboard.writeText(link); toast('Link copied') } catch { toast('Could not copy. Select the link and copy it.') } }
   return (
     <Card title="Make a link for a post or an ad" sub="Use a different name for each post. The table above then shows how many guests each one brought.">

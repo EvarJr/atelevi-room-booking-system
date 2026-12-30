@@ -34,7 +34,7 @@ with sync_playwright() as p:
     check('busy hours are shown', pg.get_by_text('Busy hours').count() == 1 and pg.locator('.hbars').count() >= 1)
     box = pg.get_by_label('Link name'); box.fill('Mother Day Post!')
     check('the link maker tidies the name', pg.locator('.link-builder code').inner_text().endswith('/?src=mother-day-post'), pg.locator('.link-builder code').inner_text())
-    box.fill('fb-dec'); check('the link is ready to copy', pg.locator('.link-builder code').inner_text().endswith('/?src=fb-dec') and pg.get_by_role('button', name='Copy link').is_enabled())
+    box.fill('fb-dec'); check('the link is ready to copy, on the real site address', pg.locator('.link-builder code').inner_text() == 'https://atelevi.com/?src=fb-dec' and pg.get_by_role('button', name='Copy link').is_enabled())
     check('no script errors', not errs, str(errs)); br.close()
 print(f'{ok} passed, {bad} failed')
 for f in fails: print('FAIL', f)
