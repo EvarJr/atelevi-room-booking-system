@@ -1,5 +1,5 @@
 import { useEffect, useState } from 'react'
-import { grandTotal, sendInquiry } from '../state'
+import { contactProblem, grandTotal, reachTried, search, sendInquiry } from '../state'
 import { go, toast } from '../ui'
 import { retryCheck, turnstileEnabled, useTurnstile } from './Turnstile'
 import { t } from '../i18n'
@@ -15,7 +15,13 @@ export function useSend(formBad: boolean, sendByHand: () => void) {
   const send = async (shown: number) => {
     if (busy) return
     if (waiting == null) trackSendTry()   // a press of the button (not the automatic send once the security check is done)
-    if (formBad) { trackSendFail('form'); toast(t('Please check the phone number and email in the booking form.')); return }
+    if (formBad) {
+      trackSendFail('form'); reachTried.set(true)
+      const missing = contactProblem(search.get()).reach
+      toast(missing ?? t('Please check the phone number and email in the booking form.'))
+      if (missing) { const box = document.getElementById('reach'); box?.scrollIntoView({ block: 'center', behavior: 'smooth' }); box?.querySelector('input')?.focus({ preventScroll: true }) }
+      return
+    }
     if (turnstileEnabled && !bot.token && bot.failed) { trackSendFail('check-failed'); sendByHand(); return }
     if (turnstileEnabled && !bot.token) { setWaiting(shown); return } // the check finishes in a moment: send by itself as soon as it does
     setWaiting(null); setBusy(true)

@@ -669,7 +669,7 @@ describe('copying a room', () => {
 
 describe('identical rooms behind one listing', () => {
   const add = async (name: string) => (await (await call('POST', '/api/admin/rooms', { name, capacity: 2, maxExtra: 0, extraFee: 0, rate: 1800 })).json() as any).id as string
-  const inquire = (rid: string, key: string) => call('POST', '/api/inquiries', { idempotencyKey: key, checkIn: '2026-12-10', checkOut: '2026-12-12', rooms: [{ roomId: rid, adults: 2 }], turnstileToken: 't' }, '')
+  const inquire = (rid: string, key: string) => call('POST', '/api/inquiries', { idempotencyKey: key, checkIn: '2026-12-10', checkOut: '2026-12-12', rooms: [{ roomId: rid, adults: 2 }], turnstileToken: 't', contact: { name: '', phone: '09171234567', email: '' } }, '')
   it('groups rooms, hides them, and prices them as the listing', async () => {
     const b = await add('Twin B'), c = await add('Twin C')
     expect((await call('PUT', '/api/admin/rooms/twin/units', { units: [b, c] })).status).toBe(200)
@@ -735,9 +735,9 @@ describe('closed dates', () => {
   })
   it('a guest cannot send an inquiry for closed dates', async () => {
     await call('PUT', '/api/admin/closures', { closures: [{ id: id(2), from: '2027-02-01', to: '2027-03-31', note: '', on: true }] })
-    const r = await call('POST', '/api/inquiries', { idempotencyKey: 'closed-1', checkIn: '2027-02-10', checkOut: '2027-02-12', rooms: [{ roomId: 'twin', adults: 2 }], turnstileToken: 't' }, '')
+    const r = await call('POST', '/api/inquiries', { idempotencyKey: 'closed-1', checkIn: '2027-02-10', checkOut: '2027-02-12', rooms: [{ roomId: 'twin', adults: 2 }], turnstileToken: 't', contact: { name: '', phone: '09171234567', email: '' } }, '')
     expect(r.status).toBe(409)
-    const ok = await call('POST', '/api/inquiries', { idempotencyKey: 'closed-2', checkIn: '2027-04-01', checkOut: '2027-04-03', rooms: [{ roomId: 'twin', adults: 2 }], turnstileToken: 't' }, '')
+    const ok = await call('POST', '/api/inquiries', { idempotencyKey: 'closed-2', checkIn: '2027-04-01', checkOut: '2027-04-03', rooms: [{ roomId: 'twin', adults: 2 }], turnstileToken: 't', contact: { name: '', phone: '09171234567', email: '' } }, '')
     expect(ok.status).toBe(201)
   })
   it('refuses bad ranges, and only a super admin can change them', async () => {

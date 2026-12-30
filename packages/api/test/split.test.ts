@@ -19,7 +19,7 @@ beforeEach(async () => {
 
 // stay 20 to 26 Dec (6 nights): room a for 3 nights then room b for 3 nights
 const chain = (slot = 0, first = 'a', second = 'b', mid = '2026-12-23') => [{ roomId: first, adults: 2, slot, from: '2026-12-20', to: mid }, { roomId: second, adults: 2, slot, from: mid, to: '2026-12-26' }]
-const inq = (o: object = {}) => ({ idempotencyKey: 'k-' + Math.random(), checkIn: '2026-12-20', checkOut: '2026-12-26', rooms: chain(), ...o })
+const inq = (o: object = {}) => ({ idempotencyKey: 'k-' + Math.random(), checkIn: '2026-12-20', checkOut: '2026-12-26', rooms: chain(), contact: { name: '', phone: '09171234567', email: '' }, ...o })
 const on = (minNights = 2) => call('PUT', '/api/admin/split', { on: true, minNights })
 
 describe('room by room booking', () => {

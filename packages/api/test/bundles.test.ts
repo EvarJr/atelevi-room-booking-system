@@ -22,7 +22,7 @@ beforeEach(async () => {
 })
 const opt = (o: object = {}) => ({ id: 'arrival', name: 'Arrival pickup', note: '', price: 1500, basis: 'unit', leg: 'arrival', unitLabel: 'van', maxQty: 4, includes: [], ...o })
 const svc = (o: object = {}) => ({ id: 'transfer', kind: 'transfer', name: 'Transfer', tagline: '', description: '', photo: '', visible: true, askDate: true, askTime: false, detailLabel: '', airports: [], options: [opt()], ...o })
-const inq = (o: object = {}) => ({ idempotencyKey: 'k-' + Math.random(), checkIn: '2026-12-20', checkOut: '2026-12-22', rooms: [{ roomId: 'twin', adults: 2 }], ...o })
+const inq = (o: object = {}) => ({ idempotencyKey: 'k-' + Math.random(), checkIn: '2026-12-20', checkOut: '2026-12-22', rooms: [{ roomId: 'twin', adults: 2 }], contact: { name: '', phone: '09171234567', email: '' }, ...o })
 const pack = (o: object = {}) => ({ id: 'welcome', name: 'Welcome package', tagline: 'Room and pickup', description: '', photo: '', visible: true, stackable: false,
   items: [{ type: 'room', minNights: 2, maxNights: 3, roomIds: [] }, { type: 'service', serviceId: 'transfer', optionId: 'arrival' }], offer: { kind: 'save', value: 500 }, ...o })
 const pick = { serviceId: 'transfer', optionId: 'arrival', qty: 1, date: '2026-12-20' }

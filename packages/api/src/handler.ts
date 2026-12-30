@@ -20,6 +20,7 @@ import { applyBundle, guestBundles, nightsOf, readBundles } from '@atelevi/domai
 import type { Identity } from './identity'
 import type { Mailer } from './mailer'
 import { readFormats } from '@atelevi/domain/formats'
+import { readReach, hasReach } from '@atelevi/domain/reach'
 import { guestsOf, readSplit, splitProblem, SPLIT_DEFAULT } from '@atelevi/domain/split'
 import type { BackupTarget } from './backup'
 import type { CalendarTarget } from './calendar'
@@ -185,7 +186,7 @@ function createHotelHandler(deps0: Deps) {
         return json({ hotel, rooms }, 200, 'public, max-age=60')
       }
       // how guests may book: set by a super admin (room by room when no room is free for every night)
-      if (req.method === 'GET' && path === '/api/booking') return json({ split: readSplit(await repo.setting('split_stay', SPLIT_DEFAULT)) }, 200, 'public, max-age=30')
+      if (req.method === 'GET' && path === '/api/booking') return json({ split: readSplit(await repo.setting('split_stay', SPLIT_DEFAULT)), reach: readReach(await repo.setting('reach', {})) }, 200, 'public, max-age=30')
       // the services guests can add on the review page (hidden ones are never sent)
       if (req.method === 'GET' && path === '/api/formats') return json(readFormats(await repo.setting('formats', {})), 200, 'public, max-age=60')
       if (req.method === 'GET' && path === '/api/services') {
@@ -221,6 +222,8 @@ function createHotelHandler(deps0: Deps) {
       if (req.method === 'POST' && path === '/api/inquiries') {
         const b = inquiryBody(await req.json().catch(() => { throw new BadRequest('body', 'expected JSON') }))
         if (b.trap) return json({ refCode: 'BQ-0000', total: 0 }, 200) // looks like success, stores nothing
+        // a way to reach the guest if they never send the message in Messenger or WhatsApp: a mobile number or their Messenger name
+        if (readReach(await repo.setting('reach', {})).required && !hasReach(b.contact)) throw new BadRequest('contact', 'Add a mobile number or your Messenger name so we can reach you.')
         // everything this needs is read at the same time as the security check is verified, so the guest waits for the slowest one, not for all of them in a row
         const serviceOnly = b.rooms.length === 0
         const badDates = checkDates(b.checkIn, b.checkOut, !serviceOnly)

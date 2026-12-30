@@ -212,15 +212,16 @@ export function pricesBody(b: unknown) {
 }
 
 /** The optional booking form. Anything left empty is dropped; if all three are empty there is no contact at all. */
-function contactBody(v: unknown): { name: string; phone: string; email: string } | undefined {
+function contactBody(v: unknown): { name: string; phone: string; email: string; messenger?: string } | undefined {
   if (v === undefined || v === null) return undefined
-  const o = obj(v, 'contact'); only(o, ['name', 'phone', 'email'])
+  const o = obj(v, 'contact'); only(o, ['name', 'phone', 'email', 'messenger'])
   const name = (text(o.name, 'contact.name', 80, true) ?? '').replace(/\s+/g, ' ').trim()
   const phone = (text(o.phone, 'contact.phone', 30, true) ?? '').trim()
   if (phone && !/^[0-9+()\-.\s]{5,30}$/.test(phone)) throw new BadRequest('contact.phone', 'use digits, spaces, + ( ) - only')
   const mail = (text(o.email, 'contact.email', 120, true) ?? '').trim()
   const addr = mail ? email(mail, 'contact.email') : ''
-  return name || phone || addr ? { name, phone, email: addr } : undefined
+  const messenger = (text(o.messenger, 'contact.messenger', 80, true) ?? '').replace(/\s+/g, ' ').trim()
+  return name || phone || addr || messenger ? { name, phone, email: addr, ...(messenger ? { messenger } : {}) } : undefined
 }
 
 /** Who is asking when there is no room: a services-only request. Adults and the ages of the kids. */

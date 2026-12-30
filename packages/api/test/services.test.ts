@@ -23,7 +23,7 @@ beforeEach(async () => {
 
 const opt = (o: object = {}) => ({ id: 'arrival', name: 'Arrival pickup', note: '', price: 1500, basis: 'unit', leg: 'arrival', unitLabel: 'van', maxQty: 4, includes: [], ...o })
 const svc = (o: object = {}) => ({ id: 'transfer', kind: 'transfer', name: 'Transfer', tagline: '', description: '', photo: '', visible: true, askDate: true, askTime: true, detailLabel: '', airports: ['Caticlan Airport'], options: [opt()], ...o })
-const inq = (o: object = {}) => ({ idempotencyKey: 'k-' + Math.random(), checkIn: '2026-12-20', checkOut: '2026-12-22', rooms: [{ roomId: 'twin', adults: 2 }], shownTotal: 3600, ...o })
+const inq = (o: object = {}) => ({ idempotencyKey: 'k-' + Math.random(), checkIn: '2026-12-20', checkOut: '2026-12-22', rooms: [{ roomId: 'twin', adults: 2 }], shownTotal: 3600, contact: { name: '', phone: '09171234567', email: '' }, ...o })
 
 describe('the services catalog', () => {
   it('only a super admin can read or save it', async () => {

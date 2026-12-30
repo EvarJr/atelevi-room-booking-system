@@ -1,4 +1,5 @@
 import { BundleOffering } from '@atelevi/domain/bundles'
+import { ReachFields } from './ReachFields'
 import { PackageChoices } from './PackageChoices'
 import { PackageShareLines } from './PackageShareLines'
 import { RoomPriceLines } from './RoomPriceLines'
@@ -35,7 +36,7 @@ export function ReviewPage() {
   const [codeMsg, setCodeMsg] = useState<{ tone: 'success' | 'danger' | 'info'; text: string } | null>(null)
   const roomName = (id: string) => guestRoomName(st, id)
   const formProblem = contactProblem(s)
-  const formBad = Boolean(formProblem.phone || formProblem.email)
+  const formBad = Boolean(formProblem.phone || formProblem.email || formProblem.reach)
 
   if (!check.ok) {
     const why = check.reason === 'min-stay' ? t('Your dates are shorter than the minimum stay for these rooms.') : check.reason === 'kids-limit' ? t('One of your rooms takes fewer kids than you added. Choose another room too, or fewer kids per room.') : check.reason === 'guest-mismatch' ? t('The guests per room do not add up to your group yet.') : check.reason === 'room-unavailable' ? t('One of your rooms is no longer free for these dates.') : t('You have not picked any rooms yet.')
@@ -111,13 +112,13 @@ export function ReviewPage() {
               </section>
             )}
             <ExtrasPanel selection={check.selection} />
+            <ReachFields />
             <section className="panel booking-form" data-tour="bookingform">
               <h2>{t('Room booking form')}</h2>
               <p className="muted-note">{t('Optional. Fill it in and we can prepare your booking faster. Only our team sees it.')}</p>
               <div className="bf-grid">
                 <label className="input-label bf-wide">{t('Lead guest name')}<input value={s.contactName} onChange={(e) => patchSearch({ contactName: e.target.value.slice(0, 80) })} placeholder={t('Full name of the person booking')} autoComplete="name" /></label>
-                <label className="input-label">{t('CP# (mobile number)')}<input type="tel" inputMode="tel" value={s.contactPhone} onChange={(e) => patchSearch({ contactPhone: e.target.value.slice(0, 30) })} placeholder="0917 123 4567" autoComplete="tel" aria-invalid={Boolean(formProblem.phone)} />{formProblem.phone && <small className="field-error">{formProblem.phone}</small>}</label>
-                <label className="input-label">Email<input type="email" inputMode="email" value={s.contactEmail} onChange={(e) => patchSearch({ contactEmail: e.target.value.slice(0, 120) })} placeholder="you@example.com" autoComplete="email" aria-invalid={Boolean(formProblem.email)} />{formProblem.email && <small className="field-error">{formProblem.email}</small>}</label>
+                <label className="input-label bf-wide">Email<input type="email" inputMode="email" value={s.contactEmail} onChange={(e) => patchSearch({ contactEmail: e.target.value.slice(0, 120) })} placeholder="you@example.com" autoComplete="email" aria-invalid={Boolean(formProblem.email)} />{formProblem.email && <small className="field-error">{formProblem.email}</small>}</label>
                 <div className="bf-fixed"><small>{t('No. of pax')}</small><strong>{s.adults + s.kids.length}</strong><span>{guestsText(s.adults, s.kids)}</span></div>
                 <div className="bf-fixed"><small>{t('No. of rooms')}</small><strong>{check.selection.length}</strong><span>{t('from your selection')}</span></div>
                 <div className="bf-fixed"><small>{t('Arrival date')}</small><strong>{fmtWeekday(s.checkIn)}</strong><span>{t('After 2:00 PM')}</span></div>

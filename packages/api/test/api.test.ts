@@ -20,7 +20,7 @@ const STAFF = { id: 'u1', role: 'admin' as const }
 let repo: MemoryRepository, handle: (r: Request) => Promise<Response>, botOk = true
 const call = (method: string, path: string, body?: unknown, headers: Record<string, string> = {}) =>
   handle(new Request('http://x' + path, { method, headers: { 'content-type': 'application/json', ...headers }, body: body === undefined ? undefined : JSON.stringify(body) }))
-const body = (over: Record<string, unknown> = {}) => ({ idempotencyKey: 'k-' + Math.random(), checkIn: '2026-12-10', checkOut: '2026-12-12', rooms: [{ roomId: 'twin', adults: 2 }], turnstileToken: 'ok', ...over })
+const body = (over: Record<string, unknown> = {}) => ({ idempotencyKey: 'k-' + Math.random(), checkIn: '2026-12-10', checkOut: '2026-12-12', rooms: [{ roomId: 'twin', adults: 2 }], turnstileToken: 'ok', contact: { name: '', phone: '09171234567', email: '' }, ...over })
 
 beforeEach(() => {
   botOk = true
@@ -139,14 +139,29 @@ describe('sending an inquiry', () => {
   it('the hidden trap field looks like success but stores nothing', async () => {
     const r = await call('POST', '/api/inquiries', body({ website: 'http://spam' })); expect(r.status).toBe(200); expect(repo.inquiries).toHaveLength(0)
   })
-  it('keeps the optional booking form for staff, tidied, and drops it when empty', async () => {
+  it('keeps the booking form for staff, tidied, and asks for a number or a Messenger name', async () => {
     const ok = await call('POST', '/api/inquiries', body({ contact: { name: '  Maria   Santos ', phone: '0917 123 4567', email: ' Maria@Example.com ' } }))
     expect(ok.status).toBe(201)
     expect(repo.inquiries[0].contact).toEqual({ name: 'Maria Santos', phone: '0917 123 4567', email: 'maria@example.com' })
-    const none = await call('POST', '/api/inquiries', body({ idempotencyKey: 'k-empty', contact: { name: ' ', phone: '', email: '' } }))
-    expect(none.status).toBe(201); expect(repo.inquiries[1].contact).toBeUndefined()
-    expect((await (await call('POST', '/api/inquiries', body({ idempotencyKey: 'k-part', contact: { phone: '09171234567' } }))).json()).refCode).toBeTruthy()
-    expect(repo.inquiries[2].contact).toEqual({ name: '', phone: '09171234567', email: '' })
+    // a Messenger name is enough on its own, and is tidied
+    const m = await call('POST', '/api/inquiries', body({ idempotencyKey: 'k-msgr', contact: { name: '', phone: '', email: '', messenger: '  Juan   on Messenger ' } }))
+    expect(m.status).toBe(201); expect(repo.inquiries[1].contact).toEqual({ name: '', phone: '', email: '', messenger: 'Juan on Messenger' })
+    // neither: refused, nothing stored, and the answer says what is missing
+    const before = repo.inquiries.length
+    for (const contact of [undefined, { name: 'Ana', phone: '', email: 'ana@example.com' }, { name: ' ', phone: ' ', email: '', messenger: ' ' }]) {
+      const none = await call('POST', '/api/inquiries', body({ contact })); expect(none.status).toBe(400)
+      expect(JSON.stringify(await none.json())).toContain('contact')
+    }
+    expect(repo.inquiries).toHaveLength(before)
+    // a super admin can switch the rule off
+    repo.settings['reach'] = { required: false }
+    expect((await call('POST', '/api/inquiries', body({ contact: undefined }))).status).toBe(201)
+    expect(repo.inquiries[before].contact).toBeUndefined()
+  })
+  it('tells the guest page whether a number or a Messenger name is needed', async () => {
+    expect((await (await call('GET', '/api/booking')).json()).reach).toEqual({ required: true })
+    repo.settings['reach'] = { required: false }
+    expect((await (await call('GET', '/api/booking')).json()).reach).toEqual({ required: false })
   })
   it('refuses a bad email, a bad phone number and unknown booking form fields', async () => {
     expect((await call('POST', '/api/inquiries', body({ contact: { email: 'not-an-email' } }))).status).toBe(400)

@@ -1,4 +1,5 @@
 import { firstServicesPath, servicesBack } from './servicePages'
+import { ReachFields } from './ReachFields'
 import { PackageShareLines } from './PackageShareLines'
 import { useEffect } from 'react'
 import { choicesOf } from '@atelevi/domain/bundles'
@@ -54,7 +55,7 @@ export function RequestPage() {
   const view = packageView({ ...s, noRoom: true }, [], cat, { total: 0, discount: 0 })
   const extras = view.extras, grand = extras ? grandTotal({ total: 0, extras }) : 0
   const share = view.bundle && !view.missing.length ? packageShare({ ...s, noRoom: true }, []) : null
-  const formProblem = contactProblem(s), formBad = Boolean(formProblem.phone || formProblem.email)
+  const formProblem = contactProblem(s), formBad = Boolean(formProblem.phone || formProblem.email || formProblem.reach)
   const until = s.checkOut > s.checkIn ? addDays(s.checkOut, -1) : s.checkIn
 
   const sendByHand = () => {
@@ -85,13 +86,13 @@ export function RequestPage() {
             </section>
             {view.bundle && choicesOf(view.bundle).length > 0 && <section className="panel package-panel" data-tour="reqchoice"><h2>{t('Choose what is included')}</h2><PackageChoices bundle={view.bundle} /></section>}
             <ExtrasPanel selection={[]} />
+            <ReachFields />
             <section className="panel booking-form" data-tour="bookingform">
               <h2>{t('Your details')}</h2>
               <p className="muted-note">{t('Optional. Fill it in and we can prepare your request faster. Only our team sees it.')}</p>
               <div className="bf-grid">
                 <label className="input-label bf-wide">{t('Lead guest name')}<input value={s.contactName} onChange={(e) => patchSearch({ contactName: e.target.value.slice(0, 80) })} placeholder={t('Full name of the person booking')} autoComplete="name" /></label>
-                <label className="input-label">{t('CP# (mobile number)')}<input type="tel" inputMode="tel" value={s.contactPhone} onChange={(e) => patchSearch({ contactPhone: e.target.value.slice(0, 30) })} placeholder="0917 123 4567" autoComplete="tel" aria-invalid={Boolean(formProblem.phone)} />{formProblem.phone && <small className="field-error">{formProblem.phone}</small>}</label>
-                <label className="input-label">Email<input type="email" inputMode="email" value={s.contactEmail} onChange={(e) => patchSearch({ contactEmail: e.target.value.slice(0, 120) })} placeholder="you@example.com" autoComplete="email" aria-invalid={Boolean(formProblem.email)} />{formProblem.email && <small className="field-error">{formProblem.email}</small>}</label>
+                <label className="input-label bf-wide">Email<input type="email" inputMode="email" value={s.contactEmail} onChange={(e) => patchSearch({ contactEmail: e.target.value.slice(0, 120) })} placeholder="you@example.com" autoComplete="email" aria-invalid={Boolean(formProblem.email)} />{formProblem.email && <small className="field-error">{formProblem.email}</small>}</label>
               </div>
               <label className="input-label">{t('Anything we should know?')}<textarea value={s.note} onChange={(e) => patchSearch({ note: e.target.value.slice(0, 200) })} placeholder={t('Flight number, pickup place, or anything else. This goes into your Messenger message.')} /></label>
             </section>

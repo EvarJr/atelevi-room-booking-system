@@ -50,6 +50,7 @@ export function buildMessage(q: Inquiry, rooms: RoomInfo[], firstHotelName: stri
       : [`${t('Dates:')} ${fmtRange(q.checkIn, q.checkOut)}, ${fmtLong(q.checkOut).slice(-4)} (${nightsText(q.quote.nights)})`, t('Rooms:'), ...lines]),
     `${t('Guests:')} ${guestsText(q.adults, q.kids)}`,
     ...(q.contact?.name ? [`${t('Lead guest:')} ${q.contact.name}`] : []),
+    ...(q.contact?.messenger ? [`Messenger: ${q.contact.messenger}`] : []),
     ...(q.contact?.phone ? [`CP#: ${q.contact.phone}`] : []),
     ...(q.contact?.email ? [`Email: ${q.contact.email}`] : []),
     ...q.quote.charges.filter((c) => c.mode === 'added').map((c) => `${c.name}: +${peso(c.amount)}`),

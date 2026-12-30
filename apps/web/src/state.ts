@@ -7,6 +7,7 @@ import { guestsOf, readSplit, splitProblem, SPLIT_DEFAULT, type SplitSettings } 
 import { AvailabilityService, overlaps, splitKids } from '@atelevi/domain/availability'
 import { PricingService } from '@atelevi/domain/pricing'
 import { serviceOnlyQuote } from '@atelevi/domain/servicerequest'
+import { readReach, hasReach, REACH_DEFAULT, type ReachSettings } from '@atelevi/domain/reach'
 import { postInquiry, getServices, getBooking, getFormats } from './lib/api'
 import { DEFAULT_FORMATS, type Formats } from '@atelevi/domain/formats'
 import { DEFAULT_HIGHLIGHTS, type Highlight } from '@atelevi/domain/highlights'
@@ -77,7 +78,7 @@ export interface Search {
   selected: string[]; split: Record<string, { adults: number; extra: number }>
   /** Room by room booking: the pieces the guest has chosen so far (each room for its own nights, one slot per requested room). Empty = the normal booking. */
   chain: RoomSelection[]
-  note: string; firstName: string; /** the optional Room booking form */ contactName: string; contactPhone: string; contactEmail: string; lastCode: string | null
+  note: string; firstName: string; /** the optional Room booking form */ contactName: string; contactPhone: string; contactEmail: string; /** the guest's Messenger name */ contactMessenger: string; lastCode: string | null
   /** The extra services the guest added on the review page (ids and their own answers; prices come from the catalog). */
   extras: ExtraPick[]
   /** The package the guest chose on the Packages page (an id; the package itself comes from the catalog). Empty = none. */
@@ -99,7 +100,7 @@ export interface Search {
 const freshSearch = (): Search => ({
   checkIn: LIVE ? '' : '2026-12-18', checkOut: LIVE ? '' : '2026-12-21',
   adults: LIVE ? 2 : 3, kids: LIVE ? [] : [8], promo: '', rooms: 1, selected: [], split: {}, chain: [],
-  note: '', firstName: '', contactName: '', contactPhone: '', contactEmail: '', lastCode: null, extras: [], bundleId: '', bundleChoices: {}, noRoom: false, openService: '', idem: null, sent: null, guestsSeen: !LIVE, tipsOff: false,
+  note: '', firstName: '', contactName: '', contactPhone: '', contactEmail: '', contactMessenger: '', lastCode: null, extras: [], bundleId: '', bundleChoices: {}, noRoom: false, openService: '', idem: null, sent: null, guestsSeen: !LIVE, tipsOff: false,
 })
 export const search = createStore<Search>(freshSearch(), {
   key: 'atelevi-search-v1', storage: 'session',
@@ -289,7 +290,7 @@ export const paxOf = (sel: RoomSelection[]) => { const g = guestsOf(sel); return
 export const booking = createStore<SplitSettings>(SPLIT_DEFAULT)
 export async function loadBooking() {
   if (!LIVE) return
-  try { booking.set(readSplit((await getBooking()).split)) } catch { /* stays off */ }
+  try { const r = await getBooking(); booking.set(readSplit(r.split)); reach.set(readReach(r.reach)) } catch { /* stays off */ }
 }
 /** The package the guest chose, if it is still on offer. */
 export const bundleOf = (s: Pick<Search, 'bundleId'>, cat: Catalog = services.get()): Bundle | undefined => (s.bundleId ? (cat.bundles ?? []).find((b) => b.id === s.bundleId) : undefined)
@@ -379,18 +380,25 @@ function sendDemo(shownTotal: number): SendResult {
   const code = newCode(st)
   const inquiry = makeInquiry(code, s, quote, c.selection)
   app.set((x) => ({ ...x, inquiries: [inquiry, ...x.inquiries], counters: { ...x.counters, sent: x.counters.sent + 1 } }))
-  patchSearch({ lastCode: code, sent: inquiry, extras: [], bundleId: '', bundleChoices: {}, noRoom: false, contactName: '', contactPhone: '', contactEmail: '' })
+  patchSearch({ lastCode: code, sent: inquiry, extras: [], bundleId: '', bundleChoices: {}, noRoom: false, contactName: '', contactPhone: '', contactEmail: '', contactMessenger: '' })
   return { ok: true, inquiry }
 }
 
 /** The optional booking form, or nothing when the guest left it empty. */
-export function contactOf(s: Pick<Search, 'contactName' | 'contactPhone' | 'contactEmail'>) {
-  const c = { name: s.contactName.replace(/\s+/g, ' ').trim(), phone: s.contactPhone.trim(), email: s.contactEmail.trim().toLowerCase() }
-  return c.name || c.phone || c.email ? c : undefined
+type ContactFields = Pick<Search, 'contactName' | 'contactPhone' | 'contactEmail' | 'contactMessenger'>
+export function contactOf(s: ContactFields) {
+  const messenger = (s.contactMessenger ?? '').replace(/\s+/g, ' ').trim()
+  const c = { name: s.contactName.replace(/\s+/g, ' ').trim(), phone: s.contactPhone.trim(), email: s.contactEmail.trim().toLowerCase(), ...(messenger ? { messenger } : {}) }
+  return c.name || c.phone || c.email || messenger ? c : undefined
 }
+/** Whether guests must leave a number or a Messenger name (the server decides; this is only what the page asks for). */
+export const reach = createStore<ReachSettings>(REACH_DEFAULT)
+/** Set once the guest has pressed Send without one, so the page can point at the missing field. */
+export const reachTried = createStore(false)
 /** What is wrong with the booking form, if anything. The same rules the server uses. */
-export function contactProblem(s: Pick<Search, 'contactName' | 'contactPhone' | 'contactEmail'>): { phone?: string; email?: string } {
-  const out: { phone?: string; email?: string } = {}
+export function contactProblem(s: ContactFields): { phone?: string; email?: string; reach?: string } {
+  const out: { phone?: string; email?: string; reach?: string } = {}
+  if (reach.get().required && !hasReach({ phone: s.contactPhone, messenger: s.contactMessenger })) out.reach = t('Add a mobile number or your Messenger name so we can reach you.')
   const phone = s.contactPhone.trim(), mail = s.contactEmail.trim()
   if (phone && !/^[0-9+()\-.\s]{5,30}$/.test(phone)) out.phone = t('Use numbers only, like 0917 123 4567.')
   if (mail && !/^[^\s@]+@[^\s@]+\.[^\s@]{2,}$/.test(mail)) out.email = t('Check the email address.')
@@ -422,7 +430,7 @@ export async function sendInquiry(shownTotal: number, extras: SendExtras = {}): 
   })
   if (r.ok) {
     const inquiry = makeInquiry(r.refCode, s, r.quote ?? c.quote, c.selection)
-    patchSearch({ lastCode: r.refCode, sent: inquiry, idem: null, extras: [], bundleId: '', bundleChoices: {}, noRoom: false, contactName: '', contactPhone: '', contactEmail: '' })
+    patchSearch({ lastCode: r.refCode, sent: inquiry, idem: null, extras: [], bundleId: '', bundleChoices: {}, noRoom: false, contactName: '', contactPhone: '', contactEmail: '', contactMessenger: '' })
     return { ok: true, inquiry }
   }
   if (r.error === 'price-changed') { patchSearch({ idem: null }); return { ok: false, reason: 'price-changed', quote: r.quote, shown: shownTotal } }

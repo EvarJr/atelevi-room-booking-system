@@ -5,7 +5,7 @@ export const ACTIVITY_KINDS = ['page', 'search', 'no_rooms', 'price', 'send_try'
 export type ActivityKind = (typeof ACTIVITY_KINDS)[number]
 /** Why pressing Send did not send an inquiry, in words for the team. */
 export const SEND_PROBLEMS = {
-  form: 'The phone number or email in the form had a mistake',
+  form: 'The phone number, Messenger name or email in the form was missing or had a mistake',
   'check-failed': 'The security check could not load',
   'check-slow': 'The security check took too long',
   'bot-check': 'The security check did not pass',

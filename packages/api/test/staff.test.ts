@@ -366,7 +366,7 @@ describe('own details', () => {
 })
 
 describe('inquiries for staff', () => {
-  const send = (k: string) => call('POST', '/api/inquiries', { idempotencyKey: k, checkIn: '2026-12-10', checkOut: '2026-12-12', rooms: [{ roomId: 'twin', adults: 2 }], turnstileToken: 'ok', request: 'Late arrival' })
+  const send = (k: string) => call('POST', '/api/inquiries', { idempotencyKey: k, checkIn: '2026-12-10', checkOut: '2026-12-12', rooms: [{ roomId: 'twin', adults: 2 }], turnstileToken: 'ok', contact: { name: '', phone: '09171234567', email: '' },  request: 'Late arrival' })
   it('lists newest first, filters, searches by reference, and pages', async () => {
     const cookie = await signInSuper()
     const ref: string[] = []

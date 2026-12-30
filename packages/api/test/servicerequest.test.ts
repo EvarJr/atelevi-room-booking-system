@@ -21,7 +21,7 @@ beforeEach(async () => {
   const pk = (id: string, items: object[]) => ({ id, name: id, tagline: '', description: '', photo: '', visible: true, stackable: true, items, offer: { kind: 'save', value: 200 } })
   await call('PUT', '/api/admin/bundles', { bundles: [pk('pickup-pack', [{ type: 'service', serviceId: 'transfer', optionId: 'arrival' }]), pk('stay-pack', [{ type: 'room', minNights: 1, maxNights: 0, roomIds: [] }, { type: 'service', serviceId: 'transfer', optionId: 'arrival' }])] })
 })
-const req = (o: object = {}) => ({ idempotencyKey: 'k-' + Math.random(), checkIn: '2026-12-20', checkOut: '2026-12-21', rooms: [], party: { adults: 2, kids: [5] }, extras: [{ serviceId: 'transfer', optionId: 'arrival', qty: 1, date: '2026-12-20' }], ...o })
+const req = (o: object = {}) => ({ idempotencyKey: 'k-' + Math.random(), contact: { name: '', phone: '09171234567', email: '' }, checkIn: '2026-12-20', checkOut: '2026-12-21', rooms: [], party: { adults: 2, kids: [5] }, extras: [{ serviceId: 'transfer', optionId: 'arrival', qty: 1, date: '2026-12-20' }], ...o })
 
 describe('services without a room', () => {
   it('takes a request with services only, priced on the server, and stores it with no rooms', async () => {

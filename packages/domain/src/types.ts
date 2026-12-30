@@ -76,7 +76,7 @@ export interface RoomInfo {
 export type InquiryStatus = 'New' | 'Replied' | 'Quoted' | 'Positive inquiry' | 'Booked' | 'Lost' | 'Cancelled'
 export interface HistoryItem { at: number; by: string; text: string }
 /** The optional Room booking form a guest fills on the review page. Staff only. */
-export interface Contact { name: string; phone: string; email: string }
+export interface Contact { name: string; phone: string; email: string; /** How to find the guest on Messenger, when they gave no number */ messenger?: string }
 export interface Inquiry {
   code: string; createdAt: number; checkIn: string; checkOut: string
   rooms: RoomSelection[]; adults: number; kids: number[]; promoCode?: string

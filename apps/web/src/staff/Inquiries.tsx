@@ -110,7 +110,7 @@ export function StaffInquiries() {
         <div className="table-head"><span>Reference</span><span>Stay</span><span>Rooms</span><span>Total</span><span>Status</span><span>Received</span></div>
         {shown.map((i) => (
           <button className="table-row" key={i.id} onClick={() => { if (i.hotelId && i.hotelId !== here) { try { sessionStorage.setItem(OPEN_ONCE, i.id) } catch { /* private mode */ } switchHotel(i.hotelId === DEFAULT_HOTEL ? '' : i.hotelId) } else setOpen(i.id) }}>
-            <span><strong>{i.refCode}</strong>{allHotels && <small className="row-sub hotel-tag">{hotelName(i.hotelId)}</small>}{i.messengerName && <small className="row-sub messenger-name">{i.messengerName}</small>}{!!i.roomsToChoose && <small className="row-sub need-room-tag"><DoorOpen size={12} /> Choose room</small>}{i.bookedByName && <small className="row-sub booked-by-tag"><UserCheck size={12} /> {i.bookedByName}</small>}</span>
+            <span><strong>{i.refCode}</strong>{allHotels && <small className="row-sub hotel-tag">{hotelName(i.hotelId)}</small>}{(i.messengerName || i.contact?.messenger) && <small className="row-sub messenger-name">{i.messengerName || i.contact?.messenger}</small>}{!!i.roomsToChoose && <small className="row-sub need-room-tag"><DoorOpen size={12} /> Choose room</small>}{i.bookedByName && <small className="row-sub booked-by-tag"><UserCheck size={12} /> {i.bookedByName}</small>}</span>
             <span>{fmtRange(i.checkIn, i.checkOut)}{!['Lost', 'Cancelled'].includes(i.status) && i.checkOut >= today && <small className="row-sub row-when">Arrives {whenIs(i.checkIn, today)}</small>}<small className="row-sub">{i.quote.nights} night{i.quote.nights > 1 ? 's' : ''}, {i.adults} adult{i.adults > 1 ? 's' : ''}{i.kids.length ? `, ${i.kids.length} kid${i.kids.length > 1 ? 's' : ''}` : ''}</small></span>
             <span>{i.rooms.length ? i.rooms.map((r) => roomName(r.roomId)).join(i.rooms.some((r) => r.from) ? ' → ' : ', ') : <em className="services-only-tag">Services only</em>}</span>
             <span><strong>{peso(i.total + (i.quote.extras?.total ?? 0))}</strong>{i.quote.extras && i.quote.extras.lines.length > 0 && <small className="row-sub">+ {i.quote.extras.lines.length} extra{i.quote.extras.lines.length > 1 ? 's' : ''}</small>}</span>
@@ -302,6 +302,7 @@ function GuestForm({ inquiry }: { inquiry: InquiryRow }) {
   return (
     <dl className="guest-form">
       <div><dt>Lead guest</dt><dd>{c.name || 'Not given'}</dd></div>
+      {c.messenger && <div><dt>Messenger</dt><dd>{c.messenger}</dd></div>}
       <div><dt>CP#</dt><dd>{c.phone ? <a href={`tel:${c.phone.replace(/[^\d+]/g, '')}`}>{c.phone}</a> : 'Not given'}</dd></div>
       <div><dt>Email</dt><dd>{c.email ? <a href={`mailto:${c.email}`}>{c.email}</a> : 'Not given'}</dd></div>
     </dl>

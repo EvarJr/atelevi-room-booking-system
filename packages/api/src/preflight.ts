@@ -36,8 +36,8 @@ export class Preflight {
       { id: 'guests', level: 'warn', label: 'Guests', detail: `${i.adults} guest${i.adults > 1 ? 's' : ''}${i.kids.length ? `, kids aged ${i.kids.join(', ')}` : ''}. Confirm who is coming.` },
     ]
     if (i.request) items.push({ id: 'request', level: 'warn', label: 'Guest request', detail: `The guest asked: “${i.request.length > 160 ? i.request.slice(0, 160) + '…' : i.request}”. Make sure it is answered.` })
-    if (!i.messengerName) items.push({ id: 'name', level: 'warn', label: 'Guest name', detail: 'The guest’s Messenger name is not written down yet. Add it so the team knows who this is.' })
-    if (!i.contact || (!i.contact.phone && !i.contact.email)) items.push({ id: 'contact', level: 'warn', label: 'Contact details', detail: 'No phone or email from the booking form. Make sure you can reach the guest.' })
+    if (!i.messengerName && !i.contact?.messenger) items.push({ id: 'name', level: 'warn', label: 'Guest name', detail: 'The guest’s Messenger name is not written down yet. Add it so the team knows who this is.' })
+    if (!i.contact || (!i.contact.phone && !i.contact.email && !i.contact.messenger)) items.push({ id: 'contact', level: 'warn', label: 'Contact details', detail: 'No phone, email or Messenger name from the guest. Make sure you can reach the guest.' })
     return items
   }
 
@@ -78,8 +78,8 @@ export class Preflight {
     items.push({ id: 'guests', level: 'warn', label: 'Guests', detail: `${adults} guest${adults > 1 ? 's' : ''} in ${i.selection.length} room${i.selection.length > 1 ? 's' : ''}${i.kids.length ? `, kids aged ${i.kids.join(', ')}` : ''}. Confirm the headcount with the guest.` })
     if (i.request) items.push({ id: 'request', level: 'warn', label: 'Guest request', detail: `The guest asked: “${i.request.length > 160 ? i.request.slice(0, 160) + '…' : i.request}”. Make sure it is answered.` })
     if (i.promoCode && !(i.quote.discount > 0)) items.push({ id: 'promo', level: 'warn', label: 'Promo code', detail: `The guest typed “${i.promoCode}” but no discount was applied. Check if it should be.` })
-    if (!i.messengerName) items.push({ id: 'name', level: 'warn', label: 'Guest name', detail: 'The guest’s Messenger name is not written down yet. Add it so the team knows who this is.' })
-    if (!i.contact || (!i.contact.phone && !i.contact.email)) items.push({ id: 'contact', level: 'warn', label: 'Contact details', detail: 'No phone or email from the booking form. Make sure you can reach the guest.' })
+    if (!i.messengerName && !i.contact?.messenger) items.push({ id: 'name', level: 'warn', label: 'Guest name', detail: 'The guest’s Messenger name is not written down yet. Add it so the team knows who this is.' })
+    if (!i.contact || (!i.contact.phone && !i.contact.email && !i.contact.messenger)) items.push({ id: 'contact', level: 'warn', label: 'Contact details', detail: 'No phone, email or Messenger name from the guest. Make sure you can reach the guest.' })
     return items
   }
 }
