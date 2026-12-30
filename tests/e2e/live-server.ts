@@ -51,6 +51,10 @@ createServer(async (req, res) => {
     if (n > 0) repo.security.push({ at: at - 120_000, kind: 'rate-limited', n, ips: [{ ip: '203.0.113.9', n: Math.round(n * 0.8) }, { ip: '198.51.100.4', n: Math.round(n * 0.2) }], paths: [{ path: '/api/rooms', n }] }, { at: at - 3_600_000 * 5, kind: 'probe', n: 4, ips: [{ ip: '203.0.113.9', n: 4 }], paths: [{ path: '/api/wp-login.php', n: 4 }] })
     res.end('ok'); return
   }
+  if (url.pathname === '/__test/block-all') { // every room taken for ?from=..&to=.. (the nights from, up to but not including to)
+    const blocks = (repo as unknown as { blocks: { roomId: string; checkIn: string; checkOut: string }[] }).blocks
+    for (const r of rooms) blocks.push({ roomId: r.id, checkIn: url.searchParams.get('from')!, checkOut: url.searchParams.get('to')! }); res.end('ok'); return
+  }
   if (url.pathname === '/__test/reach') { repo.settings['reach'] = { required: url.searchParams.get('on') === '1' }; res.end('ok'); return }
   if (url.pathname === '/__test/contact') { repo.settings['contact'] = url.searchParams.get('on') === '1' ? { messenger: 'atelevi.guesthouse', whatsapp: '+63 917 123 4567' } : {}; res.end('ok'); return }
   if (url.pathname === '/__test/google') { res.writeHead(302, { location: '/auth/callback#access_token=g-mara' }); res.end(); return }

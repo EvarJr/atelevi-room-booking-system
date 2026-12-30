@@ -15,6 +15,7 @@ import { fewestRooms } from '@atelevi/domain/pairings'
 import { suggestRoomSets } from './roomSets'
 import { useInterest } from './useInterest'
 import { trackNoRooms, trackPrice } from '../lib/activity'
+import { NearbyDates } from './NearbyDates'
 import { extraText, guestsCount, guestsText, kidsText, nightsText, roomsText, t } from '../i18n'
 
 /** The red capacity note counted rooms by the biggest room alone; once what is really free needs more, the search box shows the same number. */
@@ -169,6 +170,7 @@ function RoomResults() {
       <PackageBanner />
       <FollowPick picked={s.selected.join(',')} />
       {freeRooms === 0 && cards.length > 0 && <NoRoomsMark s={s} />}
+      {freeRooms === 0 && cards.length > 0 && <NearbyDates />}
       {freeRooms > 0 && !s.selected.length && <PriceMark total={Math.min(...pool.map((r) => r.price))} />}
       <div className="container results-head" id="choose-rooms">
         <span className="eyebrow">{t('{n} of {m} rooms shown', { n: shown.length, m: cards.length })}</span>
