@@ -15,6 +15,8 @@ export default defineConfig(({ mode }) => {
   return {
     base: process.env.FIGMA_PUBLIC_URL ? `${process.env.FIGMA_PUBLIC_URL}/` : '/',
     build: {
+      // the built scripts and styles get a new name whenever they change, so they live in their own folder and browsers may keep them for a year (see public/_headers)
+      assetsDir: 'static',
       sourcemap: emitSourcemaps ? 'inline' : false,
       minify: !emitSourcemaps,
     },
