@@ -120,6 +120,20 @@ with sync_playwright() as p:
     # ---- the package leaves the search once sent, and a package that does not fit says why
     pg.goto(B + '/#/packages'); pg.wait_for_selector('.offer-card--package')
     pg.get_by_role('button', name='Customize your date and pax for this package').click(); pg.wait_for_selector('.package-page')
+    # ---- the guest chooses how many rooms: exactly that many are suggested, or it says none is free
+    def set_party(adults_up, rooms_up):
+        pg.get_by_role('button', name=re.compile(r'Guests')).first.click(); pg.wait_for_selector('.guest-popover')
+        for _ in range(adults_up): pg.get_by_role('button', name='Increase Adults').click()
+        for _ in range(rooms_up): pg.get_by_role('button', name='Increase Rooms').click()
+        pg.get_by_role('button', name='Apply guests').click(); pg.locator('.tour-apply').click(); pg.wait_for_timeout(1500)
+    set_party(0, 1)
+    check('the package page has a Rooms counter and shows the choice', '2 rooms' in pg.locator('.package-page').inner_text(), pg.locator('.package-page').inner_text()[:300])
+    two = pg.locator('.package-combo')
+    check('two rooms asked: only sets of two rooms, or a note that none is free', (two.count() >= 1 and all('2 rooms' in two.nth(i).inner_text() for i in range(two.count()))) or pg.get_by_text('No set of 2 rooms').count() == 1, pg.locator('.package-page').inner_text()[:500])
+    check('two rooms asked: the heading says so', pg.get_by_text('Best fit for 2 rooms').count() == 1 or pg.get_by_text('No set of 2 rooms').count() == 1)
+    set_party(2, 1)
+    three = pg.locator('.package-combo')
+    check('three rooms asked: only sets of three, or a note', (three.count() >= 1 and all('3 rooms' in three.nth(i).inner_text() for i in range(three.count()))) or pg.get_by_text('No set of 3 rooms').count() == 1, pg.locator('.package-page').inner_text()[:500])
     pg.screenshot(path='/tmp/pk-guest.png'); st.screenshot(path='/tmp/pk-staff.png')
     check('no script errors', not errs, str(errs))
     br.close()

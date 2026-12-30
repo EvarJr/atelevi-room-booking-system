@@ -28,7 +28,7 @@ const MAX_WINDOWS = 6
  *  Choosing a room only selects it; the guest can read every detail, then presses Proceed to go to the review page. */
 export function PackagePage() {
   const st = app.use(), s = search.use(), cat = services.use(), b = bundleOf(s, cat)
-  useReloadOn(`${b?.id}|${s.checkIn}|${s.checkOut}|${s.adults}|${s.kids.join(',')}`, t('Loading the package and its rooms'), true)
+  useReloadOn(`${b?.id}|${s.checkIn}|${s.checkOut}|${s.adults}|${s.kids.join(',')}|${s.rooms}`, t('Loading the package and its rooms'), true)
   const av = useMemo(() => availability(st), [st]), pr = useMemo(() => pricing(st), [st])
   const [sort, setSort] = useState<'recommended' | 'price'>('price'), [onlyFree, setOnlyFree] = useState(true), [detail, setDetail] = useState<string | null>(null), [wanted, setWanted] = useState<string | null>(null)
   const stay = b?.items.find((i) => i.type === 'room')
@@ -80,14 +80,18 @@ export function PackagePage() {
     || (sort === 'price' ? (a.priced?.total ?? 1e9) - (z.priced?.total ?? 1e9) || a.from - z.from : fit(a) - fit(z) || a.room.capacity - z.room.capacity || a.from - z.from))
   // the whole selection, priced as one package: every room together, with the guests shared out between them
   // rooms that are open for the dates but too small alone: the system pairs them (then threes) so the whole party fits, each room needed
+  const roomsAsked = s.rooms
   const combos = (() => {
     if (!hasDates || !nightsFit || s.adults < 2) return []
     const ci = toDay(s.checkIn), co = toDay(s.checkOut)
     const pool: PoolRoom[] = cards.filter((c) => c.open).map((c) => ({ id: c.info.id, cap: c.room.capacity, max: c.room.capacity + c.room.maxExtra, kidsFit: true, price: 0, free: av.freeUnits(c.info.id, ci, co) }))
     // every room in a set must be needed: without the smallest one the group would no longer fit. A setup with several free identical rooms may be used more than once.
     const needed = (g: PoolRoom[]) => g.reduce((n, r) => n + r.max, 0) - Math.min(...g.map((r) => r.max)) < s.adults
-    // the package has no number of rooms, so every way of combining two, three or four rooms is offered (the cheapest are listed)
-    const sets = Array.from({ length: Math.max(4, fewestRooms(pool, s.adults) + 1) - 1 }, (_, i) => i + 2).filter((n) => n <= s.adults).flatMap((n) => holdingSets(pool, n, s.adults).filter(needed))
+    // the guest chose how many rooms (two or more): every way of holding the group in exactly that many rooms, even when fewer would do.
+    // Otherwise the number is left open, so every way of combining two, three or four rooms that is really needed is offered (the cheapest are listed)
+    const sets = roomsAsked >= 2
+      ? (roomsAsked <= s.adults ? holdingSets(pool, roomsAsked, s.adults) : [])
+      : Array.from({ length: Math.max(4, fewestRooms(pool, s.adults) + 1) - 1 }, (_, i) => i + 2).filter((n) => n <= s.adults).flatMap((n) => holdingSets(pool, n, s.adults).filter(needed))
     return sets.flatMap((g) => {
       const ids = g.map((r) => r.id), tryS = { ...s, bundleId: b.id, noRoom: false, bundleChoices: effective, selected: ids, split: suggestSplit(st, s.adults, ids) }
       const r = checkSelection(st, tryS); if (!r.ok) return []
@@ -98,6 +102,7 @@ export function PackagePage() {
   // rooms too small for the group alone are not listed once the suggested pairings above cover them
   // the group does not fit in the package's free rooms, alone or in pairings: say so plainly instead of leaving an empty list
   const freeSleeps = cards.filter((c) => c.open).reduce((n, c) => n + (c.room.capacity + c.room.maxExtra) * Math.max(1, hasDates ? av.freeUnits(c.info.id, toDay(s.checkIn), toDay(s.checkOut)).length : 1), 0)
+  const noSets = hasDates && nightsFit && roomsAsked >= 2 && combos.length === 0   // the number of rooms the guest chose cannot be met
   const noFit = hasDates && nightsFit && s.adults >= 2 && combos.length === 0 && !cards.some((c) => c.canSelect)
   const shownRooms = combos.length > 0 ? shown.filter((c) => !(c.open && !c.holds)) : shown
   const picks = s.selected.length ? checkSelection(st, { ...s, bundleId: b.id }) : null
@@ -123,7 +128,7 @@ export function PackagePage() {
         <section className="package-dates panel" data-tour="pkgdates" aria-labelledby="pkg-dates">
           <h2 id="pkg-dates"><CalendarDays size={18} aria-hidden /> {t('Your dates and guests')}</h2>
           <p className="muted-note">{t('This package is {nights}. Pick your dates, or choose one of the open dates under a room.', { nights: needs })}</p>
-          <SearchPanel compact applyOnly hideRooms />
+          <SearchPanel compact applyOnly />
           {hasDates && <Notice tone="info" title={t('Please check your dates and number of guests')}>{t('The dates and guests below may be from an earlier search. Make sure they are right before you choose a room.')}</Notice>}
           {s.checkIn && lengths.length > 1 && (
             <div className="package-lengths" role="group" aria-label={t('How long you stay')}>
@@ -135,6 +140,7 @@ export function PackagePage() {
           {hasDates && !nightsFit && <Notice tone="warning" title={t('Your dates are {n}', { n: dn(nights) })}>{t('This package is {nights}.', { nights: needs })}</Notice>}
         </section>
 
+        {noSets && !noFit && <p className="muted-note" role="status">{t('No set of {rooms} in this package is free for your dates and guests. Try a different number of rooms, or other dates.', { rooms: roomsText(roomsAsked) })}</p>}
         {noFit && (
           <div className="capacity-alert" role="alert" data-tour="pkgnofit">
             <AlertTriangle aria-hidden />
@@ -149,7 +155,7 @@ export function PackagePage() {
 
         {combos.length > 0 && (
           <section className="package-combos" data-tour="pkgcombos" aria-label={t('Suggested for your group')}>
-            <h2 className="package-rooms__title">{t('Suggested for your group')}</h2>
+            <h2 className="package-rooms__title">{roomsAsked >= 2 ? t('Best fit for {rooms}', { rooms: roomsText(roomsAsked) }) : t('Suggested for your group')}</h2>
             <p className="muted-note">{t('These rooms go together, so your whole group fits. Tap a room to see its details.')}</p>
             <div className="package-rooms">
               {combos.map((c) => {

@@ -455,6 +455,7 @@ export const TL: Record<string, string> = {
   "Rooms are free on nearby dates": "May mga kuwartong libre sa malapit na petsa",
   "Every room is taken on your dates. Same number of nights, these dates have a room:": "Puno ang lahat ng kuwarto sa petsa mo. Parehong bilang ng gabi, may kuwarto sa mga petsang ito:",
   "from {price}": "mula {price}",
+  "No set of {rooms} in this package is free for your dates and guests. Try a different number of rooms, or other dates.": "Walang {rooms} sa package na ito na libre sa petsa at bilang ng bisita mo. Subukan ang ibang bilang ng kuwarto, o ibang petsa.",
   "Optional. Fill it in and we can prepare your booking faster. Only our team sees it.": "Opsyonal. Punan ito para mas mabilis naming maihanda ang iyong booking. Ang team lang namin ang makakakita.",
   "Lead guest name": "Pangalan ng lead guest",
   "Full name of the person booking": "Buong pangalan ng magbo-book",
