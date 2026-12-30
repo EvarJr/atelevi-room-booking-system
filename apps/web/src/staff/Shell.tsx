@@ -2,7 +2,7 @@ import '../staff-ui.css'
 import { needRoom, refreshNeedRoom } from './needRoom'
 import { canQuote } from '../guest/useStaffMode'
 import { Fragment, useEffect, useState } from 'react'
-import { Moon, Sun, Building2, GanttChart, LayoutDashboard, CalendarDays, ArrowLeft, BarChart3, BedDouble, ConciergeBell, Package, Receipt, Sparkles, Boxes, Ellipsis, FileText, Search, FilePen, MessageCircle, ShieldAlert, ShieldCheck, KeyRound, UserRound, Users, Wrench, X } from 'lucide-react'
+import { Moon, Sun, Building2, GanttChart, LayoutDashboard, CalendarDays, ArrowLeft, BarChart3, BedDouble, ConciergeBell, Package, Receipt, Sparkles, Boxes, Ellipsis, FileText, Search, FilePen, MessageCircle, ShieldAlert, ClipboardCheck, ShieldCheck, KeyRound, UserRound, Users, Wrench, X } from 'lucide-react'
 import { can, JOB_NAME } from '@atelevi/domain/roles'
 import { Brand, go, usePath } from '../ui'
 import { useNight, setNight } from './theme'
@@ -32,6 +32,8 @@ import { StaffDashboard } from './Dashboard'
 import { StaffBalances, StaffPayments } from './Payments'
 import { StaffLog, StaffMaintenance } from './Site'
 import { StaffSecurity } from './Security'
+import { StaffRoomCheck } from './RoomCheck'
+import { refreshRoomAlerts, roomAlerts } from './roomCheckAlerts'
 import { loadAdminData, startSiteSync } from '../lib/siteSync'
 
 /** group: where the item sits in the side menu. */
@@ -41,6 +43,7 @@ const ITEMS = [
   { group: 'Work', id: 'calendar', label: 'Calendar', icon: CalendarDays, superOnly: false, area: 'calendar' as const },
   { group: 'Work', id: 'planner', label: 'Planner', icon: GanttChart, superOnly: false, area: 'planner' as const },
   { group: 'Work', id: 'reports', label: 'Reports', icon: FileText, superOnly: false, area: 'reports' as const },
+  { group: 'Work', id: 'roomcheck', label: 'Room check', icon: ClipboardCheck, superOnly: false, area: 'roomcheck' as const },
   { group: 'Work', id: 'housekeeping', label: 'Housekeeping', icon: Sparkles, superOnly: false, area: 'housekeeping' as const },
   { group: 'Work', id: 'stock', label: 'Linens and stock', icon: Boxes, superOnly: false, area: 'stock' as const },
   { group: 'Work', id: 'payments', label: 'Cashier', icon: Receipt, superOnly: false, area: 'cashier' as const },
@@ -67,13 +70,15 @@ export function StaffArea() {
   useHeaderAway('dash-off')
   useEffect(() => { if (ss.phase === 'loading') void refreshStaff() }, [ss.phase])
 
-  const need = needRoom.use(), [more, setMore] = useState(false)
+  const need = needRoom.use(), alerts = roomAlerts.use(), [more, setMore] = useState(false)
   const path0 = usePath(), night = useNight()
   useEffect(() => setMore(false), [path0])
   useEffect(() => { if (!more) return; const k = (e: KeyboardEvent) => { if (e.key === 'Escape') setMore(false) }; window.addEventListener('keydown', k); return () => window.removeEventListener('keydown', k) }, [more])
   const signedIn = ss.phase === 'in'
   const seesInquiries = ss.phase === 'in' && (ss.user.role === 'super' || can(ss.user.grants, 'inquiries'))
   useEffect(() => { if (!signedIn || !seesInquiries) return; void refreshNeedRoom(); const t = setInterval(() => { if (!document.hidden) void refreshNeedRoom() }, 60_000); return () => clearInterval(t) }, [signedIn, seesInquiries])
+  const seesRoomCheck = ss.phase === 'in' && (ss.user.role === 'super' || can(ss.user.grants, 'roomcheck'))
+  useEffect(() => { if (!signedIn || !seesRoomCheck) return; void refreshRoomAlerts(); const t = setInterval(() => { if (!document.hidden) void refreshRoomAlerts() }, 300_000); return () => clearInterval(t) }, [signedIn, seesRoomCheck])
   const isSuper = ss.phase === 'in' && ss.user.role === 'super'
   const [ready, setReady] = useState(false)
   useEffect(() => { if (isSuper) void loadAdminData().then(() => { startSiteSync(); setReady(true) }) }, [isSuper])
@@ -83,7 +88,7 @@ export function StaffArea() {
 
   const user = ss.user, quotes = canQuote(user)
   if (user.mustChangePassword) return <ForcedPassword />
-  const items = ITEMS.filter((i) => (i.superOnly ? user.role === 'super' : i.area === null || user.role === 'super' || can(user.grants, i.area)) && (LIVE || !['services', 'packages', 'expenses', 'housekeeping', 'stock', 'payments', 'balances', 'calendar', 'planner', 'dashboard'].includes(i.id)))
+  const items = ITEMS.filter((i) => (i.superOnly ? user.role === 'super' : i.area === null || user.role === 'super' || can(user.grants, i.area)) && (LIVE || !['services', 'packages', 'expenses', 'housekeeping', 'roomcheck', 'stock', 'payments', 'balances', 'calendar', 'planner', 'dashboard'].includes(i.id)))
   // on a phone the bottom bar holds the first four pages and a More sheet holds the rest
   const primary = items.length > 5 ? items.slice(0, 4) : items.filter((i) => i.id !== 'account'), rest = items.filter((i) => !primary.includes(i))
   const section = path.split('/')[2] ?? 'inquiries'
@@ -96,7 +101,7 @@ export function StaffArea() {
         <Brand compact />
         {quotes && <button className="nav-cta" title="Check rooms and make a quote for a guest" onClick={() => go('/')}><Search /><span>Check rooms and quote</span></button>}
         <div className="sidebar-nav">
-          {items.map((i, n) => <Fragment key={i.id}>{(n === 0 || items[n - 1].group !== i.group) && i.group !== 'Me' && <p className="nav-group">{i.group}</p>}<button title={i.label} className={cur.id === i.id ? 'active' : ''} onClick={() => go(`/staff/${i.id}`)} aria-current={cur.id === i.id ? 'page' : undefined}><i.icon /><span>{i.label}</span>{i.id === 'inquiries' && need.count > 0 && <b className="nav-badge" title="Inquiries that need a room chosen" aria-label={`${need.count} inquiries need a room chosen`}>{need.count}</b>}</button></Fragment>)}
+          {items.map((i, n) => <Fragment key={i.id}>{(n === 0 || items[n - 1].group !== i.group) && i.group !== 'Me' && <p className="nav-group">{i.group}</p>}<button title={i.label} className={cur.id === i.id ? 'active' : ''} onClick={() => go(`/staff/${i.id}`)} aria-current={cur.id === i.id ? 'page' : undefined}><i.icon /><span>{i.label}</span>{i.id === 'inquiries' && need.count > 0 && <b className="nav-badge" title="Inquiries that need a room chosen" aria-label={`${need.count} inquiries need a room chosen`}>{need.count}</b>}{i.id === 'roomcheck' && (alerts?.total ?? 0) > 0 && <b className="nav-badge" title="Rooms where the manual and system records differ" aria-label={`${alerts?.total} rooms do not match the system`}>{alerts?.total}</b>}</button></Fragment>)}
         </div>
         <button title="Sign out" onClick={() => void signOutStaff()}><ArrowLeft /><span>Sign out</span></button>
       </aside>
@@ -120,6 +125,7 @@ export function StaffArea() {
           {cur.id === 'reports' && <StaffReports />}
           {cur.id === 'expenses' && <StaffExpenses />}
           {cur.id === 'housekeeping' && <StaffHousekeeping />}
+          {cur.id === 'roomcheck' && <StaffRoomCheck />}
           {cur.id === 'stock' && <StaffStock />}
           {cur.id === 'calendar' && <StaffCalendar />}
           {cur.id === 'planner' && <StaffPlanner />}
@@ -135,7 +141,7 @@ export function StaffArea() {
         </div>
       </div>
       <nav className="bottom-tabs" aria-label="Dashboard menu (mobile)">
-        {primary.map((i) => <button key={i.id} onClick={() => go(`/staff/${i.id}`)} className={cur.id === i.id ? 'active' : ''} aria-current={cur.id === i.id ? 'page' : undefined}><i.icon /><span>{i.label}</span>{i.id === 'inquiries' && need.count > 0 && <b className="nav-badge nav-badge--dot" aria-label={`${need.count} inquiries need a room chosen`}>{need.count}</b>}</button>)}
+        {primary.map((i) => <button key={i.id} onClick={() => go(`/staff/${i.id}`)} className={cur.id === i.id ? 'active' : ''} aria-current={cur.id === i.id ? 'page' : undefined}><i.icon /><span>{i.label}</span>{i.id === 'inquiries' && need.count > 0 && <b className="nav-badge nav-badge--dot" aria-label={`${need.count} inquiries need a room chosen`}>{need.count}</b>}{i.id === 'roomcheck' && (alerts?.total ?? 0) > 0 && <b className="nav-badge" title="Rooms where the manual and system records differ" aria-label={`${alerts?.total} rooms do not match the system`}>{alerts?.total}</b>}</button>)}
         <button onClick={() => setMore(!more)} className={more || rest.some((i) => i.id === cur.id) ? 'active' : ''} aria-expanded={more} aria-haspopup="dialog"><Ellipsis /><span>More</span></button>
       </nav>
       {more && (

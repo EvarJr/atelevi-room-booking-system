@@ -1178,3 +1178,95 @@ describe('the master switch', () => {
     expect((await call('PUT', '/api/admin/master', {})).status).toBe(400)
   })
 })
+
+describe('room check', () => {
+  const DAY = '2026-12-02'   // today in Manila at NOW
+  let bookedId = ''
+  const rows = async (day = DAY, c = cookie) => (await (await call('GET', `/api/admin/roomcheck?day=${day}`, undefined, c)).json() as any).rows as any[]
+  const rowOf = async (room: string, day = DAY, c = cookie) => (await rows(day, c)).find((r) => r.room === room)
+  const save = (roomId: string, manual: unknown, day = DAY, c = cookie) => call('PUT', '/api/admin/roomcheck', { day, roomId, manual }, c)
+  const juan = { status: 'occupied', guest: 'JUAN dela cruz', pax: 2, checkIn: '2026-12-01', checkOut: '2026-12-04' }
+  beforeEach(async () => {
+    const quote = { ok: true, nights: 3, lines: [], subtotal: 4500, promo: null, promoName: null, discount: 0, charges: [], chargesTotal: 0, total: 4500, settingsVersion: 3 } as never
+    const i = await repo.createInquiry({ idempotencyKey: 'rc1', refCode: 'BQ-RC01', checkIn: '2026-12-01', checkOut: '2026-12-04', adults: 2, kids: [], rooms: [{ roomId: 'twin', adults: 2 }], quote, priceVersion: 3, contact: { name: 'Juan Dela Cruz', phone: '', email: '' } })
+    await repo.setStatus(i.id, 'Booked', 'x'); bookedId = i.id
+  })
+  it('shows each room with what the system holds and says nobody has checked yet', async () => {
+    const r = await rows()
+    expect(r.map((x) => x.room)).toEqual(['Twin', 'Family'])
+    expect(r[0]).toMatchObject({ state: 'unchecked', record: null, system: { status: 'occupied', guest: 'JUAN DELA CRUZ', pax: 2, checkIn: '2026-12-01', checkOut: '2026-12-04' } })
+    expect(r[1]).toMatchObject({ state: 'unchecked', system: { status: 'vacant' } })
+  })
+  it('makes the manual record final when it agrees with the system, however the name is written', async () => {
+    const ok = await (await save('twin', juan)).json() as any
+    expect(ok.row.state).toBe('agreed'); expect(ok.row.record.final).toMatchObject({ how: 'agreed', mark: { status: 'occupied', pax: 2 }, by: 'Mara' })
+    expect((await rowOf('Twin')).record.manual).toMatchObject({ by: 'Mara', mark: { guest: 'JUAN dela cruz' } })
+    expect((await (await save('family', { status: 'vacant' })).json() as any).row.state).toBe('agreed')
+    expect((await (await call('GET', '/api/admin/roomcheck/alerts')).json() as any).total).toBe(0)
+  })
+  it('keeps a disagreement open, tells staff about it, and clears it when either record is corrected', async () => {
+    const bad = await (await save('twin', { status: 'vacant' })).json() as any   // the book says empty, the system says Juan is in
+    expect(bad.row).toMatchObject({ state: 'mismatch', diff: ['status'] }); expect(bad.row.record.final).toBeNull()
+    let a = await (await call('GET', '/api/admin/roomcheck/alerts')).json() as any
+    expect(a.total).toBe(1); expect(a.days).toEqual([{ day: DAY, mismatches: [{ room: 'Twin', diff: ['status'] }] }]); expect(a.unchecked.today).toBe(1)   // family still unchecked
+    // fixing the system record (the stay is cancelled) makes the two agree, and that becomes final without anyone saving again
+    await repo.setStatus(bookedId, 'Cancelled', 'x')
+    const fixed = await rowOf('Twin'); expect(fixed.state).toBe('agreed'); expect(fixed.record.final).toMatchObject({ how: 'fixed', mark: { status: 'vacant' } })
+    a = await (await call('GET', '/api/admin/roomcheck/alerts')).json() as any; expect(a.total).toBe(0)
+  })
+  it('raises a flag when the system changes after a record was proofed, and again when the manual one is corrected', async () => {
+    await save('twin', juan)
+    await repo.setStatus(bookedId, 'Cancelled', 'x')    // someone removed the stay afterwards
+    expect((await rowOf('Twin')).state).toBe('changed')
+    expect((await (await call('GET', '/api/admin/roomcheck/alerts')).json() as any).total).toBe(1)
+    const again = await (await save('twin', { status: 'vacant' })).json() as any; expect(again.row.state).toBe('agreed')
+  })
+  it('names what differs: the guest, the number of guests or the check-out', async () => {
+    const r = await (await save('twin', { ...juan, guest: 'Maria', pax: 3, checkOut: '2026-12-05' })).json() as any
+    expect(r.row.diff).toEqual(['guest', 'pax', 'checkOut'])
+  })
+  it('only takes a record for today or a day that has passed, for a room that exists, with a status', async () => {
+    expect((await save('twin', juan, '2026-12-03')).status).toBe(400)
+    expect((await save('nope', juan)).status).toBe(404)
+    expect((await save('twin', { status: 'asleep' })).status).toBe(400)
+    expect((await call('GET', '/api/admin/roomcheck?day=soon')).status).toBe(400)
+    expect((await save('twin', juan, '2026-12-01')).status).toBe(200)    // a day gone by can still be recorded
+  })
+  it('lets Front desk and the Manager do it, the Auditor look only, and keeps out everyone else', async () => {
+    const joy = repo.profiles.find((p) => p.username === 'joy')!, joyCookie = await adminCookie()
+    expect((await save('twin', juan, DAY, joyCookie)).status).toBe(200)                 // no job yet counts as Front desk
+    await repo.updateProfile(joy.id, { job: 'auditor' as never })
+    expect((await call('GET', `/api/admin/roomcheck?day=${DAY}`, undefined, joyCookie)).status).toBe(200)
+    expect((await save('twin', juan, DAY, joyCookie)).status).toBe(403)
+    await repo.updateProfile(joy.id, { job: 'housekeeping' as never })
+    expect((await call('GET', `/api/admin/roomcheck?day=${DAY}`, undefined, joyCookie)).status).toBe(403)
+    expect((await call('GET', `/api/admin/roomcheck?day=${DAY}`, undefined, '')).status).toBe(401)
+  })
+  it('keeps the sheet connection for owners, and sends the sheet each day with the three records', async () => {
+    await repo.updateProfile(repo.profiles.find((p) => p.username === 'joy')!.id, { job: 'manager' as never })
+    const joyCookie = await adminCookie()
+    const URL = 'https://script.google.com/macros/s/X/exec?key=secret-123456'
+    expect((await call('PUT', '/api/admin/roomcheck/sheet', { url: URL }, joyCookie)).status).toBe(403)
+    expect((await call('PUT', '/api/admin/roomcheck/sheet', { url: 'https://example.com/x' })).status).toBe(400)
+    expect((await call('PUT', '/api/admin/roomcheck/sheet', { url: URL })).status).toBe(200)
+    await save('twin', { status: 'vacant' })      // disagrees
+    await save('family', { status: 'vacant' })    // agrees
+    const sent: any[] = []
+    const f = (async (_u: string, init: { body: string }) => { sent.push(JSON.parse(init.body)); return new Response('{"ok":true}') }) as never
+    const { syncRoomChecks } = await import('../src')
+    expect((await syncRoomChecks(repo, f, NOW, DAY, true))?.ok).toBe(true)
+    const day = sent[0].days[0]; expect(sent[0].kind).toBe('roomcheck'); expect(day.day).toBe(DAY)
+    const twin = day.rows.find((r: any) => r.room === 'Twin'), family = day.rows.find((r: any) => r.room === 'Family')
+    expect(twin).toMatchObject({ state: 'mismatch', differs: ['status'], system: { status: 'occupied', guest: 'JUAN DELA CRUZ' }, manual: { status: 'vacant', by: 'Mara' }, final: null })
+    expect(family).toMatchObject({ state: 'agreed', manual: { status: 'vacant' }, final: { status: 'vacant', how: 'agreed' } })
+    // nothing changed: nothing is sent again; a change in the system's record is sent so the sheet shows it
+    sent.length = 0
+    await syncRoomChecks(repo, f, NOW + 120_000, DAY); expect(sent).toHaveLength(0)
+    await repo.setStatus(bookedId, 'Cancelled', 'x')
+    await syncRoomChecks(repo, f, NOW + 240_000, DAY); expect(sent[0].days[0].rows.find((r: any) => r.room === 'Twin').state).toBe('agreed')
+    // a script that refuses is reported, not hidden
+    const refuse = (async () => new Response('{"ok":false,"error":"bad key"}')) as never
+    await save('twin', { status: 'closed' })
+    expect(await syncRoomChecks(repo, refuse, NOW + 400_000, DAY)).toMatchObject({ ok: false, error: 'bad key' })
+  })
+})

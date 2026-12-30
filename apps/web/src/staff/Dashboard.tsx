@@ -6,6 +6,7 @@ import { paidCents } from '@atelevi/domain/payments'
 import { ApiError, staffApi } from '../lib/staffApi'
 import { health, monthly, monthSpan, VERDICT_TEXT } from '@atelevi/domain/finance'
 import { Notice } from '../ui'
+import { roomAlerts } from './roomCheckAlerts'
 import { CORAL, Donut, GroupBars, HBars, OCEAN, PALETTE, PALM, SUN, short } from './ExecCharts'
 
 const p2 = (c: number) => (c < 0 ? '−' : '') + '₱' + (Math.abs(c) / 100).toLocaleString('en-PH', { minimumFractionDigits: 2, maximumFractionDigits: 2 })
@@ -35,6 +36,7 @@ export function StaffDashboard() {
     } catch (e) { setBad(e instanceof ApiError ? e.text : 'Could not load the dashboard. Check your connection.') } finally { setBusy(false) }
   }
   useEffect(() => { void load(); const t = setInterval(() => setClock(Date.now()), 1000); return () => clearInterval(t) }, [])
+  const rc = roomAlerts.use()
   const [sec, setSec] = useState<{ status: string; summary: string } | null>(null)
   useEffect(() => { staffApi.security(1).then((x) => setSec(x.report)).catch(() => undefined) }, [])   // the owners hear about a push here, not only on the Security page
   const t = today(), inp = data?.inp
@@ -71,6 +73,7 @@ export function StaffDashboard() {
   const nice = (d: string) => new Date(d + 'T00:00:00').toLocaleDateString('en-PH', { month: 'short', day: 'numeric' })
   return (
     <div className="exec">
+      {rc && rc.total > 0 && <Notice tone="warning" title={`${rc.total} ${rc.total === 1 ? 'room does' : 'rooms do'} not match the system`}> The front desk's manual record and the system record differ ({rc.days.slice(0, 3).map((d) => `${d.day}: ${d.mismatches.map((m) => m.room).join(', ')}`).join('; ')}). Correct one of them. <a href="#/staff/roomcheck">Open Room check</a></Notice>}
       {sec && sec.status !== 'quiet' && <Notice tone={sec.status === 'pressure' ? 'danger' : 'warning'} title={sec.status === 'pressure' ? 'The site is under pressure' : 'The site is busier than usual'}> {sec.summary} <a href="#/staff/security">Open Security</a></Notice>}
       <section className="ex-hero" aria-label="Business at a glance">
         <div className="ex-hero__top">

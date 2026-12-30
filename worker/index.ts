@@ -2,7 +2,7 @@
 // (see wrangler.toml). All the logic lives in @atelevi/api.
 import { ACTIVITY_DAYS } from '@atelevi/domain/activity'
 import { SECURITY_DAYS } from '@atelevi/domain/security'
-import { jobsAt, seoReply, backupIfDue, calendarNeedsRetry, recordDbUsage, createHandler, memoryLimiter, scriptMailer, sessionAuth, SupabaseRepository, supabaseIdentity, syncSheet, sharedCollector, syncBoard, syncCalendar, syncSheetWrites, syncGrid, refreshConflicts, turnstileVerifier } from '@atelevi/api'
+import { jobsAt, seoReply, backupIfDue, calendarNeedsRetry, recordDbUsage, createHandler, memoryLimiter, scriptMailer, sessionAuth, SupabaseRepository, supabaseIdentity, syncSheet, syncRoomChecks, sharedCollector, syncBoard, syncCalendar, syncSheetWrites, syncGrid, refreshConflicts, turnstileVerifier } from '@atelevi/api'
 import { todayIso } from '@atelevi/domain/dates'
 
 interface Env {
@@ -68,6 +68,8 @@ export default {
     if (due.includes('board')) run('board sync', () => syncBoard(repo, fetch, now, today, false, collect))
     // bookings staff marked Booked, written into the spreadsheet (only when a super admin switched it on)
     if (due.includes('writes')) run('sheet write', () => syncSheetWrites(repo, fetch, now, today))
+    // the room check sheet: what the front desk checked, the system's record and the final record (does nothing when nothing changed)
+    if (due.includes('writes')) run('room check', () => syncRoomChecks(repo, fetch, now, today, false, collect))
     // the second spreadsheet is read, then collisions between the site and both sheets are looked for (one after the other: the second reads what the first kept)
     if (due.includes('grid')) run('conflicts', () => syncGrid(repo, fetch, now, today).then(() => refreshConflicts(repo, now, today)))
     // once a night (03:00 Philippine time): a readable copy of the data into the private backup sheet

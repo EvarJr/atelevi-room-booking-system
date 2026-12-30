@@ -14,6 +14,7 @@ import { collectedOn, expectedDrawer, PAY_LIMITS, paidCents, readPayments } from
 import { allowed, can, AREA_NAME, DEFAULT_GRANTS, differences, grantsOf, JOBS, JOB_NAME, readRoleSettings, type Grants } from '@atelevi/domain/roles'
 import { plannerRoutes } from './planner-routes'
 import { masterRoutes } from './master-routes'
+import { roomCheckRoutes } from './roomcheck-routes'
 import { boardPayload } from './board'
 import { archiveStays } from './archive'
 import { bookingRows } from './bookings'
@@ -1085,6 +1086,7 @@ export function staffRoutes(deps: Deps, now: () => number) {
         return json({ ok: true })
       }
       { const r = await masterRoutes(deps, now, req, path, self); if (r) return r }
+      { const r = await roomCheckRoutes(deps, now, req, path, self); if (r) return r }
       if (path === '/api/admin/sheet/sync' && req.method === 'POST') {
         if (!deps.allow(`${self.id}:sheet`)) return err(429, 'slow-down')
         const status = await syncSheet(repo, deps.fetcher ?? fetch, now(), todayIso(now()))

@@ -18,6 +18,7 @@ import { SheetWriteCard } from './SheetWrite'
 import { GridAlert, GridCard, RoomGridLink } from './GridCard'
 import { ConflictsCard, MovesCard } from './Conflicts'
 import { BoardCard } from './BoardCard'
+import { RoomCheckCard } from './RoomCheckCard'
 import { MasterCard } from './MasterCard'
 import type { PhotoFocus, RoomInfo } from '@atelevi/domain/types'
 import { Brand, Button, Modal, Notice, Photo, RoomBadge, Switch, go, peso, toast } from '../ui'
@@ -238,7 +239,7 @@ export function RoomsAdmin() {
           </Fragment>)}
         </div>
       </Card></TabPanel>}
-      {LIVE && tab === 'sheet' && <TabPanel id="sheet"><MasterCard /><SheetCard /><SheetWriteCard /><GridCard /><BoardCard /><ConflictsCard /><MovesCard /></TabPanel>}
+      {LIVE && tab === 'sheet' && <TabPanel id="sheet"><MasterCard /><SheetCard /><SheetWriteCard /><GridCard /><BoardCard /><RoomCheckCard /><ConflictsCard /><MovesCard /></TabPanel>}
       {LIVE && tab === 'closed' && <TabPanel id="closed"><ClosedDatesCard /></TabPanel>}
       {LIVE && tab === 'split' && <TabPanel id="split"><SplitStayCard /></TabPanel>}
       {LIVE && tab === 'pets' && <TabPanel id="pets"><PetsCard /></TabPanel>}

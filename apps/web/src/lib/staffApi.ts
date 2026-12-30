@@ -55,6 +55,9 @@ export interface SheetStatus { at: number; ok: boolean; rows: number; applied: n
 export interface GridConfig { url: string; lastDay: 'leave' | 'night'; aliases: Record<string, string>; close: boolean }
 export interface GridStatus { at: number; ok: boolean; days: number; stays: number; unmatched: { token: string; count: number; sample: string }[]; seen?: { token: string; count: number; roomId: string | null; roomIds?: string[]; ignored?: boolean }[]; noRoom: number; noRoomList?: { date: string; line: string }[]; coverage: { from: string; to: string }[]; error: string | null }
 export interface BoardConfig { url: string }
+export interface RoomCheckRow { roomId: string; room: string; system: RoomMark; record: RoomCheckRecord | null; state: CheckState; diff: Field[] }
+export interface RoomCheckAlerts { total: number; days: { day: string; mismatches: { room: string; diff: Field[] }[] }[]; unchecked: { today: number; rooms: number } }
+export interface RoomCheckSheetStatus { at: number; ok: boolean; days: number; error: string | null }
 export interface BoardStatus { at: number; ok: boolean; stays: number; months: number; rebuilt: number; pending: number; error: string | null }
 export type ConflictSource = 'site' | 'sheet' | 'grid' | 'board'
 export type BoardEdit =
@@ -74,6 +77,7 @@ export interface LogRow { id: number; at: number; by: string | null; action: str
 export interface SitePayload { hotel: { name: string; tagline: string; address: string; bannerOn: boolean; bannerText: string; logo: string; heroImage: string; blocks: Record<string, boolean>; highlights: import('@atelevi/domain/highlights').Highlight[]; explore: import('@atelevi/domain/explore').Explore }; contact: { messenger: string; whatsapp: string; map: { show: boolean; lat: number; lng: number } } }
 import type { ActivityReport } from '@atelevi/domain/activity'
 import type { SecurityReport } from '@atelevi/domain/security'
+import type { RoomCheckRecord, RoomMark, CheckState, Field } from '@atelevi/domain/roomcheck'
 import type { DemandInput } from '@atelevi/domain/demand'
 export interface Reports {
   days: number; perDay: { day: string; visits: number; inquiries: number; booked?: number; bookedValue?: number }[]
@@ -213,6 +217,12 @@ export const staffApi = {
   restorePrices: (version: number) => call<{ version: number }>('POST', '/api/admin/prices/restore', { version }),
   credit: () => call<{ label: string; url: string }>('GET', '/api/admin/credit'),
   setCredit: (b: { password: string; label: string; url: string; newPassword?: string }) => call<{ ok: true; label: string; url: string }>('PUT', '/api/admin/credit', b),
+  roomCheck: (day: string) => call<{ day: string; today: string; rows: RoomCheckRow[] }>('GET', `/api/admin/roomcheck?day=${day}`),
+  saveRoomCheck: (b: { day: string; roomId: string; manual: RoomMark; note?: string }) => call<{ ok: true; row: RoomCheckRow }>('PUT', '/api/admin/roomcheck', b),
+  roomCheckAlerts: () => call<RoomCheckAlerts>('GET', '/api/admin/roomcheck/alerts'),
+  roomCheckSheet: () => call<{ config: { url: string }; status: RoomCheckSheetStatus | null }>('GET', '/api/admin/roomcheck/sheet'),
+  saveRoomCheckSheet: (c: { url: string }) => call<{ ok: true }>('PUT', '/api/admin/roomcheck/sheet', c),
+  syncRoomCheckSheet: () => call<{ status: RoomCheckSheetStatus | null }>('POST', '/api/admin/roomcheck/sheet/sync', {}),
   security: (days: number) => call<{ days: number; report: SecurityReport }>('GET', `/api/admin/security?days=${days}`),
   activity: (days: number, staff: 'exclude' | 'only' | 'all', notSent: boolean) => call<{ days: number; report: ActivityReport; rooms: Record<string, string>; capped: boolean }>('GET', `/api/admin/activity?days=${days}&staff=${staff}${notSent ? '&notsent=1' : ''}`),
   demand: () => call<{ inquiries: DemandInput[]; note: string | null }>('GET', '/api/admin/demand'),
