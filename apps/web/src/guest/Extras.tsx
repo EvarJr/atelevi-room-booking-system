@@ -255,7 +255,10 @@ function ExtraForm({ service: sv, pax, dates, onAdd }: { service: Service; pax: 
   const need = !o ? t('Choose one option first.') : o.basis !== 'unit' && joining > 0 && !paxFits(o, joining) ? t('This option is {limit}.', { limit: limitText(o) }) : o.basis === 'age' && (people < 1 || people > pax) ? (people < 1 ? t('Choose how many people.') : t('That is more people than your booking has.')) : sv.askDate && !d.date ? t('Choose a date.') : ''
   const base = o ? (o.basis === 'age' ? ageTotal(pricedBands(o, people, d.counts), d.counts) * (o.perWay ? d.ways : 1) : optionTotal(o, o.basis === 'person' ? d.persons : pax, d.qty, d.ways)) : 0
   const fees = o ? transferFees(sv, o, { time: d.time, foreignIds: d.foreignIds }) : []
-  const upTotal = chosenUps.reduce((n, x) => n + optionTotal(x, x.basis === 'person' ? d.persons : pax, d.ups[x.id], d.upWays[x.id] ?? 2), 0)
+  /** An upgrade priced per way starts with the same trip as what was chosen above: a round trip takes it both ways, a one way arrival or departure takes it one way
+   *  (and a per-way service follows its own one way / both ways switch). The guest can change it. Otherwise the super admin's own start applies. */
+  const upWay = (x: ServiceOption): 1 | 2 => d.upWays[x.id] ?? (o?.leg === 'both' ? 2 : o?.leg ? 1 : o?.perWay ? d.ways : x.wayDefault ?? 2)
+  const upTotal = chosenUps.reduce((n, x) => n + optionTotal(x, x.basis === 'person' ? d.persons : pax, d.ups[x.id], upWay(x)), 0)
   const total = base + fees.reduce((n, f) => n + f.amount, 0) + upTotal
   const row = (x: ServiceOption) => (
     <label className={`extra-opt ${d.optionId === x.id ? 'is-on' : ''} `} key={x.id}>
@@ -280,7 +283,8 @@ function ExtraForm({ service: sv, pax, dates, onAdd }: { service: Service; pax: 
     const ups = { ...v.ups }
     if (ups[x.id] !== undefined) delete ups[x.id]
     else { if (groupOf(x)) for (const y of upgrades) if (groupOf(y) === groupOf(x)) delete ups[y.id]; ups[x.id] = suggestedQty(x, pax) }
-    return { ...v, ups, upWays: { ...v.upWays, [x.id]: x.wayDefault ?? 2 } }
+    const upWays = { ...v.upWays }; delete upWays[x.id]   // it starts from the trip chosen above (upWay), until the guest changes it
+    return { ...v, ups, upWays }
   })
   // priced per way: one button flips between one way and both ways (both to start with unless the super admin set it otherwise)
   const waysPick = (label: string, value: 1 | 2, on: (w: 1 | 2) => void) => (
@@ -295,7 +299,7 @@ function ExtraForm({ service: sv, pax, dates, onAdd }: { service: Service; pax: 
       <span className="extra-opt__price">+ {priceText(x, pax)}{x.perWay ? ` ${t('per way')}` : ''}</span>
     </label>
   )
-  const build = (): ExtraPick[] => { const m = buildOne(o!, d.optionId, d.qty, d.ways); return [m, ...chosenUps.map((x) => buildOne(x, x.id, d.ups[x.id], d.upWays[x.id] ?? 2))] }
+  const build = (): ExtraPick[] => { const m = buildOne(o!, d.optionId, d.qty, d.ways); return [m, ...chosenUps.map((x) => buildOne(x, x.id, d.ups[x.id], upWay(x)))] }
   const buildOne = (o: ServiceOption, optionId: string, qty: number, ways: 1 | 2 = 2): ExtraPick => ({
     serviceId: sv.id, optionId, ...(o.perWay ? { ways } : {}),
     ...(o.basis === 'unit' ? { qty } : {}), ...(o.basis === 'person' && sv.kind === 'activity' && d.persons !== pax ? { persons: d.persons } : {}),
@@ -324,7 +328,7 @@ function ExtraForm({ service: sv, pax, dates, onAdd }: { service: Service; pax: 
       {upgrades.length > 0 && <div className="extra-group" aria-label={`${sv.name} ${t('Upgrade service')}`}><h4>{t('Upgrade service')} <span className="opt">({t('optional, added to your trip')})</span></h4>
         {upgrades.filter((x) => !groupOf(x)).map(upRow)}
         {upGroups.map((g) => <div key={g} role="radiogroup" aria-label={g}><h5 className="extra-subgroup">{g} <span className="opt">({t('choose one')})</span></h5>{upgrades.filter((x) => groupOf(x) === g).map(upRow)}</div>)}
-        {chosenUps.filter((x) => x.basis === 'unit' || x.perWay).map((x) => <div className="extra-fields" key={x.id}>{x.basis === 'unit' && stepper(`${x.name}: ${t('How many {unit}s', { unit: x.unitLabel || t('unit') })}`, d.ups[x.id], 1, x.maxQty, (n) => set({ ups: { ...d.ups, [x.id]: n } }))}{x.perWay && waysPick(`${x.name}: ${t('Trip')}`, d.upWays[x.id] ?? 2, (w) => set({ upWays: { ...d.upWays, [x.id]: w } }))}</div>)}</div>}
+        {chosenUps.filter((x) => x.basis === 'unit' || x.perWay).map((x) => <div className="extra-fields" key={x.id}>{x.basis === 'unit' && stepper(`${x.name}: ${t('How many {unit}s', { unit: x.unitLabel || t('unit') })}`, d.ups[x.id], 1, x.maxQty, (n) => set({ ups: { ...d.ups, [x.id]: n } }))}{x.perWay && waysPick(`${x.name}: ${t('Trip')}`, upWay(x), (w) => set({ upWays: { ...d.upWays, [x.id]: w } }))}</div>)}</div>}
       {packs.length > 0 && <div className="extra-group" role="radiogroup" aria-label={`${sv.name} ${t('packages')}`}><h4>{t('Packages')}</h4>{packs.map(row)}</div>}
       {sv.kind === 'transfer' && sv.fees && (sv.fees.lateFee > 0 || sv.fees.foreignIdFee > 0) && <p className="muted-note extra-fees">{t('Extra charges')}: {[sv.fees.lateFee > 0 && sv.fees.lateAfter && `${t('Late arrival')} ${sv.fees.lateAfter} +${peso(sv.fees.lateFee)}`, sv.fees.foreignIdFee > 0 && `${t('Foreign ID')} +${peso(sv.fees.foreignIdFee)} ${t('per head')}`].filter(Boolean).join(' · ')}</p>}
       {o && (

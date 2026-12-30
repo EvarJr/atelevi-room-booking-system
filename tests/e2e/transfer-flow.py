@@ -101,6 +101,13 @@ with sync_playwright() as p:
     up_before = card.locator('input[name^="opt-"]:checked').count()
     card.locator('.extra-opt', has_text='Private AC van').click(); pg.wait_for_timeout(200)
     check('an upgrade keeps the chosen trip selected', up_before == 1 and card.locator('input[name^="opt-"]:checked').count() == 1 and card.locator('.extra-opt.is-on', has_text='Private AC van').count() == 1)
+    # an upgrade starts with the same trip as the one chosen above (round trip: both ways, one way: one way) and the guest can change it
+    main = card.locator('.extra-opt:has(input[name^="opt-"]:checked)').first.inner_text()
+    sw = card.get_by_role('switch', name=re.compile('Private AC van.*Trip'))
+    check('the upgrade starts with the chosen trip', sw.get_attribute('aria-checked') == ('true' if 'Roundtrip' in main else 'false'), main[:60])
+    was = sw.get_attribute('aria-checked'); sw.click(); pg.wait_for_timeout(150)
+    check('the guest can change it', sw.get_attribute('aria-checked') != was)
+    sw.click(); pg.wait_for_timeout(150)
     card.locator('.extra-opt', has_text='Private AC van').click(); pg.wait_for_timeout(200)
     check('clicking the upgrade again removes it', card.locator('.extra-opt.is-on', has_text='Private AC van').count() == 0)
     # the van stands alone (a checkbox); the two boats are a pick-one group
@@ -110,13 +117,13 @@ with sync_playwright() as p:
     check('the van and a boat can be taken together', card.locator('.extra-opt.is-on', has_text='Private AC van').count() == 1 and card.locator('.extra-opt.is-on', has_text='Private boat').count() == 1)
     sb.click(); pg.wait_for_timeout(150)
     check('taking the other boat drops the first, the van stays', card.locator('.extra-opt.is-on', has_text='Speed boat').count() == 1 and card.locator('.extra-opt.is-on', has_text='Private boat').count() == 0 and card.locator('.extra-opt.is-on', has_text='Private AC van').count() == 1)
-    # an upgrade priced per way starts with both ways; the guest can take one way
+    # an upgrade priced per way starts with the chosen trip (both ways only for a round trip); the guest can flip it, and both ways costs more
     van.click(); pg.wait_for_timeout(150)
     both_on = card.get_by_role('switch').first.get_attribute('aria-checked') == 'true'
     t2 = added(card)
     card.get_by_role('switch').first.click(); pg.wait_for_timeout(150)
     t1 = added(card)
-    check('per-way upgrades start with both ways and one way costs less', both_on and t2 > t1 > 0, f'{both_on} {t2} {t1}')
+    check('per-way upgrades start with the chosen trip and both ways costs more', both_on == ('Roundtrip' in main) and (t2 > t1 > 0 if both_on else t1 > t2 > 0), f'{both_on} {t2} {t1} {main[:40]}')
     van.click(); pg.wait_for_timeout(150)
     van.click(); sb.click(); pg.wait_for_timeout(150)
     card.get_by_role('button', name='Add to my stay').click(); pg.wait_for_timeout(300)
