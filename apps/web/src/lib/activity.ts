@@ -2,10 +2,11 @@
 // A random code kept in the browser stands for the guest. Nothing typed by the guest (name, phone, message) is ever included.
 // "Do Not Track" and "Global Privacy Control" switch it off. Signed-in staff are recognised by the server and labelled as admin searches.
 import { PAGE_OF_PATH, type ActivityIn, type SendProblem } from '@atelevi/domain/activity'
+import { sourceOf } from '@atelevi/domain/source'
 import { LIVE, search } from '../state'
 import { hotelPath } from './hotel'
 
-const KEY = 'atelevi-visitor', SEEN = 'atelevi-act-seen'
+const KEY = 'atelevi-visitor', SEEN = 'atelevi-act-seen', SRC = 'atelevi-src'
 let memory = '', queue: ActivityIn[] = [], timer = 0
 const seen = new Set<string>()
 
@@ -16,6 +17,17 @@ const off = (): boolean => {
 const code = () => Array.from(crypto.getRandomValues(new Uint8Array(10)), (x) => (x % 36).toString(36)).join('')
 function visitor(): string {
   try { let v = localStorage.getItem(KEY); if (!v || !/^[a-z0-9]{8,32}$/.test(v)) { v = code(); localStorage.setItem(KEY, v) } return v } catch { return memory || (memory = code()) }
+}
+/** Where this visit came from, worked out once when the guest arrives: a ?src= name in the link, else the site they came from. Only a short word is kept. */
+let source = ''
+function sourceNow(): string {
+  if (source) return source
+  try { source = sessionStorage.getItem(SRC) ?? '' } catch { /* ignore */ }
+  if (source) return source
+  const q = new URLSearchParams(location.search), hq = new URLSearchParams(location.hash.split('?')[1] ?? '')
+  const s = sourceOf({ src: q.get('src') ?? q.get('utm_source') ?? hq.get('src'), referrer: document.referrer, ownHost: location.hostname }) || 'direct'
+  source = s; try { sessionStorage.setItem(SRC, s) } catch { /* ignore */ }
+  return s
 }
 /** Each thing is reported once per browser session (opening the same room ten times is one look). */
 function once(key: string): boolean {
@@ -28,7 +40,7 @@ function once(key: string): boolean {
 function flush() {
   window.clearTimeout(timer); timer = 0
   if (!queue.length) return
-  const events = queue.splice(0, 25), body = JSON.stringify({ visitor: visitor(), events }), url = hotelPath('/api/activity')
+  const events = queue.splice(0, 25), body = JSON.stringify({ visitor: visitor(), events, src: sourceNow() }), url = hotelPath('/api/activity')
   try {
     // a request that may finish after the page is gone (keepalive); the header lets the server recognise a signed-in staff member
     void fetch(url, { method: 'POST', headers: { 'content-type': 'text/plain;charset=UTF-8', 'x-atelevi': '1' }, body, keepalive: true }).catch(() => undefined)

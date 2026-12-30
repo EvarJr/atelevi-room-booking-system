@@ -174,7 +174,7 @@ function createHotelHandler(deps0: Deps) {
         const b = activityBody(await req.json().catch(() => { throw new BadRequest('body', 'expected JSON') }))
         if (!deps.allow(`visitor:${b.visitor}`)) return json({ ok: true })   // too many from one visitor: quietly ignored
         const staff = !!(await deps.auth(req)), t = now()
-        await repo.addActivity(b.events.map((e): ActivityRow => ({ ...e, at: typeof e.at === 'number' ? Math.min(t, Math.max(t - 600_000, e.at)) : t, visitor: b.visitor, staff }))).catch(() => undefined)   // never fail a guest page for this
+        await repo.addActivity(b.events.map((e): ActivityRow => ({ ...e, at: typeof e.at === 'number' ? Math.min(t, Math.max(t - 600_000, e.at)) : t, visitor: b.visitor, staff, ...(b.src ? { src: b.src } : {}) }))).catch(() => undefined)   // never fail a guest page for this
         return json({ ok: true })
       }
       // the "Developed by" credit in the footer (the name and the link only)

@@ -259,6 +259,17 @@ describe('demand report', () => {
 
 describe('guest activity', () => {
   const V = 'abc12345xyz', send = (events: object[], cookie?: string, visitor = V) => call('POST', '/api/activity', { visitor, events }, cookie)
+  it('keeps a word for where the guest came from, and nothing else about it', async () => {
+    const post = (src: unknown, visitor: string) => call('POST', '/api/activity', { visitor, events: [{ kind: 'page', page: 'home' }], src }, '')
+    expect((await post('facebook', 'srcfb12345')).status).toBe(200)
+    expect((await post('https://evil.example/?x=1', 'srcbad1234')).status).toBe(200)   // not a word: the visit is kept, the source is not
+    expect((await call('POST', '/api/activity', { visitor: 'srcodd1234', events: [{ kind: 'page', page: 'home' }], src: 'x', extra: 1 }, '')).status).toBe(400)
+    const g = await (await call('GET', '/api/admin/activity?days=30')).json() as any
+    const bySrc = Object.fromEntries(g.report.sources.map((x: any) => [x.src, x.visitors]))
+    expect(bySrc.facebook).toBe(1); expect(bySrc.unknown).toBeGreaterThanOrEqual(1)
+    expect(JSON.stringify(g)).not.toContain('evil.example')
+    expect(g.report.byHour).toHaveLength(24)
+  })
   it('keeps a guest\'s searches, rooms and pages, and shows staff only totals without names', async () => {
     expect((await send([{ kind: 'page', page: 'home' }, { kind: 'search', checkIn: '2026-12-25', checkOut: '2026-12-28', adults: 2, kids: 1, rooms: 1 }, { kind: 'room_view', roomId: 'twin' }, { kind: 'room_pick', roomId: 'twin' }], '')).status).toBe(200)
     expect((await send([{ kind: 'search', checkIn: '2027-03-01', checkOut: '2027-03-03', adults: 2 }])).status).toBe(200)   // a signed-in staff member: labelled as admin

@@ -1,3 +1,4 @@
+import { sourceLabel } from './source'
 // What guests do on the site, kept anonymously: the dates and number of guests they searched, which rooms they opened and chose,
 // and how far they went. A visitor is a random code kept in the browser: no name, phone number, email or message is ever recorded.
 
@@ -28,6 +29,8 @@ export const PAGE_OF_PATH: Record<string, PageKey> = { '/': 'home', '/explore': 
 /** How long anonymous activity is kept. */
 export const ACTIVITY_DAYS = 90
 export const ACTIVITY_MAX_BATCH = 25
+/** The most rows the "where guests came from" table shows. */
+const SOURCE_ROWS = 12
 /** The most one visitor can add in a day (so a script cannot fill the database). */
 export const ACTIVITY_DAY_CAP = 400
 
@@ -42,14 +45,14 @@ export interface ActivityIn {
   total?: number
   /** for 'send_fail': why Send did not go through */ reason?: SendProblem
 }
-/** One kept row. `staff` marks a search made by signed-in staff checking rooms for a guest. */
-export interface ActivityRow extends ActivityIn { at: number; visitor: string; staff: boolean }
+/** One kept row. `staff` marks a search made by signed-in staff checking rooms for a guest. `src` is where the guest came from (see source.ts). */
+export interface ActivityRow extends ActivityIn { at: number; visitor: string; staff: boolean; src?: string }
 
 const DAY = 86_400_000
 const dayOf = (ms: number) => new Date(ms + 8 * 3_600_000).toISOString().slice(0, 10)
 const between = (a: string, b: string) => Math.round((Date.parse(b) - Date.parse(a)) / DAY)
 
-export interface Journey { visitor: string; label: string; staff: boolean; first: number; last: number; furthest: PageKey; sent: boolean; pages: PageKey[]; searches: { checkIn: string; checkOut: string; adults: number; kids: number; rooms: number; none?: boolean }[]; viewed: string[]; picked: string[]; /** the last page they were on */ leftAt: PageKey; /** the prices they saw: cheapest room on the results page, their total on the review page */ price: { from?: number; total?: number }; /** times they pressed Send */ tries: number; /** the reasons Send did not go through, each once */ problems: SendProblem[] }
+export interface Journey { visitor: string; label: string; staff: boolean; first: number; last: number; furthest: PageKey; sent: boolean; pages: PageKey[]; searches: { checkIn: string; checkOut: string; adults: number; kids: number; rooms: number; none?: boolean }[]; viewed: string[]; picked: string[]; /** the last page they were on */ leftAt: PageKey; /** the prices they saw: cheapest room on the results page, their total on the review page */ price: { from?: number; total?: number }; /** times they pressed Send */ tries: number; /** the reasons Send did not go through, each once */ problems: SendProblem[]; /** where they came from, as first seen */ src: string }
 export interface ActivityReport {
   visitors: number; searchers: number; sentCount: number
   /** guests who searched dates and never sent an inquiry */ notSent: number
@@ -65,6 +68,10 @@ export interface ActivityReport {
   pax: { label: string; n: number }[]
   nights: { label: string; n: number }[]
   rooms: { roomId: string; viewed: number; picked: number }[]
+  /** where guests came from: visitors, how many searched dates, and how many sent an inquiry (most visitors first; the least common are joined as "other") */
+  sources: { src: string; label: string; visitors: number; searched: number; sent: number }[]
+  /** the hours of the day guests are on the site (Manila time): visitors, searches and inquiries in each hour, added up over the period */
+  byHour: { hour: number; visitors: number; searched: number; sent: number }[]
   journeys: Journey[]
 }
 
@@ -83,7 +90,7 @@ export function activityReport(rows: ActivityRow[], opts: { staff: 'exclude' | '
   for (const [visitor, list] of by) {
     n++
     const pages: PageKey[] = []; let furthest = 0
-    const j: Journey = { visitor, label: `Guest ${String(n).padStart(3, '0')}`, staff: list.some((r) => r.staff), first: list[0].at, last: list[list.length - 1].at, furthest: 'home', sent: false, pages, searches: [], viewed: [], picked: [], leftAt: 'home', price: {}, tries: 0, problems: [] }
+    const j: Journey = { visitor, label: `Guest ${String(n).padStart(3, '0')}`, staff: list.some((r) => r.staff), first: list[0].at, last: list[list.length - 1].at, furthest: 'home', sent: false, pages, searches: [], viewed: [], picked: [], leftAt: 'home', price: {}, tries: 0, problems: [], src: list.find((r) => r.src)?.src ?? '' }
     for (const r of list) {
       if (r.kind === 'page' && r.page) { if (pages[pages.length - 1] !== r.page) pages.push(r.page); furthest = Math.max(furthest, PAGE_STEPS.indexOf(r.page)) }
       else if (r.kind === 'search' && r.checkIn && r.checkOut) { const s = { checkIn: r.checkIn, checkOut: r.checkOut, adults: r.adults ?? 1, kids: r.kids ?? 0, rooms: r.rooms ?? 1 }; if (!j.searches.some((x) => JSON.stringify(x) === JSON.stringify(s))) j.searches.push(s); furthest = Math.max(furthest, PAGE_STEPS.indexOf('results')) }
@@ -117,6 +124,14 @@ export function activityReport(rows: ActivityRow[], opts: { staff: 'exclude' | '
   for (const j of counted) { for (const id of j.viewed) { const e = roomT.get(id) ?? { viewed: 0, picked: 0 }; e.viewed++; roomT.set(id, e) } for (const id of j.picked) { const e = roomT.get(id) ?? { viewed: 0, picked: 0 }; e.picked++; roomT.set(id, e) } }
   const noneT = new Map<string, { checkIn: string; checkOut: string; n: number }>()   // each stay once per guest
   for (const j of counted) for (const x of j.searches) if (x.none) { const k = `${x.checkIn}|${x.checkOut}`; const e = noneT.get(k) ?? { checkIn: x.checkIn, checkOut: x.checkOut, n: 0 }; e.n++; noneT.set(k, e) }
+  const srcT = new Map<string, { visitors: number; searched: number; sent: number }>()
+  for (const j of js) { const k = j.src || 'unknown'; const e = srcT.get(k) ?? { visitors: 0, searched: 0, sent: 0 }; e.visitors++; if (j.searches.length) e.searched++; if (j.sent) e.sent++; srcT.set(k, e) }
+  const srcRows = [...srcT].map(([src, v]) => ({ src, label: src === 'unknown' ? 'Not known (before source tracking)' : sourceLabel(src), ...v })).sort((a, b) => b.visitors - a.visitors || (a.src < b.src ? -1 : 1))
+  const sources = srcRows.length > SOURCE_ROWS ? [...srcRows.slice(0, SOURCE_ROWS - 1), srcRows.slice(SOURCE_ROWS - 1).reduce((a, r) => ({ ...a, visitors: a.visitors + r.visitors, searched: a.searched + r.searched, sent: a.sent + r.sent }), { src: 'more', label: 'Other links', visitors: 0, searched: 0, sent: 0 })] : srcRows
+  const hourOf = (ms: number) => new Date(ms + 8 * 3_600_000).getUTCHours()
+  const hourV = Array.from({ length: 24 }, () => ({ v: new Set<string>(), s: new Set<string>(), k: new Set<string>() }))
+  for (const r of use) { const h = hourV[hourOf(r.at)]; h.v.add(r.visitor); if (r.kind === 'search') h.s.add(r.visitor); if (r.kind === 'sent') h.k.add(r.visitor) }
+  const byHour = hourV.map((h, hour) => ({ hour, visitors: h.v.size, searched: h.s.size, sent: h.k.size }))
   const dateT = tally(stays.map((s) => s.checkIn)), monthT = tally(stays.map((s) => s.checkIn.slice(0, 7)))
   return {
     visitors: js.length, searchers: searchers.length, sentCount: js.filter((j) => j.sent).length,
@@ -132,6 +147,7 @@ export function activityReport(rows: ActivityRow[], opts: { staff: 'exclude' | '
     pax: order(['1 guest', '2 guests', '3 guests', '4 guests', '5 guests', '6 guests', '7 guests', '8 or more guests'], pax),
     nights: order(['1 night', '2 nights', '3 nights', '4 nights', '5 nights', '6 nights', '7+ nights'], nightN),
     rooms: [...roomT].map(([roomId, v]) => ({ roomId, ...v })).sort((a, b) => b.viewed + b.picked - (a.viewed + a.picked)),
+    sources, byHour,
     journeys: js.sort((a, b) => b.last - a.last).slice(0, opts.journeys ?? 200),
   }
 }

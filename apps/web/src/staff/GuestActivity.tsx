@@ -3,11 +3,29 @@ import { PAGE_LABEL, SEND_PROBLEMS, type Journey } from '@atelevi/domain/activit
 import { ApiError, staffApi } from '../lib/staffApi'
 import { Card } from '../admin/kit'
 import { HBars } from './HBars'
-import { peso } from '../ui'
+import { peso, toast } from '../ui'
+import { SRC_RE } from '@atelevi/domain/source'
 
 const monthName = (m: string) => new Date(m + '-01T00:00:00').toLocaleDateString('en-PH', { month: 'long', year: 'numeric' })
 const longDay = (d: string) => new Date(d + 'T00:00:00').toLocaleDateString('en-PH', { weekday: 'short', month: 'short', day: 'numeric', year: 'numeric' })
 const stamp = (ms: number) => new Date(ms).toLocaleString('en-PH', { timeZone: 'Asia/Manila', month: 'short', day: 'numeric', hour: 'numeric', minute: '2-digit' })
+const hourName = (h: number) => `${h % 12 || 12} ${h < 12 ? 'AM' : 'PM'}`
+/** A link for a Facebook post or an ad: the same site, with a name on the end so the report shows how many guests it brought. */
+function LinkBuilder() {
+  const [name, setName] = useState('fbpost')
+  const clean = name.trim().toLowerCase().replace(/[^a-z0-9_-]+/g, '-').replace(/^[-_]+/, '').slice(0, 24).replace(/[-_]+$/, '')
+  const link = SRC_RE.test(clean) ? `${location.origin}/?src=${clean}` : ''
+  const copy = async () => { try { await navigator.clipboard.writeText(link); toast('Link copied') } catch { toast('Could not copy. Select the link and copy it.') } }
+  return (
+    <Card title="Make a link for a post or an ad" sub="Use a different name for each post. The table above then shows how many guests each one brought.">
+      <div className="link-builder">
+        <label className="search-mini">Name <input value={name} onChange={(e) => setName(e.target.value)} aria-label="Link name" maxLength={40} placeholder="fbpost" /></label>
+        <code>{link || 'Use letters and numbers'}</code>
+        <button type="button" className="button button--secondary" disabled={!link} onClick={() => void copy()}>Copy link</button>
+      </div>
+    </Card>
+  )
+}
 const leadText = (n: number) => (n <= 0 ? 'Same day' : n === 1 ? '1 day' : n < 60 ? `${n} days` : `${Math.round(n / 30)} months`)
 type Data = NonNullable<Awaited<ReturnType<typeof staffApi.activity>>>
 
@@ -46,6 +64,12 @@ export function GuestActivity() {
             <Card title="Searched check-in by month"><HBars rows={r.byMonth.map((x) => ({ label: monthName(x.month), n: x.n }))} /></Card>
             <Card title="Number of guests searched"><HBars rows={r.pax} /></Card>
           </div>
+          <Card title="Where guests came from" sub="How each guest first reached the site, and how many of them searched and sent an inquiry">
+            <table className="plain-table"><thead><tr><th>From</th><th>Guests</th><th>Searched dates</th><th>Sent an inquiry</th></tr></thead>
+              <tbody>{r.sources.map((x) => <tr key={x.src}><td>{x.label}</td><td>{x.visitors}</td><td>{x.searched}</td><td>{x.sent}</td></tr>)}</tbody></table>
+          </Card>
+          <Card title="Busy hours" sub="Guests on the site in each hour of the day (Manila time), added up over the period. The best time to post is just before the busiest hours."><HBars rows={r.byHour.filter((h) => h.visitors > 0).map((h) => ({ label: `${hourName(h.hour)}${h.sent ? ` · ${h.sent} sent` : ''}`, n: h.visitors }))} /></Card>
+          <LinkBuilder />
           <Card title="Pressed Send but it did not go through" sub={r.sendTrouble.pressed ? `${r.sendTrouble.pressed} guest${r.sendTrouble.pressed === 1 ? '' : 's'} pressed Send. ${r.sendTrouble.stuck} never got an inquiry through.` : 'No guest has pressed Send in this period.'}>{r.sendTrouble.reasons.length ? <HBars rows={r.sendTrouble.reasons.map((x) => ({ label: x.label, n: x.n }))} /> : <p className="muted-note">No problems when sending.</p>}</Card>
           <Card title="Where guests who did not send stopped" sub={r.reviewTotal.n ? `The last page they were on. Those who reached the review page saw a typical total of ${peso(r.reviewTotal.median)} (${r.reviewTotal.n} guest${r.reviewTotal.n === 1 ? '' : 's'}).` : 'The last page they were on, among guests who searched dates.'}>{r.stoppedAt.length ? <HBars rows={r.stoppedAt.map((x) => ({ label: x.label, n: x.n }))} /> : <p className="muted-note">Every guest who searched sent an inquiry.</p>}</Card>
           <Card title="Dates with no available room" sub="Stays guests searched when every room was taken. These are the dates people wanted but could not book.">{r.noRooms.length ? <HBars rows={r.noRooms.map((x) => ({ label: `${longDay(x.checkIn)} to ${longDay(x.checkOut)}`, n: x.n }))} /> : <p className="muted-note">Every search so far found a room.</p>}</Card>

@@ -1,4 +1,5 @@
 import { ACTIVITY_KINDS, ACTIVITY_MAX_BATCH, PAGE_STEPS, SEND_PROBLEM_KEYS, type SendProblem, type ActivityIn, type PageKey } from '@atelevi/domain/activity'
+import { SRC_RE } from '@atelevi/domain/source'
 import { safeUrl } from './credit'
 import { OPTION_FIELDS, SERVICE_FIELDS } from '@atelevi/domain/services'
 import { SEO_PATHS, LISTING_LIMITS } from './seo'
@@ -550,8 +551,8 @@ export function creditBody(b: unknown) {
 }
 
 /** What the guest pages report: a random visitor code and up to 25 things the guest did. Nothing else is accepted. */
-export function activityBody(b: unknown): { visitor: string; events: ActivityIn[] } {
-  const o = obj(b, 'body'); only(o, ['visitor', 'events'])
+export function activityBody(b: unknown): { visitor: string; events: ActivityIn[]; src?: string } {
+  const o = obj(b, 'body'); only(o, ['visitor', 'events', 'src'])
   const visitor = typeof o.visitor === 'string' && /^[a-z0-9]{8,32}$/.test(o.visitor) ? o.visitor : null
   if (!visitor) throw new BadRequest('visitor', 'Invalid visitor.')
   if (!Array.isArray(o.events) || o.events.length === 0 || o.events.length > ACTIVITY_MAX_BATCH) throw new BadRequest('events', 'Send 1 to 25 events.')
@@ -581,7 +582,8 @@ export function activityBody(b: unknown): { visitor: string; events: ActivityIn[
     }
     return out
   })
-  return { visitor, events }
+  const src = typeof o.src === 'string' && SRC_RE.test(o.src) ? o.src : undefined   // a word only; anything else is ignored
+  return { visitor, events, ...(src ? { src } : {}) }
 }
 
 export function maintenanceBody(b: unknown) {
