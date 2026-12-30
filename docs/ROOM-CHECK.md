@@ -26,7 +26,7 @@ A **new, separate** Google Sheet (not the booking sheets, not the staff board). 
 
 Keep the `?key=` part private; do not paste it in chat. Check the link by opening it with `&debug=1` at the end.
 
-One tab per month ("ROOM CHECK DECEMBER 2026"). One row per room and day, with three groups of columns: **SYSTEM VERIFIED**, **MANUAL VERIFIED** (the basis) and **FINAL RECORD**. Rows are green when they match, red when they do not, amber when the system changed after it was proofed, grey when not checked. The site sends changes every few minutes.
+One tab per month ("ROOM CHECK DECEMBER 2026"). One row per room and day, with three groups of columns: **SYSTEM VERIFIED**, **MANUAL VERIFIED** (the basis) and **FINAL RECORD**. The look follows your transient check-in/check-out sheet: navy title bar, teal column headings with filter arrows, white centred rows. Only the Result cell is coloured: green when they match, red when they do not, yellow when the system changed after it was proofed, grey when not checked. The site sends changes every few minutes.
 
 ## If something looks wrong
 

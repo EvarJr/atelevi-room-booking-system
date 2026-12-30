@@ -11,18 +11,18 @@
  *
  * SET UP: see docs/ROOM-CHECK.md. Change SECRET below first, and nothing else.
  */
-var SCRIPT_VERSION = 'roomcheck-2026-12-31-a'; // shown when you open the link with &debug=1
+var SCRIPT_VERSION = 'roomcheck-2026-12-31-b'; // shown when you open the link with &debug=1
 
 var CONFIG = {
   SECRET: 'CHANGE-THIS-TO-A-LONG-RANDOM-TEXT',
   // Leave empty: the script lives in the sheet it writes in. Otherwise the long text between /d/ and /edit of that sheet's address.
   SPREADSHEET_ID: '',
   TIMEZONE: 'Asia/Manila',
-  FONT: 'Plus Jakarta Sans',
+  FONT: 'Arial',
   COLORS: {
-    head: '#0b4f63', head2: '#106880', headText: '#ffffff', accent: '#f4a919', ink: '#0d1321',
-    system: '#d7ebf1', manual: '#ffe9b3', final: '#dff0d8',
-    agreed: '#e3f3e0', mismatch: '#f8c9c9', changed: '#ffe0b2', unchecked: '#eeeeee', line: '#d9d3bd'
+    // the look of the staff's own transient check-in sheet: navy title, teal headings, white rows, soft status colours
+    head: '#1f2a44', head2: '#13917f', headText: '#ffffff', band: '#2f3e5e', line: '#c9ced6',
+    agreed: '#d9ead3', agreedText: '#274e13', mismatch: '#f4cccc', mismatchText: '#990000', changed: '#ffe599', changedText: '#7f6000', unchecked: '#d9d9d9', uncheckedText: '#434343'
   }
 };
 
@@ -66,6 +66,7 @@ function rowOf_(day, r) {
 }
 
 function stateColor_(state) { return CONFIG.COLORS[state] || CONFIG.COLORS.unchecked; }
+function stateTextColor_(state) { return CONFIG.COLORS[(CONFIG.COLORS[state] ? state : 'unchecked') + 'Text']; }
 
 function doGet(e) {
   var p = (e && e.parameter) || {};
@@ -100,8 +101,8 @@ function run_(body) {
       var values = rowOf_(d.day, r), row = at[values[0]];
       if (!row) { row = Math.max(sheet.getLastRow() + 1, FIRST_ROW); at[values[0]] = row; }
       if (row > sheet.getMaxRows()) sheet.insertRowsAfter(sheet.getMaxRows(), 200);
-      sheet.getRange(row, 1, 1, COLUMNS.length).setValues([values]).setBackground(stateColor_(r.state));
-      colorGroups_(sheet, row, r.state);
+      sheet.getRange(row, 1, 1, COLUMNS.length).setValues([values]).setBackground('#ffffff').setFontColor('#000000');
+      styleRow_(sheet, row, r.state);
       written++;
     });
   });
@@ -109,14 +110,12 @@ function run_(body) {
   return { ok: true, rows: written };
 }
 
-/** The colour of the three groups stays a little stronger than the row, so the groups read as three records. */
-function colorGroups_(sheet, row, state) {
-  var from = {}; COLUMNS.forEach(function (c, i) { if (c.g && from[c.g] === undefined) from[c.g] = i + 1; });
-  ['system', 'manual', 'final'].forEach(function (g) {
-    var n = COLUMNS.filter(function (c) { return c.g === g; }).length;
-    var color = g === 'final' && state !== 'agreed' && state !== 'unchecked' && state !== 'changed' ? CONFIG.COLORS.final : (g === 'final' ? (state === 'agreed' ? CONFIG.COLORS.final : CONFIG.COLORS.unchecked) : CONFIG.COLORS[g]);
-    sheet.getRange(row, from[g], 1, n).setBackground(color);
-  });
+/** Rows are white with thin borders, centred like the staff's own sheet; the room is bold and only the Result cell carries the state colour. */
+function styleRow_(sheet, row, state) {
+  var n = COLUMNS.length, full = sheet.getRange(row, 1, 1, n);
+  full.setHorizontalAlignment('center').setFontSize(10).setBorder(true, true, true, true, true, true, CONFIG.COLORS.line, SpreadsheetApp.BorderStyle.SOLID);
+  sheet.getRange(row, 3, 1, 1).setFontWeight('bold');
+  sheet.getRange(row, 4, 1, 1).setBackground(stateColor_(state)).setFontColor(stateTextColor_(state)).setFontWeight('bold');
 }
 
 function sheetFor_(ss, day) {
@@ -124,23 +123,22 @@ function sheetFor_(ss, day) {
   if (sheet) return sheet;
   sheet = ss.insertSheet(name);
   var n = COLUMNS.length;
-  sheet.getRange(1, 1, 1, n).merge().setValue('ATELEVI · ROOM CHECK · ' + MONTH_NAMES[+day.slice(5, 7) - 1] + ' ' + day.slice(0, 4))
-    .setBackground(CONFIG.COLORS.head).setFontColor(CONFIG.COLORS.headText).setFontWeight('bold').setFontSize(14).setFontFamily(CONFIG.FONT);
+  sheet.getRange(1, 1, 1, n).merge().setValue('ROOM CHECK / ' + MONTH_NAMES[+day.slice(5, 7) - 1] + ' ' + day.slice(0, 4))
+    .setBackground(CONFIG.COLORS.head).setFontColor(CONFIG.COLORS.headText).setFontWeight('bold').setFontSize(14).setHorizontalAlignment('center').setVerticalAlignment('middle').setFontFamily(CONFIG.FONT);
   sheet.getRange(2, 1, 1, n).merge().setValue('Manual verified is the basis. A red row means the manual record and the system record differ: staff correct the manual record or the system record on the site. The final record is what was proofed. The site rewrites this sheet: do not type in it.')
-    .setFontStyle('italic').setWrap(true).setFontFamily(CONFIG.FONT);
+    .setBackground(CONFIG.COLORS.head).setFontColor('#c9ced6').setFontSize(9).setHorizontalAlignment('center').setWrap(true).setFontFamily(CONFIG.FONT);
   var bands = [['SYSTEM VERIFIED', 'system'], ['MANUAL VERIFIED', 'manual'], ['FINAL RECORD', 'final']];
   bands.forEach(function (b) {
     var idx = []; COLUMNS.forEach(function (c, i) { if (c.g === b[1]) idx.push(i + 1); });
-    sheet.getRange(3, idx[0], 1, idx.length).merge().setValue(b[0]).setHorizontalAlignment('center').setFontWeight('bold').setBackground(CONFIG.COLORS[b[1]]).setFontFamily(CONFIG.FONT);
+    sheet.getRange(3, idx[0], 1, idx.length).merge().setValue(b[0]).setHorizontalAlignment('center').setFontWeight('bold').setBackground(CONFIG.COLORS.band).setFontColor(CONFIG.COLORS.headText).setFontFamily(CONFIG.FONT);
   });
   sheet.getRange(HEAD_ROW, 1, 1, n).setValues([COLUMNS.map(function (c) { return c.h; })])
-    .setBackground(CONFIG.COLORS.head2).setFontColor(CONFIG.COLORS.headText).setFontWeight('bold').setFontFamily(CONFIG.FONT).setWrap(true).setVerticalAlignment('middle');
-  sheet.getRange(HEAD_ROW + 1, 1, 1, n).setBorder(true, null, null, null, null, null, CONFIG.COLORS.accent, SpreadsheetApp.BorderStyle.SOLID_MEDIUM);
+    .setBackground(CONFIG.COLORS.head2).setFontColor(CONFIG.COLORS.headText).setFontWeight('bold').setFontSize(10).setFontFamily(CONFIG.FONT).setWrap(true).setHorizontalAlignment('center').setVerticalAlignment('middle');
   COLUMNS.forEach(function (c, i) { sheet.setColumnWidth(i + 1, c.w); });
   sheet.hideColumns(1);
   sheet.setFrozenRows(HEAD_ROW); // rows only: the title and notes are merged across every column, and Google cannot freeze columns through a merged cell
   var rowsLeft = sheet.getMaxRows() - HEAD_ROW + 1;
-  sheet.getRange(FIRST_ROW, 1, rowsLeft - 1, n).setFontFamily(CONFIG.FONT).setVerticalAlignment('middle');
+  sheet.getRange(FIRST_ROW, 1, rowsLeft - 1, n).setFontFamily(CONFIG.FONT).setVerticalAlignment('middle').setHorizontalAlignment('center');
   sheet.getRange(HEAD_ROW, 1, rowsLeft, n).createFilter();
   // a warning if someone starts to type in it (the site would replace it anyway)
   sheet.protect().setWarningOnly(true).setDescription('The site writes this sheet');
