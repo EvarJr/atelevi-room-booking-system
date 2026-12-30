@@ -1,3 +1,4 @@
+import type { SecurityEvent } from '@atelevi/domain/security'
 import type { ActivityRow } from '@atelevi/domain/activity'
 import { toDay } from '@atelevi/domain/dates'
 import { DEFAULT_HOTEL, blankSettings, defaultHotel, type Hotel } from '@atelevi/domain/hotels'
@@ -156,6 +157,10 @@ export class MemoryRepository implements Repository {
   async addActivity(rows: ActivityRow[]) { this.activity.push(...rows.map((r) => ({ ...r }))) }
   async activitySince(fromMs: number, limit: number) { return this.activity.filter((r) => r.at >= fromMs).sort((a, b) => b.at - a.at).slice(0, limit) }
   async pruneActivity(beforeMs: number) { this.activity = this.activity.filter((r) => r.at >= beforeMs) }
+  security: SecurityEvent[] = []
+  async addSecurity(rows: SecurityEvent[]) { this.security.push(...rows) }
+  async securitySince(fromMs: number) { return this.security.filter((e) => e.at >= fromMs) }
+  async pruneSecurity(beforeMs: number) { this.security = this.security.filter((e) => e.at >= beforeMs) }
   async visitsSince(fromDay: string) { const by: Record<string, number> = {}; for (const [k, n] of Object.entries(this.visits)) { const d = k.slice(0, 10); if (d >= fromDay) by[d] = (by[d] ?? 0) + n } return Object.entries(by).map(([day, hits]) => ({ day, hits })) }
   async listAudit(limit: number) { return this.auditLog.slice(-limit).reverse().map((a, i) => ({ id: i, at: Date.now(), by: this.profiles.find((p) => p.id === a.actorId)?.displayName ?? null, action: a.action, target: a.target, detail: a.detail ?? null })) }
 

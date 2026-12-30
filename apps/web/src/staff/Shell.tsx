@@ -2,7 +2,7 @@ import '../staff-ui.css'
 import { needRoom, refreshNeedRoom } from './needRoom'
 import { canQuote } from '../guest/useStaffMode'
 import { Fragment, useEffect, useState } from 'react'
-import { Moon, Sun, Building2, GanttChart, LayoutDashboard, CalendarDays, ArrowLeft, BarChart3, BedDouble, ConciergeBell, Package, Receipt, Sparkles, Boxes, Ellipsis, FileText, Search, FilePen, MessageCircle, ShieldCheck, KeyRound, UserRound, Users, Wrench, X } from 'lucide-react'
+import { Moon, Sun, Building2, GanttChart, LayoutDashboard, CalendarDays, ArrowLeft, BarChart3, BedDouble, ConciergeBell, Package, Receipt, Sparkles, Boxes, Ellipsis, FileText, Search, FilePen, MessageCircle, ShieldAlert, ShieldCheck, KeyRound, UserRound, Users, Wrench, X } from 'lucide-react'
 import { can, JOB_NAME } from '@atelevi/domain/roles'
 import { Brand, go, usePath } from '../ui'
 import { useNight, setNight } from './theme'
@@ -31,6 +31,7 @@ import { StaffPlanner } from './Planner'
 import { StaffDashboard } from './Dashboard'
 import { StaffBalances, StaffPayments } from './Payments'
 import { StaffLog, StaffMaintenance } from './Site'
+import { StaffSecurity } from './Security'
 import { loadAdminData, startSiteSync } from '../lib/siteSync'
 
 /** group: where the item sits in the side menu. */
@@ -53,6 +54,7 @@ const ITEMS = [
   { group: 'The hotel', id: 'content', label: 'Content', icon: FilePen, superOnly: true, area: null },
   { group: 'Team', id: 'people', label: 'People', icon: Users, superOnly: true, area: null },
   { group: 'Team', id: 'roles', label: 'Roles', icon: KeyRound, superOnly: true, area: null },
+  { group: 'Team', id: 'security', label: 'Security', icon: ShieldAlert, superOnly: true, area: null },
   { group: 'Team', id: 'log', label: 'Change log', icon: ShieldCheck, superOnly: false, area: 'log' as const },
   { group: 'Team', id: 'system', label: 'Maintenance', icon: Wrench, superOnly: true, area: null },
   { group: 'Me', id: 'account', label: 'My account', icon: UserRound, superOnly: false, area: null },
@@ -125,6 +127,7 @@ export function StaffArea() {
           {cur.id === 'payments' && <StaffPayments />}
           {cur.id === 'balances' && <StaffBalances />}
           {cur.id === 'log' && <StaffLog />}
+          {cur.id === 'security' && <StaffSecurity />}
           {user.role === 'super' && cur.id === 'roles' && <StaffRoles />}
           {user.role === 'super' && ready && cur.id === 'system' && <StaffMaintenance />}
           {cur.id === 'account' && <AccountPage />}

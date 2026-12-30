@@ -26,6 +26,7 @@ import type { CalendarTarget } from './calendar'
 import { err, json } from './http'
 import { Preflight } from './preflight'
 import { staffRoutes } from './staff-routes'
+import { SecurityWatch } from './security-watch'
 import { guestClosed } from './availability-check'
 
 export interface Staff { id: string; role: 'admin' | 'super'; name?: string; username?: string; email?: string; mustChangePassword?: boolean; sessionHash?: string }
@@ -41,6 +42,7 @@ export interface Deps {
   googleStart?: (origin: string) => string // where to send a super admin to sign in with Google
   calendar?: CalendarTarget // the Google Calendar script (see docs/CALENDAR.md); unset means no calendar sync
   backup?: BackupTarget // the backup sheet's script (see docs/BACKUP.md); unset means backups are off
+  watch?: SecurityWatch // counts what the site refuses, for the owners' Security page (one is made when none is given)
 }
 
 const CODE_CHARS = 'ABCDEFGHJKMNPQRSTUVWXYZ23456789' // no 0, O, 1, I, L
@@ -50,7 +52,8 @@ const refCode = () => {
 }
 
 /** The API for one hotel. Every query inside it runs on `deps.repo`, which is already limited to that hotel. */
-function createHotelHandler(deps: Deps) {
+function createHotelHandler(deps0: Deps) {
+  const watch = deps0.watch ?? new SecurityWatch(), deps: Deps = { ...deps0, watch }
   const now = deps.now ?? Date.now
   const { repo } = deps
   const staffHandler = staffRoutes(deps, now)
@@ -73,13 +76,13 @@ function createHotelHandler(deps: Deps) {
     return null
   }
 
-  return async function handle(req: Request): Promise<Response> {
+  const run = async (req: Request): Promise<Response> => {
     const url = new URL(req.url)
     const path = url.pathname.replace(/\/+$/, '')
     const ip = req.headers.get('cf-connecting-ip') ?? 'unknown'
     try {
       if (path === '/api/health' && req.method === 'GET') return json({ ok: true })
-      if (Number(req.headers.get('content-length') ?? 0) > 1_200_000) return err(413, 'too-large') // the biggest thing sent here is one shrunk picture
+      if (Number(req.headers.get('content-length') ?? 0) > 1_200_000) { watch.note('too-large', ip, path); return err(413, 'too-large') } // the biggest thing sent here is one shrunk picture
 
       // staff sign-in and staff tools come first: they work even in maintenance mode
       const staffReply = await staffHandler(req, path, url, ip)
@@ -125,7 +128,7 @@ function createHotelHandler(deps: Deps) {
       const maint = await repo.setting<{ on: boolean; message?: string; returnDate?: string }>('maintenance', { on: false })
       if (maint.on && !(await deps.auth(req))) return json({ error: 'maintenance', message: maint.message ?? null, returnDate: maint.returnDate ?? null }, 503)
 
-      if (!deps.allow(`${ip}:${req.method === 'POST' ? path : 'read'}`)) return err(429, 'slow-down')
+      if (!deps.allow(`${ip}:${req.method === 'POST' ? path : 'read'}`)) { watch.note('rate-limited', ip, path); return err(429, 'slow-down') }
 
       // Setup check: says only whether the database answers, with a status number and code. Never keys, addresses or messages.
       if (req.method === 'GET' && path === '/api/health/db') {
@@ -226,7 +229,7 @@ function createHotelHandler(deps: Deps) {
           badDates ? null : sellingPrices(repo), badDates || !(b.extras.length || b.bundleId) ? null : repo.setting<Catalog>('services', DEFAULT_CATALOG), badDates || serviceOnly ? null : bookedMap(b.checkIn, b.checkOut),
           b.bundleId ? repo.setting('bundles', []) : null,
         ])
-        if (!human) return err(403, 'bot-check-failed')
+        if (!human) { watch.note('bot-check', ip, path); return err(403, 'bot-check-failed') }
         if (again) return json({ refCode: again.refCode, total: again.quote.total + (again.quote.extras?.total ?? 0), replayed: true })
         if (badDates) return badDates
         // a split stay (rooms moving on from one to the next) only when a super admin turned it on, and only if every guest's rooms cover the stay
@@ -280,12 +283,20 @@ function createHotelHandler(deps: Deps) {
         }
       }
 
+      watch.note('probe', ip, path)   // an address that is not part of the site
       return err(404, 'not-found')
     } catch (e) {
       if (e instanceof BadRequest) return err(400, 'bad-request', { field: e.field, message: e.message })
       console.error('api error', e instanceof Error ? e.message : e) // details stay in the log, never in the response
       return err(500, 'server')
     }
+  }
+  // once a minute (at most) the counts are handed over to be kept; a failure there never touches the request
+  return async function handle(req: Request): Promise<Response> {
+    const res = await run(req)
+    const rows = watch.take(now())
+    if (rows.length) await repo.addSecurity(rows).catch(() => undefined)
+    return res
   }
 }
 
@@ -306,7 +317,8 @@ const STAFF_PATH = /^\/api\/(staff|admin|master|planner)(\/|$)/
  * One API for every hotel. The page says which hotel it means with an `x-hotel` header (staff) or `?hotel=` (guests, so cached answers stay apart);
  * with neither it is Atelevi Guest House, so everything that exists today keeps working. Each hotel's handler is made once and reused.
  */
-export function createHandler(deps: Deps) {
+export function createHandler(deps0: Deps) {
+  const deps: Deps = { ...deps0, watch: deps0.watch ?? new SecurityWatch() }   // one watch for every hotel
   const made = new Map<string, (req: Request) => Promise<Response>>()
   const forHotel = (id: string) => {
     let h = made.get(id)

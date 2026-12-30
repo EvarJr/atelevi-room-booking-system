@@ -931,3 +931,14 @@ html.staff-dark.staff-ui .sidebar img, html.staff-dark.staff-ui .pl-bar-s img { 
 @keyframes spin-once { to { transform: rotate(360deg); } }
 .spin-once { animation: spin-once .7s linear infinite; }
 @media (prefers-reduced-motion: reduce) { .spin-once { animation: none; opacity: .6; } }
+
+.sec-status { display: flex; flex-wrap: wrap; gap: 0.5rem 1rem; align-items: baseline; padding: 0.9rem 1.1rem; border-radius: 14px; margin: 0 0 1rem; border: 1px solid transparent; }
+.sec-status strong { font-size: 1.05rem; }
+.sec-status--ok { background: #e6f4ec; color: #167548; border-color: #bfe0cd; }
+.sec-status--warn { background: #fdecc8; color: #7a4b00; border-color: #f1d28f; }
+.sec-status--bad { background: #fde3e1; color: #8c1d18; border-color: #f2b8b4; }
+.sec-steps { margin: 0; padding-left: 1.2rem; display: grid; gap: 0.6rem; }
+.plain-table { width: 100%; border-collapse: collapse; font-size: 0.92rem; }
+.plain-table th, .plain-table td { text-align: left; padding: 0.45rem 0.5rem; border-bottom: 1px solid var(--line, #e3e8ec); vertical-align: top; }
+.plain-table th { font-weight: 600; color: var(--muted, #5b6b78); }
+.plain-table code { word-break: break-all; }

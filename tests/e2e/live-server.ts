@@ -44,6 +44,12 @@ createServer(async (req, res) => {
   const url = new URL(req.url!, 'http://x')
   if (url.pathname === '/__test/maintenance') { maintenance = url.searchParams.get('on') === '1'; repo.settings['maintenance'] = maintenance ? { on: true, message: 'Back soon' } : { on: false }; res.end('ok'); return }
   if (url.pathname === '/__test/credit') { repo.settings['credit'] = { label: 'Developed by Test Dev', url: 'https://example.com/me' }; res.end('ok'); return }
+  if (url.pathname === '/__test/seed-security') { // what the security watch found lately: ?n=400 puts that many refused requests into the last few minutes
+    const n = Number(url.searchParams.get('n') ?? 0), at = Date.now()
+    repo.security.length = 0
+    if (n > 0) repo.security.push({ at: at - 120_000, kind: 'rate-limited', n, ips: [{ ip: '203.0.113.9', n: Math.round(n * 0.8) }, { ip: '198.51.100.4', n: Math.round(n * 0.2) }], paths: [{ path: '/api/rooms', n }] }, { at: at - 3_600_000 * 5, kind: 'probe', n: 4, ips: [{ ip: '203.0.113.9', n: 4 }], paths: [{ path: '/api/wp-login.php', n: 4 }] })
+    res.end('ok'); return
+  }
   if (url.pathname === '/__test/contact') { repo.settings['contact'] = url.searchParams.get('on') === '1' ? { messenger: 'atelevi.guesthouse', whatsapp: '+63 917 123 4567' } : {}; res.end('ok'); return }
   if (url.pathname === '/__test/google') { res.writeHead(302, { location: '/auth/callback#access_token=g-mara' }); res.end(); return }
   if (url.pathname === '/__test/lastmail') { res.setHeader('content-type', 'application/json'); res.end(JSON.stringify(mails[mails.length - 1] ?? null)); return }

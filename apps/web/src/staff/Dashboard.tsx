@@ -5,6 +5,7 @@ import { metrics, periodOf, watchlist, type Inputs, type PeriodId } from '@atele
 import { paidCents } from '@atelevi/domain/payments'
 import { ApiError, staffApi } from '../lib/staffApi'
 import { health, monthly, monthSpan, VERDICT_TEXT } from '@atelevi/domain/finance'
+import { Notice } from '../ui'
 import { CORAL, Donut, GroupBars, HBars, OCEAN, PALETTE, PALM, SUN, short } from './ExecCharts'
 
 const p2 = (c: number) => (c < 0 ? '−' : '') + '₱' + (Math.abs(c) / 100).toLocaleString('en-PH', { minimumFractionDigits: 2, maximumFractionDigits: 2 })
@@ -34,6 +35,8 @@ export function StaffDashboard() {
     } catch (e) { setBad(e instanceof ApiError ? e.text : 'Could not load the dashboard. Check your connection.') } finally { setBusy(false) }
   }
   useEffect(() => { void load(); const t = setInterval(() => setClock(Date.now()), 1000); return () => clearInterval(t) }, [])
+  const [sec, setSec] = useState<{ status: string; summary: string } | null>(null)
+  useEffect(() => { staffApi.security(1).then((x) => setSec(x.report)).catch(() => undefined) }, [])   // the owners hear about a push here, not only on the Security page
   const t = today(), inp = data?.inp
   const range = useMemo(() => (pid === 'custom' ? { from: cFrom <= cTo ? cFrom : cTo, to: addDays(cFrom <= cTo ? cTo : cFrom, 1), label: `${cFrom} to ${cTo}` } : (() => { const p = periodOf(pid, t); return { from: p.from, to: p.to, label: PERIODS.find(([i]) => i === pid)?.[1] ?? p.label } })()), [pid, cFrom, cTo, t])
   const m = useMemo(() => (inp ? metrics(inp, range.from, range.to) : null), [inp, range])
@@ -68,6 +71,7 @@ export function StaffDashboard() {
   const nice = (d: string) => new Date(d + 'T00:00:00').toLocaleDateString('en-PH', { month: 'short', day: 'numeric' })
   return (
     <div className="exec">
+      {sec && sec.status !== 'quiet' && <Notice tone={sec.status === 'pressure' ? 'danger' : 'warning'} title={sec.status === 'pressure' ? 'The site is under pressure' : 'The site is busier than usual'}> {sec.summary} <a href="#/staff/security">Open Security</a></Notice>}
       <section className="ex-hero" aria-label="Business at a glance">
         <div className="ex-hero__top">
           <div><h1>Business at a glance</h1><p className="ex-hero__date">{new Date(clock).toLocaleDateString('en-US', { weekday: 'long', month: 'long', day: 'numeric', year: 'numeric', timeZone: 'Asia/Manila' })} · {stamp(clock)}</p></div>

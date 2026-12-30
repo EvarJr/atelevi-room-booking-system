@@ -5,6 +5,7 @@ import { canEditInquiry, LOCKED } from './inquiry-access'
 import { groupOf, Preflight, roomsToChoose } from './preflight'
 import { readFormats } from '@atelevi/domain/formats'
 import { EXPENSE_LIMITS, readExpenseBook } from '@atelevi/domain/expenses'
+import { SECURITY_DAYS, securityReport } from '@atelevi/domain/security'
 import { finishedBy, HK_LIMITS, readHousekeeping, turnoverKey, turnovers, withState, type CleanState } from '@atelevi/domain/housekeeping'
 import { markProblem, readMarks, trimMarks } from '@atelevi/domain/staymarks'
 import { manilaDay, newTally, profileOf, roomRecords, scoreRoom, sqmOf, tallyKey, type Celebration } from '@atelevi/domain/housegame'
@@ -142,14 +143,15 @@ export function staffRoutes(deps: Deps, now: () => number) {
 
     // ---------- before sign-in ----------
     if (path === '/api/staff/login' && req.method === 'POST') {
-      if (!deps.allow(`${ip}:staff-login`)) return err(429, 'slow-down')
+      if (!deps.allow(`${ip}:staff-login`)) { deps.watch?.note('rate-limited', ip, path); return err(429, 'slow-down') }
       const b = loginBody(await body(req))
-      if (!(await deps.turnstile(b.turnstileToken, ip))) return err(403, 'bot-check-failed')
+      if (!(await deps.turnstile(b.turnstileToken, ip))) { deps.watch?.note('bot-check', ip, path); return err(403, 'bot-check-failed') }
       const p = await repo.profileByUsername(b.username)
       const usable = p && p.active && p.provider === 'password'
       if (usable && (p.lockedUntil ?? 0) > now()) return err(423, 'locked', { message: `Too many tries. Try again in ${LOCK_MINUTES} minutes.` })
       const ok = await identity.passwordLogin(usable ? p.email : 'nobody@invalid.example', b.password) // same work either way, so the timing does not reveal who exists
       if (!usable || !ok) {
+        deps.watch?.note('sign-in-failed', ip, path)
         if (usable) {
           const fails = p.failedAttempts + 1
           await repo.updateProfile(p.id, fails >= LOCK_TRIES ? { failedAttempts: 0, lockedUntil: now() + LOCK_MINUTES * 60_000 } : { failedAttempts: fails })
@@ -203,7 +205,7 @@ export function staffRoutes(deps: Deps, now: () => number) {
 
     if (path === '/api/staff/resend' && req.method === 'POST') {
       if (!deps.mailer) return off()
-      if (!deps.allow(`${ip}:staff-resend`)) return err(429, 'slow-down')
+      if (!deps.allow(`${ip}:staff-resend`)) { deps.watch?.note('rate-limited', ip, path); return err(429, 'slow-down') }
       const b = resendBody(await body(req))
       const c = await repo.challengeById(b.challengeId)
       const p = c && (await repo.profileById(c.profileId))
@@ -214,7 +216,7 @@ export function staffRoutes(deps: Deps, now: () => number) {
 
     if (path === '/api/staff/verify' && req.method === 'POST') {
       if (!deps.mailer) return off()
-      if (!deps.allow(`${ip}:staff-verify`)) return err(429, 'slow-down')
+      if (!deps.allow(`${ip}:staff-verify`)) { deps.watch?.note('rate-limited', ip, path); return err(429, 'slow-down') }
       const b = verifyBody(await body(req))
       const c = await repo.challengeById(b.challengeId)
       const p = c && (await repo.profileById(c.profileId))
@@ -235,7 +237,7 @@ export function staffRoutes(deps: Deps, now: () => number) {
     }
 
     if (path === '/api/staff/google' && req.method === 'POST') {
-      if (!deps.allow(`${ip}:staff-google`)) return err(429, 'slow-down')
+      if (!deps.allow(`${ip}:staff-google`)) { deps.watch?.note('rate-limited', ip, path); return err(429, 'slow-down') }
       const b = googleBody(await body(req))
       const g = await identity.userFromToken(b.accessToken)
       if (!g || !g.verified || g.provider !== 'google') return err(401, 'invalid-login', { message: 'Google sign-in did not work. Try again.' })
@@ -290,6 +292,7 @@ export function staffRoutes(deps: Deps, now: () => number) {
     // Every request below needs a permission (see needFor in the domain). A request nobody listed is for owners only.
     const grants = await grantsFor(self)
     if (!allowed(grants, self.role === 'super', req.method, path)) {
+      deps.watch?.note('denied', ip, path)
       await repo.audit(self.id, 'access.denied', `${req.method} ${shape(path)}`, { role: self.role, job: self.role === 'super' ? null : self.job ?? 'front' }).catch(() => undefined)
       return err(403, 'not-allowed', { message: 'Your job does not include this. Ask an owner if you need it.' })
     }
@@ -1261,6 +1264,10 @@ export function staffRoutes(deps: Deps, now: () => number) {
           before = page[page.length - 1].createdAt
         }
         return json({ inquiries: rows, note: rows.length >= MAX ? `Showing the latest ${MAX} inquiries.` : null })
+      }
+      if (path === '/api/admin/security' && req.method === 'GET') {   // the owners' Security page
+        const days = Math.min(SECURITY_DAYS, Math.max(1, Number(new URL(req.url).searchParams.get('days')) || 7)), t = now()
+        return json({ days, report: securityReport(await repo.securitySince(t - days * 86_400_000).catch(() => []), t, days) })
       }
       if (path === '/api/admin/log' && req.method === 'GET') return json({ log: await repo.listAudit(Math.min(500, Math.max(1, Number(url.searchParams.get('limit')) || 100))) })
 

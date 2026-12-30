@@ -174,6 +174,29 @@ describe('rate limiting', () => {
   })
 })
 
+describe('security watch', () => {
+  it('counts what it refuses and hands it over once a minute, with the busiest address', async () => {
+    let t = NOW
+    const h = createHandler({ repo, now: () => t, allow: memoryLimiter(3, 60_000, () => t), turnstile: async () => true, auth: async () => null })
+    const from = (ip: string, path = '/api/rooms') => h(new Request('http://x' + path, { headers: { 'cf-connecting-ip': ip } }))
+    for (let i = 0; i < 6; i++) await from('203.0.113.9')            // 3 allowed, 3 refused
+    await from('198.51.100.4', '/api/wp-login.php')                  // a place that is not part of the site
+    expect(repo.security).toEqual([])                                // nothing is written while the minute runs
+    t += 61_000; await from('198.51.100.5')                          // the next request after a minute hands the counts over
+    const limited = repo.security.find((e) => e.kind === 'rate-limited')!
+    expect(limited.n).toBe(3); expect(limited.ips).toEqual([{ ip: '203.0.113.9', n: 3 }]); expect(limited.paths).toEqual([{ path: '/api/rooms', n: 3 }])
+    expect(repo.security.find((e) => e.kind === 'probe')).toMatchObject({ n: 1, ips: [{ ip: '198.51.100.4', n: 1 }] })
+    const written = repo.security.length; t += 1000; await from('198.51.100.6'); expect(repo.security.length).toBe(written)   // within the same minute: nothing more
+  })
+  it('counts a failed human check', async () => {
+    let t = NOW
+    const h2 = createHandler({ repo, now: () => t, allow: () => true, turnstile: async () => false, auth: async () => null })
+    await h2(new Request('http://x/api/inquiries', { method: 'POST', headers: { 'content-type': 'application/json', 'cf-connecting-ip': '192.0.2.7' }, body: JSON.stringify(body({})) }))
+    t += 61_000; await h2(new Request('http://x/api/health'))
+    expect(repo.security.find((e) => e.kind === 'bot-check')).toMatchObject({ n: 1, ips: [{ ip: '192.0.2.7', n: 1 }] })
+  })
+})
+
 describe('staff status changes', () => {
   const send = async () => (await (await call('POST', '/api/inquiries', body({ checkIn: '2026-12-20', checkOut: '2026-12-22' }))).json()).refCode
   const idOf = (code: string) => repo.inquiries.find((i) => i.refCode === code)!.id

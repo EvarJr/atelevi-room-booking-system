@@ -1,4 +1,5 @@
 // The real storage: Supabase's REST interface (PostgREST), called with the service key from the server only.
+import type { SecurityEvent } from '@atelevi/domain/security'
 import type { ActivityRow } from '@atelevi/domain/activity'
 import type { InquiryStatus, Settings } from '@atelevi/domain/types'
 import { isJob } from '@atelevi/domain/roles'
@@ -252,6 +253,18 @@ export class SupabaseRepository implements Repository {
   }
   async pruneActivity(beforeMs: number) {
     await this.req(`guest_activity?at=lt.${encodeURIComponent(new Date(beforeMs).toISOString())}`, { method: 'DELETE', headers: { prefer: 'return=minimal' } })
+  }
+  // ---- security watch (migration 0022). A missing table must never break a page, so callers catch.
+  async addSecurity(rows: SecurityEvent[]) {
+    if (!rows.length) return
+    await this.req('security_event', { method: 'POST', headers: { prefer: 'return=minimal' }, body: JSON.stringify(rows.map((r) => ({ at: new Date(r.at).toISOString(), hotel_id: this.hotelId, kind: r.kind, n: r.n, ips: r.ips, paths: r.paths }))) })
+  }
+  async securitySince(fromMs: number) {
+    const rows = await this.req(`security_event?select=at,kind,n,ips,paths&at=gte.${encodeURIComponent(new Date(fromMs).toISOString())}&hotel_id=eq.${encodeURIComponent(this.hotelId)}&order=at.desc&limit=20000`) as { at: string; kind: SecurityEvent['kind']; n: number; ips: SecurityEvent['ips']; paths: SecurityEvent['paths'] }[]
+    return rows.map((r): SecurityEvent => ({ at: Date.parse(r.at), kind: r.kind, n: r.n, ips: r.ips ?? [], paths: r.paths ?? [] }))
+  }
+  async pruneSecurity(beforeMs: number) {
+    await this.req(`security_event?at=lt.${encodeURIComponent(new Date(beforeMs).toISOString())}`, { method: 'DELETE', headers: { prefer: 'return=minimal' } })
   }
   async listAudit(limit: number) {
     const rows = await this.req(`audit_log?select=id,action,target,detail,at,profiles(display_name)&order=id.desc&limit=${Math.min(500, Math.max(1, limit))}`) as { id: number; action: string; target: string | null; detail: unknown; at: string; profiles: { display_name: string } | null }[]
