@@ -10,8 +10,16 @@ const peso = (n: number) => '₱' + Math.round(n).toLocaleString('en-US')
 const plural = (n: number, w: string) => `${n} ${w}${n === 1 ? '' : 's'}`
 
 /** Group the engine's night-by-night lines into one readable line per room. */
-export function groupRoom(q: QuoteOk, roomId: string, piece?: number) {
-  const mine = q.lines.filter((l) => l.roomId === roomId && (piece == null || l.piece == null || l.piece === piece))
+/** The engine writes one run of lines per selected room, each starting on its first night. Split them by position, not by room id: identical rooms are priced as their listing, so two of them share one id. */
+export function entryLines(q: QuoteOk): QuoteOk['lines'][] {
+  const chunks: QuoteOk['lines'][] = []
+  for (const l of q.lines) { if (l.kind === 'room' && (l.piece != null ? l.piece === chunks.length : l.date === q.lines[0].date)) chunks.push([]); chunks[chunks.length - 1]?.push(l) }
+  return chunks
+}
+
+/** The lines of the n-th selected room, grouped into readable amounts. */
+export function groupRoom(q: QuoteOk, n: number) {
+  const mine = entryLines(q)[n] ?? []
   const nightly = mine.filter((l) => l.kind === 'room')
   const segs: { amount: number; n: number; season?: string }[] = []
   for (const l of nightly) {
@@ -94,9 +102,7 @@ const packageIncludes = (lines: ExtraLine[]) => lines.map((l) => l.option).join(
  */
 export function buildQuotation(i: QuoteSource, roomName: (id: string) => string, _hotelName: string, withForm: boolean, fmt: Formats = DEFAULT_FORMATS): string {
   const q = i.quote, many = i.selection.length > 1
-  // the engine writes one run of lines per selected room, each starting on the check-in night; match them by position, not by room id (identical rooms are priced as their listing)
-  const chunks: QuoteOk['lines'][] = []
-  for (const l of q.lines) { if (l.kind === 'room' && (l.piece != null ? l.piece === chunks.length : l.date === q.lines[0].date)) chunks.push([]); chunks[chunks.length - 1]?.push(l) }
+  const chunks = entryLines(q)
   const blocks = i.selection.map((r, n) => {
     const mine = chunks[n] ?? []
     const room = mine.filter((l) => l.kind === 'room'), kids = mine.filter((l) => l.kind === 'kid')

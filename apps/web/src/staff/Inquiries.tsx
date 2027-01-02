@@ -17,7 +17,7 @@ import { dropDraft, hasDraft, readDraft, writeDraft } from '../lib/drafts'
 import { loadSheetNames, sheetNames, withSheet } from '../lib/sheetNames'
 import { SelectionEditor } from './SelectionEditor'
 import { NightlyPrices } from './NightlyPrices'
-import { buildBookingForm, buildQuotation } from '../lib/quotation'
+import { buildBookingForm, buildQuotation, entryLines } from '../lib/quotation'
 import { buildActivityForm, buildTransferForm } from '../lib/serviceForms'
 import { copyText } from '../guest/Sent'
 import { ConflictsAlert, useReport } from '../admin/Conflicts'
@@ -166,8 +166,8 @@ function InquiryDetail({ id, ids, onGo, onClose, onChanged, roomName }: { id: st
   const sess = staffSession.use(), superNow = sess.phase === 'in' && sess.user.role === 'super'
   const q = data?.inquiry.quote
   const canEdit = data?.inquiry.canEdit !== false // the server says who may edit; tagged to another admin means view only
-  const group = (roomId: string, piece?: number) => {
-    const lines = q!.lines.filter((l) => l.roomId === roomId && (piece == null || l.piece == null || l.piece === piece))
+  const group = (n: number) => {
+    const lines = entryLines(q!)[n] ?? []
     return { room: lines.filter((l) => l.kind === 'room').reduce((a, l) => a + l.amount, 0), kids: lines.filter((l) => l.kind === 'kid').reduce((a, l) => a + l.amount, 0) }
   }
   const step = data ? nextStep(data.inquiry, today) : null
@@ -231,7 +231,7 @@ function InquiryDetail({ id, ids, onGo, onClose, onChanged, roomName }: { id: st
               {data.inquiry.rooms.length > 0 && !data.inquiry.selection.some((x) => x.slot != null) && <SelectionEditor inquiry={data.inquiry} locked={data.inquiry.status === 'Booked' || !canEdit} onSaved={() => { void refresh(); onChanged(); void refreshNeedRoom() }} />}
               {data.inquiry.rooms.length > 0 && <NightlyPrices key={data.inquiry.total + ':' + data.inquiry.quote.lines.length} inquiry={data.inquiry} roomName={roomName} locked={data.inquiry.status === 'Booked' || !canEdit} onSaved={() => { void refresh(); onChanged() }} />}
               <div className="price-list">
-            {data.inquiry.rooms.map((r, n) => { const g = group(r.roomId, r.from ? n : undefined); return (
+            {data.inquiry.rooms.map((r, n) => { const g = group(n); return (
               <div key={`${r.roomId}-${r.from ?? ''}-${n}`}>
                 <div className="price-line"><span>{roomName(r.roomId)}<small>{r.from ? `${fmtRange(r.from, r.to!)} · ` : ''}{r.adults} adult{r.adults > 1 ? 's' : ''}</small></span><strong>{peso(g.room)}</strong></div>
                 {g.kids > 0 && <div className="price-line"><span>Kids in {roomName(r.roomId)}</span><strong>{peso(g.kids)}</strong></div>}

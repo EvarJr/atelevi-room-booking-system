@@ -9,7 +9,7 @@ export function RoomPriceLines({ quote: q, selection, roomName }: { quote: Quote
   return (
     <>
             {selection.map((r, i) => {
-        const g = groupRoom(q, r.roomId, r.slot != null ? i : undefined)
+        const g = groupRoom(q, i)
         return (
           <div key={`${r.roomId}-${r.from ?? ''}-${i}`}>
             <div className="price-line"><span>{roomName(r.roomId)}{r.slot != null ? ` · ${fmtRange(r.from!, r.to!)}` : ''}<small>{g.segs.map((x) => `${peso(x.amount)} × ${nightsText(x.n)}${x.season ? ` (${x.season})` : ''}`).join(', ')}</small>{g.extra > 0 && <small>{t('Includes {extra}', { extra: extraText(g.extra) })}</small>}</span><strong>{peso(g.roomTotal)}</strong></div>

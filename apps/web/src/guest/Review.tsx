@@ -90,7 +90,7 @@ export function ReviewPage() {
               <div className="selection-head"><h3>{t('Your selection')}</h3><span>{roomsText(check.selection.length)} · {guestsText(s.adults, s.kids)}</span></div>
               {check.selection.map((r, i) => {
                 const info = st.rooms.find((x) => x.id === leadRoom(st, r.roomId)?.id) ?? st.rooms.find((x) => x.id === r.roomId)!
-                const g = groupRoom(q, r.roomId, r.slot != null ? i : undefined)
+                const g = groupRoom(q, i)
                 const parts = r.slot != null ? [`${fmtRange(r.from!, r.to!)} (${nightsText(toDay(r.to!) - toDay(r.from!))})`, adultsText(r.adults)] : [adultsText(r.adults)]
                 if (r.extra) parts.push(extraText(r.extra))
                 if (r.kids?.length) parts.push(`${kidsText(r.kids.length)} (${t('age')} ${r.kids.join(', ')})`)
